@@ -1,0 +1,36 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Backend
+.gradle/
+build/
+out/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local files
+uploads/
+logs/
+*.log
+tmp/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
