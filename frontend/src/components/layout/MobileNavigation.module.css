@@ -1,0 +1,8 @@
+.bar { display: none; }
+.iconButton { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.dialog { margin: 0; padding: 0; border: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; background: transparent; color: var(--text); }
+.dialog::backdrop { background: #13161b65; }
+.panel { position: relative; margin-top: 60px; width: min(280px, calc(100% - 56px)); height: calc(100dvh - 60px); overflow-y: auto; overscroll-behavior: contain; border-radius: 0 16px 16px 0; background: var(--sidebar); box-shadow: 8px 0 40px #13161b25; }
+.close { position: absolute; right: 8px; top: 6px; width: 44px; height: 44px; }
+.panel > div { padding-top: 54px; }
+@media (max-width: 760px) { .bar { height: 60px; display: flex; gap: 12px; align-items: center; padding: 8px 20px; color: var(--muted); font-size: 14px; } }

@@ -1,0 +1,16 @@
+:root {
+  --ink: #13161b;
+  --text: #23272c;
+  --muted: #60666d;
+  --line: #d8dde4;
+  --bg: #e8edf4;
+  --paper: #fafcff;
+  --sidebar: #f2f7fc;
+  --accent: #34383e;
+  --blue: #275d92;
+  --radius-panel: 16px;
+  --radius-control: 8px;
+  --sidebar-width: 224px;
+}
+@media (max-width: 1250px) { :root { --sidebar-width: 196px; } }
+@media (max-width: 760px) { :root { --radius-panel: 14px; } }
