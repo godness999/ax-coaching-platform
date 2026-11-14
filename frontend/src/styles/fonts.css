@@ -1,0 +1,7 @@
+@font-face {
+  font-family: SUITE;
+  src: url('../assets/fonts/suite-variable.ttf') format('truetype');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}

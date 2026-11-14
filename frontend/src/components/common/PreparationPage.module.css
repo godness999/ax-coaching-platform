@@ -1,0 +1,4 @@
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-panel); padding: clamp(24px, 4vw, 48px); }
+.badge { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; margin-bottom: 24px; }
+.panel h2 { margin-bottom: 12px; }
+.panel p { color: var(--muted); max-width: 600px; margin-bottom: 28px; }

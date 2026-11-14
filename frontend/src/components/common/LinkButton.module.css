@@ -1,0 +1,4 @@
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: var(--radius-control); background: var(--text); color: var(--paper); font-size: 14px; font-weight: 600; text-align: center; }
+.button:hover { background: #454b53; }
+.light { background: var(--paper); color: var(--text); }
+.light:hover { background: var(--bg); }

@@ -1,0 +1,7 @@
+.desktop { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-width); overflow-y: auto; border-right: 1px solid var(--line); }
+.content { margin-left: var(--sidebar-width); }
+.main { max-width: 1600px; padding: 32px 40px 64px; margin-inline: auto; min-width: 0; overflow-wrap: anywhere; }
+.skip { position: fixed; top: 10px; left: 10px; z-index: 100; padding: 12px 20px; border-radius: 8px; background: var(--text); color: var(--paper); transform: translateY(-160%); }
+.skip:focus { transform: translateY(0); }
+@media (max-width: 1250px) { .main { padding: 28px; } }
+@media (max-width: 760px) { .desktop { display: none; } .content { margin-left: 0; } .main { padding: 24px 20px 48px; } }
