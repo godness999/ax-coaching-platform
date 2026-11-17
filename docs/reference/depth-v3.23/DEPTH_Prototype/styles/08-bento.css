@@ -1,0 +1,49 @@
+/* DEPTH / 08 Bento. Content priority determines spans; DOM order is reading order.
+ * No dense packing, fixed tile heights, line clamps or CSS order reordering.
+ * Long editors/forms/tables/calendars keep their continuous work areas.
+ */
+:root {
+  --radius-bento: var(--radius-16);
+  --bento-row-min: 11.5rem;
+  --bento-gap: var(--layout-grid-gap);
+  --bento-inset: var(--card-inset);
+}
+.bento-grid { display: grid; grid-template-columns: repeat(var(--layout-grid-columns),minmax(0,1fr)); grid-auto-flow: row; grid-auto-rows: minmax(var(--bento-row-min),auto); gap: var(--bento-gap); align-items: stretch; }
+.bento-tile { grid-column: span 4; min-inline-size: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding: var(--bento-inset); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-bento); box-shadow: var(--shadow-none); overflow-wrap: anywhere; }
+.bento-tile > .btn { align-self: flex-start; margin-block-start: auto; }
+.bento-tile .badge { align-self: flex-start; white-space: normal; }
+.bento-small { grid-column: span 3; }
+.bento-medium { grid-column: span 4; }
+.bento-wide { grid-column: span 6; }
+.bento-large { grid-column: span 8; }
+.bento-full { grid-column: 1/-1; }
+.bento-tall { grid-row: span 2; }
+.bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks goal goal goal schedule schedule schedule" "tasks tasks tasks tasks tasks tasks channel channel channel news news news"; }
+.bento-home > .bento-tasks { grid-area: tasks; }
+.bento-home > .bento-goal { grid-area: goal; }
+.bento-home > .bento-schedule { grid-area: schedule; }
+.bento-home > .bento-channel { grid-area: channel; }
+.bento-home > .bento-news { grid-area: news; }
+.bento-tile-inverse { color: var(--text-inverse); background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.bento-tile-inverse .text-secondary { color: var(--text-inverse-muted); }
+.bento-tile-inverse .progress { background: var(--charcoal-600); }
+.bento-tile-inverse .progress-bar { background: var(--sage-200); }
+.bento-tile-sage { background: var(--sage-50); }
+.bento-tile-brown { background: var(--surface-brand-soft); }
+.bento-value { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); }
+@media (max-width:1279px) {
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks goal goal goal goal goal goal" "tasks tasks tasks tasks tasks tasks schedule schedule schedule schedule schedule schedule" "channel channel channel channel channel channel news news news news news news"; }
+  .bento-small,.bento-medium { grid-column: span 6; }
+}
+@media (max-width:1023px) {
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks tasks tasks" "goal goal goal goal schedule schedule schedule schedule" "channel channel channel channel news news news news"; }
+  .bento-small,.bento-medium,.bento-wide { grid-column: span 4; }
+  .bento-large { grid-column: 1/-1; }
+  .bento-tall { grid-row: auto; }
+}
+@media (max-width:767px) {
+  .bento-grid { grid-auto-rows: auto; }
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks" "goal goal goal goal" "schedule schedule schedule schedule" "channel channel channel channel" "news news news news"; }
+  .bento-tile,.bento-small,.bento-medium,.bento-wide,.bento-large,.bento-full { grid-column: 1/-1; gap: var(--space-4); }
+  .bento-grid > .bento-metric { grid-column: span 2; }
+}

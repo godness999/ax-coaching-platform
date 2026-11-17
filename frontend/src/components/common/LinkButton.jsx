@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import styles from './LinkButton.module.css'
+import styles from './Button.module.css'
 
-export default function LinkButton({ to, children, light = false, onClick }) {
-  return <Link to={to} onClick={onClick} className={[styles.button, light && styles.light].filter(Boolean).join(' ')}>{children}</Link>
+export default function LinkButton({ to, children, variant = 'secondary', size, className = '', ...props }) {
+  return <Link to={to} className={[styles.button, styles[variant], styles[size], className].filter(Boolean).join(' ')} {...props}>{children}</Link>
 }

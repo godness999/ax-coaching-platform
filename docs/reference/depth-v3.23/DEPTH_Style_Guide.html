@@ -1,0 +1,1489 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="DEPTH SUITE·브랜드 색상·radius·margin·반응형 레이아웃 CSS 기준"><title>DEPTH · 스타일 기준</title><style>/* DEPTH / 01 Typography — SUITE. 2026-11-14.
+ * Official distribution: https://github.com/sun-typeface/SUITE
+ * Webfonts use the official @2 distribution. Local installed SUITE is preferred.
+ * Uploaded OTF files can be self-hosted later by replacing the src URLs only.
+ */
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 300; font-display: swap; src: local("SUITE Light"), local("SUITE-Light"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Light.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 400; font-display: swap; src: local("SUITE Regular"), local("SUITE-Regular"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Regular.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 500; font-display: swap; src: local("SUITE Medium"), local("SUITE-Medium"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Medium.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 600; font-display: swap; src: local("SUITE SemiBold"), local("SUITE-SemiBold"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 700; font-display: swap; src: local("SUITE Bold"), local("SUITE-Bold"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Bold.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 800; font-display: swap; src: local("SUITE ExtraBold"), local("SUITE-ExtraBold"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-ExtraBold.woff2") format("woff2"); }
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 900; font-display: swap; src: local("SUITE Heavy"), local("SUITE-Heavy"), url("https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Heavy.woff2") format("woff2"); }
+
+:root {
+  --font-ui: "SUITE", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-code: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+  --weight-heavy: 900;
+  --text-display: 2rem;
+  --leading-display: 2.5rem;
+  --text-page: 1.75rem;
+  --leading-page: 2.25rem;
+  --text-section: 1.5rem;
+  --leading-section: 2rem;
+  --text-subsection: 1.25rem;
+  --leading-subsection: 1.75rem;
+  --text-title: 1rem;
+  --leading-title: 1.5rem;
+  --text-body: 1rem;
+  --leading-body: 1.625rem;
+  --text-ui: .875rem;
+  --leading-ui: 1.375rem;
+  --text-small: .8125rem;
+  --leading-small: 1.25rem;
+  --text-caption: .75rem;
+  --leading-caption: 1.125rem;
+  --tracking-heading: -.02em;
+  --tracking-body: -.01em;
+  --tracking-label: 0;
+}
+
+.type-display { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-page { font-size: var(--text-page); line-height: var(--leading-page); font-weight: var(--weight-bold); letter-spacing: var(--tracking-heading); }
+.type-section { font-size: var(--text-section); line-height: var(--leading-section); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-subsection { font-size: var(--text-subsection); line-height: var(--leading-subsection); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-title { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-semibold); }
+.type-body { font-size: var(--text-body); line-height: var(--leading-body); font-weight: var(--weight-regular); }
+.type-ui { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); }
+.type-small { font-size: var(--text-small); line-height: var(--leading-small); font-weight: var(--weight-regular); }
+.type-caption { font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+.type-number { font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.text-balance { text-wrap: balance; }
+.text-readable { max-inline-size: 44rem; overflow-wrap: anywhere; word-break: keep-all; }
+
+/* Responsive / variable-content typography contract v1.4.
+ * No fixed line boxes for titles, feedback or controls; the content may grow.
+ * The 12px caption floor and 16px coarse-pointer inputs are intentional.
+ */
+:root {
+  --text-display: clamp(1.75rem,1.3rem + 1vw,2rem);
+  --leading-display: 1.25;
+  --text-page: clamp(1.5rem,1.2rem + .6vw,1.75rem);
+  --leading-page: 1.3;
+  --text-feedback: .875rem;
+  --leading-feedback: 1.5;
+  --leading-document: 1.75;
+  --measure-reading: 42rem;
+}
+.type-display,.type-page,.type-section,.type-subsection,.type-title,.card-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.type-body,.type-small,.type-caption,.card-description,.field-help,.field-error { overflow-wrap: anywhere; }
+.type-document { font-size: var(--text-body); line-height: var(--leading-document); font-weight: var(--weight-regular); word-break: keep-all; overflow-wrap: anywhere; max-inline-size: var(--measure-reading); }
+.type-feedback { font-size: var(--text-feedback); line-height: var(--leading-feedback); }
+.type-number { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.text-url,.text-user { overflow-wrap: anywhere; word-break: normal; }
+.type-label { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+@media (max-width:767px) {
+  :root { --text-section: 1.25rem; --leading-section: 1.4; }
+  .type-display { letter-spacing: -.015em; }
+}
+@media (pointer:coarse) {
+  input.input,select.select,textarea.textarea { font-size: max(1rem,var(--text-body)); }
+}
+@media (forced-colors:active) {
+  .badge,.btn,.input,.select,.textarea { border-color: ButtonText; }
+}
+
+/* DEPTH / 02 Colors v1.3. Primitive ramps -> semantic roles.
+ * Original brand anchors: Brown 500, Charcoal 800, Forest 950, Sage 500, White 0.
+ * 50–200 supporting surfaces; 500 status signals; 600+ small text after contrast checks.
+ * Positive uses medium-value Forest 500. Negative uses muted red 500, without brown undertones. Pending/attention reuse Sage/Brown.
+ */
+:root {
+  --brand-brown: #635043;
+  --brand-charcoal: #30302C;
+  --brand-forest: #000C00;
+  --brand-sage: #818E88;
+  --brand-white: #FFFFFF;
+
+  /* brown: light to dark */
+  --brown-50: #F4F0EC;
+  --brown-100: #EBE4DE;
+  --brown-200: #D8C9BD;
+  --brown-300: #BAA18E;
+  --brown-400: #8D7563;
+  --brown-500: var(--brand-brown);
+  --brown-600: #514135;
+  --brown-700: #41342B;
+  --brown-800: #31271F;
+  --brown-900: #241C17;
+  --brown-950: #18120E;
+
+  /* charcoal: light to dark */
+  --charcoal-50: #F7F7F5;
+  --charcoal-100: #EEEFEB;
+  --charcoal-200: #DFE1DA;
+  --charcoal-300: #C3C7BE;
+  --charcoal-400: #A2A89B;
+  --charcoal-500: #7E8677;
+  --charcoal-600: #626A5C;
+  --charcoal-700: #484E42;
+  --charcoal-800: var(--brand-charcoal);
+  --charcoal-900: #1B2018;
+  --charcoal-950: #0D120A;
+
+  /* forest: light to dark */
+  --forest-50: #F1F6F2;
+  --forest-100: #E1ECE4;
+  --forest-200: #C4D9CB;
+  --forest-300: #A0BDA9;
+  --forest-400: #769D81;
+  --forest-500: #4E805C;
+  --forest-600: #3E684A;
+  --forest-700: #2D5038;
+  --forest-800: #1D3926;
+  --forest-900: #102417;
+  --forest-950: var(--brand-forest);
+
+  /* sage: light to dark */
+  --sage-50: #F2F5F3;
+  --sage-100: #E7ECE9;
+  --sage-200: #D3DCD6;
+  --sage-300: #B4C2B9;
+  --sage-400: #96A89D;
+  --sage-500: var(--brand-sage);
+  --sage-600: #62756A;
+  --sage-700: #4E6156;
+  --sage-800: #37493F;
+  --sage-900: #203328;
+  --sage-950: #14221A;
+
+  /* negative: light to dark */
+  --negative-50: #FAF3F3;
+  --negative-100: #F1E2E2;
+  --negative-200: #E4C6C6;
+  --negative-300: #D4A1A1;
+  --negative-400: #C47E7E;
+  --negative-500: #AF5C5C;
+  --negative-600: #914A4A;
+  --negative-700: #753A3A;
+  --negative-800: #5C2D2D;
+  --negative-900: #442121;
+  --negative-950: #2B1212;
+
+  /* White is a surface elevation scale, not another colored hue. */
+  --white-0: var(--brand-white);
+  --white-25: #FCFCFA;
+  --white-50: #F8F9F6;
+  --white-100: #F3F4EF;
+  --white-200: #E8EBE3;
+
+  /* Compatible neutral API; the application still consumes semantic roles. */
+  --neutral-50: #FAFAF8;
+  --neutral-100: #F5F5F1;
+  --neutral-200: #E9EAE4;
+  --neutral-300: #D8DCD3;
+  --neutral-400: #B4BCB2;
+  --neutral-500: #7A857A;
+  --neutral-600: #5B665B;
+  --neutral-700: #465045;
+  --neutral-800: var(--brand-charcoal);
+  --neutral-900: #171C15;
+  --neutral-950: var(--brand-forest);
+
+  /* Functional status roles. Icons and text must accompany the color. */
+  --status-success-bg: var(--forest-50);
+  --status-success-text: var(--forest-600);
+  --status-success-icon: var(--forest-500);
+  --status-success-border: var(--forest-300);
+  --status-success-solid: var(--forest-500);
+  --status-success-solid-hover: var(--forest-600);
+  --status-success-solid-active: var(--forest-700);
+  --status-success-on-solid: var(--brand-white);
+  --status-danger-bg: var(--negative-50);
+  --status-danger-text: var(--negative-600);
+  --status-danger-icon: var(--negative-500);
+  --status-danger-border: var(--negative-300);
+  --status-danger-solid: var(--negative-500);
+  --status-danger-solid-hover: var(--negative-600);
+  --status-danger-solid-active: var(--negative-700);
+  --status-danger-on-solid: var(--brand-white);
+  --feedback-attention-bg: var(--brown-50);
+  --feedback-attention-text: var(--brown-700);
+  --feedback-attention-icon: var(--brown-600);
+  --feedback-attention-border: var(--brown-300);
+  --feedback-pending-bg: var(--sage-50);
+  --feedback-pending-text: var(--sage-800);
+  --feedback-pending-icon: var(--sage-600);
+  --feedback-pending-border: var(--sage-300);
+  --action-danger: var(--status-danger-solid);
+  --action-danger-hover: var(--status-danger-solid-hover);
+  --action-danger-text: var(--status-danger-on-solid);
+
+  --surface-app: var(--neutral-100);
+  --surface-default: var(--brand-white);
+  --surface-subtle: var(--neutral-50);
+  --surface-inset: var(--neutral-100);
+  --surface-hover: var(--sage-50);
+  --surface-selected: var(--sage-100);
+  --surface-disabled: var(--neutral-200);
+  --surface-inverse: var(--brand-charcoal);
+  --surface-brand-soft: var(--brown-50);
+  --surface-ai: var(--sage-50);
+  --text-strong: var(--brand-forest);
+  --text-primary: var(--brand-charcoal);
+  --text-secondary: var(--neutral-600);
+  --text-muted: var(--neutral-600);
+  --text-placeholder: var(--neutral-600);
+  --text-disabled: var(--neutral-500);
+  --text-inverse: var(--brand-white);
+  --text-inverse-muted: var(--sage-200);
+  --text-link: var(--brown-500);
+  --border-subtle: var(--neutral-200);
+  --border-default: var(--neutral-300);
+  --border-control: var(--neutral-500);
+  --border-strong: var(--neutral-600);
+  --border-selected: var(--brown-500);
+  --border-focus: var(--brown-500);
+  --action-primary: var(--brand-charcoal);
+  --action-primary-hover: var(--brand-forest);
+  --action-primary-active: var(--neutral-900);
+  --action-primary-text: var(--brand-white);
+  --action-secondary: var(--brand-white);
+  --action-secondary-hover: var(--sage-50);
+  --action-secondary-active: var(--sage-100);
+  --action-secondary-text: var(--brand-charcoal);
+  --action-accent: var(--brown-500);
+  --action-accent-hover: var(--brown-600);
+  --action-accent-text: var(--brand-white);
+  --nav-bg: var(--brand-charcoal);
+  --nav-text: var(--brand-white);
+  --nav-text-muted: var(--sage-200);
+  --nav-hover: var(--neutral-700);
+  --nav-selected: var(--sage-200);
+  --nav-selected-text: var(--brand-forest);
+  --status-neutral-text: var(--neutral-600);
+  --status-neutral-bg: var(--neutral-100);
+  --status-ai-text: var(--sage-800);
+  --status-ai-bg: var(--sage-100);
+  --focus-outline: var(--brown-500);
+  --focus-contrast: var(--brand-white);
+  --scrim: rgb(0 12 0 / .48);
+  --shadow-color-soft: rgb(0 12 0 / .06);
+  --shadow-color-raised: rgb(0 12 0 / .12);
+  --shadow-color-overlay: rgb(0 12 0 / .18);
+  --brand-gradient: linear-gradient(180deg, var(--brand-sage) 0%, var(--brand-charcoal) 68%, var(--brand-forest) 100%);
+}
+
+.theme-inverse { color: var(--text-inverse); background: var(--surface-inverse); }
+.text-secondary { color: var(--text-secondary); }
+.text-muted { color: var(--text-muted); }
+.text-link { color: var(--text-link); }
+.surface-brand { color: var(--text-inverse); background: var(--brand-gradient); }
+
+/* DEPTH / 03 Spacing, radius, dimensions, motion, layering.
+ * Root 16px. 4px rhythm; 1px borders and 2px fine adjustments are exceptions.
+ */
+:root {
+  --space-0: 0;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --fine-2: .125rem;
+  --fine-6: .375rem;
+  --radius-none: 0;
+  --radius-2: .125rem;
+  --radius-4: .25rem;
+  --radius-6: .375rem;
+  --radius-8: .5rem;
+  --radius-12: .75rem;
+  --radius-16: 1rem;
+  --radius-full: 9999px;
+  --radius-control: var(--radius-6);
+  --radius-tag: var(--radius-4);
+  --radius-inner: var(--radius-8);
+  --radius-card: var(--radius-12);
+  --radius-dialog: var(--radius-16);
+  --radius-media: var(--radius-8);
+  --radius-drawer: var(--radius-none);
+  --radius-avatar: var(--radius-full);
+  --border-width: 1px;
+  --border-width-selected: 2px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --control-height: 2.75rem;
+  --control-height-small: 2.25rem;
+  --control-height-large: 3rem;
+  --touch-target: 2.75rem;
+  --icon-small: 1rem;
+  --icon-default: 1.25rem;
+  --icon-large: 1.5rem;
+  --icon-stroke: 1.5;
+  --card-inset: var(--space-6);
+  --field-gap: var(--space-5);
+  --label-gap: var(--space-2);
+  --helper-gap: var(--fine-6);
+  --action-gap: var(--space-3);
+  --section-gap: var(--space-8);
+  --related-gap: var(--space-4);
+  --control-inset-inline: var(--space-4);
+  --list-row-min: 3.5rem;
+  --table-row-min: 3.5rem;
+  --dialog-padding: var(--space-8);
+  --dialog-width: 30rem;
+  --dialog-width-wide: 45rem;
+  --dialog-width-compare: 67.5rem;
+  --drawer-width: 26.25rem;
+  --shadow-none: none;
+  --shadow-small: 0 2px 8px var(--shadow-color-soft);
+  --shadow-raised: 0 8px 24px var(--shadow-color-raised);
+  --shadow-overlay: 0 16px 48px var(--shadow-color-overlay);
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-panel: 240ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --z-base: 0;
+  --z-dropdown: 20;
+  --z-sticky: 30;
+  --z-scrim: 40;
+  --z-drawer: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+}
+
+/* Margin policy: reset children; use the parent's gap for component layout.
+ * .stack and .cluster are layout owners. Do not also add child margins.
+ */
+.stack { display: flex; flex-direction: column; gap: var(--stack-gap, var(--space-4)); }
+.stack-tight { --stack-gap: var(--space-2); }
+.stack-section { --stack-gap: var(--section-gap); }
+.cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-gap, var(--space-3)); }
+.cluster-between { justify-content: space-between; }
+.cluster-start { align-items: flex-start; }
+.inset-card { padding: var(--card-inset); }
+.no-margin { margin: 0; }
+.divider { border: 0; border-block-start: var(--border-width) solid var(--border-default); inline-size: 100%; }
+.flow-prose > * + * { margin-block-start: var(--space-4); }
+.flow-prose > h2, .flow-prose > h3 { margin-block-start: var(--space-8); }
+.flow-prose > h2 + *, .flow-prose > h3 + * { margin-block-start: var(--space-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* DEPTH / 04 Reset and accessible defaults. */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font-ui); font-size: var(--text-body); font-weight: var(--weight-regular); line-height: var(--leading-body); letter-spacing: var(--tracking-body); color: var(--text-primary); background: var(--surface-app); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, p, figure, blockquote, dl, dd { margin: 0; }
+button, input, textarea, select { font: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+button, input, textarea, select, a { -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: not-allowed; }
+img, svg, video { max-inline-size: 100%; }
+img, video { display: block; block-size: auto; }
+svg { vertical-align: middle; }
+a { color: var(--text-link); text-underline-offset: .2em; }
+button, input, textarea, select { color: var(--text-primary); }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: var(--focus-width) solid var(--focus-outline); outline-offset: var(--focus-offset); }
+::selection { color: var(--text-strong); background: var(--sage-200); }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.icon { display: inline-block; inline-size: var(--icon-default); block-size: var(--icon-default); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.brand-logo { display: block; inline-size: var(--logo-width, 11rem); block-size: auto; color: currentColor; }
+.brand-symbol { display: block; inline-size: var(--symbol-width, 3rem); block-size: auto; color: currentColor; }
+.brand-lockup { display: inline-flex; align-items: center; color: currentColor; }
+code, pre { font-family: var(--font-code); font-size: var(--text-caption); letter-spacing: 0; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* DEPTH / 05 Components. Read semantic tokens; no component-local palette. */
+.btn { display: inline-flex; flex: 0 0 auto; vertical-align: middle; max-inline-size: 100%; justify-content: center; align-items: center; gap: var(--space-2); min-block-size: var(--control-height); padding: var(--space-2) var(--control-inset-inline); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.btn-primary { color: var(--action-primary-text); background: var(--action-primary); }
+.btn-primary:hover { background: var(--action-primary-hover); }
+.btn-primary:active { background: var(--action-primary-active); }
+.btn-secondary { color: var(--action-secondary-text); background: var(--action-secondary); border-color: var(--border-control); }
+.btn-secondary:hover { background: var(--action-secondary-hover); }
+.btn-secondary:active { background: var(--action-secondary-active); }
+.btn-accent { color: var(--action-accent-text); background: var(--action-accent); }
+.btn-accent:hover { background: var(--action-accent-hover); }
+.btn-quiet { color: var(--text-secondary); background: transparent; }
+.btn-quiet:hover { color: var(--text-primary); background: var(--surface-hover); }
+.btn-danger { color: var(--status-danger-text); background: var(--status-danger-bg); border-color: var(--status-danger-text); }
+.btn-small { min-block-size: var(--control-height-small); padding: var(--fine-6) var(--space-3); font-size: var(--text-small); line-height: var(--leading-small); }
+.btn-large { min-block-size: var(--control-height-large); padding-inline: var(--space-6); }
+.btn-icon { min-inline-size: var(--touch-target); inline-size: var(--touch-target); block-size: var(--touch-target); padding: var(--space-2); }
+.btn[disabled], .btn[aria-disabled="true"] { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); pointer-events: none; }
+.btn-full { inline-size: 100%; }
+.field { display: flex; flex-direction: column; gap: 0; min-inline-size: 0; }
+.field-label { padding-block-end: var(--label-gap); color: var(--text-primary); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-semibold); }
+.input, .select, .textarea { inline-size: 100%; min-inline-size: 0; min-block-size: var(--control-height); padding: var(--space-2) var(--control-inset-inline); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.input::placeholder, .textarea::placeholder { color: var(--text-placeholder); opacity: 1; }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--border-focus); }
+.textarea { resize: vertical; min-block-size: 7.5rem; padding-block: var(--space-3); line-height: var(--leading-body); }
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--status-danger-text); }
+.input:disabled, .select:disabled, .textarea:disabled { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); }
+.field-help { padding-block-start: var(--helper-gap); color: var(--text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.field-error { padding-block-start: var(--helper-gap); color: var(--status-danger-text); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--field-gap); }
+.field-wide { grid-column: 1/-1; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--touch-target); font-size: var(--text-ui); cursor: pointer; }
+.check input { inline-size: 1.125rem; block-size: 1.125rem; margin: 0; accent-color: var(--action-primary); }
+.card { display: flex; flex-direction: column; gap: var(--space-5); min-inline-size: 0; padding: var(--card-inset); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); box-shadow: var(--shadow-none); }
+.card-inset { background: var(--surface-subtle); border-radius: var(--radius-inner); padding: var(--space-4); }
+.card-selected { border-color: var(--border-selected); box-shadow: inset 0 0 0 1px var(--border-selected); }
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.card-title { font-size: var(--text-title); font-weight: var(--weight-semibold); line-height: var(--leading-title); }
+.card-description { margin-block-start: var(--fine-6); font-size: var(--text-small); color: var(--text-secondary); line-height: var(--leading-small); }
+.badge { display: inline-flex; align-items: center; gap: var(--fine-6); padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); font-size: var(--text-caption); font-weight: var(--weight-medium); line-height: var(--leading-caption); white-space: nowrap; color: var(--status-neutral-text); background: var(--status-neutral-bg); }
+.badge-success { color: var(--status-success-text); background: var(--status-success-bg); }
+.badge-attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }
+.badge-danger { color: var(--status-danger-text); background: var(--status-danger-bg); }
+.badge-pending { color: var(--feedback-pending-text); background: var(--feedback-pending-bg); }
+.badge-ai { color: var(--status-ai-text); background: var(--status-ai-bg); }
+.tabs { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); background: var(--surface-inset); border-radius: var(--radius-inner); overflow-x: auto; }
+.tab { min-block-size: var(--control-height-small); padding: var(--fine-6) var(--space-4); background: transparent; color: var(--text-secondary); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-ui); font-weight: var(--weight-medium); line-height: var(--leading-ui); white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--text-strong); background: var(--surface-default); border-color: var(--border-default); box-shadow: var(--shadow-small); font-weight: var(--weight-semibold); }
+.tab:hover { color: var(--text-strong); }
+.list { display: flex; flex-direction: column; }
+.list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: var(--list-row-min); padding-block: var(--space-4); border-block-end: var(--border-width) solid var(--border-subtle); }
+.list-row:last-child { border-block-end: 0; }
+.list-row-main { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; }
+.table-scroll { inline-size: 100%; overflow-x: auto; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-ui); line-height: var(--leading-ui); }
+.table th { padding: var(--space-3) var(--space-4); text-align: start; font-size: var(--text-caption); color: var(--text-secondary); font-weight: var(--weight-semibold); background: var(--surface-subtle); white-space: nowrap; border-block-end: var(--border-width) solid var(--border-default); }
+.table td { block-size: var(--table-row-min); padding: var(--space-4); vertical-align: top; border-block-end: var(--border-width) solid var(--border-subtle); }
+.table tr:last-child td { border-block-end: 0; }
+.table tbody tr:hover { background: var(--surface-hover); }
+.notice { padding: var(--space-4); border-radius: var(--radius-inner); color: var(--feedback-pending-text); background: var(--feedback-pending-bg); font-size: var(--text-small); line-height: var(--leading-small); }
+.notice-success { color: var(--status-success-text); background: var(--status-success-bg); }
+.notice-danger { color: var(--status-danger-text); background: var(--status-danger-bg); }
+.notice-ai { color: var(--status-ai-text); background: var(--status-ai-bg); }
+.progress { overflow: hidden; block-size: var(--fine-6); background: var(--neutral-200); border-radius: var(--radius-full); }
+.progress-bar { block-size: 100%; inline-size: var(--progress,0%); background: var(--brand-brown); border-radius: inherit; }
+.stepper { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-5); padding-block: var(--space-2); }
+.step { display: inline-flex; flex: 0 0 auto; min-block-size: var(--space-8); align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-small); white-space: nowrap; }
+.step-index { display: grid; flex: 0 0 var(--space-6); place-items: center; inline-size: var(--space-6); block-size: var(--space-6); border-radius: var(--radius-full); background: var(--surface-inset); border: var(--border-width) solid var(--border-default); font-size: var(--text-caption); }
+.step[aria-current="step"] { color: var(--text-strong); font-weight: var(--weight-semibold); }
+.step[aria-current="step"] .step-index { background: var(--action-primary); color: var(--action-primary-text); border-color: var(--action-primary); }
+.media-frame { overflow: hidden; border-radius: var(--radius-media); background: var(--surface-inset); aspect-ratio: var(--media-ratio,1); display: grid; place-items: center; border: var(--border-width) solid var(--border-subtle); }
+.media-frame img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.media-cover img { object-fit: cover; }
+.media-product { --media-ratio: 1; }
+.media-reference { --media-ratio: 4/3; }
+.media-landscape { --media-ratio: 16/10; }
+.media-story { --media-ratio: 9/16; }
+.media-reel { --media-ratio: 9/16; }
+.media-chart { --media-ratio: 2/1; }
+.candidate-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-4); }
+.candidate { display: flex; min-inline-size: 0; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); background: var(--surface-default); }
+.candidate[data-selected="true"] { border-color: var(--border-selected); box-shadow: inset 0 0 0 1px var(--border-selected); }
+.avatar { display: grid; place-items: center; inline-size: var(--space-10); block-size: var(--space-10); flex: 0 0 auto; border-radius: var(--radius-avatar); color: var(--text-strong); background: var(--sage-200); font-size: var(--text-ui); font-weight: var(--weight-semibold); }
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-block-size: 13rem; text-align: center; padding: var(--space-8); color: var(--text-secondary); }
+.dialog { padding: 0; inline-size: min(var(--dialog-width),calc(100vw - var(--space-12))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-12)); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-dialog); color: var(--text-primary); background: var(--surface-default); box-shadow: var(--shadow-overlay); overflow: auto; }
+.dialog::backdrop { background: var(--scrim); }
+.dialog-wide { --dialog-width: var(--dialog-width-wide); }
+.dialog-compare { --dialog-width: var(--dialog-width-compare); }
+.dialog-header, .dialog-body, .dialog-footer { padding: var(--dialog-padding); }
+.dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding-block-end: var(--space-5); }
+.dialog-body { padding-block-start: 0; }
+.dialog-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--action-gap); border-block-start: var(--border-width) solid var(--border-default); padding-block: var(--space-5); position: sticky; inset-block-end: 0; background: var(--surface-default); }
+.drawer { position: fixed; z-index: var(--z-drawer); inset-block: 0; inset-inline-end: 0; inline-size: min(var(--drawer-width),100vw); background: var(--surface-default); border-radius: var(--radius-drawer); box-shadow: var(--shadow-overlay); overflow: auto; padding: var(--space-6); }
+.toast { position: fixed; z-index: var(--z-toast); inset-inline-start: 50%; inset-block-end: var(--space-6); transform: translateX(-50%); max-inline-size: calc(100vw - var(--space-8)); padding: var(--space-3) var(--space-5); border-radius: var(--radius-inner); color: var(--text-inverse); background: var(--surface-inverse); box-shadow: var(--shadow-raised); font-size: var(--text-ui); }
+.skeleton { min-block-size: var(--space-4); background: var(--neutral-200); border-radius: var(--radius-4); }
+.calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); border-inline-start: var(--border-width) solid var(--border-default); border-block-start: var(--border-width) solid var(--border-default); }
+.calendar-cell { min-inline-size: 0; min-block-size: 6rem; padding: var(--space-3); border-inline-end: var(--border-width) solid var(--border-default); border-block-end: var(--border-width) solid var(--border-default); font-size: var(--text-small); }
+.calendar-cell[data-today="true"] { background: var(--surface-selected); }
+.calendar-event { display: block; margin-block-start: var(--space-2); padding: var(--space-1) var(--fine-6); border-radius: var(--radius-tag); color: var(--feedback-pending-text); background: var(--feedback-pending-bg); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.thread { display: flex; flex-direction: column; gap: var(--space-4); }
+.thread-message { max-inline-size: 88%; padding: var(--space-4); border-radius: var(--radius-inner); background: var(--surface-inset); font-size: var(--text-ui); }
+.thread-message[data-author="self"] { align-self: flex-end; color: var(--text-primary); background: var(--sage-100); }
+.diff-added { color: var(--status-success-text); background: var(--status-success-bg); text-decoration: none; }
+.diff-removed { color: var(--status-danger-text); background: var(--status-danger-bg); text-decoration: line-through; }
+.ai-panel { padding: var(--card-inset); border: var(--border-width) solid var(--sage-300); border-radius: var(--radius-card); background: var(--surface-ai); }
+.ai-panel .badge-ai { margin-block-end: var(--space-3); }
+.state-loading { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-small); color: var(--text-secondary); }
+.loading-mark { flex: 0 0 var(--space-4); inline-size: var(--space-4); block-size: var(--space-4); border: 2px solid var(--border-default); border-block-start-color: var(--brand-brown); border-radius: var(--radius-full); animation: depth-spin 900ms linear infinite; }
+@keyframes depth-spin { to { transform: rotate(360deg); } }
+
+/* Status variants share the same semantic palette as badges and alerts. */
+.notice-attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }
+.btn-danger-solid { color: var(--action-danger-text); background: var(--action-danger); border-color: var(--action-danger); }
+.btn-danger-solid:hover { color: var(--action-danger-text); background: var(--action-danger-hover); border-color: var(--action-danger-hover); }
+.btn-danger-solid:active { background: var(--status-danger-solid-active); }
+
+/* Alignment contracts: copy may grow; controls retain their geometry. */
+.card-header > :first-child { min-inline-size: 0; }
+.card-header > .badge,.card-header > .btn { flex-shrink: 0; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--action-gap); margin-block-start: auto; padding-block-start: var(--space-1); }
+.card-actions-end { justify-content: flex-end; }
+.candidate > .btn { margin-block-start: auto; inline-size: 100%; }
+.list-row > .stack { min-inline-size: 0; flex: 1 1 auto; }
+.list-row > .btn { flex-shrink: 0; }
+.list-row .badge { align-self: flex-start; max-inline-size: 100%; white-space: normal; }
+.state-loading { min-inline-size: 0; align-items: flex-start; line-height: var(--leading-small); }
+.state-loading .loading-mark { margin-block-start: var(--fine-2); }
+@media(max-width:767px) {
+  .stepper { gap: var(--space-2) var(--space-4); }
+  .card-actions > .btn { flex: 1 1 auto; }
+}
+
+/* Midtone state signals; light tints are supporting surfaces only. */
+.badge-success::before,.badge-danger::before { content: ""; flex: 0 0 var(--fine-6); inline-size: var(--fine-6); block-size: var(--fine-6); border-radius: var(--radius-full); }
+.badge-success::before { background: var(--status-success-solid); }
+.badge-danger::before { background: var(--status-danger-solid); }
+.badge-success-solid { color: var(--status-success-on-solid); background: var(--status-success-solid); }
+.badge-danger-solid { color: var(--status-danger-on-solid); background: var(--status-danger-solid); }
+.badge-success-solid::before,.badge-danger-solid::before { display: none; }
+/* Long CTAs and translated/user-entered strings grow vertically without clipping. */
+.btn { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.btn-icon { white-space: nowrap; }
+.field-error { font-size: var(--text-feedback); line-height: var(--leading-feedback); }
+
+/* DEPTH / 06 Layout. Source of truth for viewport breakpoints:
+ * mobile 0–767 / tablet 768–1023 / compact desktop 1024–1279 / desktop 1280+
+ * CSS variables cannot be used as media-query widths; literals below match rules.json.
+ * Baseline canvas: 1440×900; also review 1920×1080 and 390×844.
+ * Never lock the app to 16:9 or crop long content to one viewport.
+ */
+:root {
+  --layout-sidebar: 15rem;
+  --layout-topbar: 4.5rem;
+  --layout-bottom-nav: 0px;
+  --layout-page-inset: var(--space-8);
+  --layout-page-max: 90rem;
+  --layout-reading-max: 44rem;
+  --layout-grid-columns: 12;
+  --layout-grid-gap: var(--space-6);
+  --layout-tool-rail: 20rem;
+  --layout-min-editor: 30rem;
+  --layout-auth-max: 30rem;
+  --layout-wizard-max: 60rem;
+}
+.app-shell { min-block-size: 100dvh; padding-inline-start: var(--layout-sidebar); padding-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); }
+.app-sidebar { position: fixed; z-index: var(--z-sticky); inset-block: 0; inset-inline-start: 0; inline-size: var(--layout-sidebar); display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-4) var(--space-4); color: var(--nav-text); background: var(--nav-bg); overflow-y: auto; }
+.app-brand { padding-inline: var(--space-3); padding-block-end: var(--space-2); }
+.app-nav { display: flex; flex-direction: column; gap: var(--space-2); }
+.nav-link { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--control-height); padding: var(--space-3); color: var(--nav-text-muted); background: transparent; border: 0; border-radius: var(--radius-control); text-decoration: none; font-size: var(--text-ui); line-height: var(--leading-ui); }
+.nav-link:hover { color: var(--nav-text); background: var(--nav-hover); }
+.nav-link[aria-current="page"] { color: var(--nav-selected-text); background: var(--nav-selected); font-weight: var(--weight-semibold); }
+.nav-sub { display: flex; flex-direction: column; gap: var(--space-1); padding-inline-start: var(--space-10); }
+.nav-sub a { color: var(--nav-text-muted); padding-block: var(--space-2); font-size: var(--text-small); text-decoration: none; }
+.nav-sub a[aria-current="page"] { color: var(--nav-text); font-weight: var(--weight-semibold); }
+.sidebar-bottom { margin-block-start: auto; padding-block-start: var(--space-6); }
+.app-topbar { position: sticky; z-index: var(--z-sticky); inset-block-start: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: var(--layout-topbar); padding-inline: var(--layout-page-inset); background: var(--surface-default); border-block-end: var(--border-width) solid var(--border-default); }
+.app-main { inline-size: 100%; min-inline-size: 0; }
+.page { inline-size: 100%; max-inline-size: var(--layout-page-max); margin-inline: auto; padding: var(--layout-page-inset); }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-block-end: var(--section-gap); }
+.page-header-copy { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
+.page-sections { display: flex; flex-direction: column; gap: var(--section-gap); }
+.grid { display: grid; grid-template-columns: repeat(var(--layout-grid-columns),minmax(0,1fr)); gap: var(--layout-grid-gap); }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+.span-6 { grid-column: span 6; }
+.span-8 { grid-column: span 8; }
+.span-9 { grid-column: span 9; }
+.span-12 { grid-column: 1/-1; }
+.layout-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-4); }
+.layout-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--layout-grid-gap); }
+.layout-primary-aside { display: grid; grid-template-columns: minmax(0,2fr) minmax(17.5rem,1fr); gap: var(--layout-grid-gap); align-items: start; }
+.layout-workbench { display: grid; grid-template-columns: minmax(var(--layout-min-editor),1fr) var(--layout-tool-rail); gap: var(--layout-grid-gap); align-items: start; }
+.tool-rail { position: sticky; inset-block-start: calc(var(--layout-topbar) + var(--layout-page-inset)); min-inline-size: 0; }
+.tool-trigger { display: none; }
+.page-reading { max-inline-size: calc(var(--layout-reading-max) + var(--layout-page-inset) * 2); }
+.page-wizard { max-inline-size: calc(var(--layout-wizard-max) + var(--layout-page-inset) * 2); }
+.page-auth { max-inline-size: calc(var(--layout-auth-max) + var(--layout-page-inset) * 2); }
+.bottom-nav { display: none; }
+.sticky-actions { position: sticky; inset-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--action-gap); padding: var(--space-4) var(--layout-page-inset); border-block-start: var(--border-width) solid var(--border-default); background: var(--surface-default); z-index: var(--z-sticky); }
+
+@media (max-width:1279px) {
+  :root { --layout-sidebar: 13rem; --layout-page-inset: var(--space-6); --layout-grid-gap: var(--space-5); --card-inset: var(--space-5); }
+  .layout-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .layout-workbench { grid-template-columns: minmax(0,1fr); }
+  .tool-rail { display: none; }
+  .tool-trigger { display: inline-flex; }
+  .candidate-grid { gap: var(--space-3); }
+}
+@media (max-width:1023px) {
+  :root { --layout-sidebar: 0px; --layout-topbar: 4rem; --layout-bottom-nav: 4.5rem; --layout-grid-columns: 8; }
+  .app-sidebar { display: none; }
+  .bottom-nav { position: fixed; z-index: var(--z-sticky); inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); min-block-size: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom,0px)); background: var(--surface-default); border-block-start: var(--border-width) solid var(--border-default); }
+  .bottom-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--touch-target); color: var(--text-secondary); text-decoration: none; border-radius: var(--radius-control); font-size: var(--text-caption); }
+  .bottom-nav a[aria-current="page"] { color: var(--text-strong); background: var(--surface-selected); font-weight: var(--weight-semibold); }
+  .span-3,.span-4 { grid-column: span 4; }
+  .span-6,.span-8,.span-9,.span-12 { grid-column: 1/-1; }
+  .layout-primary-aside { grid-template-columns: minmax(0,1fr); }
+  .page-header { gap: var(--space-4); }
+  .toast { inset-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px) + var(--space-4)); }
+}
+@media (max-width:767px) {
+  :root { --layout-page-inset: var(--space-4); --layout-grid-columns: 4; --layout-grid-gap: var(--space-4); --card-inset: var(--space-4); --section-gap: var(--space-6); --dialog-padding: var(--space-6); }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-header .cluster { justify-content: flex-start; }
+  .layout-cards,.candidate-grid,.form-grid { grid-template-columns: minmax(0,1fr); }
+  .layout-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
+  .span-3,.span-4,.span-6,.span-8,.span-9,.span-12 { grid-column: 1/-1; }
+  .btn { min-block-size: var(--control-height-large); }
+  .btn-small { min-block-size: var(--touch-target); }
+  .input,.select,.textarea { font-size: var(--text-body); }
+  .dialog { inline-size: 100%; max-inline-size: 100%; max-block-size: 100dvh; block-size: 100dvh; margin: 0; border-radius: var(--radius-none); border: 0; }
+  .dialog-footer { position: sticky; inset-block-end: 0; padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom,0px)); }
+  .dialog-footer .btn { flex: 1 1 0; }
+  .drawer { inline-size: 100%; }
+  .list-row { align-items: flex-start; gap: var(--space-3); }
+  .table th,.table td { padding: var(--space-3); }
+  .calendar-cell { min-block-size: 4rem; padding: var(--space-2); }
+}
+
+/* DEPTH / 08 Bento. Content priority determines spans; DOM order is reading order.
+ * No dense packing, fixed tile heights, line clamps or CSS order reordering.
+ * Long editors/forms/tables/calendars keep their continuous work areas.
+ */
+:root {
+  --radius-bento: var(--radius-16);
+  --bento-row-min: 11.5rem;
+  --bento-gap: var(--layout-grid-gap);
+  --bento-inset: var(--card-inset);
+}
+.bento-grid { display: grid; grid-template-columns: repeat(var(--layout-grid-columns),minmax(0,1fr)); grid-auto-flow: row; grid-auto-rows: minmax(var(--bento-row-min),auto); gap: var(--bento-gap); align-items: stretch; }
+.bento-tile { grid-column: span 4; min-inline-size: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding: var(--bento-inset); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-bento); box-shadow: var(--shadow-none); overflow-wrap: anywhere; }
+.bento-tile > .btn { align-self: flex-start; margin-block-start: auto; }
+.bento-tile .badge { align-self: flex-start; white-space: normal; }
+.bento-small { grid-column: span 3; }
+.bento-medium { grid-column: span 4; }
+.bento-wide { grid-column: span 6; }
+.bento-large { grid-column: span 8; }
+.bento-full { grid-column: 1/-1; }
+.bento-tall { grid-row: span 2; }
+.bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks goal goal goal schedule schedule schedule" "tasks tasks tasks tasks tasks tasks channel channel channel news news news"; }
+.bento-home > .bento-tasks { grid-area: tasks; }
+.bento-home > .bento-goal { grid-area: goal; }
+.bento-home > .bento-schedule { grid-area: schedule; }
+.bento-home > .bento-channel { grid-area: channel; }
+.bento-home > .bento-news { grid-area: news; }
+.bento-tile-inverse { color: var(--text-inverse); background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.bento-tile-inverse .text-secondary { color: var(--text-inverse-muted); }
+.bento-tile-inverse .progress { background: var(--charcoal-600); }
+.bento-tile-inverse .progress-bar { background: var(--sage-200); }
+.bento-tile-sage { background: var(--sage-50); }
+.bento-tile-brown { background: var(--surface-brand-soft); }
+.bento-value { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); }
+@media (max-width:1279px) {
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks goal goal goal goal goal goal" "tasks tasks tasks tasks tasks tasks schedule schedule schedule schedule schedule schedule" "channel channel channel channel channel channel news news news news news news"; }
+  .bento-small,.bento-medium { grid-column: span 6; }
+}
+@media (max-width:1023px) {
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks tasks tasks tasks tasks" "goal goal goal goal schedule schedule schedule schedule" "channel channel channel channel news news news news"; }
+  .bento-small,.bento-medium,.bento-wide { grid-column: span 4; }
+  .bento-large { grid-column: 1/-1; }
+  .bento-tall { grid-row: auto; }
+}
+@media (max-width:767px) {
+  .bento-grid { grid-auto-rows: auto; }
+  .bento-home { grid-template-areas: "tasks tasks tasks tasks" "goal goal goal goal" "schedule schedule schedule schedule" "channel channel channel channel" "news news news news"; }
+  .bento-tile,.bento-small,.bento-medium,.bento-wide,.bento-large,.bento-full { grid-column: 1/-1; gap: var(--space-4); }
+  .bento-grid > .bento-metric { grid-column: span 2; }
+}
+
+/* This file belongs only to the visual style guide; application screens use depth.css. */
+.guide-meta { display: flex; gap: var(--space-2); align-items: center; color: var(--text-secondary); font-size: var(--text-caption); }
+.guide-intro { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(16rem,1fr); gap: var(--space-6); align-items: stretch; }
+.guide-brand-panel { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--space-6); min-block-size: 15rem; padding: var(--space-8); border-radius: var(--radius-card); color: var(--text-inverse); background: var(--brand-gradient); }
+.guide-section { scroll-margin-block-start: calc(var(--layout-topbar) + var(--space-4)); }
+.guide-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-block-end: var(--space-6); }
+.guide-section-head p { margin-block-start: var(--space-2); color: var(--text-secondary); font-size: var(--text-small); }
+.guide-kicker { font-size: var(--text-caption); font-weight: var(--weight-semibold); color: var(--text-secondary); letter-spacing: .04em; }
+.guide-swatches { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--space-3); }
+.guide-swatch { min-block-size: 10rem; padding: var(--space-4); display: flex; flex-direction: column; justify-content: space-between; color: var(--swatch-ink,var(--text-primary)); background: var(--swatch,var(--surface-subtle)); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.guide-swatch strong { font-weight: var(--weight-semibold); font-size: var(--text-ui); }
+.guide-swatch code { font-size: var(--text-caption); }
+.guide-swatch small { font-size: var(--text-caption); }
+.guide-code { padding: var(--space-5); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); color: var(--text-primary); background: var(--surface-subtle); overflow: auto; }
+.guide-code pre { line-height: var(--leading-small); }
+.guide-rule-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-4); }
+.guide-rule { padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); background: var(--surface-subtle); display: flex; flex-direction: column; gap: var(--space-2); }
+.guide-type-row { display: grid; grid-template-columns: 13rem minmax(0,1fr); align-items: center; gap: var(--space-6); padding-block: var(--space-5); border-block-end: var(--border-width) solid var(--border-subtle); }
+.guide-type-row:last-child { border-block-end: 0; }
+.guide-type-meta { font-size: var(--text-caption); color: var(--text-secondary); line-height: var(--leading-small); }
+.guide-radius-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--space-5); }
+.guide-radius-sample { display: flex; flex-direction: column; gap: var(--space-3); align-items: center; text-align: center; font-size: var(--text-small); }
+.guide-radius-box { inline-size: 5rem; block-size: 4rem; border: var(--border-width) solid var(--brand-brown); background: var(--brown-50); border-radius: var(--sample-radius,var(--radius-none)); }
+.guide-spacing { display: flex; flex-direction: column; gap: var(--space-3); }
+.guide-space-row { display: grid; grid-template-columns: 8rem 1fr 4rem; align-items: center; gap: var(--space-4); font-size: var(--text-caption); }
+.guide-space-bar { block-size: var(--space-3); min-inline-size: 1px; inline-size: var(--sample-space); background: var(--brand-sage); }
+.guide-measure { padding: var(--space-6); border: 1px dashed var(--border-control); border-radius: var(--radius-card); background: var(--brown-50); }
+.guide-measure .card { border-color: var(--brand-brown); }
+.guide-grid-demo { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: var(--space-3); }
+.guide-grid-cell { min-block-size: 5rem; display: grid; place-items: center; color: var(--text-secondary); background: var(--sage-100); border: var(--border-width) solid var(--sage-300); border-radius: var(--radius-4); font-size: var(--text-caption); }
+.guide-ratios { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-4); align-items: start; }
+.guide-ratio-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.guide-ratio-card .media-frame { color: var(--text-secondary); }
+.guide-ratio-card small { font-size: var(--text-caption); color: var(--text-secondary); }
+.guide-layout-table { min-inline-size: 54rem; }
+.guide-state-cell { padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.guide-flow { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--space-3); }
+.guide-flow .guide-rule { background: var(--surface-default); }
+.guide-preview-outer { overflow: auto; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); background: var(--neutral-200); }
+.guide-preview-holder { position: relative; overflow: hidden; inline-size: 100%; block-size: var(--preview-scaled-height,40rem); }
+.guide-preview-frame { display: block; border: 0; inline-size: var(--preview-width,1440px); block-size: var(--preview-height,900px); transform: scale(var(--preview-scale,1)); transform-origin: top left; background: var(--surface-app); }
+.guide-preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-block-end: var(--space-4); }
+.guide-preview-toolbar select { inline-size: auto; min-inline-size: 14rem; }
+.guide-mini-chart { display: flex; align-items: flex-end; gap: var(--space-3); min-block-size: 10rem; padding-block-start: var(--space-4); }
+.guide-mini-chart span { flex: 1 1 0; block-size: var(--bar-height,50%); background: var(--sage-300); border-radius: var(--radius-4) var(--radius-4) 0 0; }
+.guide-mini-chart span:last-child { background: var(--brand-brown); }
+.guide-route-list { padding-inline-start: var(--space-5); margin: 0; font-size: var(--text-small); }
+.guide-route-list li { padding-block: var(--space-1); }
+.guide-footer { padding-block: var(--space-8); color: var(--text-secondary); font-size: var(--text-caption); }
+.guide-mobile-topics { display: none; }
+.guide-dialog-drawer { inset-block: 0; inset-inline-start: auto; inset-inline-end: 0; margin: 0; inline-size: min(var(--drawer-width),100vw); block-size: 100dvh; max-block-size: 100dvh; border-radius: var(--radius-drawer); }
+@media(max-width:1279px) { .guide-rule-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .guide-flow { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media(max-width:1023px) { .guide-mobile-topics { display: flex; gap: var(--space-4); padding-block: var(--space-3); overflow-x: auto; white-space: nowrap; font-size: var(--text-small); } .guide-intro { grid-template-columns: 1fr; } .guide-swatches { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media(max-width:767px) { .guide-section-head { flex-direction: column; } .guide-type-row { grid-template-columns: 1fr; gap: var(--space-2); } .guide-swatches,.guide-rule-grid,.guide-flow { grid-template-columns: repeat(2,minmax(0,1fr)); } .guide-radius-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } .guide-ratios { grid-template-columns: repeat(2,minmax(0,1fr)); } .guide-grid-demo { gap: var(--space-1); } .guide-grid-cell { min-block-size: 3rem; } .guide-preview-toolbar { align-items: stretch; } }
+@media print { @page { size: A4; margin: 14mm; } body { background: var(--brand-white); font-size: 10pt; } .app-sidebar,.app-topbar,.bottom-nav,.guide-preview-outer,.guide-preview-toolbar,.guide-mobile-topics { display:none; } .app-shell { padding: 0; } .page { max-inline-size: none; padding: 0; } .guide-section { break-inside: avoid; } .card { box-shadow: none; } .table-scroll { overflow:visible; } .table { font-size:9pt; } .guide-layout-table { min-inline-size:0; } .guide-section-head { margin-block-start: var(--space-6); } }
+
+/* Full ramps are visible; narrow screens wrap rather than hiding variants. */
+.guide-ramp { display: grid; grid-template-columns: repeat(11,minmax(0,1fr)); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); overflow: hidden; }
+.guide-tone { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-3); min-block-size: 7rem; padding: var(--space-3) var(--space-2); color: var(--swatch-ink); background: var(--swatch); }
+.guide-tone strong,.guide-tone code { font-size: var(--text-caption); line-height: var(--leading-caption); overflow-wrap: anywhere; }
+@media(max-width:1279px) { .guide-ramp { grid-template-columns: repeat(6,minmax(0,1fr)); } }
+@media(max-width:767px) { .guide-ramp { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media print { .guide-ramp { grid-template-columns: repeat(6,minmax(0,1fr)); print-color-adjust: exact; } }
+
+.guide-section-body { display: flex; flex-direction: column; gap: var(--space-6); min-inline-size: 0; }
+.guide-section-head > .btn { flex-shrink: 0; }
+.guide-rule-grid > .guide-rule { min-inline-size: 0; }
+
+/* Status keys show the actual midtone used in the interface. */
+.guide-status-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-4); }
+.guide-status-key { display: flex; flex-direction: column; gap: var(--space-3); min-inline-size: 0; padding: var(--space-6); border-radius: var(--radius-card); }
+.guide-status-success { color: var(--status-success-on-solid); background: var(--status-success-solid); }
+.guide-status-danger { color: var(--status-danger-on-solid); background: var(--status-danger-solid); }
+@media(max-width:767px) { .guide-status-pair { grid-template-columns: minmax(0,1fr); } }
+</style></head><body><div class="app-shell" id="top"><aside class="app-sidebar"><a class="app-brand" href="#top" aria-label="DEPTH 스타일 기준 처음으로"><svg class="brand-logo" aria-label="DEPTH" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4537 466"><title>DEPTH</title><path fill="currentColor" fill-rule="evenodd" d="M598.000,0.000 L122.000,0.000 L0.000,114.000 L0.000,352.000 L122.000,466.000 L598.000,466.000 L720.000,352.000 L720.000,114.000 L598.000,0.000 Z M81.000,112.000 L151.000,46.000 L569.000,46.000 L639.000,112.000 L639.000,354.000 L569.000,420.000 L151.000,420.000 L81.000,354.000 L81.000,112.000 Z M207.680,83.880 L129.600,156.840 L129.600,309.160 L207.680,382.120 L512.320,382.120 L590.400,309.160 L590.400,156.840 L512.320,83.880 L207.680,83.880 Z M226.240,113.320 L493.760,113.320 L538.560,155.560 L538.560,310.440 L493.760,352.680 L226.240,352.680 L181.440,310.440 L181.440,155.560 L226.240,113.320 Z M262.515,137.563 L212.544,184.258 L212.544,281.742 L262.515,328.437 L457.485,328.437 L507.456,281.742 L507.456,184.258 L457.485,137.563 L262.515,137.563 Z M274.394,156.405 L445.606,156.405 L474.278,183.438 L474.278,282.562 L445.606,309.595 L274.394,309.595 L245.722,282.562 L245.722,183.438 L274.394,156.405 Z M980.000,466.000 L1578.000,466.000 L1700.000,352.000 L1700.000,114.000 L1578.000,0.000 L980.000,0.000 L980.000,466.000 Z M1549.000,46.000 L1619.000,112.000 L1619.000,354.000 L1549.000,420.000 L1131.000,420.000 L1061.000,354.000 L1061.000,112.000 L1131.000,46.000 L1549.000,46.000 Z M2368.000,466.000 L2368.000,420.000 L1871.000,420.000 L1835.000,384.000 L1835.000,292.000 L1871.000,256.000 L2261.000,256.000 L2261.000,210.000 L1871.000,210.000 L1835.000,174.000 L1835.000,82.000 L1871.000,46.000 L2368.000,46.000 L2368.000,0.000 L1768.000,0.000 L1768.000,466.000 L2368.000,466.000 Z M2612.000,180.000 L2612.000,226.000 L2987.000,226.000 L3022.000,262.000 L3022.000,384.000 L2987.000,420.000 L2545.000,420.000 L2510.000,384.000 L2510.000,0.000 L2436.000,0.000 L2436.000,466.000 L3014.000,466.000 L3096.000,382.000 L3096.000,264.000 L3014.000,180.000 L2612.000,180.000 Z M3126.000,420.000 L3126.000,466.000 L3786.000,466.000 L3786.000,420.000 L3529.000,420.000 L3493.000,384.000 L3493.000,0.000 L3419.000,0.000 L3419.000,384.000 L3383.000,420.000 L3126.000,420.000 Z M3961.000,256.000 L4423.000,256.000 L4459.000,292.000 L4459.000,466.000 L4537.000,466.000 L4537.000,0.000 L4459.000,0.000 L4459.000,174.000 L4423.000,210.000 L3961.000,210.000 L3925.000,174.000 L3925.000,0.000 L3847.000,0.000 L3847.000,466.000 L3925.000,466.000 L3925.000,292.000 L3961.000,256.000 Z" transform="translate(0 466) scale(1 -1)"/></svg></a><div class="type-caption" style="padding-inline:var(--space-3);color:var(--nav-text-muted)">STYLE SYSTEM · 1.4</div><nav class="app-nav" aria-label="스타일 문서"><a class="nav-link" href="#colors" aria-current=page><span class="type-caption">01</span><span>색상</span></a><a class="nav-link" href="#type" ><span class="type-caption">02</span><span>SUITE 폰트</span></a><a class="nav-link" href="#radius" ><span class="type-caption">03</span><span>Radius</span></a><a class="nav-link" href="#spacing" ><span class="type-caption">04</span><span>Margin · Padding · Gap</span></a><a class="nav-link" href="#layout" ><span class="type-caption">05</span><span>화면 비율 · 그리드 · 반응형</span></a><a class="nav-link" href="#bento" ><span class="type-caption">06</span><span>벤토 그리드 · 콘텐츠 적합성</span></a><a class="nav-link" href="#ratios" ><span class="type-caption">07</span><span>이미지 · 콘텐츠 비율</span></a><a class="nav-link" href="#components" ><span class="type-caption">08</span><span>공통 UI 크기 · 상태</span></a><a class="nav-link" href="#overlays" ><span class="type-caption">09</span><span>모달 · 드로어 · 레이어</span></a><a class="nav-link" href="#contrast" ><span class="type-caption">10</span><span>명암비 · 포커스</span></a><a class="nav-link" href="#flows" ><span class="type-caption">11</span><span>플로우별 스타일 적용</span></a><a class="nav-link" href="#preview" ><span class="type-caption">12</span><span>레이아웃 확인</span></a><a class="nav-link" href="#integration" ><span class="type-caption">13</span><span>파일 구성 · 적용 방법</span></a></nav><div class="sidebar-bottom"><p class="type-caption" style="padding-inline:var(--space-3);color:var(--nav-text-muted)">SUITE · 브랜드·상태 팔레트<br>IA와 플로우 기반 공통 규칙</p></div></aside><header class="app-topbar"><p class="guide-meta">DEPTH <span> / </span> 스타일 기준</p><span class="badge">CSS Foundation</span></header><main class="app-main"><div class="page"><nav class="guide-mobile-topics" aria-label="문서 바로가기"><a href="#colors">색상</a><a href="#type">SUITE 폰트</a><a href="#radius">Radius</a><a href="#spacing">Margin · Padding · Gap</a><a href="#layout">화면 비율 · 그리드 · 반응형</a><a href="#bento">벤토 그리드 · 콘텐츠 적합성</a><a href="#ratios">이미지 · 콘텐츠 비율</a><a href="#components">공통 UI 크기 · 상태</a><a href="#overlays">모달 · 드로어 · 레이어</a><a href="#contrast">명암비 · 포커스</a><a href="#flows">플로우별 스타일 적용</a><a href="#preview">레이아웃 확인</a><a href="#integration">파일 구성 · 적용 방법</a></nav><header class="page-header"><div class="page-header-copy"><p class="guide-kicker">DEPTH · DESIGN FOUNDATION</p><h1 class="type-display">화면을 만드는 기준부터.</h1><p class="type-body text-secondary text-readable">폰트와 색상에서 시작해 radius, margin, 화면 비율과 상태까지. 이후 프로토타입이 그대로 가져다 쓸 수 있는 CSS 규칙입니다.</p></div><span class="badge">2026.11.34 · v1.4</span></header><div class="page-sections"><div class="guide-intro"><div class="card"><h2 class="type-subsection">먼저 고정한 기준</h2><div class="list"><div class="list-row"><span class="type-ui">글꼴</span><strong class="type-ui">SUITE · 300–900</strong></div><div class="list-row"><span class="type-ui">레이아웃</span><strong class="type-ui">벤토 · 12 / 8 / 4열</strong></div><div class="list-row"><span class="type-ui">간격</span><strong class="type-ui">4px 스케일</strong></div><div class="list-row"><span class="type-ui">기본 조작 높이</span><strong class="type-ui">44px</strong></div></div><p class="type-small text-secondary">입력·저장·검토·내보내기 등의 공통 요소를 같은 규칙으로 묶습니다. 이 단계에서는 전체 프로토타입 기능을 구현하지 않습니다.</p></div><div class="guide-brand-panel" style="--symbol-width:8rem;--logo-width:16rem"><svg class="brand-symbol" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 466"><title>DEPTH</title><path fill="currentColor" fill-rule="evenodd" d="M598.000,466.000 L720.000,352.000 L720.000,114.000 L598.000,0.000 L122.000,0.000 L0.000,114.000 L0.000,352.000 L122.000,466.000 L598.000,466.000 Z M569.000,420.000 L151.000,420.000 L81.000,354.000 L81.000,112.000 L151.000,46.000 L569.000,46.000 L639.000,112.000 L639.000,354.000 L569.000,420.000 Z M590.400,309.160 L590.400,156.840 L512.320,83.880 L207.680,83.880 L129.600,156.840 L129.600,309.160 L207.680,382.120 L512.320,382.120 L590.400,309.160 Z M226.240,352.680 L181.440,310.440 L181.440,155.560 L226.240,113.320 L493.760,113.320 L538.560,155.560 L538.560,310.440 L493.760,352.680 L226.240,352.680 Z M507.456,281.742 L507.456,184.258 L457.485,137.563 L262.515,137.563 L212.544,184.258 L212.544,281.742 L262.515,328.437 L457.485,328.437 L507.456,281.742 Z M274.394,309.595 L245.722,282.562 L245.722,183.438 L274.394,156.405 L445.606,156.405 L474.278,183.438 L474.278,282.562 L445.606,309.595 L274.394,309.595 Z" transform="translate(0 466) scale(1 -1)"/></svg><svg class="brand-logo" aria-label="DEPTH" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4537 466"><title>DEPTH</title><path fill="currentColor" fill-rule="evenodd" d="M598.000,0.000 L122.000,0.000 L0.000,114.000 L0.000,352.000 L122.000,466.000 L598.000,466.000 L720.000,352.000 L720.000,114.000 L598.000,0.000 Z M81.000,112.000 L151.000,46.000 L569.000,46.000 L639.000,112.000 L639.000,354.000 L569.000,420.000 L151.000,420.000 L81.000,354.000 L81.000,112.000 Z M207.680,83.880 L129.600,156.840 L129.600,309.160 L207.680,382.120 L512.320,382.120 L590.400,309.160 L590.400,156.840 L512.320,83.880 L207.680,83.880 Z M226.240,113.320 L493.760,113.320 L538.560,155.560 L538.560,310.440 L493.760,352.680 L226.240,352.680 L181.440,310.440 L181.440,155.560 L226.240,113.320 Z M262.515,137.563 L212.544,184.258 L212.544,281.742 L262.515,328.437 L457.485,328.437 L507.456,281.742 L507.456,184.258 L457.485,137.563 L262.515,137.563 Z M274.394,156.405 L445.606,156.405 L474.278,183.438 L474.278,282.562 L445.606,309.595 L274.394,309.595 L245.722,282.562 L245.722,183.438 L274.394,156.405 Z M980.000,466.000 L1578.000,466.000 L1700.000,352.000 L1700.000,114.000 L1578.000,0.000 L980.000,0.000 L980.000,466.000 Z M1549.000,46.000 L1619.000,112.000 L1619.000,354.000 L1549.000,420.000 L1131.000,420.000 L1061.000,354.000 L1061.000,112.000 L1131.000,46.000 L1549.000,46.000 Z M2368.000,466.000 L2368.000,420.000 L1871.000,420.000 L1835.000,384.000 L1835.000,292.000 L1871.000,256.000 L2261.000,256.000 L2261.000,210.000 L1871.000,210.000 L1835.000,174.000 L1835.000,82.000 L1871.000,46.000 L2368.000,46.000 L2368.000,0.000 L1768.000,0.000 L1768.000,466.000 L2368.000,466.000 Z M2612.000,180.000 L2612.000,226.000 L2987.000,226.000 L3022.000,262.000 L3022.000,384.000 L2987.000,420.000 L2545.000,420.000 L2510.000,384.000 L2510.000,0.000 L2436.000,0.000 L2436.000,466.000 L3014.000,466.000 L3096.000,382.000 L3096.000,264.000 L3014.000,180.000 L2612.000,180.000 Z M3126.000,420.000 L3126.000,466.000 L3786.000,466.000 L3786.000,420.000 L3529.000,420.000 L3493.000,384.000 L3493.000,0.000 L3419.000,0.000 L3419.000,384.000 L3383.000,420.000 L3126.000,420.000 Z M3961.000,256.000 L4423.000,256.000 L4459.000,292.000 L4459.000,466.000 L4537.000,466.000 L4537.000,0.000 L4459.000,0.000 L4459.000,174.000 L4423.000,210.000 L3961.000,210.000 L3925.000,174.000 L3925.000,0.000 L3847.000,0.000 L3847.000,466.000 L3925.000,466.000 L3925.000,292.000 L3961.000,256.000 Z" transform="translate(0 466) scale(1 -1)"/></svg></div></div><section class="guide-section" id="colors"><div class="guide-section-head"><div><p class="guide-kicker">01</p><h2 class="type-section">색상</h2><p>색상 원본과 표면·행동·상태의 의미를 분리합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="stack stack-section"><p class="notice notice-ai">원본 5색은 유지하고, 브랜드 4개 컬러는 각각 11단계로 확장했습니다. White는 5단계 표면색입니다. 500이 항상 원본은 아닙니다: Charcoal 800 · Forest 950이 원본입니다.</p><div class="stack stack-tight"><h3 class="type-subsection">Brown</h3><p class="type-small text-secondary">브랜드 강조·보완 안내·마감 안내. 안내 문구로 의미를 명시.</p><div class="guide-ramp" role="group" aria-label="brown 명도 단계"><div class="guide-tone" style="--swatch:var(--brown-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F4F0EC</code></div><div class="guide-tone" style="--swatch:var(--brown-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#EBE4DE</code></div><div class="guide-tone" style="--swatch:var(--brown-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#D8C9BD</code></div><div class="guide-tone" style="--swatch:var(--brown-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#BAA18E</code></div><div class="guide-tone" style="--swatch:var(--brown-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#8D7563</code></div><div class="guide-tone" style="--swatch:var(--brown-500);--swatch-ink:var(--text-inverse)"><strong>500 · 원본</strong><code>#635043</code></div><div class="guide-tone" style="--swatch:var(--brown-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#514135</code></div><div class="guide-tone" style="--swatch:var(--brown-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#41342B</code></div><div class="guide-tone" style="--swatch:var(--brown-800);--swatch-ink:var(--text-inverse)"><strong>800</strong><code>#31271F</code></div><div class="guide-tone" style="--swatch:var(--brown-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#241C17</code></div><div class="guide-tone" style="--swatch:var(--brown-950);--swatch-ink:var(--text-inverse)"><strong>950</strong><code>#18120E</code></div></div></div><div class="stack stack-tight"><h3 class="type-subsection">Charcoal</h3><p class="type-small text-secondary">본문·주 버튼·내비게이션의 무채색 축.</p><div class="guide-ramp" role="group" aria-label="charcoal 명도 단계"><div class="guide-tone" style="--swatch:var(--charcoal-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F7F7F5</code></div><div class="guide-tone" style="--swatch:var(--charcoal-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#EEEFEB</code></div><div class="guide-tone" style="--swatch:var(--charcoal-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#DFE1DA</code></div><div class="guide-tone" style="--swatch:var(--charcoal-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#C3C7BE</code></div><div class="guide-tone" style="--swatch:var(--charcoal-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#A2A89B</code></div><div class="guide-tone" style="--swatch:var(--charcoal-500);--swatch-ink:var(--text-strong)"><strong>500</strong><code>#7E8677</code></div><div class="guide-tone" style="--swatch:var(--charcoal-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#626A5C</code></div><div class="guide-tone" style="--swatch:var(--charcoal-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#484E42</code></div><div class="guide-tone" style="--swatch:var(--charcoal-800);--swatch-ink:var(--text-inverse)"><strong>800 · 원본</strong><code>#30302C</code></div><div class="guide-tone" style="--swatch:var(--charcoal-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#1B2018</code></div><div class="guide-tone" style="--swatch:var(--charcoal-950);--swatch-ink:var(--text-inverse)"><strong>950</strong><code>#0D120A</code></div></div></div><div class="stack stack-tight"><h3 class="type-subsection">Forest</h3><p class="type-small text-secondary">깊은 면은 950, 긍정 상태는 중명도 500을 사용. 초록의 색감을 유지.</p><div class="guide-ramp" role="group" aria-label="forest 명도 단계"><div class="guide-tone" style="--swatch:var(--forest-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F1F6F2</code></div><div class="guide-tone" style="--swatch:var(--forest-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#E1ECE4</code></div><div class="guide-tone" style="--swatch:var(--forest-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#C4D9CB</code></div><div class="guide-tone" style="--swatch:var(--forest-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#A0BDA9</code></div><div class="guide-tone" style="--swatch:var(--forest-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#769D81</code></div><div class="guide-tone" style="--swatch:var(--forest-500);--swatch-ink:var(--text-inverse)"><strong>500 · 상태 기준</strong><code>#4E805C</code></div><div class="guide-tone" style="--swatch:var(--forest-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#3E684A</code></div><div class="guide-tone" style="--swatch:var(--forest-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#2D5038</code></div><div class="guide-tone" style="--swatch:var(--forest-800);--swatch-ink:var(--text-inverse)"><strong>800</strong><code>#1D3926</code></div><div class="guide-tone" style="--swatch:var(--forest-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#102417</code></div><div class="guide-tone" style="--swatch:var(--forest-950);--swatch-ink:var(--text-inverse)"><strong>950 · 원본</strong><code>#000C00</code></div></div></div><div class="stack stack-tight"><h3 class="type-subsection">Sage</h3><p class="type-small text-secondary">선택·AI 제안·차분한 면. 긍정 상태와 분리.</p><div class="guide-ramp" role="group" aria-label="sage 명도 단계"><div class="guide-tone" style="--swatch:var(--sage-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F2F5F3</code></div><div class="guide-tone" style="--swatch:var(--sage-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#E7ECE9</code></div><div class="guide-tone" style="--swatch:var(--sage-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#D3DCD6</code></div><div class="guide-tone" style="--swatch:var(--sage-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#B4C2B9</code></div><div class="guide-tone" style="--swatch:var(--sage-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#96A89D</code></div><div class="guide-tone" style="--swatch:var(--sage-500);--swatch-ink:var(--text-strong)"><strong>500 · 원본</strong><code>#818E88</code></div><div class="guide-tone" style="--swatch:var(--sage-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#62756A</code></div><div class="guide-tone" style="--swatch:var(--sage-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#4E6156</code></div><div class="guide-tone" style="--swatch:var(--sage-800);--swatch-ink:var(--text-inverse)"><strong>800</strong><code>#37493F</code></div><div class="guide-tone" style="--swatch:var(--sage-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#203328</code></div><div class="guide-tone" style="--swatch:var(--sage-950);--swatch-ink:var(--text-inverse)"><strong>950</strong><code>#14221A</code></div></div></div><div class="stack stack-tight"><h3 class="type-subsection">White · 표면</h3><p class="type-small text-secondary">0 흰 콘텐츠 면 → 25·50 미세한 층위 → 100 입력 주변 → 200 구분 면. 명도만으로 중요한 상태를 표현하지 않습니다.</p><div class="guide-ramp" role="group" aria-label="white 명도 단계"><div class="guide-tone" style="--swatch:var(--white-0);--swatch-ink:var(--text-strong)"><strong>0 · 원본</strong><code>#FFFFFF</code></div><div class="guide-tone" style="--swatch:var(--white-25);--swatch-ink:var(--text-strong)"><strong>25</strong><code>#FCFCFA</code></div><div class="guide-tone" style="--swatch:var(--white-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F8F9F6</code></div><div class="guide-tone" style="--swatch:var(--white-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#F3F4EF</code></div><div class="guide-tone" style="--swatch:var(--white-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#E8EBE3</code></div></div></div><div class="stack"><h3 class="type-section">기능 상태 팔레트</h3><p class="type-small text-secondary">상태는 긍정·부정 2개입니다. 실제 상태를 나타내는 대표색은 중명도 500입니다. 긍정은 초록으로 인지되는 Forest #4E805C, 부정은 갈색 기운을 줄인 저채도 레드 #AF5C5C입니다. 50은 보조 배경, 600은 작은 상태 글자에만 사용하며, 원색 Forest 950을 긍정 신호로 쓰지 않습니다.</p></div><div class="guide-status-pair"><div class="guide-status-key guide-status-success"><span class="type-small">긍정 · 기준색</span><strong class="type-subsection">Forest Green · 500</strong><code>#4E805C</code><span class="type-small">저장 완료 · 연결 성공 · 확정</span></div><div class="guide-status-key guide-status-danger"><span class="type-small">부정 · 기준색</span><strong class="type-subsection">Muted Red · 500</strong><code>#AF5C5C</code><span class="type-small">실행 실패 · 입력 오류 · 삭제</span></div></div><div class="stack stack-tight"><div class="cluster cluster-between"><h3 class="type-subsection">긍정 · 완료</h3><span class="badge badge-success">확정·저장 성공·연결 성공</span></div><div class="guide-ramp" role="group" aria-label="forest 명도 단계"><div class="guide-tone" style="--swatch:var(--forest-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#F1F6F2</code></div><div class="guide-tone" style="--swatch:var(--forest-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#E1ECE4</code></div><div class="guide-tone" style="--swatch:var(--forest-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#C4D9CB</code></div><div class="guide-tone" style="--swatch:var(--forest-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#A0BDA9</code></div><div class="guide-tone" style="--swatch:var(--forest-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#769D81</code></div><div class="guide-tone" style="--swatch:var(--forest-500);--swatch-ink:var(--text-inverse)"><strong>500 · 상태 기준</strong><code>#4E805C</code></div><div class="guide-tone" style="--swatch:var(--forest-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#3E684A</code></div><div class="guide-tone" style="--swatch:var(--forest-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#2D5038</code></div><div class="guide-tone" style="--swatch:var(--forest-800);--swatch-ink:var(--text-inverse)"><strong>800</strong><code>#1D3926</code></div><div class="guide-tone" style="--swatch:var(--forest-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#102417</code></div><div class="guide-tone" style="--swatch:var(--forest-950);--swatch-ink:var(--text-inverse)"><strong>950 · 원본</strong><code>#000C00</code></div></div></div><div class="stack stack-tight"><div class="cluster cluster-between"><h3 class="type-subsection">부정 · 오류</h3><span class="badge badge-danger">실행 실패·입력 오류·삭제</span></div><div class="guide-ramp" role="group" aria-label="negative 명도 단계"><div class="guide-tone" style="--swatch:var(--negative-50);--swatch-ink:var(--text-strong)"><strong>50</strong><code>#FAF3F3</code></div><div class="guide-tone" style="--swatch:var(--negative-100);--swatch-ink:var(--text-strong)"><strong>100</strong><code>#F1E2E2</code></div><div class="guide-tone" style="--swatch:var(--negative-200);--swatch-ink:var(--text-strong)"><strong>200</strong><code>#E4C6C6</code></div><div class="guide-tone" style="--swatch:var(--negative-300);--swatch-ink:var(--text-strong)"><strong>300</strong><code>#D4A1A1</code></div><div class="guide-tone" style="--swatch:var(--negative-400);--swatch-ink:var(--text-strong)"><strong>400</strong><code>#C47E7E</code></div><div class="guide-tone" style="--swatch:var(--negative-500);--swatch-ink:var(--text-inverse)"><strong>500 · 상태 기준</strong><code>#AF5C5C</code></div><div class="guide-tone" style="--swatch:var(--negative-600);--swatch-ink:var(--text-inverse)"><strong>600</strong><code>#914A4A</code></div><div class="guide-tone" style="--swatch:var(--negative-700);--swatch-ink:var(--text-inverse)"><strong>700</strong><code>#753A3A</code></div><div class="guide-tone" style="--swatch:var(--negative-800);--swatch-ink:var(--text-inverse)"><strong>800</strong><code>#5C2D2D</code></div><div class="guide-tone" style="--swatch:var(--negative-900);--swatch-ink:var(--text-inverse)"><strong>900</strong><code>#442121</code></div><div class="guide-tone" style="--swatch:var(--negative-950);--swatch-ink:var(--text-inverse)"><strong>950</strong><code>#2B1212</code></div></div></div><div class="table-scroll"><table class="table "><thead><tr><th>의미</th><th>기존 톤 · CSS</th><th>서비스 내 적용</th></tr></thead><tbody><tr><td>긍정 · Forest</td><td><code>--status-success-*</code></td><td>확정 완료, 저장·연결·발행 성공. 중명도 Forest 500을 기준으로 사용.</td></tr><tr><td>부정 · Muted Red</td><td><code>--status-danger-*</code></td><td>실행 실패, 입력 오류, 삭제. 갈색으로 보이지 않는 저채도 레드 500을 사용.</td></tr><tr><td>보완·마감 안내 · Brown</td><td><code>--feedback-attention-*</code></td><td>필수 정보 보완, 마감 임박. 안내 문구와 해결 행동을 함께 표시.</td></tr><tr><td>대기·진행 안내 · Sage</td><td><code>--feedback-pending-*</code></td><td>승인 대기, 예약됨, 처리 중. 실행 완료와 구분.</td></tr><tr><td>중립 · Charcoal</td><td><code>--status-neutral-*</code></td><td>작성 중, 일시 중지, 연결 전. 기본 라벨로 표시.</td></tr><tr><td>생성 출처 · Sage</td><td><code>--status-ai-*</code></td><td>AI 제안은 결과의 성공 여부가 아닌 출처 정보.</td></tr></tbody></table></div><p class="notice notice-ai">긍정·부정 신호에는 500 대표색을 우선 사용합니다. 극단적으로 밝은 색이나 검정에 가까운 색을 상태 대표색으로 쓰지 않습니다. 황색·파랑 계열은 추가하지 않습니다. 보완·대기·진행은 기존 Brown·Sage와 문구로 구분합니다. 개발 시 --status-success-* / --status-danger-*와 안내용 --feedback-* 의미 토큰을 사용합니다.</p></div><div class="stack" style="--stack-gap:var(--space-6)"><div class="table-scroll"><table class="table "><thead><tr><th>역할</th><th>CSS 변수</th><th>적용 기준</th></tr></thead><tbody><tr><td>앱 배경 / 콘텐츠 면</td><td><code>--surface-app / --surface-default</code></td><td>배경은 따뜻한 무채색, 입력·문서·데이터 면은 흰색</td></tr><tr><td>본문 / 보조 설명</td><td><code>--text-primary / --text-secondary</code></td><td>차콜 본문과 충분한 명도의 보조 텍스트</td></tr><tr><td>주요 행동</td><td><code>--action-primary</code></td><td>한 작업 영역의 핵심 CTA는 차콜 버튼 1개를 우선</td></tr><tr><td>브랜드 강조</td><td><code>--action-accent / --surface-brand-soft</code></td><td>브라운은 제한적으로 강조. 모든 카드·버튼에 반복하지 않음</td></tr><tr><td>선택 / AI</td><td><code>--surface-selected / --status-ai-bg</code></td><td>세이지의 밝은 파생색과 어두운 글자. AI에 별도 보라색을 추가하지 않음</td></tr><tr><td>상태</td><td><code>--status-*-text / --status-*-bg / --status-*-solid</code></td><td>긍정은 중명도 Forest 500, 부정은 저채도 Red 500. 보완·대기는 기존 Brown·Sage와 라벨로 표시</td></tr><tr><td>경계 / 입력</td><td><code>--border-default / --border-control</code></td><td>장식 구분선은 얇고 옅게, 입력 경계는 더 선명하게</td></tr><tr><td>포커스</td><td><code>--focus-outline</code></td><td>브라운 2px + 3px offset. 키보드 포커스 삭제 금지</td></tr></tbody></table></div><p class="notice">#818E88 위에 작은 흰 글씨를 얹지 않습니다. 세이지 면에는 Forest 텍스트를 쓰고, 그라데이션은 브랜드 표현 구간에만 사용합니다.</p></div></div></section><section class="guide-section" id="type"><div class="guide-section-head"><div><p class="guide-kicker">02</p><h2 class="type-section">SUITE 폰트</h2><p>크기·행간·굵기·자간을 화면 역할별로 고정합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="card"><div class="guide-type-row"><div class="guide-type-meta"><strong>대표 메시지</strong><br>32px / 40px · 600<br><code>.type-display</code></div><div class="type-display">작품의 가치를 더 깊이</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>페이지 제목</strong><br>28px / 36px · 700<br><code>.type-page</code></div><div class="type-page">오늘의 작업</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>섹션 제목</strong><br>24px / 32px · 600<br><code>.type-section</code></div><div class="type-section">브랜드 문서</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>하위 제목</strong><br>20px / 28px · 600<br><code>.type-subsection</code></div><div class="type-subsection">다음으로 준비할 일</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>카드 제목</strong><br>16px / 24px · 600<br><code>.type-title</code></div><div class="type-title">칠보 팔찌를 소개하는 글</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>본문</strong><br>16px / 26px · 400<br><code>.type-body</code></div><div class="type-body">작가님의 이야기와 작품 정보를 바탕으로 소개글을 준비합니다.</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>버튼·메뉴·입력</strong><br>14px / 22px · 500<br><code>.type-ui</code></div><div class="type-ui">시안을 선택하고 다음으로</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>보조 설명</strong><br>13px / 20px · 400<br><code>.type-small</code></div><div class="type-small">저장한 자료는 다음 작업에서도 이어서 사용합니다.</div></div><div class="guide-type-row"><div class="guide-type-meta"><strong>라벨·메타 정보</strong><br>12px / 18px · 500<br><code>.type-caption</code></div><div class="type-caption">작성 중 · 마지막 저장 오후 2:30</div></div></div><div class="guide-rule-grid"><div class="guide-rule"><h3 class="type-title">기본 글꼴</h3><p class="type-small text-secondary">모든 UI에 SUITE. 본문 400, UI 500, 제목 600~700. 800·900은 예외적인 표지 강조에만 사용.</p></div><div class="guide-rule"><h3 class="type-title">자간</h3><p class="type-small text-secondary">본문 −0.01em / 제목 −0.02em / 짧은 라벨 0. 단어가 붙을 정도의 고정 음수 자간은 사용하지 않음.</p></div><div class="guide-rule"><h3 class="type-title">숫자·확대</h3><p class="type-small text-secondary">지표는 tabular-nums. 루트 16px 기준 rem을 사용하고 브라우저 확대를 허용. 모바일 입력은 16px.</p></div></div><p class="notice">SUITE 정적 7개 굵기의 @font-face를 정의했습니다. 현재 패키지는 설치된 SUITE 또는 공식 WOFF2 CDN을 사용하며, 업로드된 OTF 바이너리는 패키지에 내장되지 않았습니다. 오프라인 배포 시 OTF/WOFF2를 self-host한 뒤 src만 교체하면 됩니다.</p></div></section><section class="guide-section" id="radius"><div class="guide-section-head"><div><p class="guide-kicker">03</p><h2 class="type-section">Radius</h2><p>작은 조작 요소와 큰 컨테이너의 둥글림을 구분합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="card"><div class="guide-radius-grid"><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-none)"></div><strong>0px</strong><span>드로어·모바일 전체 화면</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-4)"></div><strong>4px</strong><span>태그·툴팁</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-6)"></div><strong>6px</strong><span>버튼·입력·탭</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-8)"></div><strong>8px</strong><span>내부 카드·미디어</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-12)"></div><strong>12px</strong><span>기본 카드</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-16)"></div><strong>16px</strong><span>벤토·데스크톱 모달</span></div><div class="guide-radius-sample"><div class="guide-radius-box" style="--sample-radius:var(--radius-full)"></div><strong>full</strong><span>아바타·진행 막대</span></div></div></div><div class="table-scroll"><table class="table "><thead><tr><th>요소</th><th>규칙</th><th>중첩·예외</th></tr></thead><tbody><tr><td>버튼·입력</td><td>6px 고정</td><td>버튼을 전부 pill 형태로 만들지 않음</td></tr><tr><td>벤토 / 카드 / 내부 카드</td><td>16px / 12px / 8px</td><td>카드 안의 프리뷰·내부 컨테이너는 바깥보다 작게</td></tr><tr><td>모달</td><td>데스크톱 16px</td><td>767px 이하에서 전체 화면·0px</td></tr><tr><td>드로어</td><td>0px</td><td>화면 가장자리에 붙는 면. 모달처럼 둥근 독립 카드로 표현하지 않음</td></tr><tr><td>로고·심벌</td><td>원본 SVG 보존</td><td>별도 radius나 square crop을 적용하지 않음</td></tr></tbody></table></div></div></section><section class="guide-section" id="spacing"><div class="guide-section-head"><div><p class="guide-kicker">04</p><h2 class="type-section">Margin · Padding · Gap</h2><p>4px 스케일과 간격 소유자를 정해 겹치는 여백을 막습니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="grid"><div class="card span-6"><h3 class="type-title">4px 기준 간격 스케일</h3><div class="guide-spacing"><div class="guide-space-row"><code>--space-1</code><span class="guide-space-bar" style="--sample-space:var(--space-1)"></span><span>4px</span></div><div class="guide-space-row"><code>--space-2</code><span class="guide-space-bar" style="--sample-space:var(--space-2)"></span><span>8px</span></div><div class="guide-space-row"><code>--space-3</code><span class="guide-space-bar" style="--sample-space:var(--space-3)"></span><span>12px</span></div><div class="guide-space-row"><code>--space-4</code><span class="guide-space-bar" style="--sample-space:var(--space-4)"></span><span>16px</span></div><div class="guide-space-row"><code>--space-5</code><span class="guide-space-bar" style="--sample-space:var(--space-5)"></span><span>20px</span></div><div class="guide-space-row"><code>--space-6</code><span class="guide-space-bar" style="--sample-space:var(--space-6)"></span><span>24px</span></div><div class="guide-space-row"><code>--space-8</code><span class="guide-space-bar" style="--sample-space:var(--space-8)"></span><span>32px</span></div><div class="guide-space-row"><code>--space-10</code><span class="guide-space-bar" style="--sample-space:var(--space-10)"></span><span>40px</span></div><div class="guide-space-row"><code>--space-12</code><span class="guide-space-bar" style="--sample-space:var(--space-12)"></span><span>48px</span></div><div class="guide-space-row"><code>--space-16</code><span class="guide-space-bar" style="--sample-space:var(--space-16)"></span><span>64px</span></div><div class="guide-space-row"><code>--space-20</code><span class="guide-space-bar" style="--sample-space:var(--space-20)"></span><span>80px</span></div><div class="guide-space-row"><code>--space-24</code><span class="guide-space-bar" style="--sample-space:var(--space-24)"></span><span>96px</span></div></div></div><div class="span-6 stack"><div class="guide-measure"><div class="card"><div><h3 class="card-title">카드 안쪽 24px</h3><p class="card-description">제목과 설명은 6px, 내용 그룹은 20px.</p></div><div class="field"><label class="field-label" for="sample-space-input">입력 라벨</label><input class="input" id="sample-space-input" placeholder="라벨과 입력 사이 8px"></div><div class="cluster"><button class="btn btn-secondary" type="button">이전</button><button class="btn btn-primary" type="button">저장하기</button></div></div></div><p class="notice">margin은 무조건 더하는 값이 아닙니다. 같은 묶음은 부모 gap으로 제어하고, 자식의 기본 margin은 0으로 둡니다. .stack과 .flow-prose를 같은 묶음에 중복 적용하지 않습니다.</p></div></div><div class="table-scroll"><table class="table "><thead><tr><th>관계</th><th>데스크톱</th><th>모바일</th><th>CSS 기준</th></tr></thead><tbody><tr><td>페이지 안쪽</td><td>32px</td><td>16px</td><td><code>--layout-page-inset</code></td></tr><tr><td>큰 섹션 사이</td><td>32px</td><td>24px</td><td><code>--section-gap</code></td></tr><tr><td>카드 안쪽</td><td>24px</td><td>16px</td><td><code>--card-inset</code></td></tr><tr><td>폼 필드 사이</td><td>20px</td><td>20px</td><td><code>--field-gap</code></td></tr><tr><td>라벨 → 입력</td><td>8px</td><td>8px</td><td><code>--label-gap</code></td></tr><tr><td>짧은 도움말</td><td>6px</td><td>6px</td><td><code>--helper-gap</code></td></tr><tr><td>버튼 사이</td><td>12px</td><td>12px</td><td><code>--action-gap</code></td></tr><tr><td>열 사이</td><td>24px</td><td>16px</td><td><code>--layout-grid-gap</code></td></tr><tr><td>테두리 / 정밀 조정</td><td>1px / 2px</td><td>동일</td><td>4px 배수에서 제외되는 명시적 예외</td></tr></tbody></table></div></div></section><section class="guide-section" id="layout"><div class="guide-section-head"><div><p class="guide-kicker">05</p><h2 class="type-section">화면 비율 · 그리드 · 반응형</h2><p>화면은 유동적으로, 내비게이션과 편집 도구는 정해진 조건으로 전환합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="card"><div class="cluster cluster-between"><h3 class="type-title">데스크톱 12열 그리드</h3><span class="badge">컨테이너 최대 1440px · padding 포함</span></div><div class="guide-grid-demo"><div class="guide-grid-cell">1</div><div class="guide-grid-cell">2</div><div class="guide-grid-cell">3</div><div class="guide-grid-cell">4</div><div class="guide-grid-cell">5</div><div class="guide-grid-cell">6</div><div class="guide-grid-cell">7</div><div class="guide-grid-cell">8</div><div class="guide-grid-cell">9</div><div class="guide-grid-cell">10</div><div class="guide-grid-cell">11</div><div class="guide-grid-cell">12</div></div></div><div class="table-scroll"><table class="table guide-layout-table"><thead><tr><th>화면 폭</th><th>그리드</th><th>GNB</th><th>상단</th><th>좌우 padding</th><th>열 gap</th><th>카드</th><th>편집 도구</th></tr></thead><tbody><tr><td>1280px 이상</td><td>12열</td><td>240px</td><td>72px</td><td>32px</td><td>24px</td><td>3열 / KPI 4열</td><td>320</td></tr><tr><td>1024–1279px</td><td>12열</td><td>208px</td><td>72px</td><td>24px</td><td>20px</td><td>2열 / KPI 4열</td><td>drawer</td></tr><tr><td>768–1023px</td><td>8열</td><td>사이드바 없음</td><td>64px</td><td>24px</td><td>20px</td><td>2열 / KPI 4열</td><td>drawer</td></tr><tr><td>0–767px</td><td>4열</td><td>사이드바 없음</td><td>64px</td><td>16px</td><td>16px</td><td>1열 / KPI 2열</td><td>full-screen drawer</td></tr></tbody></table></div><div class="guide-rule-grid"><div class="guide-rule"><h3 class="type-title">기준 화면</h3><p class="type-small text-secondary">1440×900을 기본 검토 크기로 사용. 1920×1080과 390×844에서도 확인. 앱 전체에 16:9 고정 비율을 걸지 않음.</p></div><div class="guide-rule"><h3 class="type-title">본문·입력 폭</h3><p class="type-small text-secondary">페이지 컨테이너 최대 1440px. 읽기 본문 704px, 문답 내용 960px, 인증 폼 내용 480px. 바깥 padding은 별도.</p></div><div class="guide-rule"><h3 class="type-title">영역 비율</h3><p class="type-small text-secondary">홈은 주요 업무 6열과 보조 카드 3+3열의 벤토. 편집기는 가변 본문(min 480px) + 도구 320px. 비교 후보는 동일 폭.</p></div><div class="guide-rule"><h3 class="type-title">반응형 내비게이션</h3><p class="type-small text-secondary">1024px부터 왼쪽 GNB. 1023px 이하에서는 5개 하단 탭 72px + safe area. 본문이 하단 탭에 가려지지 않게 공간 확보.</p></div><div class="guide-rule"><h3 class="type-title">가로·세로 스크롤</h3><p class="type-small text-secondary">세로는 내용에 따라 자연스럽게 스크롤. 가로 스크롤은 표·비교 자료의 내부에만 허용. 페이지 전체의 가로 넘침 금지.</p></div><div class="guide-rule"><h3 class="type-title">도구 레일 전환</h3><p class="type-small text-secondary">1280px 미만에서 오른쪽 도구 레일은 버튼으로 여는 drawer로 전환. 화면 폭이 줄어도 편집 본문을 과도하게 압축하지 않음.</p></div></div><div class="guide-code"><pre><code>pageBox = min(viewportWidth - sidebarWidth, 1440px)
+contentWidth = pageBox - 2 × pagePadding
+columnWidth = (contentWidth - (columns - 1) × columnGap) / columns</code></pre></div><div class="table-scroll"><table class="table "><thead><tr><th>viewport</th><th>페이지 box</th><th>실제 콘텐츠 폭</th><th>열 수</th><th>1열 폭</th></tr></thead><tbody><tr><td>1920px</td><td>1440px</td><td>1376px</td><td>12열</td><td>92.67px</td></tr><tr><td>1440px</td><td>1200px</td><td>1136px</td><td>12열</td><td>72.67px</td></tr><tr><td>1152px</td><td>944px</td><td>896px</td><td>12열</td><td>56.33px</td></tr><tr><td>834px</td><td>834px</td><td>786px</td><td>8열</td><td>80.75px</td></tr><tr><td>390px</td><td>390px</td><td>358px</td><td>4열</td><td>77.50px</td></tr></tbody></table></div></div></section><section class="guide-section" id="bento"><div class="guide-section-head"><div><p class="guide-kicker">06</p><h2 class="type-section">벤토 그리드 · 콘텐츠 적합성</h2><p>서비스 개요는 벤토로, 문답·편집·비교는 과업에 맞는 연속 영역으로 구성합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="stack"><div class="table-scroll"><table class="table "><thead><tr><th>영역</th><th>구조</th><th>콘텐츠 기준</th></tr></thead><tbody><tr><td>홈</td><td>벤토 기본형</td><td>할 일 6열×2행, 목표·일정·채널·소식 각 3열. 모바일은 할 일부터 세로 배치.</td></tr><tr><td>브랜드</td><td>개요만 벤토</td><td>문서·디자인 시스템·최근 이력 진입을 카드로. 초기 문답은 단계형 유지.</td></tr><tr><td>작업</td><td>목록 요약만 벤토</td><td>작성·편집은 넓은 작업실. 승인 목록·캘린더·내보내기는 연속 영역 유지.</td></tr><tr><td>성장</td><td>지표·기회 개요 벤토</td><td>분석 요약과 지원사업을 묶고, 상세 데이터·문서는 전체 폭으로.</td></tr><tr><td>자산함</td><td>요약 + 정렬 갤러리</td><td>상품·사진·완성 결과물 묶음은 벤토. 개별 사진은 동일 비율 그리드.</td></tr><tr><td>시안·사진 비교</td><td>균등 비교 유지</td><td>AI 후보 2~3개를 같은 크기·같은 조건으로 비교. 선택·검수 순서 보존.</td></tr></tbody></table></div><div class="table-scroll"><table class="table "><thead><tr><th>뷰포트</th><th>그리드 · Gap</th><th>홈 배치</th><th>카드 규칙</th></tr></thead><tbody><tr><td>1280px 이상</td><td>12열 · 24px</td><td>할 일 6 / 보조 3+3 · 2행</td><td>바깥 radius 16px · 안쪽 24px</td></tr><tr><td>1024–1279px</td><td>12열 · 20px</td><td>할 일 6 / 목표·일정 6 · 하단 6+6</td><td>안쪽 20px</td></tr><tr><td>768–1023px</td><td>8열 · 20px</td><td>할 일 8 / 보조 4+4</td><td>시각 순서와 읽기 순서 동일</td></tr><tr><td>767px 이하</td><td>4열 · 16px</td><td>모든 본문 카드 4열 세로</td><td>안쪽 16px · 짧은 숫자 지표만 2열 허용</td></tr></tbody></table></div><div class="guide-code"><pre><code>&lt;div class=&quot;bento-grid bento-home&quot;&gt;
+  &lt;section class=&quot;bento-tile bento-tasks&quot;&gt;지금 할 일&lt;/section&gt;
+  &lt;section class=&quot;bento-tile bento-goal bento-tile-inverse&quot;&gt;목표와 성과&lt;/section&gt;
+  &lt;section class=&quot;bento-tile bento-schedule&quot;&gt;다가오는 일정&lt;/section&gt;
+  &lt;section class=&quot;bento-tile bento-channel bento-tile-sage&quot;&gt;채널 혜택&lt;/section&gt;
+  &lt;section class=&quot;bento-tile bento-news bento-tile-brown&quot;&gt;소식과 마감&lt;/section&gt;
+&lt;/div&gt;</code></pre></div><p class="notice">카드 높이는 콘텐츠에 맞춰 늘어납니다. 필수 안내·마감·작업명에 말줄임이나 고정 높이를 적용하지 않습니다. grid-auto-flow: dense와 CSS order로 빈 공간을 채우면 키보드 이동과 읽는 순서가 어긋나므로 사용하지 않습니다. 전체 플로우의 질문·검토·승인 순서는 그대로 유지합니다.</p></div></div></section><section class="guide-section" id="ratios"><div class="guide-section-head"><div><p class="guide-kicker">07</p><h2 class="type-section">이미지 · 콘텐츠 비율</h2><p>제품을 자르지 않고 실제 판형과 원본 비율을 유지합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="card"><div class="guide-ratios"><div class="guide-ratio-card"><div class="media-frame media-product"><span class="type-subsection">1:1</span></div><strong class="type-ui">상품 사진</strong><small>object-fit: contain</small></div><div class="guide-ratio-card"><div class="media-frame media-reference"><span class="type-subsection">4:3</span></div><strong class="type-ui">참고·무드 이미지</strong><small>원본 확인은 contain</small></div><div class="guide-ratio-card"><div class="media-frame media-landscape"><span class="type-subsection">16:10</span></div><strong class="type-ui">사진 작업 미리보기</strong><small>원본/합성 비교는 contain</small></div><div class="guide-ratio-card"><div class="media-frame media-story"><span class="type-subsection">9:16</span></div><strong class="type-ui">스토리·릴스 판형</strong><small>최종 콘텐츠 비율 유지</small></div></div></div><div class="table-scroll"><table class="table "><thead><tr><th>대상</th><th>비율·처리</th><th>규칙</th></tr></thead><tbody><tr><td>실제 제품·공예 사진</td><td>1:1 · contain</td><td>형태·문양·비율이 잘리지 않게 표시. 합성도 원본 비교 검수 가능해야 함</td></tr><tr><td>배경·참고 이미지</td><td>4:3 · 기본 contain</td><td>분위기 썸네일만 명시적으로 media-cover 허용</td></tr><tr><td>사진 작업 영역</td><td>16:10 · contain</td><td>후보 2~3개 비교, 원본으로 돌아가는 경로 유지</td></tr><tr><td>SNS</td><td>피드 1:1 / 스토리·릴스 9:16</td><td>채널 판형은 프리뷰·내보내기에서도 동일</td></tr><tr><td>지표 차트</td><td>2:1</td><td>설명·범례·수치 라벨은 차트 밖에서 자연스럽게 줄바꿈</td></tr><tr><td>로고·심벌</td><td>원본 viewBox</td><td>원본 비율 유지. 내부 패스·각·두께를 CSS로 변형하지 않음</td></tr></tbody></table></div></div></section><section class="guide-section" id="components"><div class="guide-section-head"><div><p class="guide-kicker">08</p><h2 class="type-section">공통 UI 크기 · 상태</h2><p>서로 다른 화면에서도 같은 의미는 같은 형태로 표시합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="grid"><div class="card span-6"><h3 class="type-title">행동 우선순위</h3><div class="cluster"><button class="btn btn-primary" type="button" data-toast="주요 행동 버튼의 스타일입니다.">확정하고 저장</button><button class="btn btn-secondary" type="button">직접 수정</button><button class="btn btn-quiet" type="button">나중에</button></div><div class="cluster"><button class="btn btn-accent" type="button">브랜드 기준 적용</button><button class="btn btn-secondary" type="button" disabled>저장 완료</button></div><p class="type-small text-secondary">기본 44px · 보조 소형 36px · 모바일 기본 48px. 주요 CTA를 같은 영역에서 반복하지 않습니다.</p></div><div class="card span-6"><h3 class="type-title">입력·오류·도움말</h3><div class="form-grid"><div class="field"><label class="field-label" for="sample-name">작품 이름</label><input class="input" id="sample-name" value="칠보 고양이 팔찌"><p class="field-help">상품 상세의 기준 정보와 연결됩니다.</p></div><div class="field"><label class="field-label" for="sample-price">판매 가격</label><input class="input" id="sample-price" aria-invalid="true" aria-describedby="sample-price-error" placeholder="가격 입력"><p class="field-error" id="sample-price-error">판매 가격을 입력해 주세요.</p></div></div></div><div class="card span-6"><h3 class="type-title">상태는 글자와 함께</h3><div class="cluster"><span class="badge">작성 중</span><span class="badge badge-pending">승인 대기</span><span class="badge badge-success">확정</span><span class="badge badge-attention">보완 필요</span><span class="badge badge-danger">실행 실패</span><span class="badge badge-ai">AI 제안</span></div><p class="type-small text-secondary">‘저장·확정·예약·실행 성공’은 서로 다른 상태입니다. 색상만으로 상태를 구분하지 않습니다.</p></div><div class="card span-6"><h3 class="type-title">단계·진행</h3><div class="stepper"><span class="step"><span class="step-index">1</span>자료</span><span class="step" aria-current="step"><span class="step-index">2</span>시안 선택</span><span class="step"><span class="step-index">3</span>검토·확정</span></div><div class="progress" role="progressbar" aria-label="준비 진행" aria-valuenow="45" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="--progress:45%"></div></div><div class="state-loading"><span class="loading-mark" aria-hidden="true"></span>입력 내용은 유지하고 결과를 기다립니다.</div></div></div><div class="candidate-grid"><article class="candidate" data-selected="true"><div class="media-frame media-product"><span class="type-small text-secondary">시안 1</span></div><h3 class="type-title">차분한 소개</h3><p class="type-small text-secondary">형태와 재료를 먼저 보여주는 구성</p><button class="btn btn-primary" type="button">선택됨</button></article><article class="candidate" data-selected="false"><div class="media-frame media-product"><span class="type-small text-secondary">시안 2</span></div><h3 class="type-title">제작 이야기</h3><p class="type-small text-secondary">공정과 작가의 이야기를 연결하는 구성</p><button class="btn btn-secondary" type="button">이 시안 선택</button></article><article class="candidate" data-selected="false"><div class="media-frame media-product"><span class="type-small text-secondary">시안 3</span></div><h3 class="type-title">쓰임과 선물</h3><p class="type-small text-secondary">사용 맥락과 선택 이유를 보여주는 구성</p><button class="btn btn-secondary" type="button">이 시안 선택</button></article></div><div class="table-scroll"><table class="table "><thead><tr><th>요소</th><th>크기·간격</th><th>상태</th></tr></thead><tbody><tr><td>입력·선택</td><td>기본 44px / 좌우 16px / radius 6px</td><td>기본·focus·오류·disabled</td></tr><tr><td>버튼</td><td>44px / 작은 버튼 36px / 모바일 48px</td><td>기본·hover·active·focus·disabled</td></tr><tr><td>리스트·표</td><td>기본 최소 56px, 내용 길면 확장</td><td>선택·hover·보완·완료를 라벨로 표시</td></tr><tr><td>아이콘</td><td>16 / 20 / 24px, stroke 1.5</td><td>클릭 가능한 아이콘의 영역은 최소 44px</td></tr><tr><td>카드</td><td>기본 padding 24px / radius 12px · 벤토 16px</td><td>기본 border, 선택은 2px 효과, 일반 카드 shadow 없음</td></tr><tr><td>비교·검토</td><td>데스크톱 3열 → 모바일 세로 1열</td><td>동일 폭·하단 버튼 정렬. 선택·원본·AI 제안을 구분하고 사용자 승인 유지</td></tr><tr><td>버튼 정렬</td><td>44px 기본 · 36px 소형 · 카드 안에서는 동일 높이</td><td>본문 길이가 달라도 후보 버튼은 카드 하단 정렬. 그룹은 card-actions 사용</td></tr><tr><td>단계 표시</td><td>24px 원형 번호 · 높이 32px 이상</td><td>번호 수축 방지·가운데 정렬. 좁은 폭에서는 단계 단위 줄바꿈</td></tr></tbody></table></div></div></section><section class="guide-section" id="overlays"><div class="guide-section-head"><div><p class="guide-kicker">09</p><h2 class="type-section">모달 · 드로어 · 레이어</h2><p>내용이 길어져도 확인·수정·닫기와 하단 행동이 보이도록 합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="table-scroll"><table class="table "><thead><tr><th>용도</th><th>데스크톱</th><th>모바일</th></tr></thead><tbody><tr><td>일반 모달</td><td>480px / radius 16px / padding 32px</td><td>전체 화면 / radius 0 / padding 24px</td></tr><tr><td>넓은 모달</td><td>720px</td><td>전체 화면</td></tr><tr><td>3안 비교 모달</td><td>1080px</td><td>세로 목록·전체 화면</td></tr><tr><td>드로어</td><td>420px / 화면 가장자리에 부착 / radius 0</td><td>전체 폭</td></tr><tr><td>높이</td><td>viewport − 48px 이내 / 내부 스크롤</td><td>100dvh / 내용 스크롤·하단 행동 고정</td></tr><tr><td>레이어</td><td>dropdown 20 / sticky 30 / scrim 40 / drawer 50 / dialog 60 / toast 70</td><td>safe area와 하단 GNB 가림 방지</td></tr><tr><td>모션</td><td>120ms 빠른 피드백 / 180ms 기본 / 240ms 패널</td><td>reduced-motion에서 애니메이션 최소화</td></tr></tbody></table></div><div class="cluster"><button class="btn btn-secondary" type="button" data-open="demo-dialog">일반 모달 보기</button><button class="btn btn-secondary" type="button" data-open="demo-drawer">드로어 보기</button></div><p class="notice">포커스 이동·가두기, ESC 닫기, 배경 스크롤 잠금, 이전 트리거로 복귀는 앱 동작에서 구현합니다. 아래 예시는 브라우저의 native dialog를 사용해 모양을 확인합니다.</p></div></section><section class="guide-section" id="contrast"><div class="guide-section-head"><div><p class="guide-kicker">10</p><h2 class="type-section">명암비 · 포커스</h2><p>선택한 텍스트·상태·입력 경계를 실제 색상 값으로 계산했습니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="table-scroll"><table class="table "><thead><tr><th>역할</th><th>글자·선 / 배경</th><th>명암비</th><th>기준</th></tr></thead><tbody><tr><td>본문</td><td><code>--text-primary<br>--surface-default</code></td><td>13.25:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>보조 설명</td><td><code>--text-secondary<br>--surface-default</code></td><td>6.01:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>플레이스홀더</td><td><code>--text-placeholder<br>--surface-default</code></td><td>6.01:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>주 버튼</td><td><code>--action-primary-text<br>--action-primary</code></td><td>13.25:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>브라운 버튼</td><td><code>--action-accent-text<br>--action-accent</code></td><td>7.61:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>선택 메뉴</td><td><code>--nav-selected-text<br>--nav-selected</code></td><td>14.23:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>사이드바 보조 메뉴</td><td><code>--nav-text-muted<br>--nav-bg</code></td><td>9.45:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>성공 상태</td><td><code>--status-success-text<br>--status-success-bg</code></td><td>5.85:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>보완 안내 · Brown</td><td><code>--feedback-attention-text<br>--feedback-attention-bg</code></td><td>10.58:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>오류 상태</td><td><code>--status-danger-text<br>--status-danger-bg</code></td><td>5.84:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>AI 상태</td><td><code>--status-ai-text<br>--status-ai-bg</code></td><td>8.03:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>입력 테두리</td><td><code>--border-control<br>--surface-default</code></td><td>3.84:1</td><td>3:1 이상 · 충족</td></tr><tr><td>포커스 테두리</td><td><code>--border-focus<br>--surface-default</code></td><td>7.61:1</td><td>3:1 이상 · 충족</td></tr><tr><td>대기 안내 · Sage</td><td><code>--feedback-pending-text<br>--feedback-pending-bg</code></td><td>8.75:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>success 강조 버튼</td><td><code>--status-success-on-solid<br>--status-success-solid</code></td><td>4.60:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>success 아이콘</td><td><code>--status-success-icon<br>--status-success-bg</code></td><td>4.21:1</td><td>3:1 이상 · 충족</td></tr><tr><td>danger 강조 버튼</td><td><code>--status-danger-on-solid<br>--status-danger-solid</code></td><td>4.66:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>danger 아이콘</td><td><code>--status-danger-icon<br>--status-danger-bg</code></td><td>4.25:1</td><td>3:1 이상 · 충족</td></tr><tr><td>긍정 대표색 / 흰색</td><td><code>--status-success-solid<br>--surface-default</code></td><td>4.60:1</td><td>3:1 이상 · 충족</td></tr><tr><td>부정 대표색 / 흰색</td><td><code>--status-danger-solid<br>--surface-default</code></td><td>4.66:1</td><td>3:1 이상 · 충족</td></tr><tr><td>깊은 목표 카드</td><td><code>--text-inverse<br>--surface-inverse</code></td><td>13.25:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>벤토 세이지 본문</td><td><code>--text-primary<br>--sage-50</code></td><td>12.07:1</td><td>4.5:1 이상 · 충족</td></tr><tr><td>벤토 브라운 보조</td><td><code>--text-secondary<br>--surface-brand-soft</code></td><td>5.30:1</td><td>4.5:1 이상 · 충족</td></tr></tbody></table></div><p class="notice">정상 텍스트는 4.5:1, 활성 입력 경계·포커스는 3:1을 기준으로 색 조합을 계산했습니다. disabled와 장식 구분선은 기능 텍스트·입력 경계와 구분합니다.</p></div></section><section class="guide-section" id="flows"><div class="guide-section-head"><div><p class="guide-kicker">11</p><h2 class="type-section">플로우별 스타일 적용</h2><p>스타일이 플로우를 바꾸지 않도록 기존 IA의 기능 위치를 유지합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="guide-flow"><div class="guide-rule"><h3 class="type-title">홈</h3><p class="type-small text-secondary">성과·할 일·소식·일정</p></div><div class="guide-rule"><h3 class="type-title">브랜드</h3><p class="type-small text-secondary">문서·디자인·수정과 이력</p></div><div class="guide-rule"><h3 class="type-title">작업</h3><p class="type-small text-secondary">제작·정기 발행·문자·승인·일정·내보내기</p></div><div class="guide-rule"><h3 class="type-title">성장</h3><p class="type-small text-secondary">판매 분석·지원사업·사업 문서</p></div><div class="guide-rule"><h3 class="type-title">자산함</h3><p class="type-small text-secondary">상품·사진·완성 결과물</p></div></div><div class="table-scroll"><table class="table "><thead><tr><th>플로우</th><th>화면</th><th>공통 스타일</th><th>배치 원칙</th></tr></thead><tbody><tr><td>B1·B2</td><td>브랜드 문답·문서</td><td>page-wizard + stepper + candidate-grid</td><td>질문·3안 선택·검토를 단계 안에서 반복. 별도 GNB로 분리하지 않음.</td></tr><tr><td>B3</td><td>디자인 시스템</td><td>form-grid + candidate-grid + media-frame</td><td>컬러·서체·로고·판형·스타일 시트를 한 화면의 항목으로 구성.</td></tr><tr><td>B4</td><td>브랜드 수정·이력</td><td>table + diff-added/removed + dialog-compare</td><td>전후 비교·영향 대상·사용자 승인·이력과 복원.</td></tr><tr><td>C1</td><td>제작 작업실</td><td>layout-workbench + form-grid + sticky-actions</td><td>자료·콘셉트·편집·점검·확정의 순서를 유지.</td></tr><tr><td>C4</td><td>사진 작업실</td><td>layout-workbench + media-landscape + candidate-grid</td><td>가이드·업로드·AI 누끼·AI 합성·원본 비교 검수·저장.</td></tr><tr><td>C2</td><td>내보내기</td><td>dialog-wide + check + form-grid</td><td>유형·버전·규격을 같은 공용 옵션에서 분기.</td></tr><tr><td>C3</td><td>정기 발행·문자·승인·캘린더</td><td>table + badge + calendar-grid + dialog</td><td>동일한 작업 데이터의 목록·승인·일정 보기. 미승인은 발행 보류.</td></tr><tr><td>S1·X3</td><td>채널 연결·요금·충전</td><td>form-grid + notice + dialog</td><td>성공·실패·재시도 상태를 명확히 구분하고 원작업으로 복귀.</td></tr><tr><td>S2·S4</td><td>판매·반응·고객 문의</td><td>bento-grid + table + thread</td><td>수치는 규칙 집계, 의미 해석·답변 초안은 AI. 승인 후 채널 등록.</td></tr><tr><td>G1·S3</td><td>지원사업·행사·문서</td><td>bento-grid overview + page-reading + layout-workbench</td><td>기회 상세 → 홍보·인쇄물·서류 작업으로 맥락을 넘김.</td></tr><tr><td>X2</td><td>운영팀 문의</td><td>thread + textarea + badge</td><td>가입·연결·결제 관련 운영팀 문의는 판매 고객 문의와 구분.</td></tr></tbody></table></div><p class="notice notice-ai">C4 사진 합성은 이미지 AI를 사용하는 기능입니다. 이 스타일시트는 원본·누끼·합성 후보·비교 검수 영역의 모양을 정합니다. AI 호출·파일 저장·외부 채널 실행은 별도 동작이며 CSS가 대신 실행하지 않습니다.</p></div></section><section class="guide-section" id="preview"><div class="guide-section-head"><div><p class="guide-kicker">12</p><h2 class="type-section">레이아웃 확인</h2><p>토큰과 공통 컴포넌트만으로 조립한 화면 구성 예시입니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="guide-preview-toolbar"><div><h3 class="type-title">같은 CSS로 보는 화면 폭</h3><p class="type-caption text-secondary">뷰포트가 달라지면 CSS의 실제 media query가 적용됩니다. 구성 예시이며 서비스 기능 구현본은 아닙니다.</p></div><select class="select" id="preview-size" aria-label="미리보기 화면 크기"><option value="1440,900">1440 × 900 · 기본 데스크톱</option><option value="1920,1080">1920 × 1080 · 넓은 화면</option><option value="1152,900">1152 × 900 · 작은 데스크톱</option><option value="834,1112">834 × 1112 · 태블릿</option><option value="390,844">390 × 844 · 모바일</option></select></div><div class="guide-preview-outer"><div class="guide-preview-holder" id="preview-holder"><iframe class="guide-preview-frame" id="preview-frame" title="DEPTH 공통 CSS 레이아웃 예시" sandbox="allow-same-origin" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;ko&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;&lt;title&gt;DEPTH 레이아웃 기준 예시&lt;/title&gt;&lt;style&gt;/* DEPTH / 01 Typography — SUITE. 2026-11-14.
+ * Official distribution: https://github.com/sun-typeface/SUITE
+ * Webfonts use the official @2 distribution. Local installed SUITE is preferred.
+ * Uploaded OTF files can be self-hosted later by replacing the src URLs only.
+ */
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 300; font-display: swap; src: local(&quot;SUITE Light&quot;), local(&quot;SUITE-Light&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Light.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 400; font-display: swap; src: local(&quot;SUITE Regular&quot;), local(&quot;SUITE-Regular&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Regular.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 500; font-display: swap; src: local(&quot;SUITE Medium&quot;), local(&quot;SUITE-Medium&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Medium.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 600; font-display: swap; src: local(&quot;SUITE SemiBold&quot;), local(&quot;SUITE-SemiBold&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-SemiBold.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 700; font-display: swap; src: local(&quot;SUITE Bold&quot;), local(&quot;SUITE-Bold&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Bold.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 800; font-display: swap; src: local(&quot;SUITE ExtraBold&quot;), local(&quot;SUITE-ExtraBold&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-ExtraBold.woff2&quot;) format(&quot;woff2&quot;); }
+@font-face { font-family: &quot;SUITE&quot;; font-style: normal; font-weight: 900; font-display: swap; src: local(&quot;SUITE Heavy&quot;), local(&quot;SUITE-Heavy&quot;), url(&quot;https://cdn.jsdelivr.net/gh/sun-typeface/SUITE@2/fonts/static/woff2/SUITE-Heavy.woff2&quot;) format(&quot;woff2&quot;); }
+
+:root {
+  --font-ui: &quot;SUITE&quot;, &quot;Apple SD Gothic Neo&quot;, &quot;Malgun Gothic&quot;, sans-serif;
+  --font-code: ui-monospace, &quot;SFMono-Regular&quot;, Consolas, monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+  --weight-heavy: 900;
+  --text-display: 2rem;
+  --leading-display: 2.5rem;
+  --text-page: 1.75rem;
+  --leading-page: 2.25rem;
+  --text-section: 1.5rem;
+  --leading-section: 2rem;
+  --text-subsection: 1.25rem;
+  --leading-subsection: 1.75rem;
+  --text-title: 1rem;
+  --leading-title: 1.5rem;
+  --text-body: 1rem;
+  --leading-body: 1.625rem;
+  --text-ui: .875rem;
+  --leading-ui: 1.375rem;
+  --text-small: .8125rem;
+  --leading-small: 1.25rem;
+  --text-caption: .75rem;
+  --leading-caption: 1.125rem;
+  --tracking-heading: -.02em;
+  --tracking-body: -.01em;
+  --tracking-label: 0;
+}
+
+.type-display { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-page { font-size: var(--text-page); line-height: var(--leading-page); font-weight: var(--weight-bold); letter-spacing: var(--tracking-heading); }
+.type-section { font-size: var(--text-section); line-height: var(--leading-section); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-subsection { font-size: var(--text-subsection); line-height: var(--leading-subsection); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-title { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-semibold); }
+.type-body { font-size: var(--text-body); line-height: var(--leading-body); font-weight: var(--weight-regular); }
+.type-ui { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); }
+.type-small { font-size: var(--text-small); line-height: var(--leading-small); font-weight: var(--weight-regular); }
+.type-caption { font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+.type-number { font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.text-balance { text-wrap: balance; }
+.text-readable { max-inline-size: 44rem; overflow-wrap: anywhere; word-break: keep-all; }
+
+/* Responsive / variable-content typography contract v1.4.
+ * No fixed line boxes for titles, feedback or controls; the content may grow.
+ * The 12px caption floor and 16px coarse-pointer inputs are intentional.
+ */
+:root {
+  --text-display: clamp(1.75rem,1.3rem + 1vw,2rem);
+  --leading-display: 1.25;
+  --text-page: clamp(1.5rem,1.2rem + .6vw,1.75rem);
+  --leading-page: 1.3;
+  --text-feedback: .875rem;
+  --leading-feedback: 1.5;
+  --leading-document: 1.75;
+  --measure-reading: 42rem;
+}
+.type-display,.type-page,.type-section,.type-subsection,.type-title,.card-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.type-body,.type-small,.type-caption,.card-description,.field-help,.field-error { overflow-wrap: anywhere; }
+.type-document { font-size: var(--text-body); line-height: var(--leading-document); font-weight: var(--weight-regular); word-break: keep-all; overflow-wrap: anywhere; max-inline-size: var(--measure-reading); }
+.type-feedback { font-size: var(--text-feedback); line-height: var(--leading-feedback); }
+.type-number { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.text-url,.text-user { overflow-wrap: anywhere; word-break: normal; }
+.type-label { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+@media (max-width:767px) {
+  :root { --text-section: 1.25rem; --leading-section: 1.4; }
+  .type-display { letter-spacing: -.015em; }
+}
+@media (pointer:coarse) {
+  input.input,select.select,textarea.textarea { font-size: max(1rem,var(--text-body)); }
+}
+@media (forced-colors:active) {
+  .badge,.btn,.input,.select,.textarea { border-color: ButtonText; }
+}
+
+/* DEPTH / 02 Colors v1.3. Primitive ramps -&gt; semantic roles.
+ * Original brand anchors: Brown 500, Charcoal 800, Forest 950, Sage 500, White 0.
+ * 50–200 supporting surfaces; 500 status signals; 600+ small text after contrast checks.
+ * Positive uses medium-value Forest 500. Negative uses muted red 500, without brown undertones. Pending/attention reuse Sage/Brown.
+ */
+:root {
+  --brand-brown: #635043;
+  --brand-charcoal: #30302C;
+  --brand-forest: #000C00;
+  --brand-sage: #818E88;
+  --brand-white: #FFFFFF;
+
+  /* brown: light to dark */
+  --brown-50: #F4F0EC;
+  --brown-100: #EBE4DE;
+  --brown-200: #D8C9BD;
+  --brown-300: #BAA18E;
+  --brown-400: #8D7563;
+  --brown-500: var(--brand-brown);
+  --brown-600: #514135;
+  --brown-700: #41342B;
+  --brown-800: #31271F;
+  --brown-900: #241C17;
+  --brown-950: #18120E;
+
+  /* charcoal: light to dark */
+  --charcoal-50: #F7F7F5;
+  --charcoal-100: #EEEFEB;
+  --charcoal-200: #DFE1DA;
+  --charcoal-300: #C3C7BE;
+  --charcoal-400: #A2A89B;
+  --charcoal-500: #7E8677;
+  --charcoal-600: #626A5C;
+  --charcoal-700: #484E42;
+  --charcoal-800: var(--brand-charcoal);
+  --charcoal-900: #1B2018;
+  --charcoal-950: #0D120A;
+
+  /* forest: light to dark */
+  --forest-50: #F1F6F2;
+  --forest-100: #E1ECE4;
+  --forest-200: #C4D9CB;
+  --forest-300: #A0BDA9;
+  --forest-400: #769D81;
+  --forest-500: #4E805C;
+  --forest-600: #3E684A;
+  --forest-700: #2D5038;
+  --forest-800: #1D3926;
+  --forest-900: #102417;
+  --forest-950: var(--brand-forest);
+
+  /* sage: light to dark */
+  --sage-50: #F2F5F3;
+  --sage-100: #E7ECE9;
+  --sage-200: #D3DCD6;
+  --sage-300: #B4C2B9;
+  --sage-400: #96A89D;
+  --sage-500: var(--brand-sage);
+  --sage-600: #62756A;
+  --sage-700: #4E6156;
+  --sage-800: #37493F;
+  --sage-900: #203328;
+  --sage-950: #14221A;
+
+  /* negative: light to dark */
+  --negative-50: #FAF3F3;
+  --negative-100: #F1E2E2;
+  --negative-200: #E4C6C6;
+  --negative-300: #D4A1A1;
+  --negative-400: #C47E7E;
+  --negative-500: #AF5C5C;
+  --negative-600: #914A4A;
+  --negative-700: #753A3A;
+  --negative-800: #5C2D2D;
+  --negative-900: #442121;
+  --negative-950: #2B1212;
+
+  /* White is a surface elevation scale, not another colored hue. */
+  --white-0: var(--brand-white);
+  --white-25: #FCFCFA;
+  --white-50: #F8F9F6;
+  --white-100: #F3F4EF;
+  --white-200: #E8EBE3;
+
+  /* Compatible neutral API; the application still consumes semantic roles. */
+  --neutral-50: #FAFAF8;
+  --neutral-100: #F5F5F1;
+  --neutral-200: #E9EAE4;
+  --neutral-300: #D8DCD3;
+  --neutral-400: #B4BCB2;
+  --neutral-500: #7A857A;
+  --neutral-600: #5B665B;
+  --neutral-700: #465045;
+  --neutral-800: var(--brand-charcoal);
+  --neutral-900: #171C15;
+  --neutral-950: var(--brand-forest);
+
+  /* Functional status roles. Icons and text must accompany the color. */
+  --status-success-bg: var(--forest-50);
+  --status-success-text: var(--forest-600);
+  --status-success-icon: var(--forest-500);
+  --status-success-border: var(--forest-300);
+  --status-success-solid: var(--forest-500);
+  --status-success-solid-hover: var(--forest-600);
+  --status-success-solid-active: var(--forest-700);
+  --status-success-on-solid: var(--brand-white);
+  --status-danger-bg: var(--negative-50);
+  --status-danger-text: var(--negative-600);
+  --status-danger-icon: var(--negative-500);
+  --status-danger-border: var(--negative-300);
+  --status-danger-solid: var(--negative-500);
+  --status-danger-solid-hover: var(--negative-600);
+  --status-danger-solid-active: var(--negative-700);
+  --status-danger-on-solid: var(--brand-white);
+  --feedback-attention-bg: var(--brown-50);
+  --feedback-attention-text: var(--brown-700);
+  --feedback-attention-icon: var(--brown-600);
+  --feedback-attention-border: var(--brown-300);
+  --feedback-pending-bg: var(--sage-50);
+  --feedback-pending-text: var(--sage-800);
+  --feedback-pending-icon: var(--sage-600);
+  --feedback-pending-border: var(--sage-300);
+  --action-danger: var(--status-danger-solid);
+  --action-danger-hover: var(--status-danger-solid-hover);
+  --action-danger-text: var(--status-danger-on-solid);
+
+  --surface-app: var(--neutral-100);
+  --surface-default: var(--brand-white);
+  --surface-subtle: var(--neutral-50);
+  --surface-inset: var(--neutral-100);
+  --surface-hover: var(--sage-50);
+  --surface-selected: var(--sage-100);
+  --surface-disabled: var(--neutral-200);
+  --surface-inverse: var(--brand-charcoal);
+  --surface-brand-soft: var(--brown-50);
+  --surface-ai: var(--sage-50);
+  --text-strong: var(--brand-forest);
+  --text-primary: var(--brand-charcoal);
+  --text-secondary: var(--neutral-600);
+  --text-muted: var(--neutral-600);
+  --text-placeholder: var(--neutral-600);
+  --text-disabled: var(--neutral-500);
+  --text-inverse: var(--brand-white);
+  --text-inverse-muted: var(--sage-200);
+  --text-link: var(--brown-500);
+  --border-subtle: var(--neutral-200);
+  --border-default: var(--neutral-300);
+  --border-control: var(--neutral-500);
+  --border-strong: var(--neutral-600);
+  --border-selected: var(--brown-500);
+  --border-focus: var(--brown-500);
+  --action-primary: var(--brand-charcoal);
+  --action-primary-hover: var(--brand-forest);
+  --action-primary-active: var(--neutral-900);
+  --action-primary-text: var(--brand-white);
+  --action-secondary: var(--brand-white);
+  --action-secondary-hover: var(--sage-50);
+  --action-secondary-active: var(--sage-100);
+  --action-secondary-text: var(--brand-charcoal);
+  --action-accent: var(--brown-500);
+  --action-accent-hover: var(--brown-600);
+  --action-accent-text: var(--brand-white);
+  --nav-bg: var(--brand-charcoal);
+  --nav-text: var(--brand-white);
+  --nav-text-muted: var(--sage-200);
+  --nav-hover: var(--neutral-700);
+  --nav-selected: var(--sage-200);
+  --nav-selected-text: var(--brand-forest);
+  --status-neutral-text: var(--neutral-600);
+  --status-neutral-bg: var(--neutral-100);
+  --status-ai-text: var(--sage-800);
+  --status-ai-bg: var(--sage-100);
+  --focus-outline: var(--brown-500);
+  --focus-contrast: var(--brand-white);
+  --scrim: rgb(0 12 0 / .48);
+  --shadow-color-soft: rgb(0 12 0 / .06);
+  --shadow-color-raised: rgb(0 12 0 / .12);
+  --shadow-color-overlay: rgb(0 12 0 / .18);
+  --brand-gradient: linear-gradient(180deg, var(--brand-sage) 0%, var(--brand-charcoal) 68%, var(--brand-forest) 100%);
+}
+
+.theme-inverse { color: var(--text-inverse); background: var(--surface-inverse); }
+.text-secondary { color: var(--text-secondary); }
+.text-muted { color: var(--text-muted); }
+.text-link { color: var(--text-link); }
+.surface-brand { color: var(--text-inverse); background: var(--brand-gradient); }
+
+/* DEPTH / 03 Spacing, radius, dimensions, motion, layering.
+ * Root 16px. 4px rhythm; 1px borders and 2px fine adjustments are exceptions.
+ */
+:root {
+  --space-0: 0;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --fine-2: .125rem;
+  --fine-6: .375rem;
+  --radius-none: 0;
+  --radius-2: .125rem;
+  --radius-4: .25rem;
+  --radius-6: .375rem;
+  --radius-8: .5rem;
+  --radius-12: .75rem;
+  --radius-16: 1rem;
+  --radius-full: 9999px;
+  --radius-control: var(--radius-6);
+  --radius-tag: var(--radius-4);
+  --radius-inner: var(--radius-8);
+  --radius-card: var(--radius-12);
+  --radius-dialog: var(--radius-16);
+  --radius-media: var(--radius-8);
+  --radius-drawer: var(--radius-none);
+  --radius-avatar: var(--radius-full);
+  --border-width: 1px;
+  --border-width-selected: 2px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+  --control-height: 2.75rem;
+  --control-height-small: 2.25rem;
+  --control-height-large: 3rem;
+  --touch-target: 2.75rem;
+  --icon-small: 1rem;
+  --icon-default: 1.25rem;
+  --icon-large: 1.5rem;
+  --icon-stroke: 1.5;
+  --card-inset: var(--space-6);
+  --field-gap: var(--space-5);
+  --label-gap: var(--space-2);
+  --helper-gap: var(--fine-6);
+  --action-gap: var(--space-3);
+  --section-gap: var(--space-8);
+  --related-gap: var(--space-4);
+  --control-inset-inline: var(--space-4);
+  --list-row-min: 3.5rem;
+  --table-row-min: 3.5rem;
+  --dialog-padding: var(--space-8);
+  --dialog-width: 30rem;
+  --dialog-width-wide: 45rem;
+  --dialog-width-compare: 67.5rem;
+  --drawer-width: 26.25rem;
+  --shadow-none: none;
+  --shadow-small: 0 2px 8px var(--shadow-color-soft);
+  --shadow-raised: 0 8px 24px var(--shadow-color-raised);
+  --shadow-overlay: 0 16px 48px var(--shadow-color-overlay);
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-panel: 240ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --z-base: 0;
+  --z-dropdown: 20;
+  --z-sticky: 30;
+  --z-scrim: 40;
+  --z-drawer: 50;
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+}
+
+/* Margin policy: reset children; use the parent&#x27;s gap for component layout.
+ * .stack and .cluster are layout owners. Do not also add child margins.
+ */
+.stack { display: flex; flex-direction: column; gap: var(--stack-gap, var(--space-4)); }
+.stack-tight { --stack-gap: var(--space-2); }
+.stack-section { --stack-gap: var(--section-gap); }
+.cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cluster-gap, var(--space-3)); }
+.cluster-between { justify-content: space-between; }
+.cluster-start { align-items: flex-start; }
+.inset-card { padding: var(--card-inset); }
+.no-margin { margin: 0; }
+.divider { border: 0; border-block-start: var(--border-width) solid var(--border-default); inline-size: 100%; }
+.flow-prose &gt; * + * { margin-block-start: var(--space-4); }
+.flow-prose &gt; h2, .flow-prose &gt; h3 { margin-block-start: var(--space-8); }
+.flow-prose &gt; h2 + *, .flow-prose &gt; h3 + * { margin-block-start: var(--space-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* DEPTH / 04 Reset and accessible defaults. */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; font-family: var(--font-ui); font-size: var(--text-body); font-weight: var(--weight-regular); line-height: var(--leading-body); letter-spacing: var(--tracking-body); color: var(--text-primary); background: var(--surface-app); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4, p, figure, blockquote, dl, dd { margin: 0; }
+button, input, textarea, select { font: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+button, input, textarea, select, a { -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: not-allowed; }
+img, svg, video { max-inline-size: 100%; }
+img, video { display: block; block-size: auto; }
+svg { vertical-align: middle; }
+a { color: var(--text-link); text-underline-offset: .2em; }
+button, input, textarea, select { color: var(--text-primary); }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: var(--focus-width) solid var(--focus-outline); outline-offset: var(--focus-offset); }
+::selection { color: var(--text-strong); background: var(--sage-200); }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.icon { display: inline-block; inline-size: var(--icon-default); block-size: var(--icon-default); flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
+.brand-logo { display: block; inline-size: var(--logo-width, 11rem); block-size: auto; color: currentColor; }
+.brand-symbol { display: block; inline-size: var(--symbol-width, 3rem); block-size: auto; color: currentColor; }
+.brand-lockup { display: inline-flex; align-items: center; color: currentColor; }
+code, pre { font-family: var(--font-code); font-size: var(--text-caption); letter-spacing: 0; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* DEPTH / 05 Components. Read semantic tokens; no component-local palette. */
+.btn { display: inline-flex; flex: 0 0 auto; vertical-align: middle; max-inline-size: 100%; justify-content: center; align-items: center; gap: var(--space-2); min-block-size: var(--control-height); padding: var(--space-2) var(--control-inset-inline); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-semibold); text-decoration: none; white-space: nowrap; transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.btn-primary { color: var(--action-primary-text); background: var(--action-primary); }
+.btn-primary:hover { background: var(--action-primary-hover); }
+.btn-primary:active { background: var(--action-primary-active); }
+.btn-secondary { color: var(--action-secondary-text); background: var(--action-secondary); border-color: var(--border-control); }
+.btn-secondary:hover { background: var(--action-secondary-hover); }
+.btn-secondary:active { background: var(--action-secondary-active); }
+.btn-accent { color: var(--action-accent-text); background: var(--action-accent); }
+.btn-accent:hover { background: var(--action-accent-hover); }
+.btn-quiet { color: var(--text-secondary); background: transparent; }
+.btn-quiet:hover { color: var(--text-primary); background: var(--surface-hover); }
+.btn-danger { color: var(--status-danger-text); background: var(--status-danger-bg); border-color: var(--status-danger-text); }
+.btn-small { min-block-size: var(--control-height-small); padding: var(--fine-6) var(--space-3); font-size: var(--text-small); line-height: var(--leading-small); }
+.btn-large { min-block-size: var(--control-height-large); padding-inline: var(--space-6); }
+.btn-icon { min-inline-size: var(--touch-target); inline-size: var(--touch-target); block-size: var(--touch-target); padding: var(--space-2); }
+.btn[disabled], .btn[aria-disabled=&quot;true&quot;] { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); pointer-events: none; }
+.btn-full { inline-size: 100%; }
+.field { display: flex; flex-direction: column; gap: 0; min-inline-size: 0; }
+.field-label { padding-block-end: var(--label-gap); color: var(--text-primary); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-semibold); }
+.input, .select, .textarea { inline-size: 100%; min-inline-size: 0; min-block-size: var(--control-height); padding: var(--space-2) var(--control-inset-inline); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.input::placeholder, .textarea::placeholder { color: var(--text-placeholder); opacity: 1; }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--border-focus); }
+.textarea { resize: vertical; min-block-size: 7.5rem; padding-block: var(--space-3); line-height: var(--leading-body); }
+.input[aria-invalid=&quot;true&quot;], .select[aria-invalid=&quot;true&quot;], .textarea[aria-invalid=&quot;true&quot;] { border-color: var(--status-danger-text); }
+.input:disabled, .select:disabled, .textarea:disabled { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); }
+.field-help { padding-block-start: var(--helper-gap); color: var(--text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.field-error { padding-block-start: var(--helper-gap); color: var(--status-danger-text); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--field-gap); }
+.field-wide { grid-column: 1/-1; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--touch-target); font-size: var(--text-ui); cursor: pointer; }
+.check input { inline-size: 1.125rem; block-size: 1.125rem; margin: 0; accent-color: var(--action-primary); }
+.card { display: flex; flex-direction: column; gap: var(--space-5); min-inline-size: 0; padding: var(--card-inset); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); box-shadow: var(--shadow-none); }
+.card-inset { background: var(--surface-subtle); border-radius: var(--radius-inner); padding: var(--space-4); }
+.card-selected { border-color: var(--border-selected); box-shadow: inset 0 0 0 1px var(--border-selected); }
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.card-title { font-size: var(--text-title); font-weight: var(--weight-semibold); line-height: var(--leading-title); }
+.card-description { margin-block-start: var(--fine-6); font-size: var(--text-small); color: var(--text-secondary); line-height: var(--leading-small); }
+.badge { display: inline-flex; align-items: center; gap: var(--fine-6); padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); font-size: var(--text-caption); font-weight: var(--weight-medium); line-height: var(--leading-caption); white-space: nowrap; color: var(--status-neutral-text); background: var(--status-neutral-bg); }
+.badge-success { color: var(--status-success-text); background: var(--status-success-bg); }
+.badge-attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }
+.badge-danger { color: var(--status-danger-text); background: var(--status-danger-bg); }
+.badge-pending { color: var(--feedback-pending-text); background: var(--feedback-pending-bg); }
+.badge-ai { color: var(--status-ai-text); background: var(--status-ai-bg); }
+.tabs { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); background: var(--surface-inset); border-radius: var(--radius-inner); overflow-x: auto; }
+.tab { min-block-size: var(--control-height-small); padding: var(--fine-6) var(--space-4); background: transparent; color: var(--text-secondary); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-ui); font-weight: var(--weight-medium); line-height: var(--leading-ui); white-space: nowrap; }
+.tab[aria-selected=&quot;true&quot;] { color: var(--text-strong); background: var(--surface-default); border-color: var(--border-default); box-shadow: var(--shadow-small); font-weight: var(--weight-semibold); }
+.tab:hover { color: var(--text-strong); }
+.list { display: flex; flex-direction: column; }
+.list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: var(--list-row-min); padding-block: var(--space-4); border-block-end: var(--border-width) solid var(--border-subtle); }
+.list-row:last-child { border-block-end: 0; }
+.list-row-main { display: flex; align-items: center; gap: var(--space-3); min-inline-size: 0; }
+.table-scroll { inline-size: 100%; overflow-x: auto; border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.table { inline-size: 100%; border-collapse: collapse; font-size: var(--text-ui); line-height: var(--leading-ui); }
+.table th { padding: var(--space-3) var(--space-4); text-align: start; font-size: var(--text-caption); color: var(--text-secondary); font-weight: var(--weight-semibold); background: var(--surface-subtle); white-space: nowrap; border-block-end: var(--border-width) solid var(--border-default); }
+.table td { block-size: var(--table-row-min); padding: var(--space-4); vertical-align: top; border-block-end: var(--border-width) solid var(--border-subtle); }
+.table tr:last-child td { border-block-end: 0; }
+.table tbody tr:hover { background: var(--surface-hover); }
+.notice { padding: var(--space-4); border-radius: var(--radius-inner); color: var(--feedback-pending-text); background: var(--feedback-pending-bg); font-size: var(--text-small); line-height: var(--leading-small); }
+.notice-success { color: var(--status-success-text); background: var(--status-success-bg); }
+.notice-danger { color: var(--status-danger-text); background: var(--status-danger-bg); }
+.notice-ai { color: var(--status-ai-text); background: var(--status-ai-bg); }
+.progress { overflow: hidden; block-size: var(--fine-6); background: var(--neutral-200); border-radius: var(--radius-full); }
+.progress-bar { block-size: 100%; inline-size: var(--progress,0%); background: var(--brand-brown); border-radius: inherit; }
+.stepper { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-5); padding-block: var(--space-2); }
+.step { display: inline-flex; flex: 0 0 auto; min-block-size: var(--space-8); align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-small); white-space: nowrap; }
+.step-index { display: grid; flex: 0 0 var(--space-6); place-items: center; inline-size: var(--space-6); block-size: var(--space-6); border-radius: var(--radius-full); background: var(--surface-inset); border: var(--border-width) solid var(--border-default); font-size: var(--text-caption); }
+.step[aria-current=&quot;step&quot;] { color: var(--text-strong); font-weight: var(--weight-semibold); }
+.step[aria-current=&quot;step&quot;] .step-index { background: var(--action-primary); color: var(--action-primary-text); border-color: var(--action-primary); }
+.media-frame { overflow: hidden; border-radius: var(--radius-media); background: var(--surface-inset); aspect-ratio: var(--media-ratio,1); display: grid; place-items: center; border: var(--border-width) solid var(--border-subtle); }
+.media-frame img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.media-cover img { object-fit: cover; }
+.media-product { --media-ratio: 1; }
+.media-reference { --media-ratio: 4/3; }
+.media-landscape { --media-ratio: 16/10; }
+.media-story { --media-ratio: 9/16; }
+.media-reel { --media-ratio: 9/16; }
+.media-chart { --media-ratio: 2/1; }
+.candidate-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-4); }
+.candidate { display: flex; min-inline-size: 0; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); background: var(--surface-default); }
+.candidate[data-selected=&quot;true&quot;] { border-color: var(--border-selected); box-shadow: inset 0 0 0 1px var(--border-selected); }
+.avatar { display: grid; place-items: center; inline-size: var(--space-10); block-size: var(--space-10); flex: 0 0 auto; border-radius: var(--radius-avatar); color: var(--text-strong); background: var(--sage-200); font-size: var(--text-ui); font-weight: var(--weight-semibold); }
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-block-size: 13rem; text-align: center; padding: var(--space-8); color: var(--text-secondary); }
+.dialog { padding: 0; inline-size: min(var(--dialog-width),calc(100vw - var(--space-12))); max-inline-size: none; max-block-size: calc(100dvh - var(--space-12)); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-dialog); color: var(--text-primary); background: var(--surface-default); box-shadow: var(--shadow-overlay); overflow: auto; }
+.dialog::backdrop { background: var(--scrim); }
+.dialog-wide { --dialog-width: var(--dialog-width-wide); }
+.dialog-compare { --dialog-width: var(--dialog-width-compare); }
+.dialog-header, .dialog-body, .dialog-footer { padding: var(--dialog-padding); }
+.dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding-block-end: var(--space-5); }
+.dialog-body { padding-block-start: 0; }
+.dialog-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--action-gap); border-block-start: var(--border-width) solid var(--border-default); padding-block: var(--space-5); position: sticky; inset-block-end: 0; background: var(--surface-default); }
+.drawer { position: fixed; z-index: var(--z-drawer); inset-block: 0; inset-inline-end: 0; inline-size: min(var(--drawer-width),100vw); background: var(--surface-default); border-radius: var(--radius-drawer); box-shadow: var(--shadow-overlay); overflow: auto; padding: var(--space-6); }
+.toast { position: fixed; z-index: var(--z-toast); inset-inline-start: 50%; inset-block-end: var(--space-6); transform: translateX(-50%); max-inline-size: calc(100vw - var(--space-8)); padding: var(--space-3) var(--space-5); border-radius: var(--radius-inner); color: var(--text-inverse); background: var(--surface-inverse); box-shadow: var(--shadow-raised); font-size: var(--text-ui); }
+.skeleton { min-block-size: var(--space-4); background: var(--neutral-200); border-radius: var(--radius-4); }
+.calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); border-inline-start: var(--border-width) solid var(--border-default); border-block-start: var(--border-width) solid var(--border-default); }
+.calendar-cell { min-inline-size: 0; min-block-size: 6rem; padding: var(--space-3); border-inline-end: var(--border-width) solid var(--border-default); border-block-end: var(--border-width) solid var(--border-default); font-size: var(--text-small); }
+.calendar-cell[data-today=&quot;true&quot;] { background: var(--surface-selected); }
+.calendar-event { display: block; margin-block-start: var(--space-2); padding: var(--space-1) var(--fine-6); border-radius: var(--radius-tag); color: var(--feedback-pending-text); background: var(--feedback-pending-bg); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.thread { display: flex; flex-direction: column; gap: var(--space-4); }
+.thread-message { max-inline-size: 88%; padding: var(--space-4); border-radius: var(--radius-inner); background: var(--surface-inset); font-size: var(--text-ui); }
+.thread-message[data-author=&quot;self&quot;] { align-self: flex-end; color: var(--text-primary); background: var(--sage-100); }
+.diff-added { color: var(--status-success-text); background: var(--status-success-bg); text-decoration: none; }
+.diff-removed { color: var(--status-danger-text); background: var(--status-danger-bg); text-decoration: line-through; }
+.ai-panel { padding: var(--card-inset); border: var(--border-width) solid var(--sage-300); border-radius: var(--radius-card); background: var(--surface-ai); }
+.ai-panel .badge-ai { margin-block-end: var(--space-3); }
+.state-loading { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-small); color: var(--text-secondary); }
+.loading-mark { flex: 0 0 var(--space-4); inline-size: var(--space-4); block-size: var(--space-4); border: 2px solid var(--border-default); border-block-start-color: var(--brand-brown); border-radius: var(--radius-full); animation: depth-spin 900ms linear infinite; }
+@keyframes depth-spin { to { transform: rotate(360deg); } }
+
+/* Status variants share the same semantic palette as badges and alerts. */
+.notice-attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }
+.btn-danger-solid { color: var(--action-danger-text); background: var(--action-danger); border-color: var(--action-danger); }
+.btn-danger-solid:hover { color: var(--action-danger-text); background: var(--action-danger-hover); border-color: var(--action-danger-hover); }
+.btn-danger-solid:active { background: var(--status-danger-solid-active); }
+
+/* Alignment contracts: copy may grow; controls retain their geometry. */
+.card-header &gt; :first-child { min-inline-size: 0; }
+.card-header &gt; .badge,.card-header &gt; .btn { flex-shrink: 0; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--action-gap); margin-block-start: auto; padding-block-start: var(--space-1); }
+.card-actions-end { justify-content: flex-end; }
+.candidate &gt; .btn { margin-block-start: auto; inline-size: 100%; }
+.list-row &gt; .stack { min-inline-size: 0; flex: 1 1 auto; }
+.list-row &gt; .btn { flex-shrink: 0; }
+.list-row .badge { align-self: flex-start; max-inline-size: 100%; white-space: normal; }
+.state-loading { min-inline-size: 0; align-items: flex-start; line-height: var(--leading-small); }
+.state-loading .loading-mark { margin-block-start: var(--fine-2); }
+@media(max-width:767px) {
+  .stepper { gap: var(--space-2) var(--space-4); }
+  .card-actions &gt; .btn { flex: 1 1 auto; }
+}
+
+/* Midtone state signals; light tints are supporting surfaces only. */
+.badge-success::before,.badge-danger::before { content: &quot;&quot;; flex: 0 0 var(--fine-6); inline-size: var(--fine-6); block-size: var(--fine-6); border-radius: var(--radius-full); }
+.badge-success::before { background: var(--status-success-solid); }
+.badge-danger::before { background: var(--status-danger-solid); }
+.badge-success-solid { color: var(--status-success-on-solid); background: var(--status-success-solid); }
+.badge-danger-solid { color: var(--status-danger-on-solid); background: var(--status-danger-solid); }
+.badge-success-solid::before,.badge-danger-solid::before { display: none; }
+/* Long CTAs and translated/user-entered strings grow vertically without clipping. */
+.btn { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.btn-icon { white-space: nowrap; }
+.field-error { font-size: var(--text-feedback); line-height: var(--leading-feedback); }
+
+/* DEPTH / 06 Layout. Source of truth for viewport breakpoints:
+ * mobile 0–767 / tablet 768–1023 / compact desktop 1024–1279 / desktop 1280+
+ * CSS variables cannot be used as media-query widths; literals below match rules.json.
+ * Baseline canvas: 1440×900; also review 1920×1080 and 390×844.
+ * Never lock the app to 16:9 or crop long content to one viewport.
+ */
+:root {
+  --layout-sidebar: 15rem;
+  --layout-topbar: 4.5rem;
+  --layout-bottom-nav: 0px;
+  --layout-page-inset: var(--space-8);
+  --layout-page-max: 90rem;
+  --layout-reading-max: 44rem;
+  --layout-grid-columns: 12;
+  --layout-grid-gap: var(--space-6);
+  --layout-tool-rail: 20rem;
+  --layout-min-editor: 30rem;
+  --layout-auth-max: 30rem;
+  --layout-wizard-max: 60rem;
+}
+.app-shell { min-block-size: 100dvh; padding-inline-start: var(--layout-sidebar); padding-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); }
+.app-sidebar { position: fixed; z-index: var(--z-sticky); inset-block: 0; inset-inline-start: 0; inline-size: var(--layout-sidebar); display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-8) var(--space-4) var(--space-4); color: var(--nav-text); background: var(--nav-bg); overflow-y: auto; }
+.app-brand { padding-inline: var(--space-3); padding-block-end: var(--space-2); }
+.app-nav { display: flex; flex-direction: column; gap: var(--space-2); }
+.nav-link { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--control-height); padding: var(--space-3); color: var(--nav-text-muted); background: transparent; border: 0; border-radius: var(--radius-control); text-decoration: none; font-size: var(--text-ui); line-height: var(--leading-ui); }
+.nav-link:hover { color: var(--nav-text); background: var(--nav-hover); }
+.nav-link[aria-current=&quot;page&quot;] { color: var(--nav-selected-text); background: var(--nav-selected); font-weight: var(--weight-semibold); }
+.nav-sub { display: flex; flex-direction: column; gap: var(--space-1); padding-inline-start: var(--space-10); }
+.nav-sub a { color: var(--nav-text-muted); padding-block: var(--space-2); font-size: var(--text-small); text-decoration: none; }
+.nav-sub a[aria-current=&quot;page&quot;] { color: var(--nav-text); font-weight: var(--weight-semibold); }
+.sidebar-bottom { margin-block-start: auto; padding-block-start: var(--space-6); }
+.app-topbar { position: sticky; z-index: var(--z-sticky); inset-block-start: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: var(--layout-topbar); padding-inline: var(--layout-page-inset); background: var(--surface-default); border-block-end: var(--border-width) solid var(--border-default); }
+.app-main { inline-size: 100%; min-inline-size: 0; }
+.page { inline-size: 100%; max-inline-size: var(--layout-page-max); margin-inline: auto; padding: var(--layout-page-inset); }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-block-end: var(--section-gap); }
+.page-header-copy { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
+.page-sections { display: flex; flex-direction: column; gap: var(--section-gap); }
+.grid { display: grid; grid-template-columns: repeat(var(--layout-grid-columns),minmax(0,1fr)); gap: var(--layout-grid-gap); }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+.span-6 { grid-column: span 6; }
+.span-8 { grid-column: span 8; }
+.span-9 { grid-column: span 9; }
+.span-12 { grid-column: 1/-1; }
+.layout-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-4); }
+.layout-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--layout-grid-gap); }
+.layout-primary-aside { display: grid; grid-template-columns: minmax(0,2fr) minmax(17.5rem,1fr); gap: var(--layout-grid-gap); align-items: start; }
+.layout-workbench { display: grid; grid-template-columns: minmax(var(--layout-min-editor),1fr) var(--layout-tool-rail); gap: var(--layout-grid-gap); align-items: start; }
+.tool-rail { position: sticky; inset-block-start: calc(var(--layout-topbar) + var(--layout-page-inset)); min-inline-size: 0; }
+.tool-trigger { display: none; }
+.page-reading { max-inline-size: calc(var(--layout-reading-max) + var(--layout-page-inset) * 2); }
+.page-wizard { max-inline-size: calc(var(--layout-wizard-max) + var(--layout-page-inset) * 2); }
+.page-auth { max-inline-size: calc(var(--layout-auth-max) + var(--layout-page-inset) * 2); }
+.bottom-nav { display: none; }
+.sticky-actions { position: sticky; inset-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--action-gap); padding: var(--space-4) var(--layout-page-inset); border-block-start: var(--border-width) solid var(--border-default); background: var(--surface-default); z-index: var(--z-sticky); }
+
+@media (max-width:1279px) {
+  :root { --layout-sidebar: 13rem; --layout-page-inset: var(--space-6); --layout-grid-gap: var(--space-5); --card-inset: var(--space-5); }
+  .layout-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .layout-workbench { grid-template-columns: minmax(0,1fr); }
+  .tool-rail { display: none; }
+  .tool-trigger { display: inline-flex; }
+  .candidate-grid { gap: var(--space-3); }
+}
+@media (max-width:1023px) {
+  :root { --layout-sidebar: 0px; --layout-topbar: 4rem; --layout-bottom-nav: 4.5rem; --layout-grid-columns: 8; }
+  .app-sidebar { display: none; }
+  .bottom-nav { position: fixed; z-index: var(--z-sticky); inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); min-block-size: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px)); padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom,0px)); background: var(--surface-default); border-block-start: var(--border-width) solid var(--border-default); }
+  .bottom-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--touch-target); color: var(--text-secondary); text-decoration: none; border-radius: var(--radius-control); font-size: var(--text-caption); }
+  .bottom-nav a[aria-current=&quot;page&quot;] { color: var(--text-strong); background: var(--surface-selected); font-weight: var(--weight-semibold); }
+  .span-3,.span-4 { grid-column: span 4; }
+  .span-6,.span-8,.span-9,.span-12 { grid-column: 1/-1; }
+  .layout-primary-aside { grid-template-columns: minmax(0,1fr); }
+  .page-header { gap: var(--space-4); }
+  .toast { inset-block-end: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom,0px) + var(--space-4)); }
+}
+@media (max-width:767px) {
+  :root { --layout-page-inset: var(--space-4); --layout-grid-columns: 4; --layout-grid-gap: var(--space-4); --card-inset: var(--space-4); --section-gap: var(--space-6); --dialog-padding: var(--space-6); }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-header .cluster { justify-content: flex-start; }
+  .layout-cards,.candidate-grid,.form-grid { grid-template-columns: minmax(0,1fr); }
+  .layout-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
+  .span-3,.span-4,.span-6,.span-8,.span-9,.span-12 { grid-column: 1/-1; }
+  .btn { min-block-size: var(--control-height-large); }
+  .btn-small { min-block-size: var(--touch-target); }
+  .input,.select,.textarea { font-size: var(--text-body); }
+  .dialog { inline-size: 100%; max-inline-size: 100%; max-block-size: 100dvh; block-size: 100dvh; margin: 0; border-radius: var(--radius-none); border: 0; }
+  .dialog-footer { position: sticky; inset-block-end: 0; padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom,0px)); }
+  .dialog-footer .btn { flex: 1 1 0; }
+  .drawer { inline-size: 100%; }
+  .list-row { align-items: flex-start; gap: var(--space-3); }
+  .table th,.table td { padding: var(--space-3); }
+  .calendar-cell { min-block-size: 4rem; padding: var(--space-2); }
+}
+
+/* DEPTH / 08 Bento. Content priority determines spans; DOM order is reading order.
+ * No dense packing, fixed tile heights, line clamps or CSS order reordering.
+ * Long editors/forms/tables/calendars keep their continuous work areas.
+ */
+:root {
+  --radius-bento: var(--radius-16);
+  --bento-row-min: 11.5rem;
+  --bento-gap: var(--layout-grid-gap);
+  --bento-inset: var(--card-inset);
+}
+.bento-grid { display: grid; grid-template-columns: repeat(var(--layout-grid-columns),minmax(0,1fr)); grid-auto-flow: row; grid-auto-rows: minmax(var(--bento-row-min),auto); gap: var(--bento-gap); align-items: stretch; }
+.bento-tile { grid-column: span 4; min-inline-size: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-5); padding: var(--bento-inset); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-bento); box-shadow: var(--shadow-none); overflow-wrap: anywhere; }
+.bento-tile &gt; .btn { align-self: flex-start; margin-block-start: auto; }
+.bento-tile .badge { align-self: flex-start; white-space: normal; }
+.bento-small { grid-column: span 3; }
+.bento-medium { grid-column: span 4; }
+.bento-wide { grid-column: span 6; }
+.bento-large { grid-column: span 8; }
+.bento-full { grid-column: 1/-1; }
+.bento-tall { grid-row: span 2; }
+.bento-home { grid-template-areas: &quot;tasks tasks tasks tasks tasks tasks goal goal goal schedule schedule schedule&quot; &quot;tasks tasks tasks tasks tasks tasks channel channel channel news news news&quot;; }
+.bento-home &gt; .bento-tasks { grid-area: tasks; }
+.bento-home &gt; .bento-goal { grid-area: goal; }
+.bento-home &gt; .bento-schedule { grid-area: schedule; }
+.bento-home &gt; .bento-channel { grid-area: channel; }
+.bento-home &gt; .bento-news { grid-area: news; }
+.bento-tile-inverse { color: var(--text-inverse); background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.bento-tile-inverse .text-secondary { color: var(--text-inverse-muted); }
+.bento-tile-inverse .progress { background: var(--charcoal-600); }
+.bento-tile-inverse .progress-bar { background: var(--sage-200); }
+.bento-tile-sage { background: var(--sage-50); }
+.bento-tile-brown { background: var(--surface-brand-soft); }
+.bento-value { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); }
+@media (max-width:1279px) {
+  .bento-home { grid-template-areas: &quot;tasks tasks tasks tasks tasks tasks goal goal goal goal goal goal&quot; &quot;tasks tasks tasks tasks tasks tasks schedule schedule schedule schedule schedule schedule&quot; &quot;channel channel channel channel channel channel news news news news news news&quot;; }
+  .bento-small,.bento-medium { grid-column: span 6; }
+}
+@media (max-width:1023px) {
+  .bento-home { grid-template-areas: &quot;tasks tasks tasks tasks tasks tasks tasks tasks&quot; &quot;goal goal goal goal schedule schedule schedule schedule&quot; &quot;channel channel channel channel news news news news&quot;; }
+  .bento-small,.bento-medium,.bento-wide { grid-column: span 4; }
+  .bento-large { grid-column: 1/-1; }
+  .bento-tall { grid-row: auto; }
+}
+@media (max-width:767px) {
+  .bento-grid { grid-auto-rows: auto; }
+  .bento-home { grid-template-areas: &quot;tasks tasks tasks tasks&quot; &quot;goal goal goal goal&quot; &quot;schedule schedule schedule schedule&quot; &quot;channel channel channel channel&quot; &quot;news news news news&quot;; }
+  .bento-tile,.bento-small,.bento-medium,.bento-wide,.bento-large,.bento-full { grid-column: 1/-1; gap: var(--space-4); }
+  .bento-grid &gt; .bento-metric { grid-column: span 2; }
+}
+
+.btn-icon .icon{inline-size:var(--icon-default)}
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;div class=&quot;app-shell&quot;&gt;&lt;aside class=&quot;app-sidebar&quot;&gt;&lt;div class=&quot;app-brand&quot;&gt;&lt;svg class=&quot;brand-logo&quot; aria-label=&quot;DEPTH&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 4537 466&quot;&gt;&lt;title&gt;DEPTH&lt;/title&gt;&lt;path fill=&quot;currentColor&quot; fill-rule=&quot;evenodd&quot; d=&quot;M598.000,0.000 L122.000,0.000 L0.000,114.000 L0.000,352.000 L122.000,466.000 L598.000,466.000 L720.000,352.000 L720.000,114.000 L598.000,0.000 Z M81.000,112.000 L151.000,46.000 L569.000,46.000 L639.000,112.000 L639.000,354.000 L569.000,420.000 L151.000,420.000 L81.000,354.000 L81.000,112.000 Z M207.680,83.880 L129.600,156.840 L129.600,309.160 L207.680,382.120 L512.320,382.120 L590.400,309.160 L590.400,156.840 L512.320,83.880 L207.680,83.880 Z M226.240,113.320 L493.760,113.320 L538.560,155.560 L538.560,310.440 L493.760,352.680 L226.240,352.680 L181.440,310.440 L181.440,155.560 L226.240,113.320 Z M262.515,137.563 L212.544,184.258 L212.544,281.742 L262.515,328.437 L457.485,328.437 L507.456,281.742 L507.456,184.258 L457.485,137.563 L262.515,137.563 Z M274.394,156.405 L445.606,156.405 L474.278,183.438 L474.278,282.562 L445.606,309.595 L274.394,309.595 L245.722,282.562 L245.722,183.438 L274.394,156.405 Z M980.000,466.000 L1578.000,466.000 L1700.000,352.000 L1700.000,114.000 L1578.000,0.000 L980.000,0.000 L980.000,466.000 Z M1549.000,46.000 L1619.000,112.000 L1619.000,354.000 L1549.000,420.000 L1131.000,420.000 L1061.000,354.000 L1061.000,112.000 L1131.000,46.000 L1549.000,46.000 Z M2368.000,466.000 L2368.000,420.000 L1871.000,420.000 L1835.000,384.000 L1835.000,292.000 L1871.000,256.000 L2261.000,256.000 L2261.000,210.000 L1871.000,210.000 L1835.000,174.000 L1835.000,82.000 L1871.000,46.000 L2368.000,46.000 L2368.000,0.000 L1768.000,0.000 L1768.000,466.000 L2368.000,466.000 Z M2612.000,180.000 L2612.000,226.000 L2987.000,226.000 L3022.000,262.000 L3022.000,384.000 L2987.000,420.000 L2545.000,420.000 L2510.000,384.000 L2510.000,0.000 L2436.000,0.000 L2436.000,466.000 L3014.000,466.000 L3096.000,382.000 L3096.000,264.000 L3014.000,180.000 L2612.000,180.000 Z M3126.000,420.000 L3126.000,466.000 L3786.000,466.000 L3786.000,420.000 L3529.000,420.000 L3493.000,384.000 L3493.000,0.000 L3419.000,0.000 L3419.000,384.000 L3383.000,420.000 L3126.000,420.000 Z M3961.000,256.000 L4423.000,256.000 L4459.000,292.000 L4459.000,466.000 L4537.000,466.000 L4537.000,0.000 L4459.000,0.000 L4459.000,174.000 L4423.000,210.000 L3961.000,210.000 L3925.000,174.000 L3925.000,0.000 L3847.000,0.000 L3847.000,466.000 L3925.000,466.000 L3925.000,292.000 L3961.000,256.000 Z&quot; transform=&quot;translate(0 466) scale(1 -1)&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;&lt;nav class=&quot;app-nav&quot; aria-label=&quot;주 메뉴&quot;&gt;&lt;a class=&quot;nav-link&quot; href=&quot;#&quot; aria-current=page&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 11 12 3l9 8v10h-6v-6H9v6H3z&quot;/&gt;&lt;/svg&gt;&lt;span&gt;홈&lt;/span&gt;&lt;/a&gt;&lt;a class=&quot;nav-link&quot; href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;4&quot; y=&quot;4&quot; width=&quot;16&quot; height=&quot;16&quot; rx=&quot;3&quot;/&gt;&lt;path d=&quot;M8 9h8M8 13h8M8 17h4&quot;/&gt;&lt;/svg&gt;&lt;span&gt;브랜드&lt;/span&gt;&lt;/a&gt;&lt;a class=&quot;nav-link&quot; href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 7h18v14H3zM8 7V3h8v4M3 12h18&quot;/&gt;&lt;/svg&gt;&lt;span&gt;작업&lt;/span&gt;&lt;/a&gt;&lt;a class=&quot;nav-link&quot; href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M4 20V4M4 20h17M8 16l4-5 4 2 5-8&quot;/&gt;&lt;/svg&gt;&lt;span&gt;성장&lt;/span&gt;&lt;/a&gt;&lt;a class=&quot;nav-link&quot; href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;4&quot; width=&quot;18&quot; height=&quot;16&quot; rx=&quot;2&quot;/&gt;&lt;path d=&quot;m3 16 5-5 5 5 3-3 5 5&quot;/&gt;&lt;circle cx=&quot;16&quot; cy=&quot;9&quot; r=&quot;1&quot;/&gt;&lt;/svg&gt;&lt;span&gt;자산함&lt;/span&gt;&lt;/a&gt;&lt;/nav&gt;&lt;div class=&quot;sidebar-bottom&quot;&gt;&lt;div class=&quot;cluster&quot;&gt;&lt;span class=&quot;avatar&quot;&gt;남&lt;/span&gt;&lt;div&gt;&lt;p class=&quot;type-ui&quot;&gt;남성숙 공방&lt;/p&gt;&lt;p class=&quot;type-caption&quot; style=&quot;color:var(--nav-text-muted)&quot;&gt;작가님 작업 공간&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/aside&gt;&lt;header class=&quot;app-topbar&quot;&gt;&lt;span class=&quot;type-ui text-secondary&quot;&gt;홈&lt;/span&gt;&lt;div class=&quot;cluster&quot;&gt;&lt;button class=&quot;btn btn-icon btn-quiet&quot; aria-label=&quot;알림&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M6 9a6 6 0 0 1 12 0v6l2 3H4l2-3zM10 21h4&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&lt;button class=&quot;btn btn-icon btn-quiet&quot; aria-label=&quot;설정&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;5&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&lt;span class=&quot;avatar&quot;&gt;남&lt;/span&gt;&lt;/div&gt;&lt;/header&gt;&lt;main class=&quot;app-main&quot;&gt;&lt;div class=&quot;page&quot;&gt;&lt;header class=&quot;page-header&quot;&gt;&lt;div class=&quot;page-header-copy&quot;&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;나의 작업 공간&lt;/p&gt;&lt;h1 class=&quot;type-page&quot;&gt;안녕하세요, 남성숙 작가님.&lt;/h1&gt;&lt;p class=&quot;type-small text-secondary&quot;&gt;준비한 작품이 다음 기회로 이어지도록, 오늘 할 일을 확인하세요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-primary&quot;&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 5v14M5 12h14&quot;/&gt;&lt;/svg&gt;새 작업&lt;/button&gt;&lt;/header&gt;&lt;div class=&quot;page-sections&quot;&gt;&lt;div class=&quot;bento-grid bento-home&quot;&gt;&lt;section class=&quot;bento-tile bento-tasks&quot; aria-labelledby=&quot;tasks-title&quot;&gt;&lt;div class=&quot;card-header&quot;&gt;&lt;div&gt;&lt;h2 class=&quot;card-title&quot; id=&quot;tasks-title&quot;&gt;지금 할 일&lt;/h2&gt;&lt;p class=&quot;card-description&quot;&gt;확인이 필요한 작업부터 이어서 진행하세요.&lt;/p&gt;&lt;/div&gt;&lt;span class=&quot;badge badge-pending&quot;&gt;5개&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;list&quot;&gt;&lt;div class=&quot;list-row&quot;&gt;&lt;div class=&quot;stack stack-tight&quot;&gt;&lt;span class=&quot;badge badge-pending&quot;&gt;승인 대기&lt;/span&gt;&lt;h3 class=&quot;type-ui&quot;&gt;칠보 팔찌 소개 게시물&lt;/h3&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;내용을 검토하고 발행 여부를 선택해 주세요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot; aria-label=&quot;칠보 팔찌 소개 게시물 확인&quot;&gt;확인&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;list-row&quot;&gt;&lt;div class=&quot;stack stack-tight&quot;&gt;&lt;span class=&quot;badge badge-pending&quot;&gt;고객 문의&lt;/span&gt;&lt;h3 class=&quot;type-ui&quot;&gt;팔찌 길이 조절 문의&lt;/h3&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;미답변 문의 2건을 확인해 주세요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot; aria-label=&quot;팔찌 길이 조절 문의 확인&quot;&gt;확인&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;list-row&quot;&gt;&lt;div class=&quot;stack stack-tight&quot;&gt;&lt;span class=&quot;badge badge-attention&quot;&gt;오늘 출고&lt;/span&gt;&lt;h3 class=&quot;type-ui&quot;&gt;출고할 주문 확인&lt;/h3&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;오늘 출고 예정인 주문 1건이 있어요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot; aria-label=&quot;출고할 주문 확인 확인&quot;&gt;확인&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;list-row&quot;&gt;&lt;div class=&quot;stack stack-tight&quot;&gt;&lt;span class=&quot;badge badge-ai&quot;&gt;짧은 질문&lt;/span&gt;&lt;h3 class=&quot;type-ui&quot;&gt;새 소개글에 쓸 제작 이야기&lt;/h3&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;작품 정보를 보완하는 질문에 답해 주세요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot; aria-label=&quot;새 소개글에 쓸 제작 이야기 확인&quot;&gt;확인&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;list-row&quot;&gt;&lt;div class=&quot;stack stack-tight&quot;&gt;&lt;span class=&quot;badge badge-ai&quot;&gt;변경 제안&lt;/span&gt;&lt;h3 class=&quot;type-ui&quot;&gt;소개글의 제작 기간 확인&lt;/h3&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;변경 내용을 검토한 뒤 적용 여부를 선택해 주세요.&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot; aria-label=&quot;소개글의 제작 기간 확인 확인&quot;&gt;확인&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;예시 데이터 · 확인과 승인 후 다음 단계로 이어집니다.&lt;/p&gt;&lt;/section&gt;&lt;section class=&quot;bento-tile bento-goal bento-tile-inverse&quot;&gt;&lt;p class=&quot;type-small&quot;&gt;이번 달 목표와 성과&lt;/p&gt;&lt;h2 class=&quot;bento-value type-number&quot;&gt;24&lt;span class=&quot;type-title&quot;&gt; / 40점&lt;/span&gt;&lt;/h2&gt;&lt;div class=&quot;progress&quot; role=&quot;progressbar&quot; aria-label=&quot;월 판매 목표&quot; aria-valuenow=&quot;60&quot; aria-valuemin=&quot;0&quot; aria-valuemax=&quot;100&quot;&gt;&lt;div class=&quot;progress-bar&quot; style=&quot;--progress:60%&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;p class=&quot;type-small&quot;&gt;목표의 60%를 달성했어요.&lt;/p&gt;&lt;/section&gt;&lt;section class=&quot;bento-tile bento-schedule&quot;&gt;&lt;h2 class=&quot;card-title&quot;&gt;다가오는 일정&lt;/h2&gt;&lt;div class=&quot;stack&quot;&gt;&lt;div&gt;&lt;p class=&quot;type-caption text-secondary&quot;&gt;11월 18일 · 인쇄&lt;/p&gt;&lt;p class=&quot;type-ui&quot;&gt;소개 카드 인쇄물 수령&lt;/p&gt;&lt;/div&gt;&lt;div&gt;&lt;span class=&quot;badge badge-pending&quot;&gt;예약됨&lt;/span&gt;&lt;p class=&quot;type-ui&quot;&gt;11월 20일 소개 게시물&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot;&gt;일정 보기&lt;/button&gt;&lt;/section&gt;&lt;section class=&quot;bento-tile bento-channel bento-tile-sage&quot;&gt;&lt;span class=&quot;badge&quot;&gt;채널 혜택&lt;/span&gt;&lt;h2 class=&quot;card-title&quot;&gt;내 채널의 지원 혜택&lt;/h2&gt;&lt;p class=&quot;type-small&quot;&gt;연결한 판매 채널에서 활용할 수 있는 혜택을 확인하세요.&lt;/p&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot;&gt;혜택 확인&lt;/button&gt;&lt;/section&gt;&lt;section class=&quot;bento-tile bento-news bento-tile-brown&quot;&gt;&lt;div class=&quot;cluster&quot;&gt;&lt;span class=&quot;badge badge-attention&quot;&gt;D–4 · 마감 임박&lt;/span&gt;&lt;/div&gt;&lt;h2 class=&quot;card-title&quot;&gt;공예 지원사업 접수&lt;/h2&gt;&lt;p class=&quot;type-small text-secondary&quot;&gt;지원 조건을 확인하고 필요한 서류 작업으로 이어가세요.&lt;/p&gt;&lt;button class=&quot;btn btn-small btn-secondary&quot; type=&quot;button&quot;&gt;소식 확인&lt;/button&gt;&lt;/section&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/main&gt;&lt;nav class=&quot;bottom-nav&quot; aria-label=&quot;모바일 주 메뉴&quot;&gt;&lt;a href=&quot;#&quot; aria-current=page&gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 11 12 3l9 8v10h-6v-6H9v6H3z&quot;/&gt;&lt;/svg&gt;&lt;span&gt;홈&lt;/span&gt;&lt;/a&gt;&lt;a href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;4&quot; y=&quot;4&quot; width=&quot;16&quot; height=&quot;16&quot; rx=&quot;3&quot;/&gt;&lt;path d=&quot;M8 9h8M8 13h8M8 17h4&quot;/&gt;&lt;/svg&gt;&lt;span&gt;브랜드&lt;/span&gt;&lt;/a&gt;&lt;a href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M3 7h18v14H3zM8 7V3h8v4M3 12h18&quot;/&gt;&lt;/svg&gt;&lt;span&gt;작업&lt;/span&gt;&lt;/a&gt;&lt;a href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M4 20V4M4 20h17M8 16l4-5 4 2 5-8&quot;/&gt;&lt;/svg&gt;&lt;span&gt;성장&lt;/span&gt;&lt;/a&gt;&lt;a href=&quot;#&quot; &gt;&lt;svg class=&quot;icon&quot; viewBox=&quot;0 0 24 24&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3&quot; y=&quot;4&quot; width=&quot;18&quot; height=&quot;16&quot; rx=&quot;2&quot;/&gt;&lt;path d=&quot;m3 16 5-5 5 5 3-3 5 5&quot;/&gt;&lt;circle cx=&quot;16&quot; cy=&quot;9&quot; r=&quot;1&quot;/&gt;&lt;/svg&gt;&lt;span&gt;자산함&lt;/span&gt;&lt;/a&gt;&lt;/nav&gt;&lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe></div></div></div></section><section class="guide-section" id="integration"><div class="guide-section-head"><div><p class="guide-kicker">13</p><h2 class="type-section">파일 구성 · 적용 방법</h2><p>화면마다 CSS를 다시 만들지 않고 동일한 진입 파일을 사용합니다.</p></div><a class="btn btn-small btn-quiet" href="#top">위로</a></div><div class="guide-section-body"><div class="guide-code"><pre><code>&lt;!-- 모든 화면은 공통 진입 CSS 1개만 불러옵니다. --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;styles/depth.css&quot;&gt;
+
+&lt;section class=&quot;page&quot;&gt;
+  &lt;header class=&quot;page-header&quot;&gt;
+    &lt;div class=&quot;page-header-copy&quot;&gt;
+      &lt;h1 class=&quot;type-page&quot;&gt;브랜드 문서&lt;/h1&gt;
+      &lt;p class=&quot;type-small text-secondary&quot;&gt;확인한 브랜드 기준을 관리합니다.&lt;/p&gt;
+    &lt;/div&gt;
+    &lt;button class=&quot;btn btn-primary&quot;&gt;저장하기&lt;/button&gt;
+  &lt;/header&gt;
+  &lt;div class=&quot;layout-workbench&quot;&gt;
+    &lt;article class=&quot;card&quot;&gt;작업 본문&lt;/article&gt;
+    &lt;aside class=&quot;ai-panel tool-rail&quot;&gt;맥락에 맞는 제안&lt;/aside&gt;
+  &lt;/div&gt;
+&lt;/section&gt;</code></pre></div><div class="table-scroll"><table class="table "><thead><tr><th>파일</th><th>책임</th></tr></thead><tbody><tr><td>01-typography.css</td><td>SUITE 7개 굵기·글자 크기·행간·자간</td></tr><tr><td>02-colors.css</td><td>원본 5색·파생색·표면·텍스트·행동·상태 의미 토큰</td></tr><tr><td>03-foundations.css</td><td>간격·radius·높이·모달 폭·레이어·모션</td></tr><tr><td>04-base.css</td><td>reset·SUITE 기본 적용·포커스·로고 원본 비율</td></tr><tr><td>05-components.css</td><td>버튼·폼·카드·탭·표·배지·비교·캘린더·모달</td></tr><tr><td>06-layout.css</td><td>그리드·화면 폭·사이드바·모바일 탭·편집 레일</td></tr><tr><td>08-bento.css</td><td>콘텐츠 우선순위·벤토 크기·홈 배치·모바일 읽기 순서</td></tr><tr><td>depth.css</td><td>앱에서 사용하는 단일 import 진입점</td></tr><tr><td>07-guide.css</td><td>스타일 가이드 전용. 실제 앱에서는 가져오지 않음</td></tr><tr><td>rules.json</td><td>같은 규칙을 숫자·구조로 읽기 위한 명세</td></tr><tr><td>contrast-checks.json / validation.json</td><td>명암비 계산·팔레트·벤토 구조 검증 결과</td></tr></tbody></table></div><p class="notice">화면 CSS에서 색상 hex·임의 font-size·margin·radius를 새로 만들지 않습니다. semantic token을 사용하고, 새로운 예외가 필요하면 먼저 이 기준 파일에 등록합니다. 164개 피처와 IA의 순서를 화면 장식에 맞춰 바꾸지 않습니다.</p></div></section><footer class="guide-footer">DEPTH Style System v1.4 · 브랜드 원본 SVG와 제공한 5개 색상 기준. SUITE는 공식 웹폰트 연결. 현재 파일은 스타일 명세와 구성 예시입니다.</footer></div></div></main></div><dialog class="dialog" id="demo-dialog" aria-labelledby="dialog-title"><header class="dialog-header"><div class="stack stack-tight"><h2 class="type-subsection" id="dialog-title">변경 사항을 저장할까요?</h2><p class="type-small text-secondary">일반 모달 480px · radius 16px</p></div><button class="btn btn-icon btn-quiet" type="button" data-close aria-label="모달 닫기">×</button></header><div class="dialog-body"><p class="type-body">확인한 브랜드 기준을 저장합니다. 이미 발행한 결과물은 유지하고 이후 작업부터 반영합니다.</p></div><footer class="dialog-footer"><button class="btn btn-secondary" type="button" data-close>돌아가기</button><button class="btn btn-primary" type="button" data-close data-toast="저장 버튼의 스타일을 확인했습니다.">저장하기</button></footer></dialog><dialog class="dialog guide-dialog-drawer" id="demo-drawer" aria-labelledby="drawer-title"><header class="dialog-header"><div><h2 class="type-subsection" id="drawer-title">맥락에 맞는 도움</h2><p class="type-small text-secondary">폭 420px · radius 0px</p></div><button class="btn btn-icon btn-quiet" type="button" data-close aria-label="드로어 닫기">×</button></header><div class="dialog-body stack"><span class="badge badge-ai">AI 제안 영역</span><p class="type-body">1280px 미만에서는 편집 본문을 압축하는 대신 도구를 이 패널로 엽니다.</p><p class="notice">도움말을 닫아도 입력 내용과 편집한 위치를 유지합니다.</p></div></dialog><div class="toast" id="toast" role="status" aria-live="polite" hidden></div><script>
+const select=document.getElementById('preview-size'),holder=document.getElementById('preview-holder'),frame=document.getElementById('preview-frame');
+function resizePreview(){const [w,h]=select.value.split(',').map(Number);const scale=Math.min(holder.clientWidth/w,1);holder.style.setProperty('--preview-width',w+'px');holder.style.setProperty('--preview-height',h+'px');holder.style.setProperty('--preview-scale',String(scale));holder.style.setProperty('--preview-scaled-height',(h*scale)+'px')}
+select.addEventListener('change',resizePreview);new ResizeObserver(resizePreview).observe(holder);resizePreview();
+for(const button of document.querySelectorAll('[data-open]'))button.addEventListener('click',()=>document.getElementById(button.dataset.open).showModal());
+for(const button of document.querySelectorAll('[data-close]'))button.addEventListener('click',()=>button.closest('dialog').close());
+let toastTimer;for(const button of document.querySelectorAll('[data-toast]'))button.addEventListener('click',()=>{const toast=document.getElementById('toast');toast.textContent=button.dataset.toast;toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,2500)});
+const sectionLinks=[...document.querySelectorAll('.app-nav .nav-link')];const observer=new IntersectionObserver(entries=>{const entry=entries.filter(x=>x.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];if(!entry)return;for(const link of sectionLinks){if(link.hash==='#'+entry.target.id)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')}},{rootMargin:'-90px 0px -55% 0px',threshold:[0,.2,.5]});for(const s of document.querySelectorAll('.guide-section'))observer.observe(s);
+</script></body></html>

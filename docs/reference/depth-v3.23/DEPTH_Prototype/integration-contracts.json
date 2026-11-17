@@ -1,0 +1,104 @@
+{
+  "scope": "Production integration contracts; this prototype currently uses fixtures and manual response simulation.",
+  "text_ai": {
+    "request": [
+      "feature_id",
+      "owner_id from verified session",
+      "document_id",
+      "input_version",
+      "brand_version",
+      "verified_product_facts",
+      "prompt_inputs",
+      "idempotency_key"
+    ],
+    "response": [
+      "run_id",
+      "status",
+      "candidates or structured suggestions",
+      "source_references",
+      "input_version"
+    ],
+    "rules": [
+      "Do not overwrite a newer edit.",
+      "Do not approve AI results automatically.",
+      "A selected candidate does not trigger another inference."
+    ]
+  },
+  "image_ai": {
+    "request": [
+      "product_id",
+      "photo_id",
+      "original_asset_id",
+      "mask_asset_id optional",
+      "composition_request",
+      "brand_version",
+      "preserve_shape_pattern_color_proportion_details=true",
+      "idempotency_key"
+    ],
+    "response": [
+      "run_id",
+      "status",
+      "candidate_asset_ids 2-3",
+      "original_asset_id"
+    ],
+    "rules": [
+      "Actual model transform required; CSS compositing is not an AI response.",
+      "Keep originals immutable.",
+      "Five manual checks before approving a candidate."
+    ]
+  },
+  "external_execution": {
+    "request": [
+      "verified owner/session",
+      "target_channel",
+      "target_id",
+      "approved_version",
+      "recipients_with_consent",
+      "schedule",
+      "cost_estimate",
+      "idempotency_key"
+    ],
+    "response": [
+      "execution_id",
+      "status pending/success/failed/unknown",
+      "provider_reference",
+      "actual_cost",
+      "error_code"
+    ],
+    "rules": [
+      "Only verified success updates published/sent/paid state.",
+      "Recheck version and credit at execution.",
+      "Idempotent retry must not duplicate charge or publish."
+    ]
+  },
+  "storage": {
+    "entities": [
+      "users",
+      "creator_profiles",
+      "brand_documents",
+      "brand_versions",
+      "design_systems",
+      "products",
+      "photo_assets",
+      "projects",
+      "content_revisions",
+      "ai_runs",
+      "review_suggestions",
+      "messages",
+      "contacts",
+      "consents",
+      "events",
+      "channel_connections",
+      "opportunities",
+      "support_inquiries",
+      "billing_ledger",
+      "external_executions",
+      "exports"
+    ],
+    "rules": [
+      "Owner must come from server session, not a client field.",
+      "Protect original assets and version relations.",
+      "Use server-side authorization on every operation."
+    ]
+  }
+}

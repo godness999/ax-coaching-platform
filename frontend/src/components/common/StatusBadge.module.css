@@ -1,0 +1,3 @@
+.badge { display: inline-flex; align-self: flex-start; align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); color: var(--status-neutral-text); background: var(--status-neutral-bg); }
+.pending { color: var(--feedback-pending-text); background: var(--feedback-pending-bg); }
+.attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }

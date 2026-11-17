@@ -1,3 +1,10 @@
-.header { margin-bottom: 32px; }
-.eyebrow { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
-.description { color: var(--muted); margin: 0; max-width: 680px; }
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-block-end: var(--section-gap); }
+.copy { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
+.copy h1 { white-space: pre-line; }
+.eyebrow { color: var(--text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.description { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-small); white-space: pre-line; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--action-gap); }
+.centered { justify-content: center; text-align: center; margin: 0; }
+.centered h1 { font-size: var(--text-question); line-height: var(--leading-question); }
+.centered .description { font-size: var(--text-body); line-height: var(--leading-body); }
+@media (max-width: 767px) { .header { flex-direction: column; gap: var(--space-4); } .centered { align-items: center; } }
