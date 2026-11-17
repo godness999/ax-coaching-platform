@@ -1,0 +1,208 @@
+{
+  "tests": [
+    {
+      "name": "all rendered control names resolve to handlers",
+      "pass": true
+    },
+    {
+      "name": "auth inputs persist before a session exists",
+      "pass": true
+    },
+    {
+      "name": "approval invalidated once per editing session",
+      "pass": true
+    },
+    {
+      "name": "unapproved publication cannot enter execution queue",
+      "pass": true
+    },
+    {
+      "name": "SMS recipients require explicit consent",
+      "pass": true
+    },
+    {
+      "name": "advertising requires ad disclosure and opt-out contact",
+      "pass": true
+    },
+    {
+      "name": "past schedule rejected",
+      "pass": true
+    },
+    {
+      "name": "context preserved across channel/top-up return",
+      "pass": true
+    },
+    {
+      "name": "successful external execution charges only once",
+      "pass": true
+    },
+    {
+      "name": "approval change before response prevents publication",
+      "pass": true
+    },
+    {
+      "name": "insufficient balance at response does not overdraw",
+      "pass": true
+    },
+    {
+      "name": "photo approval requires all five checks",
+      "pass": true
+    },
+    {
+      "name": "brand restore records a new version",
+      "pass": true
+    },
+    {
+      "name": "account snapshot strips keys and IndexedDB image bytes",
+      "pass": true
+    },
+    {
+      "name": "field validation fails even when no focusable input exists",
+      "pass": true
+    },
+    {
+      "name": "job cancellation prevents a delayed result write",
+      "pass": true
+    },
+    {
+      "name": "input changed during AI wait is not overwritten",
+      "pass": true
+    },
+    {
+      "name": "all 164 IA features retain their source mapping",
+      "pass": true
+    },
+    {
+      "name": "new user journey: signup to brand, photos and design",
+      "pass": true
+    },
+    {
+      "name": "user journey: create, edit, review, approve and export result",
+      "pass": true
+    },
+    {
+      "name": "CSV parser supports quoted delimiters and TSV pasted from Excel",
+      "pass": true
+    },
+    {
+      "name": "loading failure retains inputs and retry succeeds",
+      "pass": true
+    },
+    {
+      "name": "first launch opens service introduction and starts intake from its button",
+      "pass": true
+    },
+    {
+      "name": "returning writer resumes answers instead of repeating the welcome",
+      "pass": true
+    },
+    {
+      "name": "intake shows one optional control per screen and preserves back navigation",
+      "pass": true
+    },
+    {
+      "name": "five first questions separate answer, optional story and summary screens",
+      "pass": true
+    },
+    {
+      "name": "skipping a partial answer retains the draft but excludes it from proposals",
+      "pass": true
+    },
+    {
+      "name": "first draft directions are distinct and editable only on demand",
+      "pass": true
+    },
+    {
+      "name": "previous words precede direction choices and slider endpoints show plus",
+      "pass": true
+    },
+    {
+      "name": "approving first story always opens the explanatory brand document",
+      "pass": true
+    },
+    {
+      "name": "brand introduction advances one short slide at a time before choices",
+      "pass": true
+    },
+    {
+      "name": "older saved introduction restarts at the new necessity explanation",
+      "pass": true
+    },
+    {
+      "name": "completion centers its message and stacks three results",
+      "pass": true
+    },
+    {
+      "name": "dense map dots retain region boundaries and selection",
+      "pass": true
+    },
+    {
+      "name": "seven brand topics use one benefit line and three different directions",
+      "pass": true
+    },
+    {
+      "name": "candidate specific edits survive switching directions",
+      "pass": true
+    },
+    {
+      "name": "management is gated until questions are completed",
+      "pass": true
+    },
+    {
+      "name": "product optional details each have their own screen",
+      "pass": true
+    },
+    {
+      "name": "photo zero advances and photo detail returns to upload screen",
+      "pass": true
+    },
+    {
+      "name": "photo upload, optional AI request and review occupy separate screens",
+      "pass": true
+    },
+    {
+      "name": "five design topics show visual previews and no direct editor before selection",
+      "pass": true
+    },
+    {
+      "name": "existing logo choice upgrades to a geometric preview without losing approval",
+      "pass": true
+    },
+    {
+      "name": "question routes expose registered actions and gate future stages",
+      "pass": true
+    },
+    {
+      "name": "question footer layout is applied after each render",
+      "pass": true
+    },
+    {
+      "name": "loading dialog keeps one central motion and three plain stages",
+      "pass": true
+    },
+    {
+      "name": "SUITE and question CSS are included in standalone artifact",
+      "pass": true
+    },
+    {
+      "name": "each stage produces a reviewable document before advancing",
+      "pass": true
+    },
+    {
+      "name": "changed answer automatically regenerates on checkpoint entry",
+      "pass": true
+    },
+    {
+      "name": "real ZIP export opens with valid UTF-8 entries",
+      "pass": true
+    }
+  ],
+  "pass": 49,
+  "browser_render": "Clicked through 5 first questions, 7 brand items, product price, zero-photo continuation, 5 design items, completion and management return; checked 390px and 1440px layout and one photo upload. Full keyboard and touch coverage not verified.",
+  "limitations": [
+    "AI generation uses fixture adapter",
+    "External channels/auth/payment/support use explicit response simulation",
+    "Photo AI transform not connected; original and request/review flow only",
+    "Owner boundaries are local namespaces, not server authentication"
+  ]
+}

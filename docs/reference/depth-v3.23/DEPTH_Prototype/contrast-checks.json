@@ -1,0 +1,186 @@
+[
+  {
+    "label": "본문",
+    "foreground": "--text-primary",
+    "background": "--surface-default",
+    "ratio": 13.25,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "보조 설명",
+    "foreground": "--text-secondary",
+    "background": "--surface-default",
+    "ratio": 6.01,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "플레이스홀더",
+    "foreground": "--text-placeholder",
+    "background": "--surface-default",
+    "ratio": 6.01,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "주 버튼",
+    "foreground": "--action-primary-text",
+    "background": "--action-primary",
+    "ratio": 13.25,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "브라운 버튼",
+    "foreground": "--action-accent-text",
+    "background": "--action-accent",
+    "ratio": 7.61,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "선택 메뉴",
+    "foreground": "--nav-selected-text",
+    "background": "--nav-selected",
+    "ratio": 14.23,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "사이드바 보조 메뉴",
+    "foreground": "--nav-text-muted",
+    "background": "--nav-bg",
+    "ratio": 9.45,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "성공 상태",
+    "foreground": "--status-success-text",
+    "background": "--status-success-bg",
+    "ratio": 5.85,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "보완 안내 · Brown",
+    "foreground": "--feedback-attention-text",
+    "background": "--feedback-attention-bg",
+    "ratio": 10.58,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "오류 상태",
+    "foreground": "--status-danger-text",
+    "background": "--status-danger-bg",
+    "ratio": 5.84,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "AI 상태",
+    "foreground": "--status-ai-text",
+    "background": "--status-ai-bg",
+    "ratio": 8.03,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "입력 테두리",
+    "foreground": "--border-control",
+    "background": "--surface-default",
+    "ratio": 3.84,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "포커스 테두리",
+    "foreground": "--border-focus",
+    "background": "--surface-default",
+    "ratio": 7.61,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "대기 안내 · Sage",
+    "foreground": "--feedback-pending-text",
+    "background": "--feedback-pending-bg",
+    "ratio": 8.75,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "success 강조 버튼",
+    "foreground": "--status-success-on-solid",
+    "background": "--status-success-solid",
+    "ratio": 4.6,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "success 아이콘",
+    "foreground": "--status-success-icon",
+    "background": "--status-success-bg",
+    "ratio": 4.21,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "danger 강조 버튼",
+    "foreground": "--status-danger-on-solid",
+    "background": "--status-danger-solid",
+    "ratio": 4.66,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "danger 아이콘",
+    "foreground": "--status-danger-icon",
+    "background": "--status-danger-bg",
+    "ratio": 4.25,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "긍정 대표색 / 흰색",
+    "foreground": "--status-success-solid",
+    "background": "--surface-default",
+    "ratio": 4.6,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "부정 대표색 / 흰색",
+    "foreground": "--status-danger-solid",
+    "background": "--surface-default",
+    "ratio": 4.66,
+    "minimum": 3,
+    "pass_": true
+  },
+  {
+    "label": "깊은 목표 카드",
+    "foreground": "--text-inverse",
+    "background": "--surface-inverse",
+    "ratio": 13.25,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "벤토 세이지 본문",
+    "foreground": "--text-primary",
+    "background": "--sage-50",
+    "ratio": 12.07,
+    "minimum": 4.5,
+    "pass_": true
+  },
+  {
+    "label": "벤토 브라운 보조",
+    "foreground": "--text-secondary",
+    "background": "--surface-brand-soft",
+    "ratio": 5.3,
+    "minimum": 4.5,
+    "pass_": true
+  }
+]

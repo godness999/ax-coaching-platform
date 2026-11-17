@@ -1,0 +1,564 @@
+{
+  "name": "DEPTH Style System",
+  "version": "1.4",
+  "date": "2026-11-14",
+  "scope": "IA·플로우를 구현하기 위한 공통 CSS 기준. 이 단계는 스타일 규칙과 레이아웃 예시이며 전체 서비스 프로토타입 완료본이 아님.",
+  "font": {
+    "family": "SUITE",
+    "root_px": 16,
+    "source": "https://github.com/sun-typeface/SUITE",
+    "delivery": "local installed SUITE or official @2 WOFF2 CDN",
+    "embedded_font_binary": false,
+    "weights": {
+      "Light": 300,
+      "Regular": 400,
+      "Medium": 500,
+      "SemiBold": 600,
+      "Bold": 700,
+      "ExtraBold": 800,
+      "Heavy": 900
+    },
+    "roles": [
+      [
+        "display",
+        32,
+        40,
+        600,
+        -0.02
+      ],
+      [
+        "page",
+        28,
+        36,
+        700,
+        -0.02
+      ],
+      [
+        "section",
+        24,
+        32,
+        600,
+        -0.02
+      ],
+      [
+        "subsection",
+        20,
+        28,
+        600,
+        -0.02
+      ],
+      [
+        "title",
+        16,
+        24,
+        600,
+        -0.01
+      ],
+      [
+        "body",
+        16,
+        26,
+        400,
+        -0.01
+      ],
+      [
+        "ui",
+        14,
+        22,
+        500,
+        -0.01
+      ],
+      [
+        "small",
+        13,
+        20,
+        400,
+        -0.01
+      ],
+      [
+        "caption",
+        12,
+        18,
+        500,
+        0
+      ]
+    ],
+    "mobile_overrides": {
+      "page": [
+        24,
+        32
+      ],
+      "section": [
+        20,
+        28
+      ],
+      "form_input_size_px": 16
+    },
+    "resilience": {
+      "caption_floor_px": 12,
+      "coarse_pointer_input_px": 16,
+      "title": "clamp and natural height",
+      "long_strings": "keep-all plus anywhere fallback",
+      "controls": "wrap long labels; grow height",
+      "font_loading": "swap with Korean system fallback; no fixed text boxes",
+      "zoom": "rem sizing and browser zoom allowed"
+    }
+  },
+  "brand": {
+    "brown": "#635043",
+    "charcoal": "#30302C",
+    "forest": "#000C00",
+    "white": "#FFFFFF",
+    "sage": "#818E88"
+  },
+  "color_policy": {
+    "primary_action": "charcoal + white",
+    "brand_accent": "brown",
+    "selected": "sage-100 + forest",
+    "sage_500": "brand surface or decoration; no small white text",
+    "gradient": "brand presentation only, not text-entry or dense data surfaces",
+    "status": "two semantic status palettes: positive uses medium-value Forest 500 (#4E805C); negative uses muted red 500 (#AF5C5C). Pending uses Sage, attention uses Brown as brand guidance roles."
+  },
+  "spacing_px": [
+    0,
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    80,
+    96
+  ],
+  "spacing_owners": {
+    "component_layout": "parent gap; children default margin 0",
+    "component_internal": "label/input/help spacing is owned by the component tokens, not extra screen margins",
+    "prose": "flow-prose adjacent sibling margin; never combine with stack gap on the same content"
+  },
+  "spacing_roles_px": {
+    "page_desktop": 32,
+    "page_compact_tablet": 24,
+    "page_mobile": 16,
+    "section_desktop": 32,
+    "section_mobile": 24,
+    "card_desktop": 24,
+    "card_compact": 20,
+    "card_mobile": 16,
+    "form_fields": 20,
+    "label_input": 8,
+    "help": 6,
+    "button_group": 12,
+    "column_desktop": 24,
+    "column_compact_tablet": 20,
+    "column_mobile": 16
+  },
+  "radius_px": {
+    "input_button_tab": 6,
+    "tag_tooltip": 4,
+    "inner_card_media": 8,
+    "card": 12,
+    "modal": 16,
+    "drawer": 0,
+    "avatar_or_progress": "full",
+    "bento_tile": 16
+  },
+  "dimensions_px": {
+    "button_input": 44,
+    "small_button_desktop": 36,
+    "large_button": 48,
+    "mobile_button": 48,
+    "mobile_small_button": 44,
+    "icon_button": 44,
+    "textarea_min_height": 120,
+    "list_row_min": 56,
+    "table_row_min": 56,
+    "icon_small": 16,
+    "icon_default": 20,
+    "icon_large": 24,
+    "border": 1,
+    "selection_border": 2,
+    "focus_outline": 2,
+    "focus_offset": 3
+  },
+  "viewports": [
+    {
+      "name": "desktop",
+      "min": 1280,
+      "max": null,
+      "columns": 12,
+      "gap": 24,
+      "page_padding": 32,
+      "sidebar": 240,
+      "header": 72,
+      "bottom_nav": 0,
+      "cards": 3,
+      "kpis": 4,
+      "rail": 320
+    },
+    {
+      "name": "compact",
+      "min": 1024,
+      "max": 1279,
+      "columns": 12,
+      "gap": 20,
+      "page_padding": 24,
+      "sidebar": 208,
+      "header": 72,
+      "bottom_nav": 0,
+      "cards": 2,
+      "kpis": 4,
+      "rail": "drawer"
+    },
+    {
+      "name": "tablet",
+      "min": 768,
+      "max": 1023,
+      "columns": 8,
+      "gap": 20,
+      "page_padding": 24,
+      "sidebar": 0,
+      "header": 64,
+      "bottom_nav": 72,
+      "cards": 2,
+      "kpis": 4,
+      "rail": "drawer"
+    },
+    {
+      "name": "mobile",
+      "min": 0,
+      "max": 767,
+      "columns": 4,
+      "gap": 16,
+      "page_padding": 16,
+      "sidebar": 0,
+      "header": 64,
+      "bottom_nav": 72,
+      "cards": 1,
+      "kpis": 2,
+      "rail": "full-screen drawer"
+    }
+  ],
+  "layout": {
+    "page_box_max_px": 1440,
+    "page_box_includes_padding": true,
+    "reading_content_max_px": 704,
+    "wizard_content_max_px": 960,
+    "auth_content_max_px": 480,
+    "editor": "main min 480px + fixed 320px rail + column gap; rail becomes drawer below 1280",
+    "vertical": "min-height:100dvh, normal content scrolling; no fixed 16:9 app crop",
+    "width_formula": "pageBox=min(viewportWidth-sidebar,1440); contentWidth=pageBox-2*pagePadding",
+    "dashboard": "content-driven Bento; 12 columns desktop/compact, 8 tablet, 4 mobile"
+  },
+  "aspect_ratios": {
+    "product": "1:1 contain",
+    "reference": "4:3 contain; cover opt-in for mood/reference only",
+    "image_editor": "16:10 contain",
+    "SNS_feed": "1:1",
+    "SNS_story_reel": "9:16",
+    "chart": "2:1, normal text outside chart",
+    "logo_symbol": "preserve original SVG viewBox, never square-crop"
+  },
+  "overlays": {
+    "modal": 480,
+    "wide_modal": 720,
+    "comparison_modal": 1080,
+    "drawer": 420,
+    "viewport_margin": 24,
+    "modal_max_height": "100dvh - 48px",
+    "mobile_modal": "full viewport; radius 0; content scroll; sticky actions",
+    "drawer_radius": 0
+  },
+  "layers": {
+    "base": 0,
+    "dropdown": 20,
+    "sticky": 30,
+    "scrim": 40,
+    "drawer": 50,
+    "dialog": 60,
+    "toast": 70,
+    "tooltip": 80
+  },
+  "motion_ms": {
+    "fast": 120,
+    "normal": 180,
+    "panel": 240,
+    "reduced_motion": "respect prefers-reduced-motion"
+  },
+  "accessibility": {
+    "normal_text_contrast_min": 4.5,
+    "control_boundary_contrast_min": 3,
+    "default_hit_target_px": 44,
+    "focus_visible": true,
+    "status_not_color_only": true,
+    "disabled_controls": "not counted as active text contrast",
+    "text_zoom": "root percentage and rem sizing; do not disable browser zoom"
+  },
+  "flow_style_map": [
+    [
+      "B1·B2",
+      "브랜드 문답·문서",
+      "page-wizard + stepper + candidate-grid",
+      "질문·3안 선택·검토를 단계 안에서 반복. 별도 GNB로 분리하지 않음."
+    ],
+    [
+      "B3",
+      "디자인 시스템",
+      "form-grid + candidate-grid + media-frame",
+      "컬러·서체·로고·판형·스타일 시트를 한 화면의 항목으로 구성."
+    ],
+    [
+      "B4",
+      "브랜드 수정·이력",
+      "table + diff-added/removed + dialog-compare",
+      "전후 비교·영향 대상·사용자 승인·이력과 복원."
+    ],
+    [
+      "C1",
+      "제작 작업실",
+      "layout-workbench + form-grid + sticky-actions",
+      "자료·콘셉트·편집·점검·확정의 순서를 유지."
+    ],
+    [
+      "C4",
+      "사진 작업실",
+      "layout-workbench + media-landscape + candidate-grid",
+      "가이드·업로드·AI 누끼·AI 합성·원본 비교 검수·저장."
+    ],
+    [
+      "C2",
+      "내보내기",
+      "dialog-wide + check + form-grid",
+      "유형·버전·규격을 같은 공용 옵션에서 분기."
+    ],
+    [
+      "C3",
+      "정기 발행·문자·승인·캘린더",
+      "table + badge + calendar-grid + dialog",
+      "동일한 작업 데이터의 목록·승인·일정 보기. 미승인은 발행 보류."
+    ],
+    [
+      "S1·X3",
+      "채널 연결·요금·충전",
+      "form-grid + notice + dialog",
+      "성공·실패·재시도 상태를 명확히 구분하고 원작업으로 복귀."
+    ],
+    [
+      "S2·S4",
+      "판매·반응·고객 문의",
+      "bento-grid + table + thread",
+      "수치는 규칙 집계, 의미 해석·답변 초안은 AI. 승인 후 채널 등록."
+    ],
+    [
+      "G1·S3",
+      "지원사업·행사·문서",
+      "bento-grid overview + page-reading + layout-workbench",
+      "기회 상세 → 홍보·인쇄물·서류 작업으로 맥락을 넘김."
+    ],
+    [
+      "X2",
+      "운영팀 문의",
+      "thread + textarea + badge",
+      "가입·연결·결제 관련 운영팀 문의는 판매 고객 문의와 구분."
+    ]
+  ],
+  "implementation_constraints": [
+    "No inline font-size, palette hex, arbitrary margin or radius in screen code; consume tokens and semantic components.",
+    "Do not change IA ordering to fit a visual layout.",
+    "Use the same export, approval, photo comparison and connection components across entry points.",
+    "CSS describes presentation only; keyboard focus trap, dialog behavior, state, data and AI calls need application behavior."
+  ],
+  "color_ramps": {
+    "brown": {
+      "50": "#F4F0EC",
+      "100": "#EBE4DE",
+      "200": "#D8C9BD",
+      "300": "#BAA18E",
+      "400": "#8D7563",
+      "500": "#635043",
+      "600": "#514135",
+      "700": "#41342B",
+      "800": "#31271F",
+      "900": "#241C17",
+      "950": "#18120E"
+    },
+    "charcoal": {
+      "50": "#F7F7F5",
+      "100": "#EEEFEB",
+      "200": "#DFE1DA",
+      "300": "#C3C7BE",
+      "400": "#A2A89B",
+      "500": "#7E8677",
+      "600": "#626A5C",
+      "700": "#484E42",
+      "800": "#30302C",
+      "900": "#1B2018",
+      "950": "#0D120A"
+    },
+    "forest": {
+      "50": "#F1F6F2",
+      "100": "#E1ECE4",
+      "200": "#C4D9CB",
+      "300": "#A0BDA9",
+      "400": "#769D81",
+      "500": "#4E805C",
+      "600": "#3E684A",
+      "700": "#2D5038",
+      "800": "#1D3926",
+      "900": "#102417",
+      "950": "#000C00"
+    },
+    "sage": {
+      "50": "#F2F5F3",
+      "100": "#E7ECE9",
+      "200": "#D3DCD6",
+      "300": "#B4C2B9",
+      "400": "#96A89D",
+      "500": "#818E88",
+      "600": "#62756A",
+      "700": "#4E6156",
+      "800": "#37493F",
+      "900": "#203328",
+      "950": "#14221A"
+    },
+    "negative": {
+      "50": "#FAF3F3",
+      "100": "#F1E2E2",
+      "200": "#E4C6C6",
+      "300": "#D4A1A1",
+      "400": "#C47E7E",
+      "500": "#AF5C5C",
+      "600": "#914A4A",
+      "700": "#753A3A",
+      "800": "#5C2D2D",
+      "900": "#442121",
+      "950": "#2B1212"
+    },
+    "white": {
+      "0": "#FFFFFF",
+      "25": "#FCFCFA",
+      "50": "#F8F9F6",
+      "100": "#F3F4EF",
+      "200": "#E8EBE3"
+    }
+  },
+  "brand_anchor_levels": {
+    "brown": 500,
+    "charcoal": 800,
+    "forest": 950,
+    "sage": 500,
+    "white": 0
+  },
+  "status_representatives": {
+    "success": {
+      "hex": "#4E805C",
+      "token": "--forest-500",
+      "HSL": "137deg 24% 40%"
+    },
+    "danger": {
+      "hex": "#AF5C5C",
+      "token": "--negative-500",
+      "HSL": "0deg 34% 52%"
+    }
+  },
+  "status_policy_display": "500 is the status signal; 50 is only a supporting background; 600 is readable small text. Do not use near-black Forest 950 as the positive status signal.",
+  "status_roles": {
+    "success": {
+      "family": "forest",
+      "meaning": "긍정 · 완료",
+      "examples": "확정·저장 성공·연결 성공",
+      "background": 50,
+      "text": 600,
+      "icon": 500,
+      "border": 300,
+      "solid": 500,
+      "on_solid": "white-0"
+    },
+    "danger": {
+      "family": "negative",
+      "meaning": "부정 · 오류",
+      "examples": "실행 실패·입력 오류·삭제",
+      "background": 50,
+      "text": 600,
+      "icon": 500,
+      "border": 300,
+      "solid": 500,
+      "on_solid": "white-0"
+    }
+  },
+  "status_policy": [
+    "AI-generated does not mean approved or successful.",
+    "Draft, paused and disconnected are neutral unless an attempted operation failed.",
+    "Approval pending and scheduled reuse Sage with explicit labels, not completed execution.",
+    "Use label and icon in addition to color.",
+    "Sales/return movements need domain context before choosing positive or negative."
+  ],
+  "feedback_roles": {
+    "attention": "Brown guidance: missing information, approaching deadline; not a third status palette",
+    "pending": "Sage guidance: approval pending, scheduled, processing; not a fourth status palette"
+  },
+  "alignment": {
+    "button": "inline-flex; center; flex-shrink 0; shared min height",
+    "candidate_actions": "full-width buttons anchored to card bottom",
+    "card_actions": "use card-actions for bottom-aligned groups; natural content height",
+    "stepper": "wrapping rows; fixed 24px number circles; align center",
+    "section_gap_px": 24,
+    "list_actions": "copy shrinks, action button keeps width"
+  },
+  "bento": {
+    "gap_token": "--layout-grid-gap",
+    "radius_px": 16,
+    "inset_token": "--card-inset",
+    "minimum_row_px": 184,
+    "row_sizing": "minmax(184px, auto); content grows, never clipped",
+    "placement": "row flow; no dense, CSS order, masonry, or visual-only rearrangement",
+    "reading_order": [
+      "tasks",
+      "goal",
+      "schedule",
+      "channel",
+      "news"
+    ],
+    "home_templates": {
+      "desktop": [
+        "tasks tasks goal schedule",
+        "tasks tasks channel news"
+      ],
+      "compact": [
+        "tasks goal",
+        "tasks schedule",
+        "channel news"
+      ],
+      "tablet": [
+        "tasks tasks",
+        "goal schedule",
+        "channel news"
+      ],
+      "mobile": [
+        "tasks",
+        "goal",
+        "schedule",
+        "channel",
+        "news"
+      ]
+    },
+    "spans": {
+      "small": 3,
+      "medium": 4,
+      "wide": 6,
+      "large": 8,
+      "full": 12
+    },
+    "rules": [
+      "One dominant next-action tile; supporting tiles follow task priority.",
+      "At most one dark emphasis tile in the initial home view; other tiles are white or subtle brand surfaces.",
+      "No fixed heights or line clamps for required information.",
+      "Equal-width candidates and aligned image comparison remain equal-width.",
+      "Long documents, forms, calendars and tables keep continuous work areas.",
+      "Mobile stacks in DOM reading order; only short numeric metrics may stay half-width."
+    ]
+  }
+}

@@ -1,0 +1,88 @@
+/* DEPTH / 01 Typography — SUITE. 2026-11-14.
+ * Official distribution: https://github.com/sun-typeface/SUITE
+ * Variable SUITE is bundled for offline use at weights 300–900.
+ */
+@font-face { font-family: "SUITE"; font-style: normal; font-weight: 300 900; font-display: swap; src: url("../assets/suite-variable.ttf") format("truetype"); }
+
+:root {
+  --font-ui: "SUITE", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-code: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+  --weight-heavy: 900;
+  --text-display: 2rem;
+  --leading-display: 2.5rem;
+  --text-page: 1.75rem;
+  --leading-page: 2.25rem;
+  --text-section: 1.5rem;
+  --leading-section: 2rem;
+  --text-subsection: 1.25rem;
+  --leading-subsection: 1.75rem;
+  --text-title: 1rem;
+  --leading-title: 1.5rem;
+  --text-body: 1rem;
+  --leading-body: 1.625rem;
+  --text-ui: .875rem;
+  --leading-ui: 1.375rem;
+  --text-small: .8125rem;
+  --leading-small: 1.25rem;
+  --text-caption: .75rem;
+  --leading-caption: 1.125rem;
+  --tracking-heading: -.02em;
+  --tracking-body: -.01em;
+  --tracking-label: 0;
+}
+
+.type-display { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-page { font-size: var(--text-page); line-height: var(--leading-page); font-weight: var(--weight-bold); letter-spacing: var(--tracking-heading); }
+.type-section { font-size: var(--text-section); line-height: var(--leading-section); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-subsection { font-size: var(--text-subsection); line-height: var(--leading-subsection); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-heading); }
+.type-title { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-semibold); }
+.type-body { font-size: var(--text-body); line-height: var(--leading-body); font-weight: var(--weight-regular); }
+.type-ui { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); }
+.type-small { font-size: var(--text-small); line-height: var(--leading-small); font-weight: var(--weight-regular); }
+.type-caption { font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+.type-number { font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.text-balance { text-wrap: balance; }
+.text-readable { max-inline-size: 44rem; overflow-wrap: anywhere; word-break: keep-all; }
+
+/* Responsive / variable-content typography contract v1.4.
+ * No fixed line boxes for titles, feedback or controls; the content may grow.
+ * The 12px caption floor and 16px coarse-pointer inputs are intentional.
+ */
+:root {
+  --text-display: clamp(1.75rem,1.3rem + 1vw,2rem);
+  --leading-display: 1.25;
+  --text-page: clamp(1.5rem,1.2rem + .6vw,1.75rem);
+  --leading-page: 1.3;
+  /* Question surfaces need a stronger prompt and a comfortable writing size. */
+  --text-question: clamp(1.625rem,1.25rem + 1.2vw,2.25rem);
+  --leading-question: 1.25;
+  --text-answer: 1.125rem;
+  --leading-answer: 1.6;
+  --text-feedback: .875rem;
+  --leading-feedback: 1.5;
+  --leading-document: 1.75;
+  --measure-reading: 42rem;
+}
+.type-display,.type-page,.type-section,.type-subsection,.type-title,.card-title { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.type-body,.type-small,.type-caption,.card-description,.field-help,.field-error { overflow-wrap: anywhere; }
+.type-document { font-size: var(--text-body); line-height: var(--leading-document); font-weight: var(--weight-regular); word-break: keep-all; overflow-wrap: anywhere; max-inline-size: var(--measure-reading); }
+.type-feedback { font-size: var(--text-feedback); line-height: var(--leading-feedback); }
+.type-number { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.text-url,.text-user { overflow-wrap: anywhere; word-break: normal; }
+.type-label { font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-medium); letter-spacing: var(--tracking-label); }
+@media (max-width:767px) {
+  :root { --text-section: 1.25rem; --leading-section: 1.4; --text-answer: 1rem; }
+  .type-display { letter-spacing: -.015em; }
+}
+@media (pointer:coarse) {
+  input.input,select.select,textarea.textarea { font-size: max(1rem,var(--text-body)); }
+}
+@media (forced-colors:active) {
+  .badge,.btn,.input,.select,.textarea { border-color: ButtonText; }
+}
