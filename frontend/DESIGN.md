@@ -46,23 +46,30 @@
 
 ## 2. 현재 React 구조와 재사용 기준
 
-2026-11-17 로컬 파일 확인 결과다. 현재 UI는 IEUM 기반 홈과 준비 중 안내 화면이며 DEPTH 문답·관리 기능은 아직 없다.
+2026-11-17 첫 프론트 구현 기준이다. DEPTH 공통 디자인·문답/관리 Layout·메뉴·경로와 소개·관리 홈을 구현했다. 문답 본문과 관리 기능은 준비 중 화면이며 업무 상태·저장·모의 서비스·완료 가드는 아직 연결하지 않았다. 이번 검토에서는 관리 경로에 직접 접근할 수 있다.
 
 | 현재 존재하는 파일/설정 | 상태와 활용 |
 | --- | --- |
-| `src/main.jsx`, `src/App.jsx` | React 진입점 및 BrowserRouter/Routes, AppLayout 아래 중첩 Route |
+| `src/main.jsx`, `src/App.jsx`, `src/app/navigation.js` | 기존 BrowserRouter 유지, 문답/관리 중첩 Route 분리, 메뉴·단계 메타데이터. 루트는 현재 소개로 이동 |
 | `package.json` | React/React DOM `^19.3.1`, Vite `^8.3.5`, react-router-dom `7.18.5`, JavaScript |
-| `src/pages/HomePage.jsx` | IEUM 홈·바로가기. DEPTH 홈으로 개편 대상 |
-| `src/pages/ProductsPage.jsx`, `FundingPage.jsx`, `ProfilePage.jsx` | PreparationPage 기반 준비 중 안내. 실제 저장·AI 기능이 아님 |
+| `src/pages/HomePage.jsx`, `src/pages/questions/WelcomePage.jsx` | DEPTH 관리 홈 벤토(미입력·미연결 상태)와 소개 화면 |
+| `src/pages/ProductsPage.jsx`, `FundingPage.jsx`, `ProfilePage.jsx` | 상품·프로필은 대상 준비 중 경로로 replace 이동. 펀딩은 기존 호환 안내 유지 |
+| `src/pages/ManagementPage.jsx`, `src/pages/questions/QuestionPage.jsx` | 나머지 주요 경로의 제목·준비 중 안내. 작가 소개 입력/처음 이야기 textarea는 비활성 견본. 문답 이동은 화면 검토용 |
 | `src/pages/NotFoundPage.jsx` | 미등록 경로 안내 유지 |
-| `src/components/layout/AppLayout.jsx`, `Sidebar.jsx`, `MobileNavigation.jsx` | Outlet·본문 바로가기·모바일 메뉴 재사용 기반. 독립 Header/Footer 파일은 없음 |
-| `src/components/brand/BrandLogo.jsx` | 기존 IEUM 로고를 DEPTH 정적 자산으로 교체할 위치 |
-| `src/components/common/` | PageHeader, LinkButton, Icon, PreparationPage와 CSS Modules |
-| `src/index.css`, `src/styles/tokens.css`, `fonts.css` | 전역 기반·기존 IEUM 토큰·로컬 SUITE 선언. App.css는 없음 |
+| `src/components/layout/AppLayout.jsx`, `Sidebar.jsx`, `MobileNavigation.jsx`, `QuestionLayout.jsx` | 관리의 사이드바/하단 5메뉴와 문답의 숫자형 5단계 내비게이션 분리. Outlet·본문 바로가기·경로 변경 시 제목 초점 유지 |
+| `src/components/brand/BrandLogo.jsx`, `src/assets/brand/`, `public/depth-symbol.svg` | 원본 전체 viewBox의 DEPTH 로고·심볼, 파비콘. 어두운 배경의 img는 monochrome invert로 표시 |
+| `src/components/common/` | 기존 공통 UI + Button, FormField, Card, StatusBadge. Button/LinkButton의 스타일 공유, CSS Modules 사용 |
+| `src/index.css`, `src/styles/tokens.css`, `fonts.css` | IEUM 토큰 교체, DEPTH 원본 의미 토큰·반응형·접근성 기반, 로컬 SUITE 유지 |
 | `src/assets/fonts/suite-variable.ttf` | 기존 SUITE 자산. 로컬 가변 서체 재사용 |
 | `vite.config.js` | 127.0.0.1:5173, `/api` → 127.0.0.1:8080 프록시. 현재 모의 단계에는 업무 API를 호출하지 않음 |
 
 React Router를 새로 설치하지 않는다. styled-components·Axios·React Query는 현재 의존성에 없으며 이번 구조에 필수로 추가하지 않는다. 버전 설치 상태는 잠금 파일을 따른다.
+
+첫 구현의 원본 대비 보정: 관리 page box는 이 문서의 1440px를 적용한다(원본 `app.css` 최종 override는 1536px). 소개는 원본처럼 심볼 splash를 사용하되 잘라낸 wordmark 대신 전체 로고를 표시한다. 검토용 안내·관리 미리보기 링크를 추가하고, 문답 세부 표시는 12px 하한을 지킨다. 모달·드로어는 현재 필요하지 않아 추가하지 않았다.
+
+검토 시작 경로는 `/questions/welcome`, `/questions/about`, `/home`이며 관리 하위 메뉴는 위 메타데이터에 모았다. 상품·사진 등의 `:id` 상세 주소도 준비 중 화면으로만 열리며 실제 자료 존재 여부를 검증하지 않는다. `?panel=profile`은 현재 프로필 준비 중 본문으로 표시하고 편집 패널은 후속 구현한다. 실행은 `frontend`에서 `npm run dev` 후 `http://127.0.0.1:5173`이다.
+
+첫 구현 검증: 로컬 Chromium에서 직접 경로·리다이렉트·404, 메뉴·새로고침·뒤로가기, 320/390/767/768/1023/1024/1280/1440/1920px의 주요 화면, 원본 SVG 표시 비율, 긴 한글·200% 글자 크기, 키보드 초점·본문 바로가기·reduced-motion을 확인했다. 화면 이동 중 업무 API·외부 요청과 브라우저 저장은 발생하지 않았다. 원본 소개·홈을 별도 검토 프로필에서 열어 공통 색상·간격·배치를 비교했다. 실제 기기·Safari/Firefox·스크린리더 낭독과 문답 업무 흐름은 미검증이다.
 
 ## 3. 디자인 시스템
 
@@ -147,7 +154,7 @@ SUITE 가변 300–900, `font-display: swap`, 한국어 시스템 대체 폰트�
 
 ### 4.1 초기 문답
 
-아래 경로는 원본의 hash 뒤 경로이며 React에서는 기존 BrowserRouter의 경로로 구현할 대상이다. 현재 앱에 존재한다는 뜻이 아니다.
+아래 경로는 원본의 hash 뒤 경로를 React BrowserRouter 경로로 옮긴 기준이다. 현재는 소개와 공통 문답 Layout을 구현했고, 나머지 경로는 준비 중 본문으로 열린다. 표의 업무 동작과 이동 조건은 후속 구현 대상이다.
 
 | 순서·경로 | 화면과 이동 조건 |
 | --- | --- |
@@ -212,7 +219,7 @@ SUITE 가변 300–900, `font-display: swap`, 한국어 시스템 대체 폰트�
 
 ## 5. React 구성과 경로 전환 방침
 
-다음은 앞으로 만들거나 개편할 구성이다. 현재 존재하는 파일은 2절과 구분하며 한 번에 빈 파일을 모두 만들지 않는다.
+다음은 전체 개편 구성이다. 현재 구현한 부분은 2절에서 구분하며 후속 상태·서비스·저장 모듈의 빈 파일을 미리 만들지 않는다.
 
 | 제안 위치 | 역할 |
 | --- | --- |
@@ -239,7 +246,7 @@ localStorage 또는 IndexedDB에 입력·진행 위치·후보별 편집·확인
 | 원본 `/start/brand` | `/questions/start` 별칭으로 정규화하고 선행 단계 가드 적용 |
 | 원본 `/login`, `/signup`, recovery query | 인증 화면 없이 소개/재개 진입으로 정규화; 계정 복구 패널은 열지 않음 |
 
-이는 프론트 경로 전환 계획이며 이번 문서 작업에서 라우트를 변경하지 않았다. 목적 화면을 만들기 전에 기존 링크를 끊지 않는다. 기존 주소를 단순 삭제하거나 새로운 API URL로 해석하지 않는다.
+첫 구현에서는 `/`·인증/복구 진입은 소개로, `/start/brand`는 `/questions/start`로 정규화했다. `/products`·`/profile`은 대상 준비 중 화면으로 replace 이동하며 `/funding`은 유지한다. 미등록 문답 경로는 문답 Layout의 404, 나머지는 관리 Layout의 404로 처리한다. 완료·저장 상태가 없으므로 재개와 관리 가드는 후속 단계다. 최종 가드 연결 시 위 표의 완료 전/후 조건을 적용한다.
 
 ## 6. 기능 추적과 완료 조건
 

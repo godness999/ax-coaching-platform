@@ -1,0 +1,6 @@
+.card { display: flex; flex-direction: column; gap: var(--space-5); min-inline-size: 0; padding: var(--card-inset); color: var(--text-primary); background: var(--surface-default); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-card); box-shadow: var(--shadow-none); }
+.bento { border-radius: var(--radius-bento); }
+.inverse { color: var(--text-inverse); background: var(--surface-inverse); border-color: var(--surface-inverse); }
+.sage { background: var(--sage-50); }
+.brown { background: var(--surface-brand-soft); }
+@media (max-width: 767px) { .card { gap: var(--space-4); } }

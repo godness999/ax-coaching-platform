@@ -1,30 +1,27 @@
-import { NavLink } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import BrandLogo from '../brand/BrandLogo'
-import Icon from '../common/Icon'
-import LinkButton from '../common/LinkButton'
+import { getManagementGroup, managementGroups } from '../../app/navigation'
 import styles from './Sidebar.module.css'
 
-const navigation = [
-  { to: '/', title: '홈', icon: 'home' },
-  { to: '/products', title: '상품·글', icon: 'collection' },
-  { to: '/funding', title: '펀딩 준비', icon: 'file' },
-  { to: '/profile', title: '공방·브랜드', icon: 'profile' },
-]
-
-export default function Sidebar({ onNavigate }) {
-  return (
-    <div className={styles.sidebar}>
-      <BrandLogo onClick={onNavigate} />
-      <p className={styles.workspace}>나의 작업 공간</p>
-      <LinkButton to="/products" onClick={onNavigate}><Icon name="add" />새 글 시작</LinkButton>
-      <nav className={styles.navigation} aria-label="주 메뉴">
-        {navigation.map(({ to, title, icon }) => (
-          <NavLink key={to} to={to} end onClick={onNavigate} className={({ isActive }) => [styles.item, isActive && styles.active].filter(Boolean).join(' ')}>
-            <Icon name={icon} />{title}
-          </NavLink>
-        ))}
-      </nav>
-      <p className={styles.note}>공방의 이야기에서<br />상품을 소개하는 글까지.</p>
+export default function Sidebar() {
+  const { pathname } = useLocation()
+  const current = getManagementGroup(pathname)
+  return <div className={styles.sidebar}>
+    <div className={styles.brand}><BrandLogo to="/home" inverse /></div>
+    <nav className={styles.navigation} aria-label="주 메뉴">
+      {managementGroups.map(({ id, title, items }, index) => <div key={id}>
+        <Link to={items[0].path} aria-current={current?.id === id ? 'page' : undefined} className={styles.item}>
+          <span className={styles.number} aria-hidden="true">0{index + 1}</span>{title}
+        </Link>
+        {current?.id === id && id !== 'home' && <div className={styles.subnav}>
+          {items.map(({ path, title: label }) => <Link key={path} to={path} aria-current={pathname === path ? 'page' : undefined}>{label}</Link>)}
+        </div>}
+      </div>)}
+    </nav>
+    <div className={styles.bottom}>
+      <Link to="/brand/document?panel=profile" className={styles.item}>공방 프로필</Link>
+      <Link to="/questions/about" className={styles.item}>브랜드 질문 둘러보기</Link>
+      <p>작품의 가치를 더 깊이</p>
     </div>
-  )
+  </div>
 }
