@@ -46,15 +46,15 @@
 
 ## 2. 현재 React 구조와 재사용 기준
 
-2026-11-17 첫 프론트 구현 기준이다. DEPTH 공통 디자인·문답/관리 Layout·메뉴·경로와 소개·관리 홈을 구현했다. 문답 본문과 관리 기능은 준비 중 화면이며 업무 상태·저장·모의 서비스·완료 가드는 아직 연결하지 않았다. 이번 검토에서는 관리 경로에 직접 접근할 수 있다.
+DEPTH 공통 디자인·문답/관리 Layout·메뉴·경로와 소개·관리 홈을 구현했다. 작가 소개의 필수 입력·정리·확인과 공통 문답 상태 저장·재개를 연결했다. 나머지 문답의 업무 동작, 모의 서비스와 완료 가드는 후속 구현이며 현재 관리 경로에 직접 접근할 수 있다.
 
 | 현재 존재하는 파일/설정 | 상태와 활용 |
 | --- | --- |
-| `src/main.jsx`, `src/App.jsx`, `src/app/navigation.js` | 기존 BrowserRouter 유지, 문답/관리 중첩 Route 분리, 메뉴·단계 메타데이터. 루트는 현재 소개로 이동 |
+| `src/main.jsx`, `src/App.jsx`, `src/app/navigation.js` | 기존 BrowserRouter 유지, 문답/관리 중첩 Route 분리, 메뉴·단계 메타데이터. 루트는 소개 또는 마지막 유효 문답 위치로 이동 |
 | `package.json` | React/React DOM `^19.3.1`, Vite `^8.3.5`, react-router-dom `7.18.5`, JavaScript |
-| `src/pages/HomePage.jsx`, `src/pages/questions/WelcomePage.jsx` | DEPTH 관리 홈 벤토(미입력·미연결 상태)와 소개 화면 |
+| `src/pages/HomePage.jsx`, `src/pages/questions/WelcomePage.jsx` | DEPTH 관리 홈 벤토(미입력·미연결 상태)와 문답 시작·이어가기를 제공하는 소개 화면 |
 | `src/pages/ProductsPage.jsx`, `FundingPage.jsx`, `ProfilePage.jsx` | 상품·프로필은 대상 준비 중 경로로 replace 이동. 펀딩은 기존 호환 안내 유지 |
-| `src/pages/ManagementPage.jsx`, `src/pages/questions/QuestionPage.jsx` | 나머지 주요 경로의 제목·준비 중 안내. 작가 소개 입력/처음 이야기 textarea는 비활성 견본. 문답 이동은 화면 검토용 |
+| `src/pages/ManagementPage.jsx`, `src/pages/questions/QuestionPage.jsx`, `src/pages/questions/AboutQuestionPage.jsx` | 작가 소개의 필수 답변 두 항목과 정리·확인을 구현. 처음 이야기 textarea를 포함한 나머지 문답과 관리 주요 경로는 화면 검토용 |
 | `src/pages/NotFoundPage.jsx` | 미등록 경로 안내 유지 |
 | `src/components/layout/AppLayout.jsx`, `Sidebar.jsx`, `MobileNavigation.jsx`, `QuestionLayout.jsx` | 관리의 사이드바/하단 5메뉴와 문답의 숫자형 5단계 내비게이션 분리. Outlet·본문 바로가기·경로 변경 시 제목 초점 유지 |
 | `src/components/brand/BrandLogo.jsx`, `src/assets/brand/`, `public/depth-symbol.svg` | 원본 전체 viewBox의 DEPTH 로고·심볼, 파비콘. 어두운 배경의 img는 monochrome invert로 표시 |
@@ -154,7 +154,7 @@ SUITE 가변 300–900, `font-display: swap`, 한국어 시스템 대체 폰트�
 
 ### 4.1 초기 문답
 
-아래 경로는 원본의 hash 뒤 경로를 React BrowserRouter 경로로 옮긴 기준이다. 현재는 소개와 공통 문답 Layout을 구현했고, 나머지 경로는 준비 중 본문으로 열린다. 표의 업무 동작과 이동 조건은 후속 구현 대상이다.
+아래 경로는 원본의 hash 뒤 경로를 React BrowserRouter 경로로 옮긴 기준이다. 현재는 소개, 공통 문답 Layout과 작가 소개의 두 필수 입력 및 정리·확인을 구현했다. 작가 소개 선택 정보와 나머지 문답의 업무 동작은 후속 구현 대상이다.
 
 | 순서·경로 | 화면과 이동 조건 |
 | --- | --- |
@@ -246,7 +246,7 @@ localStorage 또는 IndexedDB에 입력·진행 위치·후보별 편집·확인
 | 원본 `/start/brand` | `/questions/start` 별칭으로 정규화하고 선행 단계 가드 적용 |
 | 원본 `/login`, `/signup`, recovery query | 인증 화면 없이 소개/재개 진입으로 정규화; 계정 복구 패널은 열지 않음 |
 
-첫 구현에서는 `/`·인증/복구 진입은 소개로, `/start/brand`는 `/questions/start`로 정규화했다. `/products`·`/profile`은 대상 준비 중 화면으로 replace 이동하며 `/funding`은 유지한다. 미등록 문답 경로는 문답 Layout의 404, 나머지는 관리 Layout의 404로 처리한다. 완료·저장 상태가 없으므로 재개와 관리 가드는 후속 단계다. 최종 가드 연결 시 위 표의 완료 전/후 조건을 적용한다.
+`/`·인증/복구 진입은 소개 또는 저장한 유효 문답 위치로 이동한다. `/start/brand`는 `/questions/start`로 정규화한다. `/products`·`/profile`은 대상 준비 중 화면으로 replace 이동하며 `/funding`은 유지한다. 미등록 문답 경로는 문답 Layout의 404, 나머지는 관리 Layout의 404로 처리한다. 전체 완료 판정과 관리 가드는 후속 단계다. 최종 가드 연결 시 위 표의 완료 전/후 조건을 적용한다.
 
 ## 6. 기능 추적과 완료 조건
 

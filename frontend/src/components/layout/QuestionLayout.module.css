@@ -10,6 +10,7 @@
 .topline small { display: block; margin-block-start: var(--space-1); font-size: var(--text-caption); }
 .main { inline-size: 100%; max-inline-size: var(--layout-question-max); margin-inline: auto; padding: var(--space-6) clamp(1rem, 3vw, 2rem) var(--space-12); }
 .welcome { min-block-size: 100dvh; }
+.storageWarning { max-inline-size: var(--layout-question-writing); margin: 0 auto var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--status-danger-bg); color: var(--status-danger-text); }
 @media (max-width: 767px) {
   .progress { padding: var(--space-2) var(--space-4) 0; }
   .stage { font-size: var(--text-body); }

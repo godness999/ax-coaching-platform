@@ -2,16 +2,16 @@
 
 저장 위치: 프로젝트 루트 `AGENTS.md`  
 사용자 로컬 루트: `C:\dev\project\ax-coaching-platform`  
-개정 기준: 2026-11-17, 로컬 `feat/depth-renewal`의 코드와 DEPTH v3.23 참고 자료 확인. 최신 기준 브랜치는 `develop`이다. 아래 현재 상태는 작업 때 다시 확인한다.
+개정 기준: 2026-11-18, `git fetch origin develop`로 확인한 `origin/develop` 커밋 `56709ca6018ecd0c2a82a8122c8fe3b34ef4372b`의 코드와 DEPTH v3.23 참고 자료. 아래 구현 현황은 작업 때 다시 확인한다.
 
 ## 1. 목적과 범위
 
 - 개발자 2명이 로컬에서 개발하는 공방 한 곳·창작자 한 명 전용 서비스다. 개발자 수와 서비스 사용자 수를 혼동하지 않는다.
-- 명장님 한 분이 로그인 없이 사용한다. 현재 단계는 **DEPTH 프론트 화면 및 모의 동작 구현**이다. 서비스 명칭·정적 로고·화면·동작은 DEPTH v3.23을 기준으로 한다.
+- 유기 명장님 한 분이 로그인 없이 사용한다. 현재 단계는 **DEPTH 프론트 화면 및 모의 동작 구현**이다. 서비스 명칭·정적 로고·화면·동작은 DEPTH v3.23을 기준으로 한다.
 - 회원가입·로그인·로그아웃·계정 복구·계정 전환·JWT·이메일 인증·관리자 기능은 만들지 않는다. 인증 대신 소개·문답으로 진입한다. 향후 서버의 `creator_profile`도 회원 계정이 아니며 ID=1을 사용한다.
 - 최신 사용자 요구사항이 기존 IEUM 화면과 과거 Must/Should/Could 화면 제한보다 우선한다. 기존 API/ERD에 없는 디자인·사진 준비·일정·문자·채널·성장·내보내기 화면도 DEPTH의 화면·모의 동작 구현 대상이다.
 - 실제 백엔드 저장·AI API·외부 채널·문자·결제 연동은 후속 단계다. 현재 단계에서 실제 주문·발송·게시·결제나 숨은 유료 호출을 수행하지 않는다. API/ERD의 과거 제외 규칙으로 해당 모의 화면을 삭제하지 않는다.
-- 현재 배포 계획은 없다. EC2/RDS, Docker, CI/CD, 운영 인증 체계, 배포 문서를 필수 선행 작업으로 추가하지 않는다.
+- 2026년 12월 10일 기말 시연을 목표로 하며 배포는 검토 대상이다. EC2/RDS, Docker, CI/CD, 운영 인증 체계, 배포 문서를 현재 협업의 필수 선행 작업으로 추가하지 않는다.
 - 현재 단계의 모의 구현 규칙과 후속 실제 연동 규칙을 구분한다. 개별 요청의 파일 제한·테스트 금지를 다른 작업에 영구 적용하지 않는다.
 
 ## 2. 작업 전 확인과 문서 기준
@@ -19,7 +19,7 @@
 1. 현재 사용자 요청의 목적, 작업 모드, 허용 파일과 완료 조건을 확인한다.
 2. `git status --short`와 현재 브랜치를 확인하고 사용자가 작성한 변경을 보존한다.
 3. 이 파일과 대상 경로에 실제로 존재하는 하위 `AGENTS.md`를 확인한다.
-4. UI 기준은 `frontend/DESIGN.md`와 `docs/reference/depth-v3.23/`의 원본을 읽는다. `backend/API.md`와 `backend/ERD.md`는 기존 실제 연동 계약이며 DEPTH 전체 기능의 확정 계약은 아니다. 현재 화면 범위를 이 두 문서로 축소하지 않는다.
+4. UI 기준은 `frontend/DESIGN.md`와 `docs/reference/depth-v3.23/`의 원본을 읽는다. DESIGN.md의 현재 React 구조와 목표 진입·재개·관리 흐름을 구분하고, 원본에서 동작하는 기능도 React 코드에 없으면 후속 구현으로 본다. `backend/API.md`와 `backend/ERD.md`는 후속 실제 연동 계약이며 DEPTH 전체 기능의 확정 계약은 아니다. 현재 화면 범위를 이 두 문서로 축소하지 않는다.
 5. 관련 구현·호출부·설정·테스트를 먼저 확인한다. `rg`로 범위를 좁히고 대형 문서와 저장소 전체를 반복해서 읽지 않는다.
 6. 수정할 파일과 구현 순서를 짧게 설명한 뒤 작업한다. 단순한 구현 선택마다 확인을 요청하지 않는다.
 
@@ -27,7 +27,7 @@
 
 없는 README, DEPLOYMENT.md, 문서 동기화 스크립트를 필수 파일이나 실행 가능한 명령처럼 취급하지 않는다. README의 Vite 예시가 생겨도 서비스 요구사항으로 해석하지 않는다.
 
-현재 개편 브랜치는 `feat/depth-renewal`이다. 이미 해당 브랜치이면 계속한다. `develop`이고 작업 트리가 깨끗한 경우 `origin/develop` 동기화 상태를 확인한 뒤 작업 브랜치를 만든다. 다른 브랜치이거나 미커밋 변경으로 기준이 불명확하면 상태를 보고하며 강제 전환·reset·stash하지 않는다. 확인하지 않은 원격 최신 상태를 동기화 완료로 보고하지 않는다.
+두 개발자는 새 작업을 시작할 때 `git fetch origin develop`로 원격 기준을 확인하고, 확인한 `origin/develop`을 기준으로 작업별 기능 브랜치를 만든다. 기존 기능 작업은 해당 브랜치에서 이어간다. 다른 브랜치에서도 `git show origin/develop:<경로>`로 기준 코드를 읽고, 기능 브랜치에만 있는 변경은 `develop` 현황에 포함하지 않는다. fetch 실패 시 사용한 로컬 참조와 한계를 보고한다. 브랜치나 미커밋 변경으로 기준이 불명확하면 상태를 보고하며 강제 전환·reset·stash하지 않는다.
 
 ## 3. 실제 기술과 경로
 
@@ -35,11 +35,11 @@
 | --- | --- |
 | 프론트 | React `^19.3.1`, Vite `^8.3.5`, JavaScript, npm; 실제 설치 버전은 package-lock.json 확인 |
 | 진입점 | `frontend/src/main.jsx`, `frontend/src/App.jsx` |
-| 라우팅 | react-router-dom `7.18.5`, App.jsx의 BrowserRouter/Routes; `/`, `/products`, `/funding`, `/profile`, `*` |
-| 공통 Layout | `src/components/layout/`의 AppLayout, Sidebar, MobileNavigation; Outlet 사용 |
-| 페이지 | HomePage, ProductsPage, FundingPage, ProfilePage, NotFoundPage; 상품·펀딩·프로필은 PreparationPage 안내 화면 |
+| 라우팅 | react-router-dom `7.18.5`, `frontend/src/App.jsx`의 BrowserRouter와 중첩 Route. 메뉴·단계·관리 경로 메타데이터는 `frontend/src/app/navigation.js` |
+| 공통 Layout | `src/components/layout/`의 문답 `QuestionLayout`, 관리 `AppLayout`·`Sidebar`·`MobileNavigation`; Outlet 사용 |
+| 페이지 | `WelcomePage`(소개), `AboutQuestionPage`(작가 소개 입력·정리), `HomePage`(관리 홈), `QuestionPage`·`ManagementPage`(미리보기), `NotFoundPage`(미등록 경로 안내) |
 | 현재 스타일·폰트 | `src/index.css`, `src/styles/tokens.css`, `fonts.css`, 컴포넌트별 CSS Modules, `src/assets/fonts/suite-variable.ttf`; App.css 없음 |
-| 현재 공통 UI | `components/brand/BrandLogo`, `components/common/`의 PageHeader, LinkButton, Icon, PreparationPage |
+| 현재 공통 UI | `components/brand/BrandLogo`와 정적 DEPTH SVG; `components/common/`의 PageHeader, Button, LinkButton, FormField, Card, StatusBadge, Icon, PreparationPage |
 | 현재 미설치 | styled-components, Axios, React Query |
 | 백엔드 | Java 21, Spring Boot 4.1.2, Gradle Wrapper 9.8.2, Web MVC, JPA, Validation, Flyway, Actuator, MySQL 드라이버 |
 | 기본 패키지 | `com.axcoaching.backend` |
@@ -49,7 +49,14 @@
 | API 연결 | Vite가 `/api`를 백엔드로 프록시; `/api/v1`을 추가하지 않음 |
 | DB | 로컬 MySQL, `ddl-auto=validate`, Flyway 활성화 |
 
-현재 프론트는 IEUM 기반 홈·내비게이션과 준비 중 페이지가 구현된 상태이며 DEPTH 전환은 아직 구현 전이다. 기존 라우팅·컴포넌트·SUITE를 활용한다. 백엔드는 초기 애플리케이션과 contextLoads 테스트이며 현재 resources에 마이그레이션 파일은 없다. H2·격리 test 프로필·테스트 DB 안전 검사가 이미 있다고 가정하지 않는다. MySQL 실제 버전은 DB 작업 시 확인하고 ERD의 8.4 제안만 보고 자동 업그레이드하지 않는다.
+**현재 프론트 구현**
+
+- DEPTH 공통 디자인 토큰·정적 로고와 로컬 SUITE를 적용했다. 문답은 숫자형 5단계 내비게이션, 관리는 홈·브랜드·작업·성장·자산함의 데스크톱 사이드바와 모바일 하단 메뉴를 쓴다. 소개와 관리 홈 벤토를 구현했으며, 관리 홈은 미입력·미연결 상태를 보여준다. 나머지 관리 기능은 준비 중 화면이다.
+- `/`는 신규 방문 시 `/questions/welcome`으로, 진행 기록이 있으면 마지막 유효 문답 위치로 이동한다. `/products`는 `/assets/products`로, `/profile`은 `/brand/document?panel=profile`로 replace 이동하며 대상은 준비 중 화면이다. `/funding`은 리다이렉트 없이 기존 호환용 준비 중 화면을 표시한다.
+- 작가 소개의 필수 답변 두 항목 입력, 정리·확인, 답변 수정 시 확인 해제를 구현했다. 다른 문답 단계와 완료 경로는 화면 검토용이며, 관리 URL은 문답 완료 전에도 직접 열 수 있다.
+- 공통 문답 위치와 작가 소개의 답변·확인 상태는 이 브라우저에 시연용으로 저장하고 복원한다. 전체 완료 조건 판정, 완료 전 관리 진입 제한, 모의 AI 서비스는 후속 구현이며 목표 동작은 `frontend/DESIGN.md`의 ‘진입·재개·관리 화면’과 문답 정리·확인 기준을 따른다.
+
+백엔드는 초기 애플리케이션과 contextLoads 테스트이며 현재 resources에 마이그레이션 파일은 없다. H2·격리 test 프로필·테스트 DB 안전 검사가 이미 있다고 가정하지 않는다. MySQL 실제 버전은 DB 작업 시 확인하고 ERD의 8.4 제안만 보고 자동 업그레이드하지 않는다.
 
 라이브러리 버전은 작업 시 실제 파일을 따른다. 룸메이트 프로젝트의 Spring Security·JWT·SMTP·WebSocket·Jsoup·FullCalendar·패키지명은 복사하지 않는다. 기능에 필요한 의존성만 추가하고 잠금 파일도 함께 관리한다.
 
@@ -59,13 +66,13 @@
 - 백엔드 신규 도메인은 ERD의 `profile`, `product`, `ai`, `writing`, `coaching`, `funding`, `marketing`을 기준으로 `도메인/entity|repository|dto|service|controller`에 둔다. 전역 오류·설정 등은 필요한 시점에 `global`로 분리한다.
 - 도메인 구분을 팀원이나 Module A/B 배정으로 단정하지 않는다. 담당자는 두 개발자가 정하며 기능마다 주 담당자와 검토자를 구분하는 것을 권장한다.
 - 기능별 작업 브랜치를 사용하고 기존 브랜치 명명 규칙이 있으면 따른다. 요청하지 않은 커밋·push·merge·강제 push는 수행하지 않는다.
-- 두 작업이 `App.jsx`, 의존성 파일, 공통 응답, AI 공통부, API/ERD, 마이그레이션을 함께 수정하면 먼저 변경 내용을 공유하고 통합 순서를 정한다. 다른 작업의 코드를 삭제하거나 되돌리지 않는다.
+- 두 작업이 `App.jsx`, 공통 상태·저장 형식, 의존성 파일, 공통 응답, AI 공통부, API/ERD, 마이그레이션을 함께 수정하면 먼저 변경 내용을 공유하고 병합 순서를 정한다. 다른 작업의 코드를 삭제하거나 되돌리지 않는다.
 - 레이어 순서는 Entity → Repository → DTO → Service → Controller를 기본으로 한다. 사용자가 특정 레이어/파일로 한정한 때만 그 제한을 적용한다. 일반 기능 구현에는 필요한 연관 레이어와 검증·문서 변경을 포함한다.
 - 파일 제한 밖의 선행 요소가 없으면 필요한 파일과 이유를 보고한다. 허용되지 않은 파일을 몰래 수정하거나 더미 구현으로 성공을 가장하지 않는다.
 - Controller는 HTTP/DTO/Validation, Service는 업무 검증·트랜잭션, Repository는 영속화, Entity는 상태를 담당한다. Entity를 응답으로 직접 반환하지 않는다.
 - writing과 funding 서비스가 서로 주입되는 순환 의존성을 만들지 않는다. 좁은 조회 계약이나 상위 조정 로직을 사용한다.
 
-현재 첫 완성 흐름은 소개 → 작가 소개 → 처음 이야기 → 브랜드 정리 → 상품·사진 → 디자인 → 완료 → 관리 화면이다. 각 큰 단계에 정리·확인을 두며 완료 전 관리 진입을 막고 문답을 재개한다. 완료 후 관리의 홈·브랜드·작업·성장·자산함과 문답 왕복은 같은 자료를 사용한다. 상세 순서와 경로는 DESIGN.md를 따른다. 후속 백엔드 구현에서만 Entity → Repository → DTO → Service → Controller 순서와 FK 선행 테이블을 적용한다.
+프론트 목표 흐름은 소개 → 작가 소개 → 처음 이야기 → 브랜드 정리 → 상품·사진 → 디자인 → 완료 → 관리 화면이다. 각 큰 단계에 정리·확인을 두며 완료 전 관리 진입을 막고 문답을 재개한다. 완료 후 관리의 홈·브랜드·작업·성장·자산함과 문답 왕복은 같은 자료를 사용하도록 구현한다. 상세 순서와 경로는 DESIGN.md를 따른다. 후속 백엔드 구현에서만 Entity → Repository → DTO → Service → Controller 순서와 FK 선행 테이블을 적용한다.
 
 ## 5. 후속 실제 연동: API와 데이터 무결성
 
@@ -83,7 +90,7 @@
 
 ## 6. 후속 실제 연동: AI 기능
 
-현재 단계에는 모의 서비스만 사용한다. 아래 외부 호출·작업 상태 규칙은 실제 AI 연동 시 적용하며, 사실을 지어내지 않기·기존 편집 보존·모의 결과 표시 원칙은 현재에도 적용한다.
+현재 단계에서 AI 동작을 구현할 때는 모의 서비스만 사용한다. 아래 외부 호출·작업 상태 규칙은 실제 AI 연동 시 적용하며, 사실을 지어내지 않기·기존 편집 보존·모의 결과 표시 원칙은 모의 구현에도 적용한다.
 
 - 외부 AI 호출과 비밀키는 백엔드에만 둔다. 프론트에 모델 키나 임의 프롬프트를 실행하는 범용 API를 제공하지 않는다.
 - 명장 타이틀·수상·역사·효능·소재 비율을 만들어내지 않는다. 사용자 입력과 확인된 근거를 구분하고 부족한 정보는 보완 요청으로 처리한다.
@@ -103,7 +110,7 @@
 - 기존 BrowserRouter와 중첩 Route를 활용한다. 문답과 관리 Layout을 분리하고 기존 경로는 DESIGN.md의 유지·이동·리다이렉트 방침을 따른다.
 - 페이지·스타일 파일은 현재 규칙을 확인해 역할이 드러나는 이름으로 생성한다. `[PageName]`을 실제 이름으로 사용하지 않는다.
 - 신규 스타일 기본은 페이지별 CSS Modules(`ProductPage.jsx`, `ProductPage.module.css`)다. 기존 전역 CSS는 기반 정비 작업에서만 필요한 범위로 수정한다. styled-components 전환은 명시적인 선택이 있을 때 한다.
-- AppLayout·Sidebar·MobileNavigation은 존재하며 독립 Header/Footer는 확인되지 않았다. 실제 파일을 기준으로 재사용·개편한다. 공통 디자인 토큰·컴포넌트를 공유하고 화면별 스타일은 분리한다.
+- 기존 QuestionLayout·AppLayout·Sidebar·MobileNavigation을 재사용한다. 공통 디자인 토큰·컴포넌트를 공유하고 화면별 스타일은 분리한다.
 - 첨부 HTML 전체 삽입, iframe 앱 대체, 전역 DOM 조작 코드 단순 복사를 구현 방식으로 삼지 않는다. React 상태·이벤트·컴포넌트로 재구성하고 원본은 참고 자료로 보존한다.
 
 ### 현재 단계: DEPTH 화면·모의 동작
@@ -113,7 +120,7 @@
 - 입력, 진행 위치, 후보별 선택·편집 내용, 정리·확인 상태를 복원하기 위해 localStorage 또는 IndexedDB 사용을 허용한다. 브라우저 저장은 시연용이며 서버 저장이나 인증의 대체가 아니다. 저장 실패를 성공으로 표시하지 않는다.
 - 기존 사용자 데이터를 임의 초기화하지 않는다. 저장 스키마 변경은 보존·이관 방안을 먼저 정하고 손상·용량 부족 시 입력을 보존한다. 원본 프로토타입의 계정 namespace를 계정 전환 기능으로 복사하지 않는다.
 - 모의 데이터, 저장 어댑터, 생성·외부 실행 서비스, 화면 상태와 업무 데이터를 분리해 실제 API로 교체 가능하게 한다. 기존 API와 겹치는 데이터 의미는 참고하되 미정인 DEPTH 기능을 기존 DTO에 억지로 맞추지 않는다.
-- 신규 작업은 소개·문답으로, 미완료 작업은 저장된 위치로 재개한다. 5개 단계 정리·확인 및 브랜드 7영역·디자인 5항목 확정 후 완료 화면에서 관리로 진입한다. 이전 답변 변경 시 관련 확인 상태를 갱신하며 입력과 후보별 편집을 보존한다.
+- 진입·재개·완료 상태를 구현할 때는 신규 작업을 소개·문답으로, 미완료 작업을 저장된 위치로 보낸다. 5개 단계 정리·확인 및 브랜드 7영역·디자인 5항목 확정 후 완료 화면에서 관리로 진입한다. 이전 답변 변경 시 관련 확인 상태를 갱신하며 입력과 후보별 편집을 보존한다.
 - Editable Files가 명시되면 정확히 그 범위만 수정한다. 공통 컴포넌트/전역 스타일 생성 금지는 해당 시안 작업 범위에 한정한다.
 - 테스트 작성/실행 금지가 명시되면 따른다. 테스트와 빌드/lint는 구분하되 모든 실행을 금지했다면 실행하지 않고 미검증으로 보고한다.
 
@@ -153,6 +160,6 @@
 
 업무 로직 변경은 API/ERD의 해당 검증 시나리오를 적용한다. 특히 저장 후 재조회, 버전 충돌, AI 중복 요청/실패/늦은 응답, 확정본 보존, 트랜잭션 롤백을 검증한다. 단순 스타일 변경에 구현을 그대로 반복하는 테스트를 새로 만들지 않는다.
 
-위 API/DB 검증은 후속 실제 연동에 해당한다. 현재 프론트 구현에서는 존재하는 `npm run lint`, `npm run build`와 DESIGN.md의 주요 사용자 흐름을 검증한다. 소개부터 완료까지, 관리 진입 제한·왕복, 건너뛰기·이전 이동, 재접속 입력 복원, 확인 무효화, 모의 실패·재시도·취소, 데스크톱·태블릿·모바일 및 키보드 접근성을 확인한다. 원본 README의 검사 통과 기록을 React 앱의 통과 결과로 인용하지 않는다. 문서만 변경한 이번 작업에서는 설치·앱 실행·DB 테스트 없이 문서·경로·변경 파일 정합성을 검토한다.
+위 API/DB 검증은 후속 실제 연동에 해당한다. 프론트 변경은 `npm run lint`, `npm run build`와 작업 범위에서 구현한 DESIGN.md의 사용자 흐름을 검증한다. 소개부터 완료까지, 관리 진입 제한·왕복, 건너뛰기·이전 이동, 재접속 입력 복원, 확인 무효화, 모의 실패·재시도·취소는 해당 동작 구현 후 확인한다. 화면 변경은 데스크톱·태블릿·모바일 및 키보드 접근성을 확인한다. 원본 README의 검사 통과 기록을 React 앱의 통과 결과로 인용하지 않는다.
 
 완료 보고에는 변경 파일, 해결한 동작, 실행한 검증과 결과, 미검증/남은 문제를 구분한다. 실행하지 않은 테스트를 통과했다고 쓰지 않는다. 장시간 작업을 중단해야 하면 마지막 완료 지점·다음 작업·관련 파일·미해결 사항을 남긴다. API/ERD와 실제 기능이 바뀌면 관련 문서도 같은 작업에서 맞춘다.
