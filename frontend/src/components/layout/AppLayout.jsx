@@ -3,10 +3,14 @@ import Sidebar from './Sidebar'
 import MobileNavigation from './MobileNavigation'
 import BrandLogo from '../brand/BrandLogo'
 import { auxiliaryPages, getManagementGroup } from '../../app/navigation'
+import { useOnboarding } from '../../app/onboardingState'
+import LinkButton from '../common/LinkButton'
+import StatusBadge from '../common/StatusBadge'
 import styles from './AppLayout.module.css'
 
 export default function AppLayout() {
   const { pathname } = useLocation()
+  const { resumePath } = useOnboarding()
   const group = getManagementGroup(pathname)
   const auxiliary = auxiliaryPages.find(({ path }) => pathname === path || pathname.startsWith(path + '/'))
   return <div className={styles.shell}>
@@ -20,7 +24,10 @@ export default function AppLayout() {
       </nav>
     </header>
     <main id="main-content" tabIndex={-1} className={styles.main}>
-      <p className={styles.preview}>화면 미리보기 · 입력·저장·생성은 아직 연결되지 않았어요. 관리 화면은 검토를 위해 열려 있어요.</p>
+      <div className={styles.modebar}>
+        <div className={styles.modeStatus}><StatusBadge>관리 화면</StatusBadge><span>자료·작업·성과를 관리해요. 문답 자료는 이 브라우저에 시연용으로 저장돼 있어요.</span></div>
+        <LinkButton to={resumePath} size="small">브랜드 질문 이어하기</LinkButton>
+      </div>
       {group && group.id !== 'home' && <nav className={styles.subnav} aria-label={group.title + ' 하위 메뉴'}>
         {group.items.map(({ path, title }) => <NavLink key={path} to={path} end={path === '/work'}>{title}</NavLink>)}
       </nav>}

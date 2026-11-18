@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import QuestionLayout from './components/layout/QuestionLayout'
@@ -10,12 +11,14 @@ import ManagementPage from './pages/ManagementPage'
 import WelcomePage from './pages/questions/WelcomePage'
 import QuestionPage from './pages/questions/QuestionPage'
 import OnboardingProvider from './app/OnboardingProvider'
+import MockJobProvider from './app/MockJobProvider'
 import { useOnboarding } from './app/onboardingState'
+import { resolveQuestionLocation } from './app/questionRoutes'
 import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementGroups, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath } from './app/navigation'
 
 function EntryRoute() {
-  const { resumePath } = useOnboarding()
-  return <Navigate to={resumePath} replace />
+  const { entryPath } = useOnboarding()
+  return <Navigate to={entryPath} replace />
 }
 
 function RecoveryBoundary({ children }) {
@@ -23,6 +26,22 @@ function RecoveryBoundary({ children }) {
   const params = new URLSearchParams(search)
   const recovery = params.has('recovery') || params.get('panel') === 'recovery'
   return recovery ? <EntryRoute /> : children
+}
+
+// 문답을 모두 마치고 다섯 정리를 확인하기 전에는 관리 화면 대신 필요한 문답으로 돌려보낸다(로그인 가드 아님).
+function ManagementGuard() {
+  const { pathname, search } = useLocation()
+  const { complete, data, resumePath, rememberManagementPath } = useOnboarding()
+  useLayoutEffect(() => {
+    if (complete) rememberManagementPath(pathname, search)
+  }, [complete, pathname, search, rememberManagementPath])
+  if (!complete) {
+    // 신규 방문은 소개로, 진행 중이면 완료 조건 중 처음으로 막힌 문답(미입력 단계 또는 다시 확인할 정리)으로 보낸다.
+    if (resumePath === questionWelcomePath) return <Navigate to={questionWelcomePath} replace />
+    const required = resolveQuestionLocation(questionCompletePath, '', data)
+    return <Navigate to={required.to} replace state={{ questionNotice: '문답을 모두 마치면 관리 화면으로 이동할 수 있어요. ' + (required.notice || '이어서 진행해 주세요.') }} />
+  }
+  return <AppLayout />
 }
 
 function AppRoutes() {
@@ -41,13 +60,13 @@ function AppRoutes() {
           {questionStages.map(({ path }) => <Route key={path} path={path} element={<QuestionPage />} />)}
           {questionStages.map(({ id }) => {
             const path = getQuestionCheckpointPath(id)
-            return <Route key={path} path={path} element={<QuestionPage kind="checkpoint" />} />
+            return <Route key={path} path={path} element={<QuestionPage />} />
           })}
-          {questionDetailPages.map(({ path, title }) => <Route key={path} path={path} element={<QuestionPage kind="detail" title={title} />} />)}
-          <Route path={questionCompletePath} element={<QuestionPage kind="complete" />} />
+          {questionDetailPages.map(({ path }) => <Route key={path} path={path} element={<QuestionPage />} />)}
+          <Route path={questionCompletePath} element={<QuestionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
-        <Route element={<AppLayout />}>
+        <Route element={<ManagementGuard />}>
           <Route path="/home" element={<HomePage />} />
           {managementGroups.flatMap(({ items }) => items).filter(({ path }) => path !== '/home').map(({ path, title }) =>
             <Route key={path} path={path} element={<ManagementPage title={title} />} />)}
@@ -64,7 +83,9 @@ function AppRoutes() {
 export default function App() {
   return <BrowserRouter>
     <OnboardingProvider>
-      <AppRoutes />
+      <MockJobProvider>
+        <AppRoutes />
+      </MockJobProvider>
     </OnboardingProvider>
   </BrowserRouter>
 }

@@ -7,7 +7,7 @@ import { useOnboarding } from '../../app/onboardingState'
 import styles from './WelcomePage.module.css'
 
 export default function WelcomePage() {
-  const { resumePath } = useOnboarding()
+  const { resumePath, complete } = useOnboarding()
   const resuming = resumePath !== questionWelcomePath
 
   return <div className={styles.welcome}>
@@ -22,7 +22,7 @@ export default function WelcomePage() {
         {resuming ? '작가님 이야기 이어하기' : '작가님 이야기 시작하기'}
       </LinkButton>
       <p className={styles.notice}>문답은 이 브라우저에 시연용으로 저장해요.</p>
-      <LinkButton to="/home" variant="quiet" size="small">관리 화면 미리보기</LinkButton>
+      {complete && <LinkButton to="/home" variant="quiet" size="small">관리 화면으로</LinkButton>}
     </div>
   </div>
 }

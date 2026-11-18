@@ -1,0 +1,21 @@
+.list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); min-block-size: var(--list-row-min); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.row > div { display: grid; gap: var(--space-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.row span { color: var(--text-secondary); font-size: var(--text-small); }
+.price { display: grid; gap: var(--space-2); }
+.priceOutput { font-size: var(--text-title); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.upload { position: relative; display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); border: 2px dashed var(--border-control); border-radius: var(--radius-card); background: var(--surface-subtle); text-align: center; cursor: pointer; }
+.upload:hover { border-color: var(--border-selected); }
+.upload:focus-within { outline: var(--focus-width) solid var(--focus-outline); outline-offset: var(--focus-offset); }
+.upload span { color: var(--text-secondary); font-size: var(--text-small); }
+.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.messages { display: grid; gap: var(--space-2); }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.photo { display: grid; gap: var(--space-2); inline-size: 100%; padding: var(--space-2); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); background: var(--surface-default); text-align: start; }
+.photo:hover { border-color: var(--border-selected); }
+.photoName { font-size: var(--text-small); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.photoState { color: var(--text-secondary); font-size: var(--text-caption); }
+.checks { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.checks legend { padding-inline: var(--space-2); font-weight: var(--weight-semibold); }
+.check { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--touch-target); }
+.check input { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--brand-charcoal); }

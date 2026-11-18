@@ -1,0 +1,66 @@
+import { useState } from 'react'
+import { exportResult } from '../../services/exportService'
+import Button from '../common/Button'
+import StatusBadge from '../common/StatusBadge'
+import Dialog from './Dialog'
+import { Notice } from './QuestionParts'
+import styles from './ExportDialog.module.css'
+
+const formats = ['ZIP', 'PDF', 'HTML', 'TXT', 'SVG', 'PNG', '복사']
+const channels = ['스마트스토어', '쿠팡', '인스타그램', '웹', '인쇄']
+const ratios = ['1:1', '4:3', '9:16', '16:9']
+const papers = ['A5', 'A4', '명함 90×50mm', '배너 600×1800mm']
+
+function Select({ label, value, options, onChange, help, render = (v) => v }) {
+  return <label className={styles.field}>
+    <span>{label}</span>
+    <select value={value} onChange={(e) => onChange(e.target.value)}>{options.map((option) => <option key={option} value={option}>{render(option)}</option>)}</select>
+    {help && <small>{help}</small>}
+  </label>
+}
+
+// 확정된 결과(결과함 기록)만 내보낸다. 내보내기에서 새 문구를 만들지 않는다.
+export default function ExportDialog({ results, initialSource, onClose }) {
+  const sources = [...new Set(results.map((r) => r.source))]
+  const latest = (source) => results.filter((r) => r.source === source).at(-1)
+  const [source, setSource] = useState(initialSource && sources.includes(initialSource) ? initialSource : sources[0])
+  const versions = results.filter((r) => r.source === source)
+  const [resultId, setResultId] = useState(latest(source)?.id)
+  const [options, setOptions] = useState({ format: 'ZIP', channel: '스마트스토어', ratio: '4:3', paper: 'A5', evidence: true })
+  const [message, setMessage] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const result = versions.find((r) => r.id === resultId) || latest(source)
+  const set = (patch) => setOptions((current) => ({ ...current, ...patch }))
+
+  async function run() {
+    setBusy(true)
+    try {
+      setMessage({ tone: 'status', text: await exportResult(result, options) })
+    } catch (error) {
+      setMessage({ tone: 'error', text: error.message || '내보내기를 마치지 못했어요. 확정본은 그대로 있어요.' })
+    }
+    setBusy(false)
+  }
+
+  return <Dialog title="내보내기 옵션" onClose={onClose} wide actions={<>
+    <Button variant="secondary" onClick={onClose}>닫기</Button>
+    <Button onClick={run} disabled={!result || busy}>{busy ? '파일을 만드는 중' : '내보내기'}</Button>
+  </>}>
+    {!result ? <Notice>아직 확정한 결과물이 없어요.</Notice> : <>
+      <div className={styles.status}><StatusBadge>{result.type}</StatusBadge><StatusBadge tone="pending">확정 v{result.version}</StatusBadge></div>
+      <div className={styles.grid}>
+        <Select label="결과물" value={source} options={sources} render={(s) => latest(s).title} onChange={(value) => { setSource(value); setResultId(latest(value)?.id); setMessage(null) }} />
+        <Select label="확정 버전" value={result.id} options={versions.map((r) => r.id)} render={(id) => 'v' + versions.find((r) => r.id === id).version + ' · ' + new Date(versions.find((r) => r.id === id).at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
+          help="다른 버전도 원본 그대로 내보내요." onChange={setResultId} />
+        <Select label="파일 형식" value={options.format} options={formats} help="PDF는 브라우저의 인쇄 창에서 저장해요." onChange={(format) => set({ format })} />
+        <Select label="채널 규격" value={options.channel} options={channels} onChange={(channel) => set({ channel })} />
+        <Select label="이미지 비율" value={options.ratio} options={ratios} help="SVG·PNG에 적용해요." onChange={(ratio) => set({ ratio })} />
+        <Select label="인쇄 용지" value={options.paper} options={papers} help="PDF·HTML 인쇄에 적용해요." onChange={(paper) => set({ paper })} />
+      </div>
+      <label className={styles.check}><input type="checkbox" checked={options.evidence} onChange={(e) => set({ evidence: e.target.checked })} /> 근거·버전·규격 정보를 함께 포함합니다. (ZIP)</label>
+      <details className={styles.preview}><summary>내보낼 확정 글 미리 보기</summary><p>{result.text}</p></details>
+      <Notice>확정된 글을 그대로 변환해요. 공개 공유 링크나 실제 채널 게시는 만들지 않아요.</Notice>
+    </>}
+    {message && <Notice tone={message.tone} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</Notice>}
+  </Dialog>
+}
