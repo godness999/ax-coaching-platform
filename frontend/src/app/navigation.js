@@ -1,4 +1,7 @@
-// Navigation metadata only. Completion, resume and stored answers belong to the next phase.
+import { matchPath } from 'react-router-dom'
+
+export const questionWelcomePath = '/questions/welcome'
+export const questionCompletePath = '/questions/complete'
 export const managementGroups = [
   { id: 'home', title: '홈', items: [{ path: '/home', title: '홈' }] },
   { id: 'brand', title: '브랜드', items: [
@@ -49,11 +52,42 @@ export const questionStages = [
   { id: 'design', title: '디자인', path: '/questions/design' },
 ]
 
+export const questionDetailPages = [
+  { path: 'products/:productId', title: '상품 기본 정보' },
+  { path: 'products/:productId/details', title: '상품 상세 정보' },
+  { path: 'products/:productId/details/:step', title: '상품 상세 정보' },
+  { path: 'products/:productId/photos', title: '제품 사진' },
+  { path: 'products/:productId/photos/:photoId', title: '제품 사진 준비' },
+  { path: 'products/:productId/photos/:photoId/:view', title: '제품 사진 검토' },
+]
+
+export function getQuestionCheckpointPath(stageId) {
+  return '/questions/checkpoint/' + stageId
+}
+
+const questionResumePaths = [
+  ...questionStages.flatMap(({ id, path }) => [path, getQuestionCheckpointPath(id)]),
+  questionCompletePath,
+]
+
+export function getQuestionResumePath(pathname) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/questions/') || /[?#\\]/.test(pathname)) return null
+
+  const path = pathname.replace(/\/+$/, '')
+  const url = new URL(path, 'https://depth.invalid')
+  if (url.pathname !== path) return null
+
+  const staticPath = questionResumePaths.find((candidate) => candidate === path.toLowerCase())
+  if (staticPath) return staticPath
+
+  return questionDetailPages.some(({ path: pattern }) => matchPath('/questions/' + pattern, path)) ? path : null
+}
+
 export function getManagementGroup(pathname) {
   return managementGroups.find(({ id }) => pathname === '/' + id || pathname.startsWith('/' + id + '/'))
 }
 
 export function getQuestionStage(pathname) {
-  const path = pathname.replace(/\/+$/, '')
-  return questionStages.findIndex(({ id }) => path === '/questions/' + id || path.startsWith('/questions/' + id + '/') || path === '/questions/checkpoint/' + id)
+  const path = pathname.toLowerCase().replace(/\/+$/, '')
+  return questionStages.findIndex(({ id, path: stagePath }) => path === stagePath || path.startsWith(stagePath + '/') || path === getQuestionCheckpointPath(id))
 }

@@ -9,12 +9,13 @@ import NotFoundPage from './pages/NotFoundPage'
 import ManagementPage from './pages/ManagementPage'
 import WelcomePage from './pages/questions/WelcomePage'
 import QuestionPage from './pages/questions/QuestionPage'
-import { auxiliaryPages, detailPages, managementGroups, questionStages } from './app/navigation'
+import OnboardingProvider from './app/OnboardingProvider'
+import { useOnboarding } from './app/onboardingState'
+import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementGroups, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath } from './app/navigation'
 
-// This shell deliberately has no completion state. Replace the entry decision and
-// add a data-based management guard when persistence/checkpoints are implemented.
 function EntryRoute() {
-  return <Navigate to="/questions/welcome" replace />
+  const { resumePath } = useOnboarding()
+  return <Navigate to={resumePath} replace />
 }
 
 function RecoveryBoundary({ children }) {
@@ -24,8 +25,8 @@ function RecoveryBoundary({ children }) {
   return recovery ? <EntryRoute /> : children
 }
 
-export default function App() {
-  return <BrowserRouter>
+function AppRoutes() {
+  return (
     <RecoveryBoundary>
       <Routes>
         <Route path="/" element={<EntryRoute />} />
@@ -35,17 +36,15 @@ export default function App() {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/questions" element={<QuestionLayout />}>
-          <Route index element={<Navigate to="welcome" replace />} />
-          <Route path="welcome" element={<WelcomePage />} />
-          {questionStages.map(({ id }) => <Route key={id} path={id} element={<QuestionPage />} />)}
-          {questionStages.map(({ id }) => <Route key={'checkpoint-' + id} path={'checkpoint/' + id} element={<QuestionPage kind="checkpoint" />} />)}
-          <Route path="products/:productId" element={<QuestionPage kind="detail" title="상품 기본 정보" />} />
-          <Route path="products/:productId/details" element={<QuestionPage kind="detail" title="상품 상세 정보" />} />
-          <Route path="products/:productId/details/:step" element={<QuestionPage kind="detail" title="상품 상세 정보" />} />
-          <Route path="products/:productId/photos" element={<QuestionPage kind="detail" title="제품 사진" />} />
-          <Route path="products/:productId/photos/:photoId" element={<QuestionPage kind="detail" title="제품 사진 준비" />} />
-          <Route path="products/:productId/photos/:photoId/:view" element={<QuestionPage kind="detail" title="제품 사진 검토" />} />
-          <Route path="complete" element={<QuestionPage kind="complete" />} />
+          <Route index element={<Navigate to={questionWelcomePath} replace />} />
+          <Route path={questionWelcomePath} element={<WelcomePage />} />
+          {questionStages.map(({ path }) => <Route key={path} path={path} element={<QuestionPage />} />)}
+          {questionStages.map(({ id }) => {
+            const path = getQuestionCheckpointPath(id)
+            return <Route key={path} path={path} element={<QuestionPage kind="checkpoint" />} />
+          })}
+          {questionDetailPages.map(({ path, title }) => <Route key={path} path={path} element={<QuestionPage kind="detail" title={title} />} />)}
+          <Route path={questionCompletePath} element={<QuestionPage kind="complete" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route element={<AppLayout />}>
@@ -59,5 +58,13 @@ export default function App() {
         </Route>
       </Routes>
     </RecoveryBoundary>
+  )
+}
+
+export default function App() {
+  return <BrowserRouter>
+    <OnboardingProvider>
+      <AppRoutes />
+    </OnboardingProvider>
   </BrowserRouter>
 }
