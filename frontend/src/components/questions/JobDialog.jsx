@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react'
+import { jobCopy } from '../../app/mockJobContext'
+import Button from '../common/Button'
+import styles from './JobDialog.module.css'
+
+const defaultCopy = ['입력한 자료와 선택을 확인하고 있어요.', '맥락에 맞는 결과를 준비하고 있어요.', '직접 검토할 내용을 정리하고 있어요.']
+
+export default function JobDialog({ job, onCancel, onRetry, onDismiss }) {
+  const dialog = useRef(null)
+  const origin = useRef(null)
+  const failed = job.status === 'failed'
+  const steps = jobCopy[job.kind] || defaultCopy
+  const labels = ['composite', 'cutout'].includes(job.kind) ? ['원본 확인', '요청 정리', '검토 준비'] : job.kind === 'checkpoint' ? ['답변 확인', '내용 묶기', '문서 준비'] : ['이야기 확인', '방향 정리', '결과 준비']
+
+  useEffect(() => {
+    const element = dialog.current
+    if (!origin.current) origin.current = document.activeElement
+    if (!element.open) element.showModal()
+    return () => {
+      if (element.open) element.close()
+      // 작업 종료 후 원래 버튼(없으면 본문 제목)으로 초점을 돌린다.
+      setTimeout(() => {
+        const target = origin.current?.isConnected ? origin.current : document.querySelector('#main-content h1')
+        target?.focus?.({ preventScroll: true })
+      }, 0)
+    }
+  }, [])
+
+  useEffect(() => {
+    dialog.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [failed])
+
+  return <dialog ref={dialog} className={styles.dialog} data-state={failed ? 'error' : 'working'} aria-labelledby="job-title" aria-describedby="job-detail"
+    onCancel={(event) => { event.preventDefault(); if (failed) onDismiss(); else onCancel() }}>
+    <div className={styles.motion} aria-hidden="true">
+      <svg viewBox="0 0 128 128" focusable="false">
+        <polygon className={styles.outer} points="38,26 90,26 102,38 102,90 90,102 38,102 26,90 26,38" />
+        <polygon className={styles.inner} points="48,44 80,44 84,48 84,80 80,84 48,84 44,80 44,48" />
+      </svg>
+      {failed && <span className={styles.errorMark}>!</span>}
+    </div>
+    {!failed && <ol className={styles.stages} aria-label="현재 처리 과정">
+      {labels.map((label, i) => <li key={label} data-state={i < job.phase ? 'done' : i === job.phase ? 'active' : 'waiting'}>
+        <span className={styles.index} aria-hidden="true">{i + 1}</span><span>{label}</span>
+      </li>)}
+    </ol>}
+    <div className={styles.copy}>
+      <p className={styles.label}>{job.label} · 모의 정리</p>
+      <h2 id="job-title">{failed ? '잠시 멈췄어요. 다시 준비해 볼까요?' : '조금만 기다려주세요.'}</h2>
+      <p id="job-detail">{failed ? job.message : '지금 검토할 내용을 정리하고 있어요.'}</p>
+      <p className="sr-only" aria-live="polite">{failed ? '' : steps[job.phase]}</p>
+    </div>
+    <div className={styles.actions}>
+      {failed
+        ? <><Button onClick={onRetry}>다시 준비해볼게요</Button><Button variant="quiet" onClick={onDismiss}>돌아가기</Button></>
+        : <Button variant="quiet" onClick={onCancel}>잠깐 멈추기</Button>}
+    </div>
+  </dialog>
+}

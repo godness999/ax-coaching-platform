@@ -1,0 +1,97 @@
+import { useState } from 'react'
+import { choiceText } from '../../app/onboardingModel'
+import Button from '../common/Button'
+import FormField from '../common/FormField'
+import ChoiceVisual from './ChoiceVisual'
+import { ContextDetails, Notice, QuestionNav, QuestionSurface, QuestionTools } from './QuestionParts'
+import styles from './Question.module.css'
+
+/**
+ * 처음 이야기·브랜드·디자인이 함께 쓰는 '후보 비교 → 선택 → 선택 후 편집 → 확정' 화면.
+ * 선택은 확정이 아니며, 후보마다 편집본을 따로 보관한다(item.edits).
+ */
+export default function ChoiceStep({
+  item, phase, top, copy, evidence, evidenceSummary = '앞에서 들려주신 말 보기', stale, showVisualInReview = false,
+  onSelect, onEdit, onRegenerate, onChoose, onPrevious, onConfirm, confirmLabel, minLength = 1, chooseHint,
+}) {
+  const [editOpen, setEditOpen] = useState(false)
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false)
+  const [error, setError] = useState('')
+  const hasEdits = Object.keys(item.edits).length > 0
+
+  function regenerate() {
+    if (hasEdits && !confirmRegenerate) { setConfirmRegenerate(true); return }
+    setConfirmRegenerate(false)
+    onRegenerate()
+  }
+  const regenerateTools = <>
+    {confirmRegenerate && <Notice tone="attention" role="status">다시 준비하면 지금 세 후보와 후보별로 고친 문장이 새 후보로 바뀌어요. 확정한 내용은 새로 확정하기 전까지 그대로 있어요.</Notice>}
+    <QuestionTools>
+      <Button variant="quiet" onClick={regenerate}>{confirmRegenerate ? '그래도 다시 준비하기' : copy.regenerate || '다른 방향 다시 보기'}</Button>
+      {confirmRegenerate && <Button variant="quiet" onClick={() => setConfirmRegenerate(false)}>지금 후보 유지하기</Button>}
+    </QuestionTools>
+  </>
+
+  if (phase === 'choose') return <QuestionSurface title={copy.choose} use={copy.use} top={top} wide>
+    {evidence && <ContextDetails summary={evidenceSummary}>{evidence}</ContextDetails>}
+    {stale && <Notice tone="attention">{stale}</Notice>}
+    <div className={styles.choiceGrid} role="group" aria-label="세 가지 방향 중 선택">
+      {item.candidates.map((candidate, i) => <button key={i} type="button" className={styles.choice} aria-pressed={item.selected === i}
+        aria-label={'방향 ' + (i + 1) + ', ' + candidate.title + (item.selected === i ? ' (선택됨)' : '') + ' 선택'} onClick={() => onSelect(i)}>
+        <span className={styles.choiceNumber}>방향 {i + 1}{item.selected === i ? ' · 선택함' : ''}</span>
+        <span className={styles.choiceHeading}>{candidate.title}</span>
+        <ChoiceVisual candidate={candidate} />
+        <span className={styles.choiceReason}>{candidate.reason || candidate.summary}</span>
+        {typeof item.edits[i] === 'string' && <span className={styles.choiceEdited}>직접 고친 문장이 있어요</span>}
+      </button>)}
+    </div>
+    {regenerateTools}
+    <QuestionNav>
+      <Button variant="secondary" onClick={onPrevious}>이전으로</Button>
+      {item.selected !== null ? <Button variant="secondary" onClick={() => onSelect(item.selected)}>고른 방향 다시 보기</Button> : chooseHint && <span className={styles.hint}>{chooseHint}</span>}
+    </QuestionNav>
+  </QuestionSurface>
+
+  if (phase === 'review') {
+    const selected = item.candidates[item.selected]
+    const value = choiceText(item)
+    const submit = () => {
+      if (value.trim().length < minLength) {
+        setError(minLength > 1 ? `${minLength}자 이상 적어주세요.` : '내용을 적어주세요.')
+        setEditOpen(true)
+        return
+      }
+      setError('')
+      onConfirm()
+    }
+    return <QuestionSurface title={copy.review} use={copy.use} top={top}>
+      {stale && <Notice tone="attention">{stale}</Notice>}
+      {item.approved && <Notice tone="status" role="status">이 내용으로 확정했어요. 고치면 다시 확정해야 해요.</Notice>}
+      <div className={styles.selected}>
+        <span className={styles.choiceNumber}>선택한 방향 · {selected?.title || '직접 정리'}</span>
+        {showVisualInReview && selected && <ChoiceVisual candidate={selected} />}
+        {editOpen
+          ? <FormField label="문장 수정" multiline help="수정한 내용은 이 방향에 저장돼요. 다른 방향을 봐도 남아 있어요." value={value}
+            error={error || undefined} onChange={(event) => { setError(''); onEdit(event.target.value) }} />
+          : <p>{value}</p>}
+        {!editOpen && error && <Notice tone="error" role="alert">{error}</Notice>}
+      </div>
+      <QuestionTools>
+        <Button variant="secondary" onClick={() => setEditOpen((open) => !open)} aria-expanded={editOpen}>{editOpen ? '수정 입력 닫기' : '문장 수정하기'}</Button>
+        <Button variant="secondary" onClick={onChoose}>다른 방향 보기</Button>
+      </QuestionTools>
+      <QuestionNav>
+        <Button variant="secondary" onClick={onPrevious}>이전으로</Button>
+        <Button onClick={submit}>{confirmLabel}</Button>
+      </QuestionNav>
+    </QuestionSurface>
+  }
+
+  return <QuestionSurface title={copy.prepare} use={copy.use} top={top}>
+    <Notice role="status">세 방향을 준비하는 동안 잠시 기다려 주세요. 준비가 멈췄다면 다시 준비할 수 있어요.</Notice>
+    <QuestionNav>
+      <Button variant="secondary" onClick={onPrevious}>이전으로</Button>
+      <Button onClick={onRegenerate}>세 방향 준비하기</Button>
+    </QuestionNav>
+  </QuestionSurface>
+}

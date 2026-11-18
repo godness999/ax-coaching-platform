@@ -1,0 +1,23 @@
+.dialog { inline-size: min(var(--dialog-width), calc(100vw - 2 * var(--space-6))); max-block-size: calc(100dvh - 48px); padding: var(--dialog-padding); border: 0; border-radius: var(--radius-dialog); background: var(--surface-default); color: var(--text-primary); box-shadow: var(--shadow-overlay); text-align: center; }
+.dialog::backdrop { background: var(--scrim); }
+.dialog[open] { display: grid; justify-items: center; gap: var(--space-5); }
+.motion { position: relative; display: grid; place-items: center; inline-size: 7rem; block-size: 7rem; }
+.motion svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+.outer, .inner { fill: none; stroke-width: 3; stroke-linejoin: round; transform-origin: 64px 64px; }
+.outer { stroke: var(--sage-500); stroke-dasharray: 40 24; animation: spin 2.4s linear infinite; }
+.inner { stroke: var(--brand-charcoal); stroke-dasharray: 22 14; animation: spin 1.8s linear infinite reverse; }
+.dialog[data-state=error] .outer, .dialog[data-state=error] .inner { animation: none; stroke: var(--status-danger-border); stroke-dasharray: none; }
+.errorMark { position: absolute; color: var(--status-danger-text); font-size: var(--text-section); font-weight: var(--weight-bold); }
+.stages { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); }
+.stages li { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
+.stages li[data-state=active] { color: var(--text-strong); font-weight: var(--weight-semibold); }
+.stages li[data-state=done] { color: var(--status-success-text); }
+.index { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border: var(--border-width) solid currentColor; border-radius: var(--radius-full); font-size: var(--text-caption); }
+.copy { display: grid; gap: var(--space-2); }
+.copy h2 { font-size: var(--text-subsection); line-height: var(--leading-subsection); }
+.copy p { color: var(--text-secondary); }
+.label { font-size: var(--text-caption); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .outer, .inner { animation: none; } }
+@media (max-width: 767px) { .dialog { inline-size: 100vw; max-inline-size: 100vw; block-size: 100dvh; max-block-size: 100dvh; border-radius: 0; align-content: center; } }

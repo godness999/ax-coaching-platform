@@ -1,0 +1,25 @@
+.sample { display: grid; gap: var(--sample-gap); padding: var(--sample-padding); border: var(--border-width) solid var(--border-default); border-radius: var(--sample-radius); background: var(--sample-surface); color: var(--sample-text); }
+.chips { display: flex; block-size: 2.5rem; border-radius: calc(var(--sample-radius) / 2); overflow: hidden; border: var(--border-width) solid rgb(0 0 0 / .08); }
+.chips span { flex: 1; }
+.profile { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: var(--sample-gap); align-items: start; }
+.media { border-radius: calc(var(--sample-radius) / 2); overflow: hidden; }
+.symbolBox { display: grid; place-items: center; aspect-ratio: 1; background: color-mix(in srgb, var(--sample-primary) 18%, white); }
+.symbol { position: relative; display: block; inline-size: 4.5rem; block-size: 4.5rem; }
+.symbol i { position: absolute; display: block; border: 3px solid var(--sample-primary); }
+.symbol[data-symbol=orbit] i:nth-child(1) { inset: 5%; border-radius: 50%; }
+.symbol[data-symbol=orbit] i:nth-child(2) { inset: 25%; border-radius: 50%; }
+.symbol[data-symbol=orbit] i:nth-child(3) { inset: 41%; border-radius: 50%; background: var(--sample-primary); }
+.symbol[data-symbol=frame] i:nth-child(1) { inset: 5%; border-radius: 20%; }
+.symbol[data-symbol=frame] i:nth-child(2) { inset: 24%; border-radius: 12%; }
+.symbol[data-symbol=frame] i:nth-child(3) { inset: 42%; border-radius: 2px; background: var(--sample-primary); }
+.symbol[data-symbol=stack] i { inline-size: 3.5rem; block-size: 1.75rem; inset-inline-start: 50%; transform: translateX(-50%); border-radius: 50%; }
+.symbol[data-symbol=stack] i:nth-child(1) { inset-block-start: 10%; }
+.symbol[data-symbol=stack] i:nth-child(2) { inset-block-start: 34%; }
+.symbol[data-symbol=stack] i:nth-child(3) { inset-block-start: 58%; background: var(--sample-primary); }
+.copy { display: grid; gap: var(--space-2); min-inline-size: 0; overflow-wrap: anywhere; }
+.copy h3 { font-family: var(--sample-font); font-weight: var(--sample-weight); font-size: var(--text-section); line-height: var(--leading-section); }
+.copy p { white-space: pre-wrap; }
+.eyebrow, .note, .caption { font-size: var(--text-caption); opacity: .8; }
+.tone { font-size: var(--text-small); padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--sample-primary); }
+.product { font-weight: var(--weight-semibold); }
+@media (max-width: 767px) { .profile { grid-template-columns: minmax(0, 1fr); } .media { max-inline-size: 12rem; } }

@@ -37,9 +37,10 @@
 | 진입점 | `frontend/src/main.jsx`, `frontend/src/App.jsx` |
 | 라우팅 | react-router-dom `7.18.5`, `frontend/src/App.jsx`의 BrowserRouter와 중첩 Route. 메뉴·단계·관리 경로 메타데이터는 `frontend/src/app/navigation.js` |
 | 공통 Layout | `src/components/layout/`의 문답 `QuestionLayout`, 관리 `AppLayout`·`Sidebar`·`MobileNavigation`; Outlet 사용 |
-| 페이지 | `WelcomePage`(소개), `AboutQuestionPage`(작가 소개 입력·정리), `HomePage`(관리 홈), `QuestionPage`·`ManagementPage`(미리보기), `NotFoundPage`(미등록 경로 안내) |
+| 페이지 | `WelcomePage`(소개), 문답 단계 연결 `QuestionPage`와 단계 화면 `AboutQuestionPage`·`StoryQuestionPage`·`ChoiceItemsPage`(브랜드·디자인)·`ProductQuestionPage`·`ProductPhotoPage`·`CheckpointPage`·`CompletePage`, `HomePage`(관리 홈), `ManagementPage`(관리 준비 중), `NotFoundPage`(미등록 경로 안내) |
 | 현재 스타일·폰트 | `src/index.css`, `src/styles/tokens.css`, `fonts.css`, 컴포넌트별 CSS Modules, `src/assets/fonts/suite-variable.ttf`; App.css 없음 |
-| 현재 공통 UI | `components/brand/BrandLogo`와 정적 DEPTH SVG; `components/common/`의 PageHeader, Button, LinkButton, FormField, Card, StatusBadge, Icon, PreparationPage |
+| 현재 공통 UI | `components/brand/BrandLogo`와 정적 DEPTH SVG; `components/common/`의 PageHeader, Button, LinkButton, FormField, Card, StatusBadge, Icon, PreparationPage; 문답 공통 `components/questions/`의 ChoiceStep(후보 비교·선택 후 편집·확정), QuestionParts, Dialog, JobDialog(모의 작업 진행·실패·재시도·중단), RegionMap, PhotoImage, ExportDialog, BrandSample |
+| 문답 상태·모의 서비스 | `src/app/`의 onboardingModel(데이터·완료·정리 확인 판정), questionRoutes(경로 가드·세부 위치), onboardingState·onboardingStorage(localStorage v2), photoAssetStorage(IndexedDB 사진), MockJobProvider; `src/services/mock/`, `src/services/exportService.js` |
 | 현재 미설치 | styled-components, Axios, React Query |
 | 백엔드 | Java 21, Spring Boot 4.1.2, Gradle Wrapper 9.8.2, Web MVC, JPA, Validation, Flyway, Actuator, MySQL 드라이버 |
 | 기본 패키지 | `com.axcoaching.backend` |
@@ -53,8 +54,8 @@
 
 - DEPTH 공통 디자인 토큰·정적 로고와 로컬 SUITE를 적용했다. 문답은 숫자형 5단계 내비게이션, 관리는 홈·브랜드·작업·성장·자산함의 데스크톱 사이드바와 모바일 하단 메뉴를 쓴다. 소개와 관리 홈 벤토를 구현했으며, 관리 홈은 미입력·미연결 상태를 보여준다. 나머지 관리 기능은 준비 중 화면이다.
 - `/`는 신규 방문 시 `/questions/welcome`으로, 진행 기록이 있으면 마지막 유효 문답 위치로 이동한다. `/products`는 `/assets/products`로, `/profile`은 `/brand/document?panel=profile`로 replace 이동하며 대상은 준비 중 화면이다. `/funding`은 리다이렉트 없이 기존 호환용 준비 중 화면을 표시한다.
-- 작가 소개의 필수 답변 두 항목 입력, 정리·확인, 답변 수정 시 확인 해제를 구현했다. 다른 문답 단계와 완료 경로는 화면 검토용이며, 관리 URL은 문답 완료 전에도 직접 열 수 있다.
-- 공통 문답 위치와 작가 소개의 답변·확인 상태는 이 브라우저에 시연용으로 저장하고 복원한다. 전체 완료 조건 판정, 완료 전 관리 진입 제한, 모의 AI 서비스는 후속 구현이며 목표 동작은 `frontend/DESIGN.md`의 ‘진입·재개·관리 화면’과 문답 정리·확인 기준을 따른다.
+- 초기 문답 전체를 모의 서비스로 구현했다: 작가 소개(필수 2항목 + 선택 6화면), 처음 이야기 5문답과 첫 방향 3안, 브랜드 안내 3장과 7영역, 첫 상품 기본·선택 상세·사진(한 번에 최대 5장, 0장 진행 가능, 요청안·원본 검수), 디자인 5항목, 5개 정리 확인, 완료 화면의 견본·내보내기. 단계 안 세부 위치는 `?step=`, `?q=&pane=`, `?view=`, `?intro=`, `?item=&view=` query로 URL에 둔다.
+- 문답 자료는 localStorage v2(키 `ax-coaching-platform:depth:onboarding`)에, 사진 원본 Blob은 IndexedDB에 시연용으로 저장한다. v1 기록은 자동 이관하고 원문을 `:v1-backup` 키에 남기며, 읽을 수 없거나 더 새로운 기록은 덮어쓰지 않는다. 완료 조건(작가 정보·첫 방향·브랜드 7영역·상품 필수값·디자인 5항목·5개 정리 확인) 전에는 관리 URL을 처음 막힌 문답으로 돌려보내고(신규는 소개), 완료 후에는 저장된 관리 위치를 복원한다. 원답이 바뀌면 해당 정리 확인만 풀리고 다른 단계 입력은 보존한다. 관리 하위 기능의 본문은 여전히 준비 중 화면이다.
 
 백엔드는 초기 애플리케이션과 contextLoads 테스트이며 현재 resources에 마이그레이션 파일은 없다. H2·격리 test 프로필·테스트 DB 안전 검사가 이미 있다고 가정하지 않는다. MySQL 실제 버전은 DB 작업 시 확인하고 ERD의 8.4 제안만 보고 자동 업그레이드하지 않는다.
 

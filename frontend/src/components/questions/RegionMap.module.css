@@ -1,0 +1,18 @@
+.region { display: grid; gap: var(--space-4); }
+.layout { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.map { inline-size: 100%; block-size: auto; }
+.province { fill: var(--sage-200); cursor: pointer; outline: none; }
+/* 칸 사이 틈도 같은 지역으로 눌리도록 투명 테두리로 클릭 영역을 메운다. */
+.province rect { stroke: transparent; stroke-width: 3; stroke-linejoin: miter; }
+.province:hover { fill: var(--sage-400); }
+.province[aria-pressed=true] { fill: var(--forest-600); }
+.province:focus-visible { fill: var(--sage-500); stroke: var(--focus-outline); stroke-width: 2; }
+.boundaries { fill: none; stroke: var(--surface-default); stroke-width: 2; pointer-events: none; }
+.detail { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.cities { display: flex; flex-wrap: wrap; gap: var(--space-2); max-block-size: 16rem; overflow: auto; padding: var(--space-1); }
+.city { min-block-size: var(--touch-target); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-default); font-size: var(--text-small); }
+.city:hover { border-color: var(--border-selected); }
+.city[aria-pressed=true] { background: var(--surface-selected); border-color: var(--border-selected); font-weight: var(--weight-semibold); }
+.hint, .result { color: var(--text-secondary); font-size: var(--text-small); }
+.manual summary { min-block-size: var(--touch-target); display: flex; align-items: center; cursor: pointer; color: var(--text-secondary); font-size: var(--text-ui); }
+@media (max-width: 767px) { .layout { grid-template-columns: minmax(0, 1fr); } .map { max-inline-size: 16rem; margin-inline: auto; } }
