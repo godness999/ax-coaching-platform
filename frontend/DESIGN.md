@@ -52,7 +52,7 @@ DEPTH 공통 디자인·문답/관리 Layout·메뉴·경로와 소개·관리 �
 | --- | --- |
 | `src/main.jsx`, `src/App.jsx`, `src/app/navigation.js` | 기존 BrowserRouter 유지, 문답/관리 중첩 Route 분리, 메뉴·단계 메타데이터. 루트의 문답 재개·관리 위치 복원은 5절 참조 |
 | `package.json` | React/React DOM `^19.3.1`, Vite `^8.3.5`, react-router-dom `7.18.5`, JavaScript |
-| `src/pages/HomePage.jsx`, `src/pages/questions/WelcomePage.jsx` | DEPTH 관리 홈 벤토(온보딩 확정 결과를 읽지 않아 완료 후에도 브랜드 자료가 없다는 고정 안내 표시)와 문답 시작·이어가기를 제공하는 소개 화면 |
+| `src/pages/HomePage.jsx`, `src/pages/questions/WelcomePage.jsx` | DEPTH 관리 홈 벤토(온보딩 작가명으로 인사하고 이 브라우저에 시연용으로 저장된 최신 확정 브랜드 문서 버전과 대표 상품명을 표시)와 문답 시작·이어가기를 제공하는 소개 화면 |
 | `src/pages/ProductsPage.jsx`, `FundingPage.jsx`, `ProfilePage.jsx` | 상품·프로필은 대상 준비 중 경로로 replace 이동. 펀딩은 기존 호환 안내 유지 |
 | `src/pages/questions/QuestionPage.jsx` 및 단계 페이지(`AboutQuestionPage`, `StoryQuestionPage`, `ChoiceItemsPage`, `ProductQuestionPage`, `ProductPhotoPage`, `CheckpointPage`, `CompletePage`) | QuestionPage는 경로별 단계 화면만 연결. 처음 이야기·브랜드·디자인은 공통 ChoiceStep, 다섯 정리 확인은 공통 CheckpointPage를 사용 |
 | `src/pages/ManagementPage.jsx` | 관리 주요 경로는 준비 중 화면(문답 완료 후에만 진입) |
@@ -139,7 +139,7 @@ SUITE 가변 300–900, `font-display: swap`, 한국어 시스템 대체 폰트�
 
 관리 page box 최대 1440px(패딩 포함), 읽기 본문 704px, wizard 960px. 문답 전용 중심축 최대 1280px, 질문 카드·footer 최대 960px를 사용한다. 관리 벤토를 문답에 적용하지 않는다. 문답 비교는 데스크톱 동등 3열, 태블릿 2열 또는 1열, 모바일 1열이다. 카드 높이를 잘라 맞추지 않고 선택 버튼의 기준선을 맞춘다.
 
-관리 홈 벤토는 할 일 → 목표 → 일정 → 채널 → 소식의 DOM 읽기 순서를 유지한다. 기본 최소 행 184px에서 내용에 맞게 늘린다. dense·CSS order로 시각 순서를 바꾸지 않는다. 긴 문서·폼·표·캘린더는 연속 작업 영역을 유지한다.
+관리 홈 벤토는 나의 브랜드와 상품 → 목표 → 일정 → 채널 → 소식의 DOM 읽기 순서를 유지한다. 기본 최소 행 184px에서 내용에 맞게 늘린다. dense·CSS order로 시각 순서를 바꾸지 않는다. 긴 문서·폼·표·캘린더는 연속 작업 영역을 유지한다.
 
 모달 기본 480px, 넓은 모달 720px, 비교 1080px, 드로어 420px; 뷰포트 여백 24px, 최대 높이 `100dvh - 48px`. 모바일 모달은 전체 화면·radius 0·본문 스크롤·고정 행동 영역을 사용한다. 레이어는 base 0, dropdown 20, sticky 30, scrim 40, drawer 50, dialog 60, toast 70, tooltip 80이다.
 
@@ -288,6 +288,6 @@ A-01~A-04의 인증은 의도적 제외다. A-05 가게 기본 정보·A-08 프�
 
 남은 결정은 실제 채널·문자·결제·지원 정책, DEPTH 데이터와 기존 DB/API의 매핑·사진/가격 계약 조정, 기존 펀딩 기능의 최종 위치다. 이러한 미정 사항은 현재 모의 화면 구현을 중단할 이유가 아니며 사실처럼 임의 확정하지 않는다.
 
-다음 작업은 관리 홈에 문답 확정 결과를 반영하고 관리 하위 화면과 모의 작업을 구현하는 것이다. 이어서 원본 coverage와 대조하고 반응형·접근성·실패 처리·복원을 검증한다.
+다음 작업은 관리 하위 화면과 모의 작업을 구현하는 것이다. 이어서 원본 coverage와 대조하고 반응형·접근성·실패 처리·복원을 검증한다.
 
 이번 문서 개정에서는 자료·코드·경로와 네 문서의 정합성을 검토했다. 패키지 설치·앱 실행·lint/build·브라우저 동작 검증·DB 테스트는 수행하지 않았으며 커밋·push·merge도 하지 않았다. 위 검증표는 향후 완료 조건이다.
