@@ -1,3 +1,5 @@
+import { aboutAnswer, latestResult, primaryProduct } from '../app/onboardingModel'
+import { useOnboarding } from '../app/onboardingState'
 import PageHeader from '../components/common/PageHeader'
 import LinkButton from '../components/common/LinkButton'
 import Card from '../components/common/Card'
@@ -5,14 +7,20 @@ import StatusBadge from '../components/common/StatusBadge'
 import styles from './HomePage.module.css'
 
 export default function HomePage() {
+  const { data } = useOnboarding()
+  const artistName = aboutAnswer(data, 'artistName').trim()
+  const brandDocument = latestResult(data, 'brand-document')
+  const product = primaryProduct(data)
+
   return <>
-    <PageHeader title="안녕하세요, 작가님." description="오늘 필요한 일부터 차근차근 이어가세요." eyebrow="나의 작업 공간"
+    <PageHeader title={`안녕하세요, ${artistName || '작가'}님.`} description="오늘 필요한 일부터 차근차근 이어가세요." eyebrow="나의 작업 공간"
       actions={<LinkButton to="/work" variant="primary">＋ 새 작업 둘러보기</LinkButton>} />
     <div className={styles.grid}>
       <Card bento className={styles.tasks} aria-labelledby="tasks-title">
-        <div className={styles.cardHeader}><div><p className={styles.eyebrow}>YOUR NEXT STEP</p><h2 id="tasks-title">지금 할 일</h2></div><StatusBadge tone="pending">미리보기</StatusBadge></div>
-        <div className={styles.taskRow}><div><h3>작가님의 이야기부터</h3><p>브랜드 첫 문답부터 정리해요.</p></div><LinkButton to="/questions/about">문답 둘러보기</LinkButton></div>
-        <p className={styles.taskNote}>답변을 바탕으로 필요한 일을 이어갈 공간이에요.<br />아직 등록된 작업이나 확정된 브랜드 자료는 없어요.</p>
+        <div className={styles.cardHeader}><h2 id="tasks-title">나의 브랜드와 상품</h2><StatusBadge>문답 결과</StatusBadge></div>
+        <div className={styles.taskRow}><div><h3>브랜드 문서</h3><p>{brandDocument ? `확정 v${brandDocument.version}` : '아직 확정된 문서가 없어요.'}</p></div></div>
+        <div className={styles.taskRow}><div><h3>대표 상품</h3><p>{product?.name || '아직 대표 상품명이 없어요.'}</p></div></div>
+        <LinkButton to="/questions/about">문답 다시 보기</LinkButton>
       </Card>
       <Card bento tone="inverse" className={styles.goal} aria-labelledby="goal-title">
         <h2 id="goal-title" className={styles.eyebrow}>이번 달 판매 목표</h2>
