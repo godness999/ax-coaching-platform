@@ -70,20 +70,6 @@
   gap: 10px;
 }
 
-.headerAction {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.headerAction p {
-  color: var(--work-copy-page);
-  font-size: 10px;
-  line-height: 1.6;
-  text-align: end;
-}
-
 .page .action {
   min-block-size: 40px;
   padding: 10px 16px;
@@ -285,6 +271,14 @@
 
 .empty p {
   color: var(--work-copy-panel);
+}
+
+.loading {
+  padding: var(--space-6) 0;
+  color: var(--work-copy-panel);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  text-align: center;
 }
 
 .emptyTitle {

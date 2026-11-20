@@ -1,0 +1,94 @@
+/* 첨부본 studio.css .st-project-row·.st-pill 값. 보조 글자색만 흰 배경에서 WCAG AA 4.5:1을 넘도록 어둡게 했다(원본 2.1~2.7:1). */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 21px 0;
+  border-block-start: 1px solid #eeeee7;
+  color: inherit;
+}
+
+.list>li:first-child .row {
+  padding-block-start: 6px;
+  border-block-start: 0;
+}
+
+.row:hover strong {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.copy {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.copy strong {
+  display: block;
+  font-size: 13px;
+  line-height: 1.7;
+  font-weight: 500;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.copy small {
+  display: block;
+  margin-block-start: 6px;
+  color: #75766c;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.index {
+  color: #74776c;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: #f4f4f0;
+  color: #6e7167;
+  font-size: 9px;
+  line-height: 1.4;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.arrow {
+  flex: none;
+  margin-inline-start: auto;
+  color: #a0a891;
+  font-size: 18px;
+}
+
+@media (max-width: 600px) {
+  .row {
+    gap: 13px;
+    padding: 18px 0;
+  }
+
+  .copy strong {
+    font-size: 12px;
+  }
+
+  .copy small {
+    font-size: 9px;
+  }
+
+  .pill {
+    font-size: 7px;
+  }
+}

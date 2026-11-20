@@ -36,8 +36,20 @@ export const auxiliaryPages = [
   { path: '/help/inquiries', title: '운영팀 문의' },
 ]
 
+// 제작 작업 화면. 관리 메뉴에는 넣지 않고, 등록한 정적·동적 경로만 관리 주소로 인정한다(임의의 /work/* 아님).
+export const workNewPath = '/work/new'
+export const workLibraryPath = '/work/library'
+export const workProjectPattern = '/work/projects/:projectId'
+export function workProjectPath(projectId) {
+  return '/work/projects/' + encodeURIComponent(projectId)
+}
+export const workPages = [
+  { path: workNewPath, title: '새 작업' },
+  { path: workLibraryPath, title: '모든 작업', parent: '/work' },
+]
+
 export const detailPages = [
-  { path: '/work/projects/:projectId', title: '제작 작업실', parent: '/work' },
+  { path: workProjectPattern, title: '제작 작업실', parent: '/work' },
   { path: '/work/messages/:messageId', title: '단골 문자 상세', parent: '/work/messages' },
   { path: '/growth/opportunities/:opportunityId', title: '지원사업·지역 행사 상세', parent: '/growth/opportunities' },
   { path: '/growth/documents/:documentId', title: '사업 문서 상세', parent: '/growth/documents' },

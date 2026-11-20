@@ -1,5 +1,5 @@
 import { matchPath } from 'react-router-dom'
-import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementDefaultPath, managementGroups, questionCompletePath, questionStages, questionWelcomePath } from './navigation'
+import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementDefaultPath, managementGroups, questionCompletePath, questionStages, questionWelcomePath, workPages } from './navigation'
 import { checkpointAccepted, checkpointKeys, findProduct, flowComplete, productBasicReady, stageReady, storyFirstOpen, isStoryAnswerValid } from './onboardingModel'
 import { checkpointMeta, stageBlockedNotice } from './questionContent'
 
@@ -135,6 +135,7 @@ export function getResumePath(data) {
 const managementPatterns = [
   ...managementGroups.flatMap(({ items }) => items).map(({ path }) => path),
   ...auxiliaryPages.map(({ path }) => path),
+  ...workPages.map(({ path }) => path),
   ...detailPages.map(({ path }) => path),
   '/funding',
 ]

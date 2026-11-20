@@ -1,0 +1,353 @@
+/* 첨부본 task-design.css의 결과물 선택 갤러리(.focus-options-gallery·.design-art·.design-mini-*) 값.
+   미리보기 그림은 장식이며(aria-hidden) 원본 예시 사진 대신 대표 상품 사진 또는 빈 칸을 쓴다. */
+.gallery {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.galleryOption,
+.galleryOption[aria-pressed=true] {
+  min-block-size: 0;
+  padding: 0;
+}
+
+.galleryMain {
+  align-items: center;
+  gap: 16px;
+  min-block-size: 101px;
+  padding: 20px 22px;
+}
+
+.art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 128px;
+  overflow: hidden;
+  border-block-end: 1px solid #e5e8df;
+  background: #e9ece4;
+}
+
+.art-1 {
+  background: #e7e9e1;
+}
+
+.art-2 {
+  background: #e6e9e2;
+}
+
+.art-3 {
+  background: #e8e5dd;
+}
+
+.caption {
+  position: absolute;
+  inset-inline-start: 15px;
+  inset-block-end: 10px;
+  color: #8d9681;
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .14em;
+}
+
+.emptyImage {
+  display: block;
+  block-size: 58px;
+  background: #d9dfcf;
+}
+
+.paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  inline-size: 103px;
+  block-size: 136px;
+  padding: 12px;
+  background: #fff;
+  box-shadow: 3px 9px 18px #4e5c3d14;
+  transform: translate(0, 18px) rotate(-5deg);
+}
+
+.paper img {
+  display: block;
+  inline-size: 100%;
+  block-size: 58px;
+  object-fit: cover;
+}
+
+.paperEyebrow {
+  overflow: hidden;
+  color: #6f7a62;
+  font-size: 7px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.rule {
+  display: block;
+  inline-size: 100%;
+  block-size: 2px;
+  background: #dce1d4;
+}
+
+.short {
+  inline-size: 65%;
+}
+
+.social {
+  position: relative;
+  display: block;
+  inline-size: 110px;
+  block-size: 110px;
+  padding: 8px;
+  background: #fff;
+  box-shadow: 3px 9px 20px #4e5c3d14;
+  transform: rotate(6deg);
+}
+
+.social img,
+.social .emptyImage {
+  display: block;
+  inline-size: 100%;
+  block-size: 76px;
+  object-fit: cover;
+}
+
+.social>span:last-child {
+  display: block;
+  padding-block-start: 5px;
+  color: #6b755e;
+  font-size: 6px;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.window {
+  position: relative;
+  display: block;
+  inline-size: 222px;
+  block-size: 110px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 3px 9px 20px #4e5c3d14;
+  transform: translateY(8px) rotate(-3deg);
+}
+
+.browser {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  block-size: 12px;
+  padding-inline-start: 7px;
+  border-block-end: 1px solid #eef0e8;
+  background: #f8f9f5;
+}
+
+.browser i {
+  display: block;
+  inline-size: 3px;
+  block-size: 3px;
+  border-radius: 50%;
+  background: #c9cfbf;
+}
+
+.webCopy {
+  position: absolute;
+  inset-block-start: 28px;
+  inset-inline-start: 15px;
+  max-inline-size: 86px;
+  overflow: hidden;
+  color: #77826a;
+  font-size: 6px;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.webCopy b {
+  display: block;
+  margin-block-start: 8px;
+  color: #4c5d3f;
+  font-size: 10px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+
+.webImage {
+  position: absolute;
+  inset-block-start: 23px;
+  inset-inline-end: 10px;
+  display: block;
+  inline-size: 87px;
+  block-size: 73px;
+  overflow: hidden;
+}
+
+.webImage img,
+.webImage .emptyImage {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  inline-size: 188px;
+  block-size: 102px;
+  padding: 18px 20px;
+  border: 1px solid #eeeee4;
+  background: #fdfcf8;
+  box-shadow: 3px 9px 20px #4e5c3d14;
+  color: #626d55;
+  font-size: 10px;
+  text-align: start;
+  transform: rotate(-6deg);
+}
+
+.card small {
+  margin: 0;
+  color: #9ca58e;
+  font-size: 6px;
+  line-height: 1.2;
+}
+
+.cardBack {
+  border-color: #77866b;
+  background: #77866b;
+  transform: translate(17px, 6px) rotate(7deg);
+}
+
+@media (max-width: 700px) {
+  .gallery {
+    gap: 12px;
+  }
+
+  .galleryMain {
+    gap: 9px;
+    min-block-size: 104px;
+    padding: 15px;
+  }
+
+  .art {
+    block-size: 110px;
+  }
+
+  .caption {
+    inset-inline-start: 10px;
+    inset-block-end: 8px;
+    font-size: 6px;
+  }
+
+  .window {
+    inline-size: 170px;
+  }
+
+  .webImage {
+    inline-size: 62px;
+  }
+
+  .webCopy {
+    inset-inline-start: 10px;
+    max-inline-size: 77px;
+    font-size: 5px;
+  }
+
+  .webCopy b {
+    font-size: 8px;
+  }
+
+  .card {
+    inline-size: 142px;
+    block-size: 85px;
+    padding: 14px;
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 420px) {
+  .gallery {
+    grid-template-columns: 1fr;
+  }
+
+  .galleryOption,
+  .galleryOption[aria-pressed=true] {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+  }
+
+  .galleryMain {
+    min-block-size: 118px;
+    padding: 16px;
+  }
+
+  .art {
+    block-size: 100%;
+    min-block-size: 118px;
+    border-block-end: 0;
+    border-inline-end: 1px solid #e1e6d8;
+  }
+
+  .caption {
+    display: none;
+  }
+
+  .paper {
+    gap: 6px;
+    inline-size: 78px;
+    block-size: 113px;
+    padding: 9px;
+  }
+
+  .social {
+    inline-size: 86px;
+    block-size: 86px;
+    padding: 6px;
+  }
+
+  .social img,
+  .social .emptyImage {
+    block-size: 59px;
+  }
+
+  .window {
+    inline-size: 125px;
+    block-size: 85px;
+    transform: translate(10px, 0) rotate(-4deg);
+  }
+
+  .webImage {
+    inset-block-start: 22px;
+    inset-inline-end: 8px;
+    inline-size: 44px;
+    block-size: 52px;
+  }
+
+  .webCopy {
+    inset-block-start: 24px;
+    inset-inline-start: 8px;
+    max-inline-size: 53px;
+    font-size: 4px;
+  }
+
+  .webCopy b {
+    font-size: 6px;
+  }
+
+  .card {
+    inline-size: 106px;
+    block-size: 65px;
+    padding: 10px;
+    font-size: 6px;
+    transform: rotate(-12deg);
+  }
+
+  .cardBack {
+    transform: translate(10px, 6px) rotate(6deg);
+  }
+}
