@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import AppLayout from './components/layout/AppLayout'
 import QuestionLayout from './components/layout/QuestionLayout'
 import HomePage from './pages/HomePage'
+import WorkPage from './pages/WorkPage'
 import ProductsPage from './pages/ProductsPage'
 import FundingPage from './pages/FundingPage'
 import ProfilePage from './pages/ProfilePage'
@@ -68,7 +69,8 @@ function AppRoutes() {
         </Route>
         <Route element={<ManagementGuard />}>
           <Route path="/home" element={<HomePage />} />
-          {managementGroups.flatMap(({ items }) => items).filter(({ path }) => path !== '/home').map(({ path, title }) =>
+          <Route path="/work" element={<WorkPage />} />
+          {managementGroups.flatMap(({ items }) => items).filter(({ path }) => path !== '/home' && path !== '/work').map(({ path, title }) =>
             <Route key={path} path={path} element={<ManagementPage title={title} />} />)}
           {[...auxiliaryPages, ...detailPages].map(({ path, title, parent }) =>
             <Route key={path} path={path} element={<ManagementPage title={title} parent={parent} />} />)}
