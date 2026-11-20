@@ -47,15 +47,19 @@ function normalizeItems(value, length) {
 
 function normalizePhoto(value) {
   if (!isRecord(value) || typeof value.id !== 'string') return null
-  return { ...value, filename: text(value.filename), assetId: typeof value.assetId === 'string' ? value.assetId : null, prompt: text(value.prompt),
+  return {
+    ...value, filename: text(value.filename), assetId: typeof value.assetId === 'string' ? value.assetId : null, prompt: text(value.prompt),
     checks: isRecord(value.checks) ? value.checks : {}, candidates: Array.isArray(value.candidates) ? value.candidates : [],
-    selected: Number.isInteger(value.selected) ? value.selected : null, approved: value.approved === true }
+    selected: Number.isInteger(value.selected) ? value.selected : null, approved: value.approved === true
+  }
 }
 
 function normalizeProduct(value) {
   if (!isRecord(value) || typeof value.id !== 'string') return null
-  return { ...value, name: text(value.name), material: text(value.material), price: text(value.price), size: text(value.size), method: text(value.method),
-    description: text(value.description), photos: Array.isArray(value.photos) ? value.photos.map(normalizePhoto).filter(Boolean) : [] }
+  return {
+    ...value, name: text(value.name), material: text(value.material), price: text(value.price), size: text(value.size), method: text(value.method),
+    description: text(value.description), photos: Array.isArray(value.photos) ? value.photos.map(normalizePhoto).filter(Boolean) : []
+  }
 }
 
 // 일부 항목이 빠지거나 형식이 다른 기록도 알 수 있는 값은 살리고 나머지는 기본값으로 채운다.
@@ -77,8 +81,10 @@ export function normalizeData(raw) {
     stages: {
       ...stages,
       about: { ...about, answers: stringMap(about.answers) },
-      start: { ...start, answers: stringMap(start.answers), details: stringMap(start.details), skipped: isRecord(start.skipped) ? start.skipped : {},
-        summaries: stringMap(start.summaries), followups: stringMap(start.followups), direction: normalizeChoice(start.direction) },
+      start: {
+        ...start, answers: stringMap(start.answers), details: stringMap(start.details), skipped: isRecord(start.skipped) ? start.skipped : {},
+        summaries: stringMap(start.summaries), followups: stringMap(start.followups), direction: normalizeChoice(start.direction)
+      },
       brand: { ...brand, introSeen: brand.introSeen === true, items: normalizeItems(brand.items, brandLayerNames.length) },
       products: { ...products, items: Array.isArray(products.items) ? products.items.map(normalizeProduct).filter(Boolean) : [] },
       design: { ...design, items: normalizeItems(design.items, designLayerNames.length) },
@@ -140,6 +146,10 @@ export function productBasicReady(product) {
 export function primaryProduct(data) {
   const items = data.stages.products.items
   return items.find(productBasicReady) || items[0] || null
+}
+// 상품을 대표하는 사진: 검수한 원본을 먼저, 없으면 보관된 원본 중 첫 장(첨부본 studioPhoto와 같은 순서)
+export function productPhoto(product) {
+  return product?.photos.find((ph) => ph.assetId && ph.approved) || product?.photos.find((ph) => ph.assetId) || null
 }
 export function findProduct(data, productId) {
   return data.stages.products.items.find(({ id }) => id === productId) || null

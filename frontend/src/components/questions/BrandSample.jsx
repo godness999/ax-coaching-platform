@@ -1,4 +1,4 @@
-import { aboutAnswer, choiceText, primaryProduct, workshopName } from '../../app/onboardingModel'
+import { aboutAnswer, choiceText, primaryProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import PhotoImage from './PhotoImage'
 import styles from './BrandSample.module.css'
 
@@ -24,7 +24,7 @@ export default function BrandSample({ data }) {
   const style = rule.style || { radius: 12, gap: 16, padding: 32 }
   const name = workshopName(data)
   const product = primaryProduct(data)
-  const photo = product?.photos.find((ph) => ph.assetId && ph.approved) || product?.photos.find((ph) => ph.assetId)
+  const photo = productPhoto(product)
   const story = choiceText(data.stages.brand.items[2]) || choiceText(data.stages.start.direction)
   const tone = choiceText(data.stages.brand.items[5])
 
