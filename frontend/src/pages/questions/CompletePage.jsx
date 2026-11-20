@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { checkpointAccepted, checkpointKeys, choiceText, latestResult, primaryProduct } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
+import { managementDefaultPath } from '../../app/navigation'
 import { brandFriendly, checkpointMeta, designFriendly } from '../../app/questionContent'
 import Button from '../../components/common/Button'
 import PageHeader from '../../components/common/PageHeader'
@@ -23,8 +24,8 @@ export default function CompletePage() {
   const exportable = data.results
 
   function toManagement() {
-    store.update((d) => ({ ...d, mode: 'management', managementPath: d.managementPath || '/home' }))
-    navigate('/home')
+    store.update((d) => ({ ...d, mode: 'management', managementPath: d.managementPath || managementDefaultPath }))
+    navigate(managementDefaultPath)
   }
 
   return <section className={styles.finish} aria-labelledby="complete-title">

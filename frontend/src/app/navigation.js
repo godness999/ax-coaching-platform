@@ -2,6 +2,8 @@ import { matchPath } from 'react-router-dom'
 
 export const questionWelcomePath = '/questions/welcome'
 export const questionCompletePath = '/questions/complete'
+// 문답 완료 후 관리 진입과, 복원할 관리 주소가 없거나 유효하지 않을 때 여는 기본 관리 화면(제작)
+export const managementDefaultPath = '/work'
 export const managementGroups = [
   { id: 'home', title: '홈', items: [{ path: '/home', title: '홈' }] },
   { id: 'brand', title: '브랜드', items: [

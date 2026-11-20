@@ -1,5 +1,5 @@
 import { matchPath } from 'react-router-dom'
-import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementGroups, questionCompletePath, questionStages, questionWelcomePath } from './navigation'
+import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementDefaultPath, managementGroups, questionCompletePath, questionStages, questionWelcomePath } from './navigation'
 import { checkpointAccepted, checkpointKeys, findProduct, flowComplete, productBasicReady, stageReady, storyFirstOpen, isStoryAnswerValid } from './onboardingModel'
 import { checkpointMeta, stageBlockedNotice } from './questionContent'
 
@@ -142,10 +142,18 @@ export function isManagementPath(pathname) {
   return managementPatterns.some((pattern) => matchPath(pattern, pathname))
 }
 
+// 복구용 query가 있는 주소는 진입 판단으로 되돌린다(App의 RecoveryBoundary).
+export function isRecoverySearch(search) {
+  const params = new URLSearchParams(search)
+  return params.has('recovery') || params.get('panel') === 'recovery'
+}
+
+// 완료 후 관리 모드면 마지막 관리 주소와 query를 복원한다. 등록된 관리 경로가 아니거나
+// 복구 query 때문에 다시 진입 판단으로 돌아오는 주소는 복원하지 않고 기본 관리 화면을 연다.
 export function getEntryPath(data) {
   if (data.mode === 'management' && flowComplete(data)) {
-    const [pathname] = splitPath(data.managementPath || '')
-    return isManagementPath(pathname) ? data.managementPath : '/home'
+    const [pathname, search] = splitPath(data.managementPath || '')
+    return isManagementPath(pathname) && !isRecoverySearch(search) ? data.managementPath : managementDefaultPath
   }
   return getResumePath(data)
 }
