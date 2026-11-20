@@ -2,7 +2,7 @@ import logo from '../../assets/brand/depth-logo.svg'
 import symbol from '../../assets/brand/depth-symbol.svg'
 import PageHeader from '../../components/common/PageHeader'
 import LinkButton from '../../components/common/LinkButton'
-import { questionStages, questionWelcomePath } from '../../app/navigation'
+import { managementDefaultPath, questionStages, questionWelcomePath } from '../../app/navigation'
 import { useOnboarding } from '../../app/onboardingState'
 import styles from './WelcomePage.module.css'
 
@@ -22,7 +22,7 @@ export default function WelcomePage() {
         {resuming ? '작가님 이야기 이어하기' : '작가님 이야기 시작하기'}
       </LinkButton>
       <p className={styles.notice}>문답은 이 브라우저에 시연용으로 저장해요.</p>
-      {complete && <LinkButton to="/home" variant="quiet" size="small">관리 화면으로</LinkButton>}
+      {complete && <LinkButton to={managementDefaultPath} variant="quiet" size="small">관리 화면으로</LinkButton>}
     </div>
   </div>
 }

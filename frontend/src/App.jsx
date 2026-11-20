@@ -14,7 +14,7 @@ import QuestionPage from './pages/questions/QuestionPage'
 import OnboardingProvider from './app/OnboardingProvider'
 import MockJobProvider from './app/MockJobProvider'
 import { useOnboarding } from './app/onboardingState'
-import { resolveQuestionLocation } from './app/questionRoutes'
+import { isRecoverySearch, resolveQuestionLocation } from './app/questionRoutes'
 import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementGroups, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath } from './app/navigation'
 
 function EntryRoute() {
@@ -24,9 +24,7 @@ function EntryRoute() {
 
 function RecoveryBoundary({ children }) {
   const { search } = useLocation()
-  const params = new URLSearchParams(search)
-  const recovery = params.has('recovery') || params.get('panel') === 'recovery'
-  return recovery ? <EntryRoute /> : children
+  return isRecoverySearch(search) ? <EntryRoute /> : children
 }
 
 // 문답을 모두 마치고 다섯 정리를 확인하기 전에는 관리 화면 대신 필요한 문답으로 돌려보낸다(로그인 가드 아님).
