@@ -1,0 +1,42 @@
+/* 첨부본 studio.css .st-calendar-*, workshop.css .ws-calendar 재정의. 날짜·요일 글자색만 AA 대비를 위해 같은 색조에서 어둡게 했다. */
+.title { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 22px; }
+.title > strong { color: #34352f; font-size: 19px; font-weight: 550; letter-spacing: 0; }
+.title > div { display: flex; gap: 7px; }
+.nav { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 34px; min-block-size: 34px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #6d7862; font: inherit; font-size: 21px; line-height: 1; cursor: pointer; }
+.nav:hover { background: var(--surface-hover); color: #34352f; }
+.grid { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.weekday { padding-block-end: 9px; color: #6f7766; font-size: 9px; text-align: center; }
+.day { display: flex; flex-direction: column; gap: 5px; min-block-size: 79px; padding: 9px 8px; overflow: hidden; border: 1px solid transparent; border-radius: 6px; background: #f6f6f2; }
+.day > span { color: #6f7766; font-size: 10px; font-variant-numeric: tabular-nums; }
+.today { border-color: #bcc6ad; background: #edf1e6; }
+.today > span { color: #545f46; font-weight: 650; }
+.srOnly { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 공방 보드의 작은 캘린더(.ws-calendar) */
+.small .title { margin: 5px 0 20px; }
+.small .title > strong { color: #6d8356; font-size: 14px; font-weight: 500; }
+.small .nav { min-inline-size: 23px; inline-size: 23px; min-block-size: 23px; font-size: 17px; }
+.small .grid { gap: 5px; }
+.small .weekday { padding-block-end: 7px; font-size: 8px; }
+.small .day { gap: 4px; min-block-size: 44px; padding: 7px 5px; border-radius: 4px; background: #f6f7f1; }
+.small .day > span { font-size: 9px; }
+.small .today { border-color: #c5d3b1; background: #f1f5ea; }
+
+@media (max-width: 1199px) {
+  .day { min-block-size: 65px; padding: 7px 5px; }
+  .grid { gap: 5px; }
+  .small .day { min-block-size: 52px; }
+  .small .grid { gap: 7px; }
+  .small .title > strong { font-size: 17px; }
+}
+@media (max-width: 600px) {
+  .day { min-block-size: 60px; padding: 6px 4px; border-radius: 4px; }
+  .grid { gap: 4px; }
+  .day > span { font-size: 9px; }
+  .title > strong { font-size: 17px; }
+}
+@media (max-width: 500px) {
+  .small .grid { gap: 5px; }
+  .small .day { min-block-size: 42px; padding: 6px 5px; }
+  .small .title > strong { font-size: 14px; }
+}

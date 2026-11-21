@@ -1,0 +1,36 @@
+/* 첨부본 studio.css .st-publishing-*·.st-next-post·.st-sms-preview, workshop.css 최종 재정의 */
+.layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+.side { display: grid; gap: 18px; min-inline-size: 0; }
+.calendarPanel { padding: 28px; }
+.key { display: flex; flex-wrap: wrap; gap: 18px; margin-block-start: 25px; padding-block-start: 24px; border-block-start: 1px solid #efefe9; }
+.key > span { color: #6f7766; font-size: 9px; }
+.next .poster { min-block-size: 250px; margin-block-end: 21px; }
+.next .poster svg { inline-size: 108px; block-size: 108px; }
+.next .poster > strong { font-size: 18px; line-height: 1.6; }
+.next > h3 { margin: 18px 0 7px; font-size: 14px; line-height: 1.8; font-weight: 550; }
+.next > p { font-size: 10px; }
+.next > button { margin-block-start: 20px; }
+.sms { padding: 24px; border-radius: 13px; background: #f3f4ee; }
+.sms > span { display: block; margin-block-end: 20px; color: #6f7766; font-size: 9px; }
+.sms > p { margin: 0; color: #5f6853; font-size: 13px; line-height: 1.9; white-space: pre-line; }
+.approval header { margin-block-end: 10px; }
+.approval header > strong { color: #59684b; font-size: 32px; font-weight: 400; }
+.approval > p { margin: 0 0 12px; font-size: 11px; line-height: 1.8; }
+.approval > a { margin-inline-end: 10px; font-size: 10px; }
+
+@media (max-width: 1199px) {
+  .layout { grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr); gap: 18px; }
+  .calendarPanel { padding: 22px; }
+}
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  .side { grid-template-columns: 1fr 1fr; align-items: start; }
+  .approval { padding: 22px; }
+}
+@media (max-width: 600px) {
+  .side { grid-template-columns: 1fr; }
+  .next .poster { min-block-size: 270px; }
+  .next .poster svg { inline-size: 122px; block-size: 122px; }
+  .key { gap: 14px; margin-block-start: 20px; padding-block-start: 18px; }
+  .key > span { font-size: 8px; }
+}

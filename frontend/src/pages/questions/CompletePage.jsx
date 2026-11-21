@@ -14,7 +14,7 @@ import styles from './CompletePage.module.css'
 
 // 진입 가드가 완료 조건(작가 정보·첫 방향·브랜드 7영역·상품 필수·디자인 5항목·5개 정리 확인)을 통과한 뒤에만 열린다.
 export default function CompletePage() {
-  const { data, store } = useOnboarding()
+  const { data } = useOnboarding()
   const navigate = useNavigate()
   const [panel, setPanel] = useState(null)
   const product = primaryProduct(data)
@@ -23,8 +23,8 @@ export default function CompletePage() {
   const design = data.stages.design.items
   const exportable = data.results
 
+  // 완료한 작가님의 관리 시작점은 제작(/work)이다. 이동 상태(mode·managementPath)를 따로 저장하지 않는다.
   function toManagement() {
-    store.update((d) => ({ ...d, mode: 'management', managementPath: d.managementPath || managementDefaultPath }))
     navigate(managementDefaultPath)
   }
 

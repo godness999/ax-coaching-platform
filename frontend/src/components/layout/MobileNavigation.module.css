@@ -1,7 +1,10 @@
+/* 첨부본 base.css .bottom-nav(1023px 이하)의 계산값 */
 .navigation { display: none; }
 @media (max-width: 1023px) {
-  .navigation { position: fixed; z-index: var(--z-sticky); inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-block-size: calc(var(--layout-bottom-nav) + env(safe-area-inset-bottom, 0px)); padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); background: var(--surface-default); border-block-start: var(--border-width) solid var(--border-default); }
-  .navigation a { display: flex; align-items: center; justify-content: center; min-inline-size: 0; min-block-size: var(--touch-target); padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); color: var(--text-secondary); font-size: var(--text-ui); }
+  .navigation { position: fixed; z-index: var(--z-sticky); inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid #d8dcd3; background: #fff; }
+  .navigation a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-inline-size: 0; min-block-size: 55px; padding-block: 0; border-radius: 6px; color: #5b665b; font-size: 12px; line-height: 26px; text-decoration: none; }
   .navigation a:hover { background: var(--surface-hover); }
-  .navigation a[aria-current] { color: var(--text-strong); background: var(--surface-selected); font-weight: var(--weight-semibold); }
+  .navigation a[aria-current='page'] { color: #000c00; background: #e7ece9; font-weight: 600; }
+  .navigation span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .icon { display: block; flex: none; inline-size: 18px; block-size: 18px; }
 }

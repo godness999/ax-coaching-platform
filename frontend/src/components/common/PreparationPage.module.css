@@ -1,3 +1,0 @@
-.panel { max-inline-size: var(--layout-reading-max); }
-.panel p { color: var(--text-secondary); }
-.panel > a { align-self: flex-start; }

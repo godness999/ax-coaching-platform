@@ -1,0 +1,34 @@
+/* 첨부본 studio.css .st-connect-empty·.st-customer-*·.st-orders-details. 글자색은 같은 색조에서 AA 대비로 조정. 채널 연결 카드는 공통 studio.module.css의 원본 page() 스타일(.recordCard)을 쓴다 */
+.connectPanel > header { flex-wrap: wrap; }
+.connectEmpty { padding: 54px 25px; text-align: center; }
+.connectEmpty > svg { display: block; inline-size: 52px; block-size: 52px; margin: 0 auto 24px; color: #96a885; }
+.connectEmpty h3 { color: #5c6d4b; font-size: 20px; font-weight: 500; line-height: 1.5; }
+.connectEmpty > p:not([id]) { margin: 6px 0 30px; color: #6b7660; font-size: 13px; line-height: 1.9; }
+.connectEmpty p[id] { margin-block-start: 12px; }
+
+.customerLayout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr); gap: 22px; margin: 25px 0 22px; }
+.feature { padding: 31px 34px; }
+.quotation { display: block; margin-block-start: 28px; color: #ced2c2; font-family: Georgia, serif; font-size: 83px; line-height: .7; }
+.feature .featureQuote { max-inline-size: 560px; margin: 5px 0 28px; color: #5c6551; font-size: 26px; line-height: 1.7; letter-spacing: -.035em; word-break: keep-all; }
+.featureActions { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; margin-block-start: 32px; padding-block-start: 24px; border-block-start: 1px solid #ecefe3; }
+.featureActions > button { font-size: 11px; }
+.featureActions > .actionNote { flex-basis: 100%; margin-block-start: -12px; }
+.inquiries header > strong { font-size: 30px; font-weight: 400; }
+.details > summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; color: #5f6b52; font-size: 13px; list-style: none; cursor: pointer; }
+.details > summary::-webkit-details-marker { display: none; }
+.details > summary > span { color: #6f7766; font-size: 10px; }
+.details > div { display: grid; gap: 10px; justify-items: start; margin-block-start: 20px; }
+.field { color: var(--text-primary); font-size: 13px; }
+.textarea { inline-size: 100%; min-block-size: 110px; padding: 12px; border: 1px solid var(--border-control); border-radius: 8px; background: var(--surface-disabled); color: var(--text-disabled); font: inherit; font-size: 13px; resize: vertical; }
+
+
+@media (max-width: 860px) {
+  .customerLayout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .feature { padding: 27px; }
+  .feature .featureQuote { font-size: 23px; }
+  .featureActions { gap: 15px; }
+  .featureActions > button { font-size: 10px; }
+  .connectEmpty { padding: 40px 8px; }
+}

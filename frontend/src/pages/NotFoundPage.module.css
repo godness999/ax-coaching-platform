@@ -1,3 +1,5 @@
 .page { max-inline-size: var(--layout-reading-max); margin-inline: auto; }
 .code { color: var(--text-secondary); font-size: var(--text-display); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--action-gap); }
+.panel { max-inline-size: 760px; }
+.message { font-size: 14px; }

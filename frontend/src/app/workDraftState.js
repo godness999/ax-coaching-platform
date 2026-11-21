@@ -1,6 +1,4 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { matchPath } from 'react-router-dom'
-import { managementDefaultPath, workProjectPattern } from './navigation'
 import { normalizeWorkDraft, sameWorkCreation } from './workDraftModel'
 import { preserveLegacyWorkDrafts, readLegacyWorkDrafts, transactWorkDrafts, workChannelName, workRecordKey, workStorageVersion } from './workDraftStorage'
 
@@ -142,14 +140,4 @@ export function useWorkDrafts() {
   const store = useContext(WorkDraftContext)
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   return { store, ...snapshot }
-}
-
-// 루트 재접속 시 기억한 작업 상세 주소가 지금 없는 작업이면 기본 관리 화면을 연다.
-// 아직 불러오는 중이면 null(판단 보류), 저장소를 읽지 못하면 그 주소를 열어 차단 안내를 보여준다.
-export function resolveWorkEntryPath(entryPath, snapshot) {
-  const match = matchPath(workProjectPattern, entryPath.split('?')[0])
-  if (!match) return entryPath
-  if (snapshot.status === 'loading') return null
-  if (snapshot.blocked) return entryPath
-  return snapshot.works.some(({ id }) => id === match.params.projectId) ? entryPath : managementDefaultPath
 }

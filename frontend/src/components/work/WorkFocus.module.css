@@ -32,6 +32,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Tab 초점이 고정 하단 버튼 줄(--focus-footer-height) 뒤에 가려지지 않도록 문서 스크롤 영역 아래를 비운다(WCAG 2.4.11).
+   변수는 .shell에 있어 html에서 읽을 수 없으므로 같은 값(142px, 700px 이하 132px)을 쓴다. 집중 작업 셸이 있을 때만 적용한다. */
+:global(html):has(.shell) {
+  scroll-padding-block-end: calc(142px + env(safe-area-inset-bottom, 0px) + 12px);
+}
+
 @media (min-width: 1200px) {
   .shell[data-screen=writing] {
     --focus-content-width: 820px;
@@ -650,6 +656,10 @@
 @media (max-width: 700px) {
   .shell {
     --focus-footer-height: 132px;
+  }
+
+  :global(html):has(.shell) {
+    scroll-padding-block-end: calc(132px + env(safe-area-inset-bottom, 0px) + 12px);
   }
 
   .main {

@@ -1,11 +1,13 @@
-import { Link, useLocation } from 'react-router-dom'
-import { getManagementGroup, managementGroups } from '../../app/navigation'
+import { Link } from 'react-router-dom'
+import { managementMenus, workshopMenu } from '../../app/navigation'
+import { NavIcon } from '../studio/StudioIcons'
 import styles from './MobileNavigation.module.css'
 
-export default function MobileNavigation() {
-  const { pathname } = useLocation()
-  const current = getManagementGroup(pathname)
+// 첨부본 workshop.js의 하단 메뉴(1023px 이하): 제작·발행·판매·기회와 공방.
+export default function MobileNavigation({ current }) {
   return <nav className={styles.navigation} aria-label="모바일 주 메뉴">
-    {managementGroups.map(({ id, title, items }) => <Link key={id} to={items[0].path} aria-current={current?.id === id ? 'page' : undefined}>{title}</Link>)}
+    {[...managementMenus, workshopMenu].map(({ id, title, path }) => <Link key={id} to={path} aria-current={current === id ? 'page' : undefined}>
+      <NavIcon kind={id} className={styles.icon} /><span>{title}</span>
+    </Link>)}
   </nav>
 }

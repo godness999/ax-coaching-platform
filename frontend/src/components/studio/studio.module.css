@@ -1,0 +1,175 @@
+/* 관리 화면 공통(첨부본 studio.css의 .st-page·.st-panel·.st-pill·.btn 덮어쓰기, workshop.css의 최종 재정의).
+   관리 레이아웃 안의 페이지에서만 쓰며 문답·집중 작업 화면에는 적용하지 않는다(공통 토큰 미변경).
+   보조 글자색은 원본 색조(#85877c·#83867a·#96978e·#93978a)에서 배경별 WCAG AA 4.5:1을 넘도록 조금 어둡게 했다. */
+.page {
+  --st-text: #30312d;
+  --st-ink: #34352f;
+  --st-copy: #6f7168;
+  --st-copy-panel: #75776d;
+  --st-quiet: #74776a;
+  --st-pill-text: #6e7167;
+  --st-panel-border: #e7e8e2;
+  --st-panel-shadow: 0 8px 26px rgb(49 52 37 / .035);
+  --st-line: #efefe9;
+  inline-size: min(100%, 76rem);
+  min-block-size: calc(100dvh - 56px);
+  margin-inline: auto;
+  padding: 40px 44px 48px;
+  color: var(--st-text);
+  letter-spacing: -.16px;
+}
+
+.page h1, .page h2, .page h3, .page h4, .page strong { color: var(--st-ink); }
+.page p { color: var(--st-copy); }
+
+/* 머리말(.st-page-heading) */
+.heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; margin: 0 0 32px; }
+.heading > div:first-child { min-inline-size: 0; }
+.eyebrow { display: block; color: var(--st-copy); font-size: 10px; line-height: 1.6; font-weight: 500; letter-spacing: .08em; white-space: pre-line; }
+.heading h1 { margin: 12px 0; font-size: 36px; line-height: 1.35; font-weight: 600; letter-spacing: 0; word-break: keep-all; overflow-wrap: break-word; }
+/* 화면 전환을 알리려 프로그램으로 옮긴 제목 초점(tabindex=-1)은 테두리를 그리지 않는다(Tab으로는 닿지 않음). */
+.heading h1:focus { outline: none; }
+
+.heading p { margin: 0; color: var(--st-copy); font-size: 13px; line-height: 1.85; word-break: keep-all; overflow-wrap: anywhere; }
+.headingActions { display: flex; flex-wrap: wrap; gap: 10px; flex: none; }
+
+/* 버튼(.btn + .studio-shell .btn-*) */
+.btn { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: var(--space-2); max-inline-size: 100%; min-block-size: 40px; padding: 10px 16px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 12px; line-height: 1.5; font-weight: 600; letter-spacing: inherit; text-align: center; text-decoration: none; white-space: normal; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.primary { color: #fff; background: #363731; border-color: #363731; }
+.primary:hover { background: #53564b; border-color: #53564b; }
+.secondary { color: #55574e; background: #fff; border-color: #e0e1db; }
+.secondary:hover { background: var(--action-secondary-hover); }
+.quiet { min-block-size: 32px; padding: 7px 4px; color: var(--st-quiet); background: transparent; font-weight: 400; }
+.quiet:hover { color: var(--text-primary); background: var(--surface-hover); }
+.btn:disabled { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); cursor: not-allowed; }
+.quiet:disabled { background: transparent; border-color: transparent; }
+.full { display: flex; inline-size: 100%; }
+
+/* 이 화면에서 아직 실행할 수 없는 동작의 이유(비활성 버튼의 aria-describedby 대상). 버튼 바로 곁의 짧은 설명으로 두어
+   머리말과 첫 본문 사이에 줄을 더하지 않는다. */
+.note { margin: 0; color: var(--st-copy); font-size: 11px; line-height: 1.6; font-weight: 400; word-break: keep-all; overflow-wrap: anywhere; }
+.page .note { color: var(--st-copy); }
+.panel .note, .page .panel .note { color: var(--st-copy-panel); }
+/* 머리말 행동 버튼 + 이유: 넓은 화면은 버튼 아래 오른쪽 정렬, 600px 이하는 버튼 왼쪽에 둔다. */
+.headingSide { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: 0 1 auto; min-inline-size: 0; max-inline-size: 19rem; }
+.heading .headingSide > .note { font-size: 11px; line-height: 1.6; text-align: end; }
+.pendingAction { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.inlineNote { display: block; margin-block-start: 6px; color: var(--st-copy-panel); font-size: 10px; line-height: 1.6; word-break: keep-all; }
+.page p.inlineNote { color: var(--st-copy-panel); }
+
+/* 패널(.st-panel) */
+.panel { min-inline-size: 0; padding: 26px; border: 1px solid var(--st-panel-border); border-radius: 17px; background: #fff; box-shadow: var(--st-panel-shadow); }
+.panel p { color: var(--st-copy-panel); }
+.panelHeading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-block-size: 24px; margin-block-end: 22px; }
+.panelHeading h2 { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 550; letter-spacing: 0; }
+.panelHeading > .btn { min-block-size: 24px; padding: 2px 4px; font-size: 10px; }
+.caption { margin: 0; color: var(--st-copy-panel); font-size: 11px; line-height: 1.8; }
+.page .caption { color: var(--st-copy-panel); }
+.pill { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 5px 8px; border-radius: 3px; background: #f4f4f0; color: var(--st-pill-text); font-size: 9px; line-height: 1.4; font-weight: 500; white-space: nowrap; }
+.pillDark { background: #43463a; color: #fff; }
+.panelFooter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-block-start: 24px; padding-block-start: 20px; border-block-start: 1px solid var(--st-line); }
+
+/* 빈 상태(.empty) */
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-block-size: 13rem; padding: var(--space-8); text-align: center; }
+.emptyTitle { font-size: 20px; line-height: 1.3; font-weight: 600; word-break: keep-all; }
+.page .emptyTitle { color: var(--st-copy); }
+.emptyDesc { font-size: 13.28px; line-height: 20px; word-break: keep-all; }
+
+/* 프로젝트 행(.st-project-row) */
+.row { display: flex; align-items: center; gap: 18px; padding: 21px 0; border-block-start: 1px solid #eeeee7; color: inherit; text-decoration: none; }
+.row:first-child { padding-block-start: 6px; border-block-start: 0; }
+.row > span:not(.pill):not(.rowArrow) { flex: 1; min-inline-size: 0; }
+.row strong { display: block; font-size: 13px; line-height: 1.7; font-weight: 500; word-break: keep-all; }
+.row small { display: block; margin-block-start: 6px; color: var(--st-copy-panel); font-size: 10px; line-height: 1.7; }
+.rowArrow { margin-inline-start: auto; color: #a0a891; font-size: 18px; }
+
+/* 탭(.st-segmented — 판매 채널) */
+.segmented { display: flex; flex-wrap: wrap; gap: 7px; }
+.segmented > a, .segmented > button { display: inline-flex; align-items: center; padding: 9px 12px; border: 1px solid #e3e7db; border-radius: 5px; background: #fff; color: #6f7766; font: inherit; font-size: 11px; line-height: 1.6; text-decoration: none; cursor: pointer; }
+.segmented > a:hover, .segmented > button:hover { border-color: #99a589; }
+.segmented > [aria-current='page'], .segmented > [aria-pressed='true'] { background: #43463a; border-color: #44483c; color: #fff; }
+
+/* 탭(.tabs — 결과물 유형) */
+.tabs { display: flex; align-items: center; gap: 4px; padding: 4px; overflow-x: auto; border-radius: 8px; background: #f5f5f1; }
+.tabs > button { flex: none; min-block-size: 36px; padding: 6px 16px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 14px; line-height: 22px; font-weight: 500; white-space: nowrap; }
+.tabs > button[aria-selected='true'] { border-color: #d8dcd3; background: #fff; color: var(--text-strong); font-weight: 600; box-shadow: 0 2px 8px rgb(0 12 0 / .06); }
+
+/* 심벌 견본(.st-brand-mark) */
+.mark { display: block; inline-size: 120px; block-size: 120px; margin: auto; color: #4a4c42; }
+.markInverse { color: #fafaf4; }
+
+/* 결과물 견본(.st-poster) */
+.poster { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-block-size: 260px; padding: 24px; overflow: hidden; border-radius: 9px; background: #f5f5f0; color: #42463a; }
+.poster .mark { inline-size: 105px; block-size: 105px; align-self: center; margin: 8px auto 12px; }
+.page .poster > strong { margin: 0 0 20px; color: var(--st-ink); font-size: 18px; line-height: 1.45; font-weight: 600; letter-spacing: -.015em; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+.posterDark { background: #383a32; color: #fafaf4; }
+.posterDark .mark, .page .posterDark > strong { color: #fafaf4; }
+.posterBrand { max-inline-size: 100%; overflow: hidden; font-size: 8px; line-height: 1.5; letter-spacing: .05em; white-space: nowrap; text-overflow: ellipsis; opacity: .8; }
+.posterBottom { display: flex; align-items: center; justify-content: space-between; gap: 15px; inline-size: 100%; margin-block-start: auto; font-size: 7px; letter-spacing: .08em; opacity: .8; }
+.posterBottom > span { font-size: 15px; }
+
+/* 원본 page() 화면(채널 연결·사업 서류): base.css → workshop.css 최종 계산값.
+   .app-shell .app-main .page·.page-header·.page-header .type-page·.page-sections, .record-grid·.record-card·.card·.badge·.empty.
+   머리말 설명 글자색만 원본 #979f8a(배경 대비 2.6:1)를 같은 색조에서 AA 4.5:1 이상(#6a7260)으로 어둡게 했다. */
+.page.basePage { padding: clamp(1.35rem, 2.4vw, 2.5rem) clamp(1rem, 2.6vw, 2.5rem) 3rem; }
+.baseHeading { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0 18.4px; text-align: center; }
+.baseCopy { display: flex; flex-direction: column; align-items: center; gap: 3.2px; min-inline-size: 0; }
+.baseHeading h1 { margin: 0; font-size: clamp(1.6rem, 2.1vw, 2.1rem); line-height: 1.35; font-weight: 600; letter-spacing: -.012em; word-break: keep-all; overflow-wrap: anywhere; }
+.baseHeading h1:focus { outline: none; }
+.page .baseLead { max-inline-size: 44rem; margin: 0; color: #6a7260; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.baseCluster { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.baseSections { display: flex; flex-direction: column; gap: 13.6px; }
+.baseSections .emptyTitle, .page .baseSections .emptyTitle { color: #30302c; }
+.baseSections .emptyDesc, .page .baseSections .emptyDesc { color: #5b665b; }
+.baseSections .empty .note { color: #5b665b; }
+.recordGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 24px; }
+.recordCard, .card { display: flex; flex-direction: column; gap: 20px; min-inline-size: 0; border: 1px solid #d9ddd5; border-radius: 13.6px; background: #fff; box-shadow: none; }
+.recordCard { padding: 19.2px; }
+.recordCard > .pendingAction, .recordCard > .btn { margin-block-start: auto; }
+.page .recordCard h2 { margin: 0; color: #30312d; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.035em; word-break: keep-all; overflow-wrap: anywhere; }
+.page .recordCard > p { margin: 0; color: #5b665b; font-size: 13.28px; line-height: 20px; }
+.statusLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px; background: #f5f5f1; color: #5b665b; font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.card { padding: clamp(1.15rem, 1.7vw, 1.75rem); }
+.cardHeader { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-block-end: 12.8px; }
+.page .cardHeader h2 { margin: 0; color: #30312d; font-size: clamp(1.1rem, 1.4vw, 1.4rem); line-height: 1.3; font-weight: 600; letter-spacing: -.035em; word-break: keep-all; overflow-wrap: anywhere; }
+.page .card > p { margin: 0; color: #30312d; font-size: 13.28px; line-height: 20px; }
+.page .recordCard .note, .page .card .note { color: #5b665b; }
+
+@media (max-width: 1279px) {
+  .recordGrid { gap: 20px; }
+}
+@media (max-width: 767px) {
+  .baseHeading { flex-direction: column; }
+  .recordGrid { gap: 16px; }
+  .cardHeader { flex-wrap: wrap; }
+}
+
+@media (max-width: 1199px) {
+  .page { padding: 32px; }
+  .heading { margin-block-end: 26px; }
+  .heading h1 { font-size: 32px; }
+  .panel { padding: 23px; }
+}
+@media (max-width: 860px) {
+  .page { padding: 28px 22px; }
+}
+@media (max-width: 600px) {
+  .page { padding: 24px 18px 32px; }
+  .heading { flex-direction: column; align-items: flex-start; gap: 18px; margin-block-end: 24px; }
+  .heading h1 { margin-block-start: 8px; font-size: 30px; }
+  .heading p { font-size: 12px; }
+  .headingActions { align-self: stretch; justify-content: flex-end; }
+  .headingSide { flex-direction: row-reverse; align-items: center; align-self: stretch; justify-content: flex-start; gap: 14px; max-inline-size: none; }
+  .headingSide > .headingActions { flex: none; align-self: auto; }
+  .headingSide > .note { flex: 0 1 auto; }
+  .page.basePage { padding: 16px 16px 32px; }
+  .panel { padding: 21px; border-radius: 13px; }
+  .panelHeading { margin-block-end: 20px; }
+  .panelHeading h2 { font-size: 13px; }
+  .row { gap: 13px; padding: 18px 0; }
+  .row strong { font-size: 12px; }
+  .row small { font-size: 9px; }
+  .segmented { gap: 5px; }
+  .segmented > a, .segmented > button { padding: 7px 9px; font-size: 9px; }
+}

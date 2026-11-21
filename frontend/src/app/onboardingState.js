@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { checkpointSignature, createEmptyData, flowComplete, normalizeData } from './onboardingModel'
 import { buildCheckpointSections } from '../services/mock/onboardingMockService'
-import { getEntryPath, getResumePath, isManagementPath, parseQuestionLocation } from './questionRoutes'
+import { getEntryPath, getResumePath, parseQuestionLocation } from './questionRoutes'
 import { preserveUnreadableRecord, readOnboarding, writeOnboarding } from './onboardingStorage'
 
 // v1(작가 소개 두 항목과 확인 여부)을 v2로 옮긴다. 원문은 첫 저장 때 백업 키에 남는다.
@@ -69,12 +69,6 @@ export function createOnboardingStore() {
         ? { ...data.positions, [location.stageId]: search } : data.positions
       if (path !== data.lastPath || positions !== data.positions || data.mode !== 'questions') commit({ ...data, lastPath: path, positions, mode: 'questions' })
     },
-    rememberManagementPath(pathname, search) {
-      const data = snapshot.data
-      const path = pathname + search
-      if (!isManagementPath(pathname) || (data.managementPath === path && data.mode === 'management')) return
-      commit({ ...data, managementPath: path, mode: 'management' })
-    },
     // 손상·신버전 기록은 지우지 않고 별도 키로 보관한 뒤에만 새 저장을 시작한다.
     preserveAndResume() {
       if (blocked !== 'unreadable' && blocked !== 'newer') return false
@@ -104,7 +98,6 @@ export function useOnboarding() {
     complete: flowComplete(data),
     storageError: error,
     rememberQuestionPath: store.rememberQuestionPath,
-    rememberManagementPath: store.rememberManagementPath,
   }
 }
 

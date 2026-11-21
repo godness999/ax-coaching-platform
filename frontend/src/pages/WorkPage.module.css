@@ -24,51 +24,7 @@
   letter-spacing: -.16px;
 }
 
-/* 머리말: 공통 PageHeader의 구조(복사 영역 div + 행동 div)에 원본 .st-page-heading 값을 덮어쓴다. */
-.page .heading {
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 28px;
-  margin: 0 0 32px;
-}
-
-.page .heading>div:first-child {
-  gap: 0;
-}
-
-.page .heading>div:first-child>p:first-child {
-  font-size: 10px;
-  line-height: 1.6;
-  font-weight: 500;
-  letter-spacing: .08em;
-  white-space: pre-line;
-  color: var(--work-copy-page);
-}
-
-.page .heading h1 {
-  margin: 12px 0;
-  color: var(--work-ink);
-  font-size: 36px;
-  line-height: 1.35;
-  font-weight: 600;
-  letter-spacing: 0;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.page .heading h1+p {
-  color: var(--work-copy-page);
-  font-size: 13px;
-  line-height: 1.85;
-  white-space: normal;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.page .heading>div:last-child:not(:first-child) {
-  flex: none;
-  gap: 10px;
-}
+/* 머리말·페이지 여백은 공통 관리 화면 스타일(components/studio/studio.module.css)을 쓴다. */
 
 .page .action {
   min-block-size: 40px;
@@ -408,14 +364,6 @@
 }
 
 @media (max-width: 1199px) {
-  .page .heading {
-    margin-block-end: 26px;
-  }
-
-  .page .heading h1 {
-    font-size: 32px;
-  }
-
   .page .panel {
     padding: 23px;
   }
@@ -445,26 +393,6 @@
 }
 
 @media (max-width: 600px) {
-  .page .heading {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 18px;
-    margin-block-end: 24px;
-  }
-
-  .page .heading h1 {
-    margin: 8px 0 12px;
-    font-size: 30px;
-  }
-
-  .page .heading h1+p {
-    font-size: 12px;
-  }
-
-  .page .heading>div:last-child:not(:first-child) {
-    align-self: stretch;
-    justify-content: flex-end;
-  }
 
   .page .panel {
     padding: 21px;
