@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom'
-import { aboutAnswer, choiceText, findProduct, latestResult, primaryProduct, productPhoto, workshopName } from '../app/onboardingModel'
+import { findProduct, latestResult, primaryProduct, productPhoto, workshopName } from '../app/onboardingModel'
 import { useOnboarding } from '../app/onboardingState'
 import { usePhotoUrl } from '../app/photoAssetStorage'
-import { workLibraryPath, workNewPath, workProjectPath } from '../app/navigation'
+import { workLibraryPath, workNewPath, workProjectPath, workshopPath } from '../app/navigation'
+import { confirmedPalette } from '../app/studioModel'
 import { draftStatusLabel, sortWorkDrafts } from '../app/workDraftModel'
 import { useWorkDrafts } from '../app/workDraftState'
 import Card from '../components/common/Card'
 import LinkButton from '../components/common/LinkButton'
-import PageHeader from '../components/common/PageHeader'
+import { ActionLink, StudioPage } from '../components/studio/StudioParts'
 import WorkDraftList from '../components/work/WorkDraftList'
 import WorkStorageAlert from '../components/work/WorkStorageAlert'
 import styles from './WorkPage.module.css'
@@ -19,17 +20,7 @@ const photoStatus = {
   missing: '이 브라우저에서 원본 사진을 찾지 못했어요.',
   error: '이 브라우저의 사진 보관함을 열 수 없어요.',
 }
-const hexColor = /^#[0-9a-f]{6}$/i
 const visibleRows = 3
-
-// 확정한 컬러 팔레트만 보여준다. 원본처럼 확정 문장의 색 코드를 먼저 읽고, 없으면 고른 후보의 색을 쓴다.
-function confirmedPalette(data) {
-  const item = data.stages.design.items[0]
-  if (!item?.approved) return []
-  const swatches = item.candidates[item.selected]?.swatches
-  const codes = choiceText(item).match(/#[0-9a-f]{6}\b/gi) || (Array.isArray(swatches) ? swatches : [])
-  return [...new Set(codes.filter((c) => typeof c === 'string' && hexColor.test(c)).map((c) => c.toUpperCase()))].slice(0, 5)
-}
 
 function PhotoIcon() {
   return <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -60,7 +51,6 @@ function ProductMedia({ product }) {
 export default function WorkPage() {
   const { data } = useOnboarding()
   const { store, status, blocked, source, works } = useWorkDrafts()
-  const identity = [workshopName(data), aboutAnswer(data, 'artistName').trim()].filter(Boolean).join(' · ')
   // 원본 순서: 만든 순서의 역순. 이어갈 작업은 그중 첫 작업(초안은 모두 작성 중)이다.
   const drafts = sortWorkDrafts(works)
   const featured = drafts[0] || null
@@ -71,9 +61,8 @@ export default function WorkPage() {
   const basis = '컬러·서체·문장 · ' + (brandDocument ? 'v' + brandDocument.version : '확정본 없음')
   const storageNote = drafts.length ? '저장한 입력은 이 브라우저에 시연용으로 보관돼요.' : '작업을 시작하면 이 브라우저에 시연용으로 저장돼요.'
 
-  return <div className={styles.page}>
-    <PageHeader className={styles.heading} eyebrow={identity || 'MY STUDIO'} title="제작" description="작품의 이야기를, 쓰임에 맞는 결과물로 만들어요."
-      actions={<LinkButton className={styles.action} to={workNewPath} variant="primary">새 작업 만들기</LinkButton>} />
+  return <StudioPage className={styles.page} eyebrow={workshopName(data) || 'MY STUDIO'} title="제작" description="작품의 이야기를, 쓰임에 맞는 결과물로 만들어요."
+    actions={<ActionLink to={workNewPath} kind="primary">새 작업 만들기</ActionLink>}>
 
     <section className={styles.hero} aria-labelledby="work-hero-title">
       <div className={styles.heroCopy}>
@@ -112,7 +101,7 @@ export default function WorkPage() {
       <Card className={styles.panel} aria-labelledby="work-basis-title">
         <header className={styles.panelHeading}><h2 id="work-basis-title">작업에 쓰는 기준</h2></header>
         <div className={styles.links}>
-          <Link className={styles.basisLink} to="/brand/document">
+          <Link className={styles.basisLink} to={workshopPath}>
             <span className={styles.swatches} aria-hidden="true">
               {palette.length ? palette.map((c) => <i key={c} style={{ background: c }} />) : [0, 1, 2, 3].map((i) => <i key={i} className={styles.swatchEmpty} />)}
             </span>
@@ -130,5 +119,5 @@ export default function WorkPage() {
         </footer>
       </Card>
     </div>
-  </div>
+  </StudioPage>
 }

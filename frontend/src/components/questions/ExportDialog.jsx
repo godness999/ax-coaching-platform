@@ -20,12 +20,13 @@ function Select({ label, value, options, onChange, help, render = (v) => v }) {
 }
 
 // 확정된 결과(결과함 기록)만 내보낸다. 내보내기에서 새 문구를 만들지 않는다.
-export default function ExportDialog({ results, initialSource, onClose }) {
+export default function ExportDialog({ results, initialSource, initialResultId, onClose }) {
   const sources = [...new Set(results.map((r) => r.source))]
   const latest = (source) => results.filter((r) => r.source === source).at(-1)
   const [source, setSource] = useState(initialSource && sources.includes(initialSource) ? initialSource : sources[0])
   const versions = results.filter((r) => r.source === source)
-  const [resultId, setResultId] = useState(latest(source)?.id)
+  // 결과물 카드에서 특정 확정 버전을 고르고 열면 그 버전을 먼저 선택한다.
+  const [resultId, setResultId] = useState(results.some((r) => r.id === initialResultId && r.source === source) ? initialResultId : latest(source)?.id)
   const [options, setOptions] = useState({ format: 'ZIP', channel: '스마트스토어', ratio: '4:3', paper: 'A5', evidence: true })
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)

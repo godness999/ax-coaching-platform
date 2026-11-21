@@ -1,0 +1,1283 @@
+{
+  "at": "2026-11-20T08:40:38.626Z",
+  "base": "http://127.0.0.1:5173",
+  "passed": 255,
+  "failed": 0,
+  "results": [
+    {
+      "name": "신규 / → 소개",
+      "ok": true,
+      "detail": "/questions/welcome"
+    },
+    {
+      "name": "신규 방문만으로 문답 기록을 만들지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "미완료 / → 설문 재개(디자인 정리)",
+      "ok": true,
+      "detail": "/questions/checkpoint/design"
+    },
+    {
+      "name": "미완료 관리 주소 → 설문 가드",
+      "ok": true,
+      "detail": "/questions/checkpoint/design"
+    },
+    {
+      "name": "미완료 /home → 설문 가드",
+      "ok": true,
+      "detail": "/questions/checkpoint/design"
+    },
+    {
+      "name": "미완료 복구 query → 설문 재개",
+      "ok": true,
+      "detail": "/questions/checkpoint/design"
+    },
+    {
+      "name": "완료 / → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 / → /work · 진입이 저장 기록을 바꾸지 않음",
+      "ok": true,
+      "detail": "mode=management managementPath=/work"
+    },
+    {
+      "name": "완료 + mode=questions → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 + mode=questions → /work · 진입이 저장 기록을 바꾸지 않음",
+      "ok": true,
+      "detail": "mode=questions managementPath=/work"
+    },
+    {
+      "name": "완료 + managementPath=/home → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 + managementPath=/home → /work · 진입이 저장 기록을 바꾸지 않음",
+      "ok": true,
+      "detail": "mode=management managementPath=/home"
+    },
+    {
+      "name": "완료 + managementPath=다른 유효 주소 → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 + managementPath=다른 유효 주소 → /work · 진입이 저장 기록을 바꾸지 않음",
+      "ok": true,
+      "detail": "mode=management managementPath=/growth/sales?tab=쿠팡"
+    },
+    {
+      "name": "완료 + 잘못된 managementPath → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 + 잘못된 managementPath → /work · 진입이 저장 기록을 바꾸지 않음",
+      "ok": true,
+      "detail": "mode=management managementPath=/nope/../x?panel=recovery"
+    },
+    {
+      "name": "완료 화면 유지(자동 이동 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "완료 화면 견본 확인 대화상자",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "완료 화면 관리 진입 → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 사용자 소개 화면 관리 링크 → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "/home → /work replace, 반복 없음",
+      "ok": true,
+      "detail": "history +1"
+    },
+    {
+      "name": "/home 뒤로 가기는 /home으로 돌아가지 않음",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "호환 주소 /brand → /workshop",
+      "ok": true,
+      "detail": "/workshop"
+    },
+    {
+      "name": "호환 주소 /account → /workshop",
+      "ok": true,
+      "detail": "/workshop"
+    },
+    {
+      "name": "호환 주소 /account/settings → /workshop?panel=settings",
+      "ok": true,
+      "detail": "/workshop?panel=settings"
+    },
+    {
+      "name": "호환 주소 /account/help → /workshop?panel=help",
+      "ok": true,
+      "detail": "/workshop?panel=help"
+    },
+    {
+      "name": "호환 주소 /brand/document → /workshop",
+      "ok": true,
+      "detail": "/workshop"
+    },
+    {
+      "name": "호환 주소 /brand/document?panel=profile → /workshop?panel=settings",
+      "ok": true,
+      "detail": "/workshop?panel=settings"
+    },
+    {
+      "name": "호환 주소 /products → /assets/products",
+      "ok": true,
+      "detail": "/assets/products"
+    },
+    {
+      "name": "호환 주소 /profile → /workshop?panel=settings",
+      "ok": true,
+      "detail": "/workshop?panel=settings"
+    },
+    {
+      "name": "/workshop?panel=settings 설정 대화상자",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "설정 닫기 → query 제거(replace)",
+      "ok": true,
+      "detail": "/workshop"
+    },
+    {
+      "name": "/brand/document?edit=1 → 브랜드 기준 다듬기(준비 중)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /growth/sales?tab=쿠팡",
+      "ok": true,
+      "detail": "판매"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /growth/sales?tab=고객 반응",
+      "ok": true,
+      "detail": "고객의 말"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/approvals",
+      "ok": true,
+      "detail": "발행 전 확인"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/publishing",
+      "ok": true,
+      "detail": "발행"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/calendar",
+      "ok": true,
+      "detail": "발행"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/messages",
+      "ok": true,
+      "detail": "단골에게 전하는 소식"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /workshop",
+      "ok": true,
+      "detail": "검증 공방"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /growth/documents",
+      "ok": true,
+      "detail": "사업계획서·IR"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /settings/channels",
+      "ok": true,
+      "detail": "채널 연결"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /assets/products",
+      "ok": true,
+      "detail": "상품과 사진"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /assets/results",
+      "ok": true,
+      "detail": "결과물"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/exports",
+      "ok": true,
+      "detail": "확정 결과물"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /work/library",
+      "ok": true,
+      "detail": "모든 작업"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /assets/products/product-verify-1",
+      "ok": true,
+      "detail": "상품 상세"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /help/inquiries",
+      "ok": true,
+      "detail": "문의와 답변"
+    },
+    {
+      "name": "직접 접근·새로고침 유지 /funding",
+      "ok": true,
+      "detail": "펀딩 준비"
+    },
+    {
+      "name": "판매 탭 aria-current(쿠팡)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "판매 탭 이동 → 고객의 말",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "알 수 없는 판매 탭 → 전체 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "완료 복구 query /work?recovery=1 → /work(반복 없음)",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "완료 복구 query /growth/sales?panel=recovery → /work(반복 없음)",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "미등록 주소 404 /work/unknown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "미등록 주소 404 /nope",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "미등록 주소 404 /workshop/x",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "완료 후 명시적 설문 수정 화면 열림",
+      "ok": true,
+      "detail": "/questions/brand?item=0&view=review"
+    },
+    {
+      "name": "설문 수정 화면을 연 뒤에도 완료면 / → /work",
+      "ok": true,
+      "detail": "/work"
+    },
+    {
+      "name": "사이드바 기본 닫힘(1440)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "왼쪽 가장자리 hover → 사이드바 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "제작 메뉴 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 발행 → /work/publishing",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 발행 이동 후 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 판매 → /growth/sales",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 판매 이동 후 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 기회 → /growth/opportunities",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 기회 이동 후 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 제작 → /work",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 제작 이동 후 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사이드바 공방 진입 → /workshop",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "공방 진입 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "요금(/settings/billing)에서 제작 활성(원본 groupFor)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "화면 진입 시 제목에 초점",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shift+Tab: 트리거 초점 → 사이드바 열림·aria-expanded=true",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Shift+Tab: 본문으로 이동 링크, 사이드바 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Tab으로 트리거 → 로고 → 제작 메뉴",
+      "ok": true,
+      "detail": "제작"
+    },
+    {
+      "name": "사이드바 초점 표시",
+      "ok": true,
+      "detail": "solid rgb(255, 255, 255)"
+    },
+    {
+      "name": "Escape → 닫힘·트리거로 초점 복귀",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Enter → 열림·현재 메뉴(발행)로 초점",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "메뉴 끝(공방 관리) 다음 Tab → 본문으로 나가며 닫힘",
+      "ok": true,
+      "detail": "이전 달"
+    },
+    {
+      "name": "메뉴 순회 후 문답 저장 원문 동일",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "메뉴 순회 후 사진 원본 동일",
+      "ok": true,
+      "detail": "{\"asset-verify-1\":\"blob:299633:image/png\"}"
+    },
+    {
+      "name": "메뉴 순회 후 제작 초안 동일",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "메뉴 순회 중 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "터치 기기(1180, pointer:coarse) 트리거 폭 확대",
+      "ok": true,
+      "detail": "{\"x\":0,\"y\":0,\"width\":24,\"height\":900}"
+    },
+    {
+      "name": "트리거 탭 → 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "바깥 탭 → 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "터치로 메뉴 이동",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reduced motion: 사이드바 전환 없음(1ms 미만)",
+      "ok": true,
+      "detail": "1e-05s"
+    },
+    {
+      "name": "768px 하단 메뉴 5개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 사이드바·트리거 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하단 발행",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하단 판매",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하단 기회",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하단 공방",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하단 제작",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 하위 화면(승인함)에서 발행 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 채널 연결에서 판매 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 상품에서 제작 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 문의에서 공방 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "768px 요금에서 제작 활성(원본 groupFor)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 메뉴 5개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 사이드바·트리거 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 발행",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 판매",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 기회",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 공방",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하단 제작",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 하위 화면(승인함)에서 발행 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 채널 연결에서 판매 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 상품에서 제작 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 문의에서 공방 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "390px 요금에서 제작 활성(원본 groupFor)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "새 작업 만들기 → /work/new(관리 셸 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "이 작업 시작하기 → 작업 상세 생성",
+      "ok": true,
+      "detail": "/work/projects/work-a88f4b2e-f4b8-466f-bc0b-2d18d9b8ccc8"
+    },
+    {
+      "name": "IndexedDB 초안 1개 생성",
+      "ok": true,
+      "detail": "검증 상품 상세페이지"
+    },
+    {
+      "name": "저장 후 새로고침 복원",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/work 히어로에 이어갈 작업",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/work 만들던 자료 목록",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "작업 이어하기 → 저장 단계 재개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "미저장 입력 복구",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "저장 실패 안내(role=alert)와 다시 저장하기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "저장 실패 후 입력 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "저장 실패 시 기존 저장본 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "다시 저장하기 → 커밋",
+      "ok": true,
+      "detail": "revision 4"
+    },
+    {
+      "name": "/work/library 목록",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "사진 원본 보존(초안 흐름)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "초안 흐름 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "공방 제목 = 공방명",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "공방 상품 사진 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "브랜드 문서 받기 → 내보내기 대화상자",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "도움 대화상자·query",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "확정 결과물 카드 2개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "결과물 탭 전환",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "결과물 내보내기 대화상자(선택 버전)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "기회: 예시 공고 미표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "기회: 비활성 버튼마다 이유 연결",
+      "ok": true,
+      "detail": "[[\"새 문서 만들기\",true],[\"문서 만들기\",true]]"
+    },
+    {
+      "name": "비활성 이유 연결 /work/publishing",
+      "ok": true,
+      "detail": "3개"
+    },
+    {
+      "name": "비활성 이유 연결 /growth/sales?tab=고객 반응",
+      "ok": true,
+      "detail": "5개"
+    },
+    {
+      "name": "비활성 이유 연결 /work/approvals",
+      "ok": true,
+      "detail": "1개"
+    },
+    {
+      "name": "비활성 이유 연결 /assets/products",
+      "ok": true,
+      "detail": "1개"
+    },
+    {
+      "name": "비활성 이유 연결 /settings/channels",
+      "ok": true,
+      "detail": "4개"
+    },
+    {
+      "name": "비활성 이유 연결 /work/exports",
+      "ok": true,
+      "detail": "2개"
+    },
+    {
+      "name": "비활성 이유 연결 /growth/documents",
+      "ok": true,
+      "detail": "2개"
+    },
+    {
+      "name": "완료 화면 내보내기: 최신 확정 버전(v2) 기본 선택",
+      "ok": true,
+      "detail": "{\"version\":\"brand-document-v2\",\"badge\":\"확정 v2\"}"
+    },
+    {
+      "name": "완료 화면 내보내기: v2 원문 다운로드",
+      "ok": true,
+      "detail": "브랜드 문서_v2.txt brand v2"
+    },
+    {
+      "name": "완료 화면 내보내기: 다른 버전(v1)으로 바꿔 다운로드",
+      "ok": true,
+      "detail": "브랜드 문서_v1.txt brand v1"
+    },
+    {
+      "name": "완료 화면 유지(자동 이동 없음)",
+      "ok": true,
+      "detail": "/questions/complete"
+    },
+    {
+      "name": "확정 결과물 카드 3개(브랜드 v1·v2, 디자인 v1)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "결과물 카드 v1 내보내기: 그 버전 미리 선택",
+      "ok": true,
+      "detail": "{\"version\":\"brand-document-v1\",\"badge\":\"확정 v1\"}"
+    },
+    {
+      "name": "결과물 카드 v1 내보내기: 그 버전 원문 다운로드",
+      "ok": true,
+      "detail": "브랜드 문서_v1.txt brand v1"
+    },
+    {
+      "name": "결과물 카드 v2 내보내기: 그 버전 미리 선택",
+      "ok": true,
+      "detail": "{\"version\":\"brand-document-v2\",\"badge\":\"확정 v2\"}"
+    },
+    {
+      "name": "결과물 카드 v2 내보내기: 그 버전 원문 다운로드",
+      "ok": true,
+      "detail": "브랜드 문서_v2.txt brand v2"
+    },
+    {
+      "name": "결과물 카드 디자인 자산 내보내기: 결과물·버전 선택",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "공방 브랜드 문서 받기: 최신 확정 버전(v2) 기본 선택",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "내보내기 후 문답 저장 원문 동일",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "내보내기 흐름 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "관리 CSS 규칙은 모두 모듈 클래스 범위",
+      "ok": true,
+      "detail": "12개 파일 "
+    },
+    {
+      "name": "문답 화면에 관리 셸 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 1440px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 1280px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 1024px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 768px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 720px(1440의 200% 폭, 뷰포트 축소) 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 640px(1280의 200% 폭, 뷰포트 축소) 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 390px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 기본·사진 320px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 1440px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 1280px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 1024px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 768px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 720px(1440의 200% 폭, 뷰포트 축소) 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 640px(1280의 200% 폭, 뷰포트 축소) 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 390px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "반응형 긴 이름·사진 없음·초안 4개 320px 넘침·가림 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창: 브라우저 확대 적용(창 폭 그대로, CSS 폭 절반·devicePixelRatio 2)",
+      "ok": true,
+      "detail": "{\"cssWidth\":707,\"cssHeight\":343,\"dpr\":2,\"outer\":1440}"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "13개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 공방: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 공방: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 공방: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "15개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 설정 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 설정 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 설정 대화상자: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 설정 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "5개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 설정 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 설정 닫기,A:공방 정보 수정이름·분야·지역은 작가 소개 ,A:판매 채널 연결주문과 고객의 말을 가져와요.,A:요금제와 문자 잔액결제와 연결하지 않았어요.,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 도움 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 도움 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 도움 대화상자: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 도움 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "6개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 도움 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 도움 닫기,SUMMARY:입력한 내용은 어디에 저장되나요?,SUMMARY:완성한 자료는 어떻게 받나요?,SUMMARY:브랜드를 수정하면 기존 자료도 바뀌나요?,A:문의와 답변연결·결제 등 궁금한 내용을 남겨,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 발행: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 발행: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 발행: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "10개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 채널 연결: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 채널 연결: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 채널 연결: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "6개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작 편집(고정 하단 버튼): 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작 편집(고정 하단 버튼): Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "4개 "
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작 편집: 고정 하단 버튼 화면 안·서로 겹침 없음",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":142,\"vh\":343,\"lastHidden\":-238}"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창 제작 편집: 끝까지 내리면 마지막 입력이 하단 버튼 줄 위로 올라옴",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":142,\"vh\":343,\"lastHidden\":-238}"
+    },
+    {
+      "name": "실제 200% 확대 1440×900 창: 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창: 브라우저 확대 적용(창 폭 그대로, CSS 폭 절반·devicePixelRatio 2)",
+      "ok": true,
+      "detail": "{\"cssWidth\":627,\"cssHeight\":293,\"dpr\":2,\"outer\":1280}"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "13개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 공방: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 공방: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 공방: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "15개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 설정 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 설정 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 설정 대화상자: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 설정 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "5개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 설정 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 설정 닫기,A:공방 정보 수정이름·분야·지역은 작가 소개 ,A:판매 채널 연결주문과 고객의 말을 가져와요.,A:요금제와 문자 잔액결제와 연결하지 않았어요.,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 도움 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 도움 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 도움 대화상자: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 도움 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "6개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 도움 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 도움 닫기,SUMMARY:입력한 내용은 어디에 저장되나요?,SUMMARY:완성한 자료는 어떻게 받나요?,SUMMARY:브랜드를 수정하면 기존 자료도 바뀌나요?,A:문의와 답변연결·결제 등 궁금한 내용을 남겨,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 발행: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 발행: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 발행: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "10개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 채널 연결: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 채널 연결: 하단 메뉴 5개 모두 보이고 이름 잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 채널 연결: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "6개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작 편집(고정 하단 버튼): 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작 편집(고정 하단 버튼): Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "4개 "
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작 편집: 고정 하단 버튼 화면 안·서로 겹침 없음",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":132,\"vh\":293,\"lastHidden\":-210}"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창 제작 편집: 끝까지 내리면 마지막 입력이 하단 버튼 줄 위로 올라옴",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":132,\"vh\":293,\"lastHidden\":-210}"
+    },
+    {
+      "name": "실제 200% 확대 1280×800 창: 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창: 브라우저 확대 적용(창 폭 그대로, CSS 폭 절반·devicePixelRatio 2)",
+      "ok": true,
+      "detail": "{\"cssWidth\":1267,\"cssHeight\":613,\"dpr\":2,\"outer\":2560}"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "16개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 공방: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 공방: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "18개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 설정 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 설정 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 설정 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "5개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 설정 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 설정 닫기,A:공방 정보 수정이름·분야·지역은 작가 소개 ,A:판매 채널 연결주문과 고객의 말을 가져와요.,A:요금제와 문자 잔액결제와 연결하지 않았어요.,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 도움 대화상자 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 도움 대화상자: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 도움 대화상자: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "6개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 도움 대화상자: 닫기 버튼에 Tab으로 닿음",
+      "ok": true,
+      "detail": "BUTTON:검증 공방 · 도움 닫기,SUMMARY:입력한 내용은 어디에 저장되나요?,SUMMARY:완성한 자료는 어떻게 받나요?,SUMMARY:브랜드를 수정하면 기존 자료도 바뀌나요?,A:문의와 답변연결·결제 등 궁금한 내용을 남겨,BUTTON:닫기"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 발행: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 발행: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "13개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 채널 연결: 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 채널 연결: Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "9개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작 편집(고정 하단 버튼): 가로 넘침·글자 잘림 없음",
+      "ok": true,
+      "detail": "overflow 0 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작 편집(고정 하단 버튼): Tab 초점 요소가 모두 화면 안·가림 없음",
+      "ok": true,
+      "detail": "4개 "
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작 편집: 고정 하단 버튼 화면 안·서로 겹침 없음",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":142,\"vh\":613,\"lastHidden\":-237}"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창 제작 편집: 끝까지 내리면 마지막 입력이 하단 버튼 줄 위로 올라옴",
+      "ok": true,
+      "detail": "{\"parts\":[\"이전으로\",\"다음으로\",\"마지막 저장 · 11월 1\"],\"outside\":[],\"overlap\":[],\"footerH\":142,\"vh\":613,\"lastHidden\":-237}"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창: 사이드바(초점으로 열림) 항목 모두 화면 안·잘림 없음",
+      "ok": true,
+      "detail": "[{\"t\":\"\",\"ok\":true},{\"t\":\"제작\",\"ok\":true},{\"t\":\"발행\",\"ok\":true},{\"t\":\"판매\",\"ok\":true},{\"t\":\"기회\",\"ok\":true},{\"t\":\"•알림\",\"ok\":true},{\"t\":\"검검증 공방공방\",\"ok\":true}]"
+    },
+    {
+      "name": "실제 200% 확대 2560×1440 창: 콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

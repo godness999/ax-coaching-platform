@@ -1,5 +1,4 @@
-import { matchPath } from 'react-router-dom'
-import { auxiliaryPages, detailPages, getQuestionCheckpointPath, managementDefaultPath, managementGroups, questionCompletePath, questionStages, questionWelcomePath, workPages } from './navigation'
+import { getQuestionCheckpointPath, managementDefaultPath, questionCompletePath, questionStages, questionWelcomePath } from './navigation'
 import { checkpointAccepted, checkpointKeys, findProduct, flowComplete, productBasicReady, stageReady, storyFirstOpen, isStoryAnswerValid } from './onboardingModel'
 import { checkpointMeta, stageBlockedNotice } from './questionContent'
 
@@ -132,31 +131,17 @@ export function getResumePath(data) {
   return resolved && !resolved.missing ? resolved.to : questionWelcomePath
 }
 
-const managementPatterns = [
-  ...managementGroups.flatMap(({ items }) => items).map(({ path }) => path),
-  ...auxiliaryPages.map(({ path }) => path),
-  ...workPages.map(({ path }) => path),
-  ...detailPages.map(({ path }) => path),
-  '/funding',
-]
-export function isManagementPath(pathname) {
-  return managementPatterns.some((pattern) => matchPath(pattern, pathname))
-}
-
 // 복구용 query가 있는 주소는 진입 판단으로 되돌린다(App의 RecoveryBoundary).
 export function isRecoverySearch(search) {
   const params = new URLSearchParams(search)
   return params.has('recovery') || params.get('panel') === 'recovery'
 }
 
-// 완료 후 관리 모드면 마지막 관리 주소와 query를 복원한다. 등록된 관리 경로가 아니거나
-// 복구 query 때문에 다시 진입 판단으로 돌아오는 주소는 복원하지 않고 기본 관리 화면을 연다.
+// 루트(/) 진입 목적지. 완료 조건을 실제로 모두 갖추었으면 저장된 mode·managementPath와 관계없이 항상 제작(/work)을 연다.
+// 완료 전(완료 뒤 답을 바꿔 조건이 풀린 경우 포함)에는 저장된 문답 위치를 선행 조건에 맞춰 재개하고, 없으면 소개를 연다.
+// 이전 단계가 남긴 managementPath 필드는 지우거나 바꾸지 않고 읽지도 않는다.
 export function getEntryPath(data) {
-  if (data.mode === 'management' && flowComplete(data)) {
-    const [pathname, search] = splitPath(data.managementPath || '')
-    return isManagementPath(pathname) && !isRecoverySearch(search) ? data.managementPath : managementDefaultPath
-  }
-  return getResumePath(data)
+  return flowComplete(data) ? managementDefaultPath : getResumePath(data)
 }
 
 // 문답 상단의 현재 세부 위치 표시
