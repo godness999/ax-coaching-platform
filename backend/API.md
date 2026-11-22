@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **구현 전 계약**(업무 API 미구현, 실행 검증 없음). 2026-11-23 기준 서버에는 공통 오류·JSON 기반과 `creator_profile` 마이그레이션·Entity·Repository·DTO(D-PF-01·02 선행, DB 미적용)와 성공 envelope·시각 형식·공백 정규화 공통부만 있다
+개정: 2026-11-22 · 상태: **구현 전 계약**(업무 API 미구현, 실행 검증 없음). 2026-11-23 기준 서버에는 공통 오류·JSON 기반과 `creator_profile` 마이그레이션·Entity·Repository·DTO·Service(D-PF-01·02 라우트 없음, DB 미적용)와 성공 envelope·시각 형식·공백 정규화 공통부만 있다
 
 ## 0. 문서 구성과 기준
 
@@ -383,7 +383,7 @@ PENDING → RUNNING → SUCCEEDED
 - 목적: 첫 구현 단위(9.1절 1단계)에서 저장 후 재조회를 완결한다. D-ON-01이 생긴 뒤에도 같은 `profile`을 따로 읽을 때 쓴다.
 - 요청: 없음. 응답 200 `CreatorProfile`(7.1절, D-ON-01의 `profile`과 같은 값). 읽기 전용이며 행을 만들지 않는다.
 - 오류: ID=1 행이 없으면 503 `INITIALIZATION_REQUIRED`(빈 프로필을 지어내 200으로 보내지 않는다). 테이블: `creator_profile`.
-- 구현 상태(2026-11-23): 테이블 마이그레이션·Entity·Repository·DTO 작성(ERD 4.1). 초기화 실행·Service·Controller 미구현, D-PF-01·02 모두 API 수준 미검증.
+- 구현 상태(2026-11-23): 테이블 마이그레이션·Entity·Repository·DTO·Service·서버 시작 초기화(웹 서버 시작 전, 없는 행만 추가) 작성(ERD 4.1). Controller 미구현이라 라우트 없음. Service는 mock 단위 테스트만 통과했고 MySQL 통합 테스트(초기화 재실행·503·재조회·동시 409·롤백)는 작성만 하고 격리 DB가 없어 미실행.
 
 #### D-PF-02. 작가·공방 소개 저장
 

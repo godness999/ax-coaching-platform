@@ -34,6 +34,12 @@ public interface CreatorProfileRepository extends Repository<CreatorProfile, Lon
     Optional<CreatorProfile> findByIdForUpdate(@Param("id") Long creatorProfileId);
 
     /**
+     * Writes pending changes so Hibernate applies the {@code @Version} increment before the response
+     * is built (selectively exposes the base implementation; no other generic method is exposed).
+     */
+    void flush();
+
+    /**
      * Server-start initialization only: inserts the ID=1 row with all values NULL and version 0
      * when missing. An existing row is left byte-for-byte unchanged (the duplicate-key branch
      * assigns the key to itself), so re-running never overwrites input, version or timestamps.
