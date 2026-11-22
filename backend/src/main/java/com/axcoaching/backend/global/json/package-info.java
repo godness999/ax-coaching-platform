@@ -6,7 +6,8 @@
  * PATCH DTO fields start as PatchValue.absent(); annotated setters assign supplied(value).
  * Do not use records with nullable components alone to represent PATCH presence.
  * Services check required expectedVersion, empty patches, nullable rules and merged state.
- * Response DTOs include nullable fields; success data/meta wrapping is left to task 1.
+ * Response DTOs include nullable fields; success data/meta wrapping is global.response.ApiSuccess.
+ * Server timestamps are wire Strings formatted by UtcTimestamps (UTC, six fractional digits).
  * No profile business implementation or persistence behavior is provided by this package.
  */
 package com.axcoaching.backend.global.json;

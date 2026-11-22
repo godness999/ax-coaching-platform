@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **구현 전 계약**(서버 코드·DB·마이그레이션 없음, 실행 검증 없음)
+개정: 2026-11-22 · 상태: **구현 전 계약**. 예외: D-PF-01·02만 서버에 연결했다(2026-11-23 `feat/api-profile`, DB 없는 HTTP 계약 테스트와 로컬 격리 MySQL 8.0.44 통합 테스트 통과). 나머지 27개는 미구현이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
 
 ## 0. 문서 구성과 기준
 
@@ -156,8 +156,8 @@
 
 | HTTP | code | 상황 |
 | --- | --- | --- |
-| 400 | INVALID_REQUEST | 파싱·자료형 오류, 알 수 없는·읽기 전용 필드, 중복 키, 잘못된 ID·경로 코드, 멱등 키 누락·형식 오류 |
-| 404 | RESOURCE_NOT_FOUND | 자원 없음, 부모·자식 관계 불일치(다른 상품의 사진, 다른 항목의 후보) |
+| 400 | INVALID_REQUEST | 파싱·자료형 오류, 알 수 없는·읽기 전용 필드, 중복 키, 잘못된 ID·경로 코드, 멱등 키 누락·형식 오류, JSON을 받지 않는 `Accept`(406 대신. 오류 본문은 항상 JSON) |
+| 404 | RESOURCE_NOT_FOUND | 자원 없음, 부모·자식 관계 불일치(다른 상품의 사진, 다른 항목의 후보), 등록하지 않은 경로와 경로에 구현하지 않은 메서드(405 대신, 1장 ‘구현하지 않은 라우트는 404’) |
 | 409 | VERSION_CONFLICT | `expectedVersion`·`expectedProductVersion` 불일치 |
 | 409 | IDEMPOTENCY_KEY_REUSED | 같은 멱등 키로 다른 요청 |
 | 409 | AI_JOB_IN_PROGRESS | 같은 후보 항목에 진행 중인 생성 작업이 있음(`details.aiJobId`) |
@@ -227,7 +227,7 @@
 ### 3.7 텍스트 정규화와 빈 값
 
 - `creatorName`, `workField`, 상품 `name`·`material` 등 필수 여부가 단계 진행 때만 정해지는 값도 **임시 저장 때는 null을 허용**한다. 필수 검사는 단계 준비 판정·정리 생성·확정·제작 단계 진행에서 한다(8장).
-- 공백만 있는 nullable 텍스트는 null로 저장한다. 따라서 화면의 `'  '`는 재조회 시 빈 칸이다.
+- 공백만 있는 nullable 텍스트는 null로 저장한다. 따라서 화면의 `'  '`는 재조회 시 빈 칸이다. ‘공백’은 프론트 JS `trim()`이 지우는 문자와 같다(탭·VT·FF·스페이스·NBSP·U+FEFF·유니코드 Zs·LF·CR·U+2028·U+2029, 빈 문자열 포함). 폭 없는 공백(U+200B) 등은 내용으로 본다. 길이 상한은 이 정규화 뒤 저장될 값에 적용한다. 짝이 없는 UTF-16 서로게이트가 든 텍스트는 utf8mb4로 손실 없이 저장할 수 없어 422 `VALIDATION_FAILED`다(서버 공통 `BlankText`, 2026-11-23 구현).
 - 후보 편집문 `editedText`: null=편집 없음(원문 사용), `""`=작가가 문장을 모두 지운 편집. 현재 `choiceText`가 빈 편집을 그대로 쓰므로 같은 의미를 보존한다. 확정 때 길이 검사로 걸러진다.
 
 ## 4. AI 작업 공통 계약
@@ -383,6 +383,7 @@ PENDING → RUNNING → SUCCEEDED
 - 목적: 첫 구현 단위(9.1절 1단계)에서 저장 후 재조회를 완결한다. D-ON-01이 생긴 뒤에도 같은 `profile`을 따로 읽을 때 쓴다.
 - 요청: 없음. 응답 200 `CreatorProfile`(7.1절, D-ON-01의 `profile`과 같은 값). 읽기 전용이며 행을 만들지 않는다.
 - 오류: ID=1 행이 없으면 503 `INITIALIZATION_REQUIRED`(빈 프로필을 지어내 200으로 보내지 않는다). 테이블: `creator_profile`.
+- 구현 상태(2026-11-23): D-PF-01·02 라우트와 서버 시작 초기화(웹 서버 시작 전, 없는 행만 추가)를 구현했다(ERD 4.1). HTTP 계약(200 envelope, 400·404·413·415·422, 서비스 결과의 409·503, 커밋 실패 500)은 DB 없는 테스트로 통과했다. 실제 MySQL 검증(Flyway·validate·CHECK, 초기화 재실행 보존, 행 없음 503, 저장 후 재조회, 같은 version 409, 동시 저장, 롤백)도 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44, `integrationTest`)에서 통과했다(2026-11-23). 배포 DB·프론트 연결은 미검증이다.
 
 #### D-PF-02. 작가·공방 소개 저장
 
@@ -390,6 +391,7 @@ PENDING → RUNNING → SUCCEEDED
 
 - 요청 `ProfilePatch`(7.2절): `expectedVersion!`, 선택 필드 `creatorName`(작가명·호칭), `workField`, `representativeWorks`(만드는 작품), `productionMethod`(재료와 기법), `workshopName`(공방·브랜드 이름), `activityYears`, `region`, `regionCode`, `referenceLink`, `careerDescription`, `introduction`.
 - 처리: 임시 저장이므로 필수값을 강제하지 않는다(`creatorName=null` 허용). `activityYears`는 1~99 정수 또는 null(현재 슬라이더 0은 미입력). `regionCode`는 지도 타일 코드 한 글자(`A`~`Z` 중 서버 목록) 또는 null. `referenceLink`는 링크 또는 계정명이므로 URL 형식을 강제하지 않고 자동 방문하지 않는다. 확정·정리 확인을 직접 해제하지 않으며, 바뀐 값은 ABOUT 정리 서명과 공방 이름을 쓰는 후보 근거에 반영되어 파생 상태로 드러난다(8.6절).
+- 요청 판정 순서(DTO, 2026-11-23 구현): 파싱 오류·미허용/읽기 전용 필드(`creatorProfileId`·`version`·`createdAt`·`updatedAt`)·중복 키·자료형 오류 400 → `expectedVersion` 형식 오류 400 → 필드 규칙 위반 422 `VALIDATION_FAILED`(`expectedVersion` 누락·null 포함, 위반 필드를 모두 `fieldErrors`로) → 선택 필드가 하나도 없으면 422 `EMPTY_PATCH`. 명시적 null은 변경이므로 빈 변경이 아니다. `regionCode` 서버 목록은 현재 지도 타일 `A`~`Q`(프론트 `app/regionMap.js`)이고 DB CHECK는 A~Z다. 그 뒤 행 없음 503 → 버전 409 → no-op 순서는 Service가 맡는다.
 - 응답 200 `CreatorProfile`(완료 판정 없음, 5장). 충돌 409 `VERSION_CONFLICT`(`details.currentVersion`). 트랜잭션: `creator_profile` 행 잠금 → UPDATE. 문답 루트(`onboarding_progress`)가 생긴 단계(9.1절 4단계)부터는 8.9절대로 루트를 먼저 잠근다. 테이블: `creator_profile`.
 
 ### 6.3 처음 이야기
@@ -937,7 +939,7 @@ U-01~U-05는 결정되어 위 계약에 반영했다. U-06·U-07은 확정 계�
 ## 13. 문서 적용 정보
 
 - 기준: `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a`. 이 커밋의 프론트 소스를 정적으로 추적했다.
-- A부 엔드포인트 29개(모두 1차, 구현 전). 2026-11-22 보완에서 D-PF-01을 더했다.
+- A부 엔드포인트 29개(모두 1차). 2026-11-22 보완에서 D-PF-01을 더했다. 2026-11-23 기준 D-PF-01·02만 구현(로컬 격리 MySQL 검증), 나머지 27개는 구현 전.
 - B부: 기존 71개 중 A부와 경로가 같은 7개(EP-PF-01, EP-PF-02, EP-PD-02, EP-PD-04, EP-IM-02, EP-IM-03, EP-AI-01)는 A부 계약으로 대체했다. EP-PD-01, EP-PD-03, EP-IM-01은 1차에 구현하지 않으며(D-ON-01이 같은 자료를 반환) 후속에서 필요하면 A부 DTO로 구현한다. 나머지 61개는 후속 계약으로 보존했으며 A부와 즉시 호환되지 않는 부분은 B1절 영향표에 표시했다.
 - 저장 구조는 ERD의 1차 13개 테이블(2026-11-22 보완에서 `product_image_original` 추가)이다.
 - 이번 개정에서 서버·DB·브라우저·AI를 실행하지 않았다. 9장은 문서 검토이며 테스트 결과가 아니다.

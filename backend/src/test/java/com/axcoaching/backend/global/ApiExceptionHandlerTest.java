@@ -52,7 +52,7 @@ class ApiExceptionHandlerTest {
                     .andExpect(jsonPath("$.meta.replayed").value(false));
         }
         mvc.perform(patch("/fixture").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"long\"}"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("name"));
     }
     @Test void mapsBusinessAndInfrastructureErrorsWithoutLeakingDetails() throws Exception {
@@ -60,7 +60,7 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.error.details.currentVersion").value("9223372036854775807"));
         mvc.perform(get("/fixture/initial")).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
-        mvc.perform(get("/fixture/empty")).andExpect(status().isUnprocessableEntity());
+        mvc.perform(get("/fixture/empty")).andExpect(status().isUnprocessableContent());
         mvc.perform(get("/fixture/database")).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("secret"))));

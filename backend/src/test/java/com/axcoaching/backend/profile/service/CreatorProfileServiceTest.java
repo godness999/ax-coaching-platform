@@ -1,0 +1,123 @@
+package com.axcoaching.backend.profile.service;
+
+import com.axcoaching.backend.global.error.ApiException;
+import com.axcoaching.backend.global.error.ErrorCode;
+import com.axcoaching.backend.global.json.PatchValue;
+import com.axcoaching.backend.profile.dto.ProfilePatchCommand;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.entity.CreatorProfileContent;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * Mock unit tests: decision order and branches only. Transactions, row locks, @Version flush,
+ * CHECK constraints and concurrency are verified in CreatorProfileServiceMysqlTest.
+ */
+class CreatorProfileServiceTest {
+    private static final Instant NOW = Instant.parse("2026-11-23T09:00:00.123456789Z");
+    private static final Instant CREATED = Instant.parse("2026-11-23T00:00:00Z");
+    private static final Instant EARLIER = Instant.parse("2026-11-23T01:00:00Z");
+
+    private CreatorProfileRepository repository;
+    private CreatorProfileService service;
+
+    @BeforeEach void setUp() {
+        repository = mock(CreatorProfileRepository.class);
+        service = new CreatorProfileService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    static CreatorProfile profile(long version, String creatorName) throws Exception {
+        var constructor = CreatorProfile.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        CreatorProfile profile = constructor.newInstance();
+        ReflectionTestUtils.setField(profile, "creatorProfileId", 1L);
+        ReflectionTestUtils.setField(profile, "createdAt", CREATED);
+        ReflectionTestUtils.setField(profile, "updatedAt", CREATED);
+        profile.changeContent(new CreatorProfileContent(creatorName, "칠보", null, null, null, null, null, null,
+                null, null, null), EARLIER);
+        ReflectionTestUtils.setField(profile, "version", version);
+        return profile;
+    }
+
+    static ProfilePatchCommand creatorName(long expectedVersion, String value) {
+        PatchValue<String> keep = PatchValue.absent();
+        return new ProfilePatchCommand(expectedVersion, PatchValue.supplied(value), keep, keep, keep, keep,
+                PatchValue.absent(), keep, keep, keep, keep, keep);
+    }
+
+    private static ApiException apiError(Runnable call) {
+        var thrown = catchThrowable(call::run);
+        assertThat(thrown).isInstanceOf(ApiException.class);
+        return (ApiException) thrown;
+    }
+
+    @Test void getReturnsProfileAndMissingRowIs503() throws Exception {
+        when(repository.findById(1L)).thenReturn(Optional.of(profile(2, "유기")));
+        var response = service.get();
+        assertThat(response.creatorProfileId()).isEqualTo("1");
+        assertThat(response.version()).isEqualTo("2");
+        assertThat(response.creatorName()).isEqualTo("유기");
+
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+        assertThat(apiError(service::get).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        verify(repository, never()).insertInitialRowIfAbsent(any());
+    }
+
+    @Test void updateOnMissingRowIs503AndCreatesNothing() {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+        assertThat(apiError(() -> service.update(creatorName(0, "유기"))).code())
+                .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        verify(repository, never()).insertInitialRowIfAbsent(any());
+        verify(repository, never()).flush();
+    }
+
+    @Test void staleVersionIs409WithCurrentVersionAndLeavesEntityUntouched() throws Exception {
+        var current = profile(5, "유기");
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(current));
+        var error = apiError(() -> service.update(creatorName(4, "다른 이름")));
+        assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
+        assertThat(error.details()).containsEntry("currentVersion", "5")
+                .containsEntry("resourceType", "CREATOR_PROFILE").containsEntry("resourceId", "1");
+        assertThat(current.getCreatorName()).isEqualTo("유기");
+        assertThat(current.getUpdatedAt()).isEqualTo(EARLIER);
+        verify(repository, never()).flush();
+    }
+
+    @Test void versionIsCheckedBeforeNoOp() throws Exception {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile(3, "유기")));
+        assertThat(apiError(() -> service.update(creatorName(2, "유기"))).code())
+                .isEqualTo(ErrorCode.VERSION_CONFLICT);
+    }
+
+    @Test void noOpKeepsVersionAndUpdatedAtWithoutFlush() throws Exception {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile(3, "유기")));
+        var response = service.update(creatorName(3, "유기"));
+        assertThat(response.version()).isEqualTo("3");
+        assertThat(response.updatedAt()).isEqualTo("2026-11-23T01:00:00.000000Z");
+        verify(repository, never()).flush();
+    }
+
+    @Test void changeAppliesMergedValuesAtClockTimeAndFlushes() throws Exception {
+        var current = profile(3, "유기");
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(current));
+        var response = service.update(creatorName(3, null));
+        assertThat(response.creatorName()).as("temporary save allows null required value").isNull();
+        assertThat(response.workField()).as("omitted field kept").isEqualTo("칠보");
+        assertThat(response.updatedAt()).isEqualTo("2026-11-23T09:00:00.123456Z");
+        assertThat(response.createdAt()).isEqualTo("2026-11-23T00:00:00.000000Z");
+        verify(repository).flush();
+    }
+
+    @Test void initializationUsesServerClock() {
+        service.ensureInitialRow();
+        verify(repository).insertInitialRowIfAbsent(NOW);
+    }
+}

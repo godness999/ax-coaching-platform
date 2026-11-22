@@ -1,20 +1,29 @@
 package com.axcoaching.backend.global.error;
 
+import com.axcoaching.backend.global.web.RequestBodyLimitFilter.RequestBodyTooLargeException;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+/**
+ * Maps every failure to the API.md 3.4 envelope and its fixed code table only (no extra codes).
+ * The Content-Type is preset to JSON so the error body is written even when the request's
+ * Accept header excluded JSON.
+ */
 @RestControllerAdvice
 public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
@@ -22,7 +31,22 @@ public class ApiExceptionHandler {
         return response(exception.code(), exception.fieldErrors(), exception.details());
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    /** Unreadable JSON is 400, except a body over the 1 MiB limit (API 3.2), which is 413. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RequestBodyTooLargeException) {
+                return response(ErrorCode.REQUEST_TOO_LARGE, List.of(), Map.of());
+            }
+        }
+        return response(ErrorCode.INVALID_REQUEST, List.of(), Map.of());
+    }
+
+    /**
+     * 400: wrong path/query type, and an Accept header that excludes JSON (the API only produces JSON,
+     * API 3.1; 406 is not in the contract table).
+     */
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMediaTypeNotAcceptableException.class})
     public ResponseEntity<ApiError> invalid(Exception exception) {
         return response(ErrorCode.INVALID_REQUEST, List.of(), Map.of());
     }
@@ -40,7 +64,12 @@ public class ApiExceptionHandler {
         return response(ErrorCode.UNSUPPORTED_MEDIA_TYPE, List.of(), Map.of());
     }
 
-    @ExceptionHandler(NoResourceFoundException.class)
+    /**
+     * 404 for unknown paths and for methods a path does not implement: API 1 "구현하지 않은 라우트는
+     * 등록하지 않고 404" (405 is not in the contract table).
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class,
+            HttpRequestMethodNotSupportedException.class})
     public ResponseEntity<ApiError> missing(Exception exception) {
         return response(ErrorCode.RESOURCE_NOT_FOUND, List.of(), Map.of());
     }
@@ -58,8 +87,8 @@ public class ApiExceptionHandler {
 
     private ResponseEntity<ApiError> response(ErrorCode code, List<ApiError.FieldError> fields,
                                                Map<String, String> details) {
-        return ResponseEntity.status(code.status).body(new ApiError(
+        return ResponseEntity.status(code.status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(
                 new ApiError.Error(code.name(), code.message, fields, details),
-                new ApiError.Meta("req_" + UUID.randomUUID(), false)));
+                ApiError.Meta.fresh()));
     }
 }
