@@ -1,12 +1,12 @@
-# ERD
-
 # AX Coaching Platform — ERD
+
+개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **구현 전 설계**(마이그레이션·DB 없음). API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
 
 ## 1. 사용 전제와 설계 범위
 
 ### 1.1 로그인 없는 서비스의 의미
 
-- **설계 가정:** 실제 서버 연동 시 공방 한 곳·창작자 한 명이 같은 MySQL 데이터를 사용하는 전용 설치형 서비스를 전제한다. 브라우저 시연용 문답과 서버 필드·제약의 대응 범위는 [API.md 1.1절](API.md#depth-onboarding)을 참조한다. 여러 명의 서로 독립적인 익명 창작자가 동시에 가입 없이 쓰는 공개 SaaS는 아니다.
+- **설계 가정:** 실제 서버 연동 시 공방 한 곳·창작자 한 명이 같은 MySQL 데이터를 사용하는 전용 설치형 서비스를 전제한다. 현재 브라우저 저장 필드와 서버 컬럼의 대응은 1.4절, 브라우저 저장소의 역할 변화는 [API.md 2.4절](API.md#depth-onboarding)을 참조한다. 여러 명의 서로 독립적인 익명 창작자가 동시에 가입 없이 쓰는 공개 SaaS는 아니다.
 - `creator_profile`은 회원 계정이 아니라 AI 입력에 필요한 업무 프로필이다. ID=1인 한 행을 초기화하고 수정해 사용한다. `user`, 비밀번호, 이메일 인증, 로그인 세션, JWT, 권한 테이블은 만들지 않는다.
 - 새로고침·재접속 후에도 DB의 공방·상품·글이 그대로 유지된다. localStorage나 브라우저 UUID를 데이터 소유권의 근거로 삼지 않는다.
 - 프로필 ID는 서버가 결정한다. 프론트에서 임의의 창작자 ID를 받아 다른 사람의 자료를 선택하는 API를 만들지 않는다.
@@ -15,16 +15,29 @@
 
 ### 1.2 범위 구분
 
-| 구분 | 기능 수 | 설계 방향 |
+| 구분 | 테이블 | 설계 방향 |
 | --- | --- | --- |
-| Must | 9 | 1차 구현. 프로필·브랜드·상품·AI 소개글/펀딩글·수정·확정·검토·진단·펀딩 점검 |
-| Should | 3 | 확정본 복사/내보내기, SNS 주제와 캡션. 별도 단계로 구현 |
-| Could | 1 | 고객 반응 수동 기록·AI 분류·집계. 선택 확장 |
-| Won’t for now | 2 | 판매 채널 자동 등록, 홍보 이미지 생성. 현재 테이블·코드 생성 제외 |
+| DEPTH 1차 연결 | 13개: `creator_profile`, `onboarding_progress`, `story_answer`, `choice_item`, `choice_candidate`, `onboarding_checkpoint`, `product`, `product_image`, `product_image_original`, `work_project`, `content_document`, `content_revision`, `ai_job` | 현재 develop 프론트에서 동작하는 문답·상품·사진·제작 초안·확정 결과물·모의 생성을 서버로 옮긴다. 이 중 6개는 기존 테이블 개정, 7개는 신규 |
+| 후속(이전 Must 나머지) | 10개: `brand_guideline`, `product_evidence`, `funding_plan`, `funding_reward`, `diagnosis_report`, `diagnosis_item`, `content_review`, `content_review_suggestion`, `funding_check_run`, `funding_check_item` | 상품 소개글·펀딩글 생성, 진단, 검토, 펀딩 점검. 현재 화면 없음 |
+| 후속(Should/Could) | 5개: `marketing_plan`, `marketing_topic`, `sns_post`, `customer_reaction`, `customer_feedback` | SNS 주제·캡션, 고객 반응 |
+| 제외 | 없음 | SP-02 판매 채널 자동 등록, MK-03 홍보 이미지 생성 |
 
-총 **15개 Feature ID**, **필수 테이블 16개 + Should 확장 3개 + Could 확장 2개 = 21개**다. 기능 수와 테이블 수는 다르다. 한 기능이 여러 저장 구조를 사용하고, 여러 기능이 하나의 글 버전을 공유한다. WR-04 복사·파일 내보내기는 추가 테이블이 필요 없다.
+총 **28개 테이블**(이전 21개 + 신규 7개)이다. 1.3절의 Feature ID 15개는 후속 서버 기능의 출처로 유지한다. 기능 수와 테이블 수는 다르다. 테이블 생성은 단계별로 하며, 후속 테이블을 1차 마이그레이션에 미리 만들지 않는다.
 
-위 우선순위는 후속 서버 구현에서 상품 설명글을 먼저 연결하기 위한 범위다. 현재 DEPTH 프론트는 화면·모의 동작을 독립적으로 구현한다.
+신규·개정은 ‘기존 재사용과 최소 추가’를 기준으로 했다. 프론트 상태 객체(`stages`)를 JSON 한 덩어리로 저장하지 않고 다음 이유로 분리했다.
+
+| 결정 | 이유 |
+| --- | --- |
+| 작가 소개는 `creator_profile` 확장 | 공방명·작가명·분야는 이미 이 행이 단일 소유. 별도 답변 테이블을 두면 같은 값이 두 곳에 생김 |
+| 재개 위치는 `onboarding_progress` 분리 | 이동마다 쓰는 탐색 힌트라 업무 자료의 version·잠금과 섞지 않음(마지막 쓰기 우선) |
+| 이야기 5문답은 행 5개 | 답마다 version·건너뛰기·정리를 따로 저장하고 다른 탭 충돌을 답 단위로 감지 |
+| 첫 방향·브랜드 7·디자인 5를 `choice_item` 하나로 통합 | 13개 모두 ‘후보 3안 → 선택 → 후보별 편집 → 확정’ 같은 수명. 그룹 코드로 구분 |
+| 후보는 `choice_candidate` 분리 | 후보 원문·후보별 편집문·생성 작업을 행으로 보존하고, 선택 후보가 같은 항목 소속임을 복합 FK로 보장 |
+| 정리 확인은 `onboarding_checkpoint` | 정리 문단·입력 서명·확인 시각을 단계별로 저장. 완료 여부는 저장하지 않고 계산 |
+| 확정 결과물은 `content_document`·`content_revision` 재사용 | 불변 버전·확정 포인터 구조가 이미 있음. 상품과 무관한 문서를 허용하도록 개정하고, 문서는 `(creator_profile_id, result_source)`로 식별하며 `document_type`은 목록 분류로만 씀 |
+| 제작 초안은 `work_project` 신규 | 작가 입력 준비 정보라 AI 글 버전(`content_revision`)과 다름. 확정 결과물 수에 들어가지 않음 |
+| 교체 전 사진 원본은 `product_image_original` 신규 | 사진 칸(`product_image`)은 교체해도 ID가 유지되므로 한 행에 여러 이전 파일을 담을 수 없음. 파일을 디스크에만 남기면 추적 정보가 사라지므로 이전 파일마다 행을 남김. 현재 사진 수·목록·대표 사진 계산과 분리됨 |
+| 생성 멱등 키는 자원별 컬럼 | A부 생성 자원은 삭제가 없어 행이 영구 처리 기록이 됨. 키 UNIQUE와 행 잠금으로 재생·충돌·처리 중 대기를 보장(API 3.6절). 공통 요청 테이블은 삭제·만료가 필요해질 때 검토 |
 
 ### 1.3 Feature List → 저장 구조 매핑
 
@@ -50,19 +63,43 @@
 
 <a id="depth-storage"></a>
 
-### 1.4 DEPTH 첨부본의 저장 영향 (2026-11-19)
+### 1.4 현재 프론트 저장 필드 → 테이블 대응
 
-다음은 기존 테이블 설계와의 의미 대응이다. 메뉴·색·폰트·레이아웃은 스키마 변경 대상에서 제외한다. localStorage 키, 활성 계정·공방, 예시 초기값, 화면 패널 상태를 테이블로 옮기지 않는다. 공방 프로필은 기존 단일 ID=1을 사용한다. [화면 기준](../frontend/DESIGN.md) · [API 대응표](API.md#depth-impact)
+소스는 `frontend/src/app/onboardingModel.js`(`createEmptyData`·`normalizeData`), `pages/questions/*`, `app/workDraftModel.js`다. 화면 열림 상태·메뉴·색은 저장 대상이 아니다. 예시 계정·활성 공방·예시 초기값을 옮기지 않는다.
 
-| 저장 대상 | 기존 테이블 대응 | 추가 설계 필요 여부와 결정 사항 |
+| 프론트 저장 필드 | 테이블.컬럼 | 비고 |
 | --- | --- | --- |
-| 공방·작가·문답 재개 | `creator_profile`에 작가명·분야·공방명 | 기본 정보는 수용. 선택 입력·문답 초안·확인 근거·재개 위치를 서버에 남길 범위와 기기 간 충돌은 미정 |
-| 브랜드·디자인 기준 | `brand_guideline`의 말투 등 일부 필드 | 7영역·5항목별 후보/편집/확정 이력과 변경 영향 관계는 추가 설계 필요 |
-| 상품과 사진 | `product`, `product_image`, `product_evidence` | 상품·사진 파일 메타데이터·근거는 수용. 가격·누적 장수, 요청안·원본 검수·파생 파일 구분과 삭제 시점은 조정 필요 |
-| 제작 작업·결과·내보내기 | `content_document`, `content_revision`, `ai_job` | 기존 글 유형의 현재·확정 revision과 생성 작업은 수용. 신규 유형의 입력 스냅샷과 중간 단계, 공방 기준 버전·결과 파일 보관 여부는 미정. 브라우저 내보내기만으로 이력 테이블을 추가하지 않음 |
-| 공고·제안 서류 | `funding_plan`, `funding_reward`, `funding_check_run`은 펀딩 준비용 | 외부 공고와 지원 자격·신청 상태는 별도 의미. 어떤 공고와 문서의 관계를 저장할지 결정 필요 |
-| 발행·승인·문자·캘린더 | `marketing_plan`, `marketing_topic`, `sns_post`는 SNS 초안까지 | 수신 동의·예약 일정·승인 버전·실행 및 재시도 이력·잔액은 계약 없음. 실제 실행 범위 결정 후 설계 |
-| 판매·고객 반응·채널·도움 | `customer_reaction`, `customer_feedback`은 수동 반응과 의견 | 주문·채널 수집·공방 문의/답변·결제 기록과 구분. 원천·보관 기간·중복 처리·집계 기준 결정 필요 |
+| `stages.about.answers.artistName` / `workField` | `creator_profile.creator_name` / `work_field` | ABOUT 준비 조건 |
+| `mainWorks` / `materials` | `creator_profile.representative_works` / `production_method` | 처음 상품 이름·소재 미리 채움에 사용 |
+| `brandName` | `creator_profile.workshop_name` | 비우면 앱이 이름을 지어내지 않음 |
+| `career`(`'N년'`) | `creator_profile.activity_years` | 정수 N. 다른 형식은 반입 불가 항목(API 10장) |
+| `region` / `provinceCode` / `reference` | `creator_profile.region` / `region_code` / `reference_link` | |
+| `lastPath`, `positions.{about,start,brand,design}` | `onboarding_progress.last_question_path`, `*_position` | |
+| `stages.brand.introSeen` | `onboarding_progress.brand_intro_seen` | |
+| `mode`, `managementPath` | 없음 | 서버로 옮기지 않음. 완료 사용자는 항상 `/work` |
+| `stages.start.answers[i]` / `details[i]` / `skipped[i]` | `story_answer.answer_text` / `detail_text` / `skipped` | i → `question_key`(ORIGIN…MONTHLY_GOAL) |
+| `summaries[i]` / `followups[i]` | `story_answer.summary_text` / `followup_text` | |
+| `stages.start.direction`, `stages.brand.items[0..6]`, `stages.design.items[0..4]` | `choice_item` 13행 | `item_key`로 구분 |
+| `…candidates[j]` `{title, summary, text, reason, evidence}` | `choice_candidate.title`, `summary`, `original_text`, `reason`, `evidence_text` | j → `candidate_no` |
+| 디자인 후보 `swatches`·`typeFamily`·`typeDetail`·`symbol`·`symbolDetail`·`ratioPreview`·`layout`·`style` | `choice_candidate.attributes`(JSON) | 4.25절 스키마 |
+| `…edits[j]` | `choice_candidate.edited_text` | 후보별 편집. 빈 문자열 보존 |
+| `…selected` / `…approved` / `…basis` | `choice_item.selected_candidate_id` / `approved_at` / `basis_hash` | |
+| `checkpoints[key].{signature, sections, accepted}` | `onboarding_checkpoint.input_hash` / `sections` / `accepted_at` | 서명 문자열 대신 해시 |
+| `stages.products.items[]` `{id, name, material, price, size, method, description, createdAt}` | `product.product_id`(서버 발급), `name`, `material`, `price`, `size_description`, `production_method`, `description`, `created_at` | 문자열 가격 → DECIMAL |
+| `photos[]` `{id, assetId, filename, type, size, cut, addedAt}` | `product_image.product_image_id`, `storage_key`, `original_filename`, `content_type`, `byte_size`, `cut_code`, `created_at` | Blob은 파일 저장소 |
+| `photos[]` `{prompt, cutoutRequest, candidates, selected, checks, approved, approvedAt}` | `request_prompt`, `cutout_requested_at`, `composition_requests`, `selected_request_no`, `check_*`, `review_approved_at` | `resultKind`는 고정 문구라 저장 안 함 |
+| `results[]` `{source, title, type, text, version, at}` | `source` → `content_document.result_source`, `type` → `content_document.document_type`, `title`·`text`·`version`·`at` → `content_revision.title`·`body`·`revision_no`·`confirmed_at` | 출처 8종: `brand-first-document`→BRAND_FIRST_DOCUMENT, `brand-document`→BRAND_DOCUMENT, `design-system`→DESIGN_SYSTEM, `question-checkpoint-{about·start·brand·products·design}`→CHECKPOINT_{KEY}. 분류: ‘브랜드 문서’→BRAND_DOCUMENT, ‘디자인 자산’→DESIGN_ASSET, ‘단계 정리’→STAGE_SUMMARY. 프론트도 `source`로 버전을 잇고 `type`은 필터 라벨로만 쓴다 |
+| IndexedDB 제작 초안 `{id, type, title, productId, context, concept, status, step, revision, createdAt, updatedAt}` | `work_project.work_project_id`(서버 발급), `work_type`, `title`, `product_id`, `context`, `concept`, `status`, `step`, `version`, `created_at`, `updated_at` | `revision`(1부터) → `version`(0부터) |
+| sessionStorage 미저장 입력 | 없음 | 탭 임시 보관 유지 |
+
+비활성 화면의 저장 영향(후속, 이번 개정에서 테이블 추가 없음):
+
+| 저장 대상 | 기존 테이블 | 결정 필요 |
+| --- | --- | --- |
+| 제작 4~7단계(본문·확인·활용) | `content_document`, `content_revision`, `ai_job` | 작업 입력 스냅샷과 `work_project`의 문서 연결 방식 |
+| 공고·제안 서류 | `funding_plan` 등은 펀딩 준비용 | 외부 공고·지원 자격·신청 상태는 별도 의미 |
+| 발행·승인·문자·캘린더 | `marketing_plan`, `marketing_topic`, `sns_post` | 수신 동의·예약·승인 버전·실행 이력 |
+| 판매·고객 반응·채널·도움 | `customer_reaction`, `customer_feedback` | 주문·채널 수집·문의 원천과 보관 기간 |
 
 ## 2. 공통 저장 계약
 
@@ -73,19 +110,20 @@
 | DB | MySQL 8.4 계열을 제안 기준으로 사용. 실제 채택 버전에서 마이그레이션 검증 필요 |
 | 엔진·문자셋 | InnoDB, utf8mb4. 일반 텍스트는 utf8mb4_0900_ai_ci 제안 |
 | 테이블·컬럼 | 소문자 snake_case. Java 클래스 PascalCase, 필드 camelCase |
-| PK / FK | signed BIGINT → Java Long. 대부분 IDENTITY/AUTO_INCREMENT; 프로필 ID만 고정 1 |
+| PK / FK | signed BIGINT → Java Long. 대부분 IDENTITY/AUTO_INCREMENT; `creator_profile`·`onboarding_progress` ID만 고정 1 |
 | 돈 | 원화 정수 DECIMAL → BigDecimal. float/double 사용 금지 |
 | 상태 | VARCHAR + Java enum 문자열 매핑 + 명시적인 DB CHECK. enum ordinal 금지 |
 | 시각 | DATETIME(6)에 UTC 저장. API에서 시간대를 명시하고 화면은 Asia/Seoul로 표시 |
 | 날짜 | DATE → LocalDate. 배송 예정일·게시 날짜는 시각으로 임의 변환하지 않음 |
 | 본문 | TEXT/MEDIUMTEXT, 줄바꿈 보존. 기본은 평문이며 HTML을 사실 데이터로 저장하지 않음 |
-| JSON | AI 요청 당시의 비정형 스냅샷에만 사용. 상품·리워드·의견·관계는 정규 테이블 |
+| JSON | (1) AI 요청 당시의 입력 스냅샷, (2) 서버가 스키마를 검증하는 표시용 고정 구조(디자인 후보 속성 4.25절, 단계 정리 문단 4.26절, 사진 합성 요청안 4.4절)에만 사용. 관계·필터·집계·완료 판정에 쓰는 값과 상품·리워드·의견은 정규 컬럼 |
+| 멱등 키 | 생성 API의 `Idempotency-Key`는 만든 행의 `creation_idempotency_key VARCHAR(64)`(ASCII bin, UNIQUE)와 `creation_request_hash CHAR(64)`에 저장. AI 작업은 기존 `ai_job.idempotency_key`·`request_hash`. 해시 입력·재생·처리 중·실패·만료 규칙은 API 3.6절 |
 | NULL | 모름·미입력·미실행을 의미. 0, 빈 배열, 빈 글과 구분 |
 | ID API 표현 | JavaScript 정밀도 손실 방지를 위해 BIGINT ID는 API에서 10진 문자열로 직렬화하는 계약 권장 |
 
 상세 표의 `N`은 NOT NULL, `Y`는 NULL 허용이다. `없음`은 DB DEFAULT를 선언하지 않는다는 뜻이다. 특히 필수 시각은 서버가 설정하며, Java 초기값을 DB DEFAULT로 간주하지 않는다. `AUTO_INCREMENT`는 PK 생성 규칙이다. nullable TEXT·JSON에 임의의 빈 문자열 기본값을 넣지 않는다.
 
-`version`이 있는 엔티티는 낙관적 잠금 대상으로 매핑하고 0 이상을 유지한다. 자식 사진·근거·리워드 변경도 해당 상품·준비안의 변경 버전에 반영한다. 각 변경과 부모 버전 증가를 같은 트랜잭션에서 수행한다. 문자열 길이는 DB와 요청 검증 양쪽에서 맞추고 본문·스냅샷 크기 상한은 API 설계에서 정한다.
+`version`이 있는 엔티티는 낙관적 잠금 대상으로 매핑하고 0 이상을 유지한다. 근거·리워드 변경과 사진 파일 추가·교체(사실 변경)는 상품·준비안의 버전에도 반영한다. 사진의 검수 체크·요청 문구·요청안 변경은 사진 자신의 version만 올린다. 각 변경과 부모 버전 증가를 같은 트랜잭션에서 수행한다. 문자열 길이는 DB와 요청 검증 양쪽에서 맞추고 본문·스냅샷 크기 상한은 API 설계에서 정한다.
 
 ### 2.2 DB와 서비스가 각각 보장할 내용
 
@@ -99,6 +137,28 @@
 ## 3. 관계 다이어그램
 
 다이어그램은 이해를 돕는 관계 요약이다. 정확한 컬럼·선택 여부·복합 FK·삭제 동작은 4~7장을 따른다. 하나의 거대한 그림 대신 업무 관계별로 나누었다.
+
+### 3.0 DEPTH 1차 연결
+
+```mermaid
+erDiagram
+    direction TB
+    creator_profile ||--|| onboarding_progress : progress
+    creator_profile ||--|{ story_answer : answers
+    creator_profile ||--|{ choice_item : items
+    choice_item ||--o{ choice_candidate : candidates
+    ai_job ||--o{ choice_candidate : generated
+    creator_profile ||--|{ onboarding_checkpoint : checkpoints
+    creator_profile ||--o{ product : products
+    product ||--o{ product_image : photos
+    product_image ||--o{ product_image_original : replaced_files
+    creator_profile ||--o{ work_project : drafts
+    product |o--o{ work_project : optional_product
+    creator_profile ||--o{ content_document : documents
+    content_document ||--o{ content_revision : versions
+```
+
+그림에 없는 선택 관계: `choice_item.selected_candidate_id`(같은 항목의 후보만, 6.4절 복합 FK), `choice_item.pending_ai_job_id`(진행 중 생성 작업 0..1), `onboarding_checkpoint.accepted_revision_id`(확인한 정리 문서 버전 0..1). 문답 결과 문서(`result_source IS NOT NULL`)는 프로필·출처마다 하나다.
 
 ### 3.1 공방·상품
 
@@ -159,37 +219,48 @@ customer_reaction은 상품을 선택 참조하며, SNS 초안 없이 외부 게
 
 ## 4. 테이블 정의
 
-`Must` 16개는 필수 구현 범위다. `Should`/`Could` 5개는 후속 설계를 함께 제시한 것이며, 1차 작업 프롬프트에서 전체를 생성하도록 해석하지 않는다. 공통 시각·version도 아래 표에 모두 적었다. 표에 없는 user_id, role, password 등의 컬럼을 추가하지 않는다.
+### 4.0 단계 구분
+
+| 단계 | 테이블(절) |
+| --- | --- |
+| DEPTH 1차 · 개정 | `creator_profile`(4.1), `product`(4.3), `product_image`(4.4), `ai_job`(4.6), `content_document`(4.9), `content_revision`(4.10) |
+| DEPTH 1차 · 신규 | `onboarding_progress`(4.22), `story_answer`(4.23), `choice_item`(4.24), `choice_candidate`(4.25), `onboarding_checkpoint`(4.26), `work_project`(4.27), `product_image_original`(4.28) |
+| 후속 | 4.2, 4.5, 4.7, 4.8, 4.11~4.21 |
+
+공통 시각·version도 표에 모두 적었다. 표에 없는 user_id, role, password, workspace_id 등의 컬럼을 추가하지 않는다. 후속 테이블은 해당 기능 작업에서 만든다.
 
 ### 4.1. `creator_profile` — CreatorProfile
 
-소유 도메인: `profile` · 단계: **Must**
+소유 도메인: `profile` · 단계: **DEPTH 1차(개정)** · API: D-ON-01, D-PF-02
 
-BR-02. 회원 계정이 아닌, 이 서비스에서 사용하는 창작자·공방의 기본 정보 한 건.
+회원 계정이 아닌 창작자·공방의 기본 정보 한 건. 문답 ‘작가님 소개’의 원본이다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | creator_profile_id | BIGINT | N | 없음 | PK | 고정값 1; AUTO_INCREMENT 사용 안 함 |
-| creator_name | VARCHAR(100) | Y | NULL | — | 작가명 |
-| workshop_name | VARCHAR(150) | Y | NULL | — | 공방명; BR-01과 BR-02가 공동 사용 |
-| region | VARCHAR(150) | Y | NULL | — | 활동 지역 |
-| career_description | TEXT | Y | 없음 | — | 경력 설명; 임의로 연도·수상 내역을 생성하지 않음 |
-| work_field | VARCHAR(200) | Y | NULL | — | 작업 분야, 예: 전통 유기 |
-| production_method | TEXT | Y | 없음 | — | 창작자 수준의 일반 제작 방식 |
-| representative_works | TEXT | Y | 없음 | — | 주요 작품 설명; 상품 FK 목록을 쉼표로 저장하지 않음 |
-| introduction | TEXT | Y | 없음 | — | 창작자 소개 |
+| creator_name | VARCHAR(100) | Y | NULL | — | 작가명·호칭(`artistName`). 임시 저장은 NULL 허용, ABOUT 준비 조건에서 필수 |
+| work_field | VARCHAR(200) | Y | NULL | — | 주로 하는 작업(`workField`). ABOUT 준비 조건에서 필수 |
+| representative_works | TEXT | Y | 없음 | — | 만드는 작품(`mainWorks`); 상품 FK 목록을 쉼표로 저장하지 않음 |
+| production_method | TEXT | Y | 없음 | — | 재료와 기법·일반 제작 방식(`materials`) |
+| workshop_name | VARCHAR(150) | Y | NULL | — | 공방·브랜드 이름(`brandName`). 이 테이블에만 저장 |
+| activity_years | SMALLINT | Y | NULL | — | 활동 기간(년). NULL=미정 |
+| region | VARCHAR(150) | Y | NULL | — | 작업 지역 문장 |
+| region_code | CHAR(1) | Y | NULL | — | 지도 타일 코드(`provinceCode`), ASCII bin. 서버가 허용 목록 검사 |
+| reference_link | VARCHAR(500) | Y | NULL | — | 홈페이지·SNS 링크 또는 계정명. URL 형식 강제·자동 방문 없음 |
+| career_description | TEXT | Y | 없음 | — | 후속: 경력 설명. 임의로 연도·수상 내역을 생성하지 않음 |
+| introduction | TEXT | Y | 없음 | — | 후속: 창작자 소개 |
 | version | BIGINT | N | 0 | — | 낙관적 잠금 버전 |
 | created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
 | updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
-- 행 내부 CHECK: `creator_profile_id = 1`.
+- 행 내부 CHECK: `creator_profile_id = 1`; `activity_years IS NULL OR activity_years BETWEEN 1 AND 99`; `region_code IS NULL OR region_code BETWEEN 'A' AND 'Z'`.
 
-초기화 시 ID=1인 빈 프로필 한 건을 생성한다. 미입력은 NULL로 유지하여 AC-01이 누락을 진단할 수 있게 한다. 공방명은 이 테이블에만 저장하고 brand_guideline에 복제하지 않는다. 프로필을 삭제하는 사용자 기능은 만들지 않는다.
+초기화는 서버 시작 시 실행하는 재실행 가능 트랜잭션이다. 최종적으로 ID=1 프로필, `onboarding_progress` 1행, `story_answer` 5행, `choice_item` 13행, `onboarding_checkpoint` 5행을 만들며, 구현 단위(5장)마다 그 단위의 테이블 행을 더한다(1단위는 프로필만). 없는 행만 넣고 기존 행·입력을 덮어쓰지 않는다. 조회·수정 API는 행을 만들지 않고, 행이 없으면 503 `INITIALIZATION_REQUIRED`다. 미입력은 NULL로 유지한다. 공방명은 brand_guideline에 복제하지 않는다. 프로필 삭제 기능은 만들지 않는다. 바뀐 값은 ABOUT 정리 서명과 공방명을 쓰는 후보 근거로 파생 상태에 드러나며, 확정·확인을 직접 지우지 않는다.
 
 ### 4.2. `brand_guideline` — BrandGuideline
 
-소유 도메인: `profile` · 단계: **Must**
+소유 도메인: `profile` · 단계: **후속**(이전 Must)
 
-BR-01. 글의 분위기, 피할 표현, 확인된 공방 역사를 관리한다.
+BR-01. 글의 분위기, 피할 표현, 확인된 공방 역사를 관리한다. **후속 테이블.** 브랜드 7영역·디자인 5항목의 원본은 `choice_item`(4.24)이 소유하며 이 테이블에 복제하지 않는다. `desired_tone`을 ‘말투·슬로건’ 확정 문장으로 자동 채우지 않는다. 후속 AI 작업은 두 원본을 함께 읽어 스냅샷에 넣는다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
@@ -207,62 +278,83 @@ BR-01. 글의 분위기, 피할 표현, 확인된 공방 역사를 관리한다.
 | updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
 - UNIQUE: `(creator_profile_id)`.
 
-프로필 초기화와 함께 한 건을 생성한다. master_title_verified=true인 경우 타이틀과 근거가 모두 필요하다. 타이틀을 수정하면 확인 상태를 false로 되돌린다. verified_history를 저장하려면 근거 입력과 명시적인 사용자 확인을 요구한다. 미확인 역사는 이 필드에 넣지 않는다. 비어 있는 타이틀을 AI가 명장 경력으로 보충하지 않는다.
+이 테이블을 도입하는 후속 단계에서 초기화 트랜잭션에 추가해 프로필당 한 건을 만든다(1차 초기화에는 없음). master_title_verified=true인 경우 타이틀과 근거가 모두 필요하다. 타이틀을 수정하면 확인 상태를 false로 되돌린다. verified_history를 저장하려면 근거 입력과 명시적인 사용자 확인을 요구한다. 미확인 역사는 이 필드에 넣지 않는다. 비어 있는 타이틀을 AI가 명장 경력으로 보충하지 않는다.
 
 ### 4.3. `product` — Product
 
-소유 도메인: `product` · 단계: **Must**
+소유 도메인: `product` · 단계: **DEPTH 1차(개정)** · API: D-ON-01, D-PD-02, D-PD-04
 
-SP-01. 유기 상품의 실제 정보와 사용자 확인 상태를 저장한다.
+SP-01. 작품(상품)의 실제 정보. 문답 상품 단계와 제작 0단계가 참조한다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | product_id | BIGINT | N | AUTO_INCREMENT | PK | 상품 ID |
 | creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 소유 공방; 서버에서 1로 결정 |
-| name | VARCHAR(200) | N | 없음 | — | 상품명; 공백만 입력 금지 |
+| name | VARCHAR(200) | Y | NULL | — | 상품명. 임시 저장 NULL 허용, 기본 정보 준비 조건에서 필수 |
 | material | VARCHAR(500) | Y | NULL | — | 사용자가 입력한 소재; 성분 비율을 AI가 추정하지 않음 |
-| size_description | VARCHAR(500) | Y | NULL | — | 크기·용량과 단위, 예: 지름 15 cm |
-| price | DECIMAL(12,0) | Y | NULL | — | 원화 가격; NULL=미입력, 0=입력한 0원 |
-| production_method | TEXT | Y | 없음 | — | 해당 상품의 제작 방식 |
-| features | TEXT | Y | 없음 | — | 상품 특징·쓰임 |
-| description | TEXT | Y | 없음 | — | 창작자가 입력한 사실 중심 설명; AI 글과 분리 |
-| care_instructions | TEXT | Y | 없음 | — | 선택 입력하는 사용·관리 안내 |
-| verification_status | VARCHAR(20) | N | ‘UNCONFIRMED’ | — | 상품 정보 확인 상태 |
-| verified_at | DATETIME(6) | Y | NULL | — | 사용자가 상품 정보를 확인한 시각 |
-| archived_at | DATETIME(6) | Y | NULL | — | 목록에서 숨김 처리한 시각 |
+| size_description | VARCHAR(500) | Y | NULL | — | 규격·크기(`size`) |
+| price | DECIMAL(12,0) | Y | NULL | — | 원화 가격. NULL=미입력, 0=입력한 0원(임시 저장 허용), 준비 조건은 > 0 |
+| production_method | TEXT | Y | 없음 | — | 해당 상품의 제작 방식(`method`) |
+| description | TEXT | Y | 없음 | — | 작가가 입력한 상품 설명; AI 글과 분리 |
+| features | TEXT | Y | 없음 | — | 후속: 특징·쓰임 |
+| care_instructions | TEXT | Y | 없음 | — | 후속: 사용·관리 안내 |
+| verification_status | VARCHAR(20) | N | ‘UNCONFIRMED’ | — | 후속: 상품 정보 확인 상태 |
+| verified_at | DATETIME(6) | Y | NULL | — | 후속: 확인 시각 |
+| archived_at | DATETIME(6) | Y | NULL | — | 후속: 숨김 시각(현재 화면 없음) |
+| creation_idempotency_key | VARCHAR(64) | Y | NULL | UQ | 생성 요청 멱등 키(ASCII bin). 키 없이 만든 행(후속 이관 등)은 NULL |
+| creation_request_hash | CHAR(64) | Y | NULL | — | 같은 키의 다른 요청 판별용 SHA-256 |
 | version | BIGINT | N | 0 | — | 낙관적 잠금 버전 |
-| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각. 상품 순서·대표 상품 판정 기준 |
 | updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creation_idempotency_key)`.
 - 조회 인덱스: `(creator_profile_id, archived_at, created_at, product_id)`.
-- 행 내부 CHECK: `price IS NULL OR price >= 0`; `(verification_status = 'CONFIRMED' AND verified_at IS NOT NULL) OR (verification_status = 'UNCONFIRMED' AND verified_at IS NULL)`.
+- 행 내부 CHECK: `price IS NULL OR price >= 0`; `(verification_status = 'CONFIRMED' AND verified_at IS NOT NULL) OR (verification_status = 'UNCONFIRMED' AND verified_at IS NULL)`; `(creation_idempotency_key IS NULL AND creation_request_hash IS NULL) OR (creation_idempotency_key IS NOT NULL AND creation_request_hash IS NOT NULL)`.
 
-상품명만으로 임시 등록할 수 있고 나머지 누락은 진단 대상이다. 사실 정보·사진·근거가 바뀌면 상품 확인 상태와 verified_at을 초기화한다. 상품 확인과 글의 최종 확정은 서로 다른 상태다. 상품명은 중복을 허용한다.
+기본 정보 준비(`basicReady`) = 이름·소재가 비어 있지 않고 가격 > 0. 대표 상품은 `created_at, product_id` 순에서 처음 준비된 상품(없으면 첫 상품)이며 저장하지 않는다. 순서 변경·대표 지정 컬럼은 화면이 없어 두지 않는다. 사실 필드·사진 파일이 바뀌면 `verification_status`를 UNCONFIRMED로 되돌린다. 상품명 중복을 허용한다. 삭제 기능은 없다.
 
 ### 4.4. `product_image` — ProductImage
 
-소유 도메인: `product` · 단계: **Must**
+소유 도메인: `product` · 단계: **DEPTH 1차(개정)** · API: D-IM-02~08
 
-SP-01. 상품 사진 여러 장과 표시 순서를 저장한다. 이미지 생성 기능은 포함하지 않는다.
+SP-01. 상품 사진 원본 한 장(칸)과 사진 작업 상태. 이미지 생성·합성 결과 파일은 없다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
-| product_image_id | BIGINT | N | AUTO_INCREMENT | PK | 사진 ID |
+| product_image_id | BIGINT | N | AUTO_INCREMENT | PK | 사진 칸 ID. 파일을 바꿔도 유지 |
 | product_id | BIGINT | N | 없음 | FK product.product_id | 상품 |
-| storage_key | VARCHAR(512) | N | 없음 | UQ | 서버가 발급한 영구 저장 키; ASCII·대소문자 구분 |
-| original_filename | VARCHAR(255) | N | 없음 | — | 업로드 파일명 |
-| content_type | VARCHAR(100) | N | 없음 | — | 서버가 검사한 이미지 MIME 타입 |
+| storage_key | VARCHAR(512) | N | 없음 | UQ | 현재 파일의 서버 저장 키; ASCII bin |
+| original_filename | VARCHAR(255) | N | 없음 | — | 현재 파일의 업로드 파일명 |
+| content_type | VARCHAR(100) | N | 없음 | — | 서버가 검사한 MIME(JPEG/PNG/WebP) |
 | byte_size | BIGINT | N | 없음 | — | 파일 크기 |
-| sort_order | INT | N | 없음 | — | 상품 내 표시 순서, 0부터 |
-| alt_text | VARCHAR(500) | Y | NULL | — | 사진 설명 |
+| sort_order | INT | N | 없음 | — | 올린 순서, 0부터 |
+| cut_code | VARCHAR(20) | N | 없음 | — | FRONT / TOP / SIDE / ANGLE_45 / DETAIL |
+| alt_text | VARCHAR(500) | Y | NULL | — | 후속: 사진 설명 |
+| request_prompt | TEXT | Y | 없음 | — | 바꾸고 싶은 분위기(요청 문구) |
+| cutout_requested_at | DATETIME(6) | Y | NULL | — | 배경 분리 요청을 기록한 시각(결과 이미지 없음) |
+| composition_requests | JSON | Y | NULL | — | 합성 요청안 3개(아래 스키마) |
+| selected_request_no | TINYINT | Y | NULL | — | 고른 요청안 0~2 |
+| check_shape | BOOLEAN | N | FALSE | — | 형태·비율 확인 |
+| check_pattern | BOOLEAN | N | FALSE | — | 문양 확인 |
+| check_color | BOOLEAN | N | FALSE | — | 고유 색상 확인 |
+| check_detail | BOOLEAN | N | FALSE | — | 디테일 확인 |
+| check_lighting | BOOLEAN | N | FALSE | — | 빛·그림자·경계 확인 |
+| review_approved_at | DATETIME(6) | Y | NULL | — | 검수한 원본 확정 시각 |
+| file_replaced_at | DATETIME(6) | Y | NULL | — | 마지막 파일 교체 시각 |
+| creation_idempotency_key | VARCHAR(64) | Y | NULL | UQ | 업로드 멱등 키(ASCII bin) |
+| creation_request_hash | CHAR(64) | Y | NULL | — | 같은 키의 다른 업로드 판별 |
+| version | BIGINT | N | 0 | — | 사진 작업 상태의 낙관적 잠금 |
 | created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
-- UNIQUE: `(storage_key)`; `(product_id, sort_order)`.
-- 행 내부 CHECK: `byte_size > 0`; `sort_order >= 0`.
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(storage_key)`; `(product_id, sort_order)`; `(creation_idempotency_key)`.
+- 행 내부 CHECK: `byte_size > 0`; `sort_order >= 0`; `cut_code IN (...)`(7장); `selected_request_no IS NULL OR selected_request_no BETWEEN 0 AND 2`; `selected_request_no IS NULL OR composition_requests IS NOT NULL`; `review_approved_at IS NULL OR (check_shape AND check_pattern AND check_color AND check_detail AND check_lighting)`; 멱등 키·해시는 함께 NULL 또는 함께 NOT NULL.
 
-정렬 순서가 가장 작은 사진을 대표 사진으로 계산한다. 대표 여부를 별도로 중복 저장하지 않는다. DB에는 이미지 바이너리나 만료되는 서명 URL을 저장하지 않는다. 파일 저장 후 DB 실패 시 미참조 파일을 정리하고, DB 참조 제거가 확정된 뒤 파일을 삭제한다.
+`composition_requests` JSON 계약: 길이 3인 배열, 각 원소 `{"title": 1~100자, "text": 1~1,000자, "reason": 0~300자}`, 다른 키 금지. 서버 템플릿(`photo-request-v1`)이 만들고 저장 전에 서버가 검증한다. 구조를 바꾸면 템플릿 버전을 올리고 이전 형태도 읽을 수 있게 한다. 사용자가 직접 편집하지 않는다.
+
+이 테이블의 행이 **현재 사진**이며 상품당 최대 10행이다(API U-02). 상한은 행 수 집계라 DB CHECK로 표현할 수 없으므로 업로드 트랜잭션이 상품 행을 `FOR UPDATE`로 잠근 안에서 행 수를 세어 보장한다(8.10절). 교체 전 원본은 `product_image_original`(4.28)에 있어 행 수·목록·대표 사진에 들어가지 않는다. 대표 사진은 `sort_order` 순에서 `review_approved_at`이 있는 첫 사진, 없으면 첫 사진이며 저장하지 않는다. 바이너리·만료 URL을 DB에 저장하지 않는다. 업로드·교체의 파일 쓰기와 실패 정리는 8.10절이다. 교체는 같은 행의 파일 컬럼을 바꾸고 검수 체크·확정·요청안·선택·배경 분리 요청을 초기화(요청 문구 유지)하며, 이전 파일을 `product_image_original`에 기록하고, 사진·상품 version을 함께 올린다.
 
 ### 4.5. `product_evidence` — ProductEvidence
 
-소유 도메인: `product` · 단계: **Must**
+소유 도메인: `product` · 단계: **후속**(이전 Must)
 
 SP-01·AC-01·FD-01. 소재·제작 방식 등 주장을 뒷받침하는 근거 자료와 확인 상태.
 
@@ -286,25 +378,26 @@ SP-01·AC-01·FD-01. 소재·제작 방식 등 주장을 뒷받침하는 근거 
 
 ### 4.6. `ai_job` — AiJob
 
-소유 도메인: `ai` · 단계: **Must**
+소유 도메인: `ai` · 단계: **DEPTH 1차(개정)** · API: D-CH-02, D-AI-01, D-AI-02(B부 AI API도 사용)
 
-AI 생성·진단·검토의 요청 입력, 상태, 실패 정보를 공통 기록한다. 결과 원문은 기능별 테이블이 소유한다.
+AI 생성·진단·검토의 요청 입력, 상태, 실패·취소 정보를 공통 기록한다. 결과 원문은 기능별 테이블이 소유한다(문답 후보는 `choice_candidate`).
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | ai_job_id | BIGINT | N | AUTO_INCREMENT | PK | AI 작업 ID |
-| product_id | BIGINT | Y | NULL | FK product.product_id | 대상 상품; 상품 미지정 반응 분류만 NULL 허용 |
+| product_id | BIGINT | Y | NULL | FK product.product_id | 대상 상품. 문답 후보 생성(ONBOARDING_DIRECTION·BRAND_LAYER·DESIGN_ITEM)과 상품 미지정 반응 분류는 NULL |
 | purpose | VARCHAR(40) | N | 없음 | — | AI 작업 종류; 7장 코드 목록 |
 | idempotency_key | VARCHAR(64) | N | 없음 | UQ | 요청 중복 방지 키; ASCII·대소문자 구분 |
 | request_hash | CHAR(64) | N | 없음 | — | 동일 키의 다른 요청을 거절하기 위한 SHA-256 |
 | input_snapshot | JSON | N | 없음 | — | 실제 전달한 입력·출처 ID·버전·확인 상태의 고정 스냅샷 |
 | snapshot_schema_version | INT | N | 1 | — | 스냅샷 구조 버전 |
 | prompt_version | VARCHAR(50) | N | 없음 | — | 적용한 프롬프트 템플릿 버전 |
-| provider | VARCHAR(50) | N | 없음 | — | 외부 AI 제공자 식별자 |
+| provider | VARCHAR(50) | N | 없음 | — | AI 제공자 식별자. 현재 단계는 서버 내부 `mock`(외부 호출 없음) |
 | model_name | VARCHAR(100) | N | 없음 | — | 실제 호출 모델명; 특정 모델명 하드코딩 금지 |
-| status | VARCHAR(20) | N | ‘PENDING’ | — | PENDING / RUNNING / SUCCEEDED / FAILED |
+| status | VARCHAR(20) | N | ‘PENDING’ | — | PENDING / RUNNING / SUCCEEDED / FAILED / CANCELLED |
 | error_code | VARCHAR(100) | Y | NULL | — | 내부에서 정제한 실패 코드 |
 | error_message | VARCHAR(500) | Y | NULL | — | 비밀키·외부 원문을 제거한 실패 설명 |
+| cancel_requested_at | DATETIME(6) | Y | NULL | — | 사용자가 취소(결과 적용 중단)를 요청한 시각 |
 | started_at | DATETIME(6) | Y | NULL | — | 실행 시작 시각 |
 | finished_at | DATETIME(6) | Y | NULL | — | 성공 또는 실패 확정 시각 |
 | input_tokens | BIGINT | Y | NULL | — | 제공자가 반환한 입력 토큰 수 |
@@ -314,13 +407,14 @@ AI 생성·진단·검토의 요청 입력, 상태, 실패 정보를 공통 기�
 | updated_at | DATETIME(6) | N | 없음 | — | 상태 변경 시각 |
 - UNIQUE: `(idempotency_key)`.
 - 조회 인덱스: `(status, created_at, ai_job_id)`; `(product_id, purpose, created_at, ai_job_id)`.
-- 행 내부 CHECK: `snapshot_schema_version >= 1`; `input_tokens IS NULL OR input_tokens >= 0`; `output_tokens IS NULL OR output_tokens >= 0`; `(status IN ('PENDING','RUNNING') AND finished_at IS NULL) OR (status IN ('SUCCEEDED','FAILED') AND finished_at IS NOT NULL)`.
+- 행 내부 CHECK: `snapshot_schema_version >= 1`; `input_tokens IS NULL OR input_tokens >= 0`; `output_tokens IS NULL OR output_tokens >= 0`; `(status IN ('PENDING','RUNNING') AND finished_at IS NULL) OR (status IN ('SUCCEEDED','FAILED','CANCELLED') AND finished_at IS NOT NULL)`; `status <> 'CANCELLED' OR cancel_requested_at IS NOT NULL`.
+- 서비스 불변조건(DB CHECK 아님): 문답 목적은 `product_id IS NULL`, 상품 글·진단·펀딩·SNS 목적은 `product_id IS NOT NULL`. 문답 후보 작업의 대상 항목은 `input_snapshot.target.choiceItemId`와 `choice_item.pending_ai_job_id`로 식별한다.
 
-한 작업은 한 목적의 결과 묶음만 생성한다. 성공 결과와 SUCCEEDED 전환을 같은 트랜잭션에 저장한다. FK만으로는 여러 결과 테이블에 동시 저장되는 것을 막을 수 없으므로 서비스에서 purpose를 확인한다. 요청 스냅샷은 접수 후 수정하지 않는다. JSON에는 비밀키·인증 토큰을 넣지 않는다.
+한 작업은 한 목적의 결과 묶음만 생성한다. 성공 결과와 SUCCEEDED 전환을 같은 트랜잭션에 저장한다. 취소는 결과 적용 중단이다: PENDING이면 외부 호출 없이 CANCELLED, RUNNING이면 `cancel_requested_at`만 기록하고 호출이 끝나면 결과를 버린 채 CANCELLED로 닫는다(8.7절). FK만으로는 여러 결과 테이블에 동시 저장되는 것을 막을 수 없으므로 서비스에서 purpose를 확인한다. 요청 스냅샷은 접수 후 수정하지 않는다. JSON에는 비밀키·인증 토큰을 넣지 않는다.
 
 ### 4.7. `funding_plan` — FundingPlan
 
-소유 도메인: `funding` · 단계: **Must**
+소유 도메인: `funding` · 단계: **후속**(이전 Must)
 
 FD-01. 펀딩 준비 입력값. 결제·후원·실제 캠페인 운영 시스템이 아니다.
 
@@ -343,7 +437,7 @@ FD-01. 펀딩 준비 입력값. 결제·후원·실제 캠페인 운영 시스�
 
 ### 4.8. `funding_reward` — FundingReward
 
-소유 도메인: `funding` · 단계: **Must**
+소유 도메인: `funding` · 단계: **후속**(이전 Must)
 
 FD-01. 준비안별 리워드 구성과 가격.
 
@@ -366,53 +460,59 @@ FD-01. 준비안별 리워드 구성과 가격.
 
 ### 4.9. `content_document` — ContentDocument
 
-소유 도메인: `writing` · 단계: **Must**
+소유 도메인: `writing` · 단계: **DEPTH 1차(개정)** · API: D-RS-01, D-CH-05, D-CP-02(B부 EP-WR-*도 사용)
 
-WR-01~04. 상품 소개글·펀딩글의 문서 식별자와 현재/확정 버전 포인터.
+글 문서 식별자와 현재/확정 버전 포인터. 상품에 속한 글(상품 소개글·펀딩글, 후속)과 상품과 무관한 **문답 결과 문서**(첫 브랜드 문서·브랜드 문서·디자인 자산·단계 정리 5종)를 함께 담는다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | content_document_id | BIGINT | N | AUTO_INCREMENT | PK | 글 문서 ID |
-| product_id | BIGINT | N | 없음 | FK product.product_id | 설명 대상 상품 |
-| document_type | VARCHAR(30) | N | 없음 | — | PRODUCT_DESCRIPTION / FUNDING_STORY |
-| funding_plan_id | BIGINT | Y | NULL | FK funding_plan.funding_plan_id | 펀딩글만 연결하는 준비안 |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 소유 공방(서버가 1로 결정). 상품 글도 상품의 공방과 같은 값 |
+| product_id | BIGINT | Y | NULL | FK product.product_id | 설명 대상 상품. 문답 결과 문서는 NULL |
+| document_type | VARCHAR(30) | N | 없음 | — | **목록 분류**(문서를 식별하지 않음). 7장 코드: PRODUCT_DESCRIPTION, FUNDING_STORY(상품 글), BRAND_DOCUMENT, DESIGN_ASSET, STAGE_SUMMARY(문답 결과) |
+| result_source | VARCHAR(40) | Y | NULL | UQ(복합) | **문답 결과 출처**(문서 식별, ASCII bin). 7장 코드 8종. 상품 글은 NULL |
+| funding_plan_id | BIGINT | Y | NULL | FK funding_plan.funding_plan_id | 후속: 펀딩글만 연결하는 준비안. FK는 funding_plan 생성 단계에서 추가 |
 | current_revision_id | BIGINT | Y | NULL | FK content_revision.content_revision_id | 현재 편집 기준 버전; 복합 FK 적용 |
 | confirmed_revision_id | BIGINT | Y | NULL | FK content_revision.content_revision_id | 사용자가 마지막으로 확정한 버전; 복합 FK 적용 |
-| archived_at | DATETIME(6) | Y | NULL | — | 숨김 처리 시각 |
+| archived_at | DATETIME(6) | Y | NULL | — | 숨김 처리 시각. 문답 결과 문서는 숨기지 않음 |
 | version | BIGINT | N | 0 | — | 문서 수정·확정 시 낙관적 잠금 |
 | created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
 | updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
-- 조회 인덱스: `(product_id, document_type, archived_at, updated_at, content_document_id)`.
-- 서비스 불변조건(DB CHECK 아님): `(document_type = 'PRODUCT_DESCRIPTION' AND funding_plan_id IS NULL) OR (document_type = 'FUNDING_STORY' AND funding_plan_id IS NOT NULL)`.
+- UNIQUE: `(creator_profile_id, result_source)`(상품 글의 NULL은 여러 개 허용). 문답 결과 문서를 공방·출처마다 하나로 제한한다.
+- 조회 인덱스: `(product_id, document_type, archived_at, updated_at, content_document_id)`. 문답 결과 조회는 위 UNIQUE 인덱스를 쓴다.
+- 행 내부 CHECK: `document_type IN (...)`; `result_source IS NULL OR result_source IN (...)`(7장); 출처와 분류의 고정 대응 `(result_source IS NULL AND document_type IN ('PRODUCT_DESCRIPTION','FUNDING_STORY')) OR (result_source IN ('BRAND_FIRST_DOCUMENT','BRAND_DOCUMENT') AND document_type = 'BRAND_DOCUMENT') OR (result_source = 'DESIGN_SYSTEM' AND document_type = 'DESIGN_ASSET') OR (result_source IN ('CHECKPOINT_ABOUT','CHECKPOINT_START','CHECKPOINT_BRAND','CHECKPOINT_PRODUCTS','CHECKPOINT_DESIGN') AND document_type = 'STAGE_SUMMARY')`. 두 컬럼 모두 FK가 아니다.
+- 서비스 불변조건(DB CHECK 아님): `(document_type = 'PRODUCT_DESCRIPTION' AND product_id IS NOT NULL AND funding_plan_id IS NULL) OR (document_type = 'FUNDING_STORY' AND product_id IS NOT NULL AND funding_plan_id IS NOT NULL) OR (result_source IS NOT NULL AND product_id IS NULL AND funding_plan_id IS NULL)`; 상품 글의 `creator_profile_id`는 상품의 값과 같다. FK 컬럼을 포함하는 조건이라 이전 판처럼 서비스에서 검사한다.
 
-최초 생성 요청 전후에는 current_revision_id=NULL인 빈 문서가 있을 수 있다. 생성 실패를 빈 성공 글로 저장하지 않는다. 상품당 소개글·펀딩글을 여러 개 허용한다. 펀딩 준비안의 상품과 문서 상품이 같은지는 서비스가 검사한다. 두 버전 포인터는 반드시 해당 문서의 버전만 참조하도록 6장의 복합 FK를 적용한다.
+문서 식별은 `(creator_profile_id, result_source)`이고 `document_type`은 목록 필터용 분류다. 첫 브랜드 문서와 브랜드 문서는 같은 분류(BRAND_DOCUMENT)지만 다른 문서이며, 다섯 단계 정리도 각각 다른 문서다. 문답 결과 문서는 출처의 첫 기록 때 문서 INSERT(포인터 NULL) → `COMPOSED` revision INSERT → current·confirmed 포인터를 같은 revision으로 갱신하는 순서로 한 트랜잭션에서 만든다. 따라서 문답 결과 문서는 커밋된 상태에서 EMPTY가 아니며, 이후 기록마다 두 포인터를 새 revision으로 함께 옮겨 confirmed 포인터가 항상 그 출처의 직전 확정본이다(8.9절). 상품 글(후속)은 이전 판 규칙(빈 문서 허용, 상품당 여러 개, 복합 FK)을 따르되 `creator_profile_id`를 채우고 `result_source`는 NULL이다(API B1절).
 
 ### 4.10. `content_revision` — ContentRevision
 
-소유 도메인: `writing` · 단계: **Must**
+소유 도메인: `writing` · 단계: **DEPTH 1차(개정)** · API: D-RS-01, D-CH-05, D-CP-02(B부 EP-WR-*도 사용)
 
-WR-01~04. 생성·직접 수정·제안 반영 결과를 누적하는 불변 본문 버전.
+생성·직접 수정·제안 반영·서버 조합 결과를 누적하는 불변 본문 버전. 문답 결과 문서에서는 한 행이 ‘확정 결과물 한 버전’이다.
 
 | 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
 | --- | --- | --- | --- | --- | --- |
-| content_revision_id | BIGINT | N | AUTO_INCREMENT | PK | 버전 ID |
+| content_revision_id | BIGINT | N | AUTO_INCREMENT | PK | 버전 ID(API `resultId`) |
 | content_document_id | BIGINT | N | 없음 | FK content_document.content_document_id | 소속 문서 |
-| revision_no | INT | N | 없음 | — | 문서 내 1부터 시작하는 순번 |
-| title | VARCHAR(300) | N | 없음 | — | 이 버전의 제목 |
+| revision_no | INT | N | 없음 | — | 문서 내 1부터 시작하는 순번. 문답 결과 문서에서는 화면의 vN |
+| title | VARCHAR(300) | N | 없음 | — | 이 버전의 제목(기록 당시 공방명 포함) |
 | body | MEDIUMTEXT | N | 없음 | — | 줄바꿈을 보존한 본문 |
-| source_type | VARCHAR(30) | N | 없음 | — | AI_GENERATED / MANUAL_EDIT / REVIEW_APPLIED |
+| source_type | VARCHAR(30) | N | 없음 | — | AI_GENERATED / MANUAL_EDIT / REVIEW_APPLIED / COMPOSED |
+| composition_version | VARCHAR(30) | Y | NULL | — | COMPOSED일 때 서버 조합 템플릿 버전(`result-v1` 등) |
 | ai_job_id | BIGINT | Y | NULL | FK ai_job.ai_job_id; UQ | AI_GENERATED일 때 생성 작업 |
 | confirmed_at | DATETIME(6) | Y | NULL | — | 이 버전을 사용자가 확정한 시각; 최초 확정 후 불변 |
 | created_at | DATETIME(6) | N | 없음 | — | 저장 시각; 본문은 이후 변경 금지 |
 - UNIQUE: `(content_document_id, revision_no)`; `(content_document_id, content_revision_id)`; `(ai_job_id)`.
-- 행 내부 CHECK: `revision_no >= 1`.
-- 서비스 불변조건(DB CHECK 아님): `(source_type = 'AI_GENERATED' AND ai_job_id IS NOT NULL) OR (source_type IN ('MANUAL_EDIT','REVIEW_APPLIED') AND ai_job_id IS NULL)`.
+- 조회 인덱스: `(content_document_id, confirmed_at, content_revision_id)`.
+- 행 내부 CHECK: `revision_no >= 1`; `source_type IN (...)`; `(source_type = 'COMPOSED' AND composition_version IS NOT NULL AND confirmed_at IS NOT NULL) OR (source_type <> 'COMPOSED' AND composition_version IS NULL)`.
+- 서비스 불변조건(DB CHECK 아님): `(source_type = 'AI_GENERATED' AND ai_job_id IS NOT NULL) OR (source_type IN ('MANUAL_EDIT','REVIEW_APPLIED','COMPOSED') AND ai_job_id IS NULL)`; COMPOSED는 문답 결과 문서에만, 그 밖의 유형은 상품 글에만 쓴다.
 
-본문·제목·출처는 UPDATE하지 않고 새 버전을 INSERT한다. confirmed_at만 최초 확정 시 한 번 설정할 수 있다. MAX(revision_no)+1 계산은 문서 잠금 안에서 수행한다. 같은 문서의 동시 저장 충돌은 조용히 덮어쓰지 않고 재조회하게 한다. AI 재생성도 새 버전이며 과거 확정본은 유지한다.
+본문·제목·출처는 UPDATE하지 않고 새 버전을 INSERT한다. MAX(revision_no)+1 계산은 문서 잠금 안에서 수행한다. 문답 결과의 **같은 내용 반복 확정**은 직전 확정 revision(문서의 confirmed 포인터)의 body와 새 body가 같으면 INSERT하지 않고 기존 revision을 쓴다(제목만 달라도 같음). 다른 body면 새 버전을 추가하며 과거 확정본은 그대로다. 비교 대상이 직전 하나뿐이므로 A → B → A는 세 버전이다. 상품 글(후속)의 생성·수정·확정 규칙은 이전 판과 같다.
 
 ### 4.11. `diagnosis_report` — DiagnosisReport
 
-소유 도메인: `coaching` · 단계: **Must**
+소유 도메인: `coaching` · 단계: **후속**(이전 Must)
 
 AC-01. 상품과 공방 정보의 저장 시점별 진단 결과.
 
@@ -430,7 +530,7 @@ AC-01. 상품과 공방 정보의 저장 시점별 진단 결과.
 
 ### 4.12. `diagnosis_item` — DiagnosisItem
 
-소유 도메인: `coaching` · 단계: **Must**
+소유 도메인: `coaching` · 단계: **후속**(이전 Must)
 
 AC-01. 어떤 필드가 부족한지와 보완 방법을 항목별 저장.
 
@@ -452,7 +552,7 @@ AC-01. 어떤 필드가 부족한지와 보완 방법을 항목별 저장.
 
 ### 4.13. `content_review` — ContentReview
 
-소유 도메인: `coaching` · 단계: **Must**
+소유 도메인: `coaching` · 단계: **후속**(이전 Must)
 
 AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검토 원문이 유지된다.
 
@@ -472,7 +572,7 @@ AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검
 
 ### 4.14. `content_review_suggestion` — ContentReviewSuggestion
 
-소유 도메인: `coaching` · 단계: **Must**
+소유 도메인: `coaching` · 단계: **후속**(이전 Must)
 
 AC-02. 최대 3개 제안과 반영/보류 결정.
 
@@ -500,7 +600,7 @@ AC-02. 최대 3개 제안과 반영/보류 결정.
 
 ### 4.15. `funding_check_run` — FundingCheckRun
 
-소유 도메인: `funding` · 단계: **Must**
+소유 도메인: `funding` · 단계: **후속**(이전 Must)
 
 FD-01. 기본 체크 목록과 AI 보완 의견을 합친 재점검 이력.
 
@@ -520,7 +620,7 @@ FD-01. 기본 체크 목록과 AI 보완 의견을 합친 재점검 이력.
 
 ### 4.16. `funding_check_item` — FundingCheckItem
 
-소유 도메인: `funding` · 단계: **Must**
+소유 도메인: `funding` · 단계: **후속**(이전 Must)
 
 FD-01. 실행별 누락·근거 상태와 사용자의 보완 표시.
 
@@ -546,7 +646,7 @@ FD-01. 실행별 누락·근거 상태와 사용자의 보완 표시.
 
 ### 4.17. `marketing_plan` — MarketingPlan
 
-소유 도메인: `marketing` · 단계: **Should**
+소유 도메인: `marketing` · 단계: **후속**(이전 Should)
 
 MK-01. SNS 채널·목적을 선택한 주제 생성 묶음.
 
@@ -565,7 +665,7 @@ MK-01. SNS 채널·목적을 선택한 주제 생성 묶음.
 
 ### 4.18. `marketing_topic` — MarketingTopic
 
-소유 도메인: `marketing` · 단계: **Should**
+소유 도메인: `marketing` · 단계: **후속**(이전 Should)
 
 MK-01. 추천 주제 목록과 사용자 선택.
 
@@ -585,7 +685,7 @@ MK-01. 추천 주제 목록과 사용자 선택.
 
 ### 4.19. `sns_post` — SnsPost
 
-소유 도메인: `marketing` · 단계: **Should**
+소유 도메인: `marketing` · 단계: **후속**(이전 Should)
 
 MK-02. 확정 소개글과 주제를 바탕으로 생성한 짧은 글 한 개 및 현재 편집본.
 
@@ -607,7 +707,7 @@ MK-02. 확정 소개글과 주제를 바탕으로 생성한 짧은 글 한 개 �
 
 ### 4.20. `customer_reaction` — CustomerReaction
 
-소유 도메인: `marketing` · 단계: **Could**
+소유 도메인: `marketing` · 단계: **후속**(이전 Could)
 
 MK-04. 외부에 실제 게시한 글별 수동 반응 기록. 자동 수집은 하지 않는다.
 
@@ -632,7 +732,7 @@ MK-04. 외부에 실제 게시한 글별 수동 반응 기록. 자동 수집은 
 
 ### 4.21. `customer_feedback` — CustomerFeedback
 
-소유 도메인: `marketing` · 단계: **Could**
+소유 도메인: `marketing` · 단계: **후속**(이전 Could)
 
 MK-04. 고객 의견 한 건과 AI가 분류한 대표 주제.
 
@@ -652,30 +752,234 @@ MK-04. 고객 의견 한 건과 AI가 분류한 대표 주제.
 
 한 의견은 한 대표 주제로 분류하여 비율 중복 집계를 막는다. 의견 수정 시 category·classification_job_id·classified_at을 NULL로 초기화한다. 분류 요청 스냅샷의 의견 ID·본문·version이 현재와 같을 때만 결과를 반영한다. 한 작업이 여러 의견을 분류하므로 classification_job_id에 UNIQUE를 붙이지 않는다.
 
+### 4.22. `onboarding_progress` — OnboardingProgress
+
+소유 도메인: `onboarding` · 단계: **DEPTH 1차(신규)** · API: D-ON-01, D-ON-02
+
+문답 재개 힌트와 브랜드 안내 확인. 문답 쓰기 직렬화를 위한 루트 잠금 행이기도 하다.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| onboarding_progress_id | BIGINT | N | 없음 | PK | 고정값 1 |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id; UQ | 창작자당 한 행 |
+| last_question_path | VARCHAR(300) | Y | NULL | — | 마지막 문답 주소(path+query), ASCII bin. 서버는 형식만 검사 |
+| about_position | VARCHAR(100) | Y | NULL | — | 작가 소개 세부 위치 query(`?step=`) |
+| start_position | VARCHAR(100) | Y | NULL | — | 처음 이야기 세부 위치 |
+| brand_position | VARCHAR(100) | Y | NULL | — | 브랜드 세부 위치(안내 `intro`는 저장하지 않음) |
+| design_position | VARCHAR(100) | Y | NULL | — | 디자인 세부 위치 |
+| brand_intro_seen | BOOLEAN | N | FALSE | — | 브랜드 안내를 끝까지 봄. TRUE에서 FALSE로 바꾸지 않음 |
+| position_updated_at | DATETIME(6) | Y | NULL | — | 위치 마지막 저장 시각 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creator_profile_id)`.
+- 행 내부 CHECK: `onboarding_progress_id = 1`.
+
+version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 주소·`mode`·완료 여부 컬럼을 두지 않는다. 완료는 4.23~4.26과 `creator_profile`·`product`에서 계산한다.
+
+### 4.23. `story_answer` — StoryAnswer
+
+소유 도메인: `onboarding` · 단계: **DEPTH 1차(신규)** · API: D-ST-01~03
+
+처음 이야기 5문답 각각의 답·추가 설명·건너뛰기·정리.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| story_answer_id | BIGINT | N | AUTO_INCREMENT | PK | 답 ID |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 창작자 |
+| question_key | VARCHAR(20) | N | 없음 | — | ORIGIN / PRINCIPLE / CUSTOMER / IMPRESSION / MONTHLY_GOAL |
+| sort_order | TINYINT | N | 없음 | — | 0~4(프론트 문항 번호) |
+| answer_text | TEXT | Y | 없음 | — | 기본 답. 5자 미만 초안도 저장 |
+| detail_text | TEXT | Y | 없음 | — | 선택 보충 |
+| skipped | BOOLEAN | N | FALSE | — | ‘나중에 답할게요’. 초안은 보존하고 근거에서 제외 |
+| summary_text | TEXT | Y | 없음 | — | 마지막 ‘내용 정리하기’ 결과(결정적 조합) |
+| summarized_at | DATETIME(6) | Y | NULL | — | 정리 시각 |
+| followup_text | VARCHAR(500) | Y | NULL | — | 보여준 ‘생각을 꺼내는 질문’(고정 문구 v1) |
+| version | BIGINT | N | 0 | — | 답 단위 낙관적 잠금 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creator_profile_id, question_key)`; `(creator_profile_id, sort_order)`.
+- 행 내부 CHECK: `question_key IN (...)`; `sort_order BETWEEN 0 AND 4`; `(summary_text IS NULL AND summarized_at IS NULL) OR (summary_text IS NOT NULL AND summarized_at IS NOT NULL)`.
+- 서비스 불변조건: `question_key`와 `sort_order`의 고정 대응(ORIGIN=0 … MONTHLY_GOAL=4). MONTHLY_GOAL의 `answer_text`는 NULL 또는 1~999,999의 숫자 문자열. `followup_text`는 ORIGIN·PRINCIPLE·CUSTOMER만.
+
+답·보충·건너뛰기가 바뀌면 같은 트랜잭션에서 DIRECTION `choice_item.approved_at`을 NULL로 하고 그 항목 version을 올린다. 정리·질문 기록은 확정에 영향이 없다. 초기화 때 5행을 만들고 삭제하지 않는다.
+
+### 4.24. `choice_item` — ChoiceItem
+
+소유 도메인: `onboarding` · 단계: **DEPTH 1차(신규)** · API: D-ON-01, D-CH-02~05
+
+첫 방향 1·브랜드 7영역·디자인 5항목 각각의 선택·확정 상태. 브랜드·디자인 기준의 **원본 소유자**다.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| choice_item_id | BIGINT | N | AUTO_INCREMENT | PK | 항목 ID |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 창작자 |
+| item_group | VARCHAR(20) | N | 없음 | — | DIRECTION / BRAND / DESIGN |
+| item_key | VARCHAR(30) | N | 없음 | — | 7장 코드(13개) |
+| sort_order | TINYINT | N | 없음 | — | 그룹 안 순서(DIRECTION 0, BRAND 0~6, DESIGN 0~4) |
+| current_generation_no | INT | Y | NULL | — | 화면에 보이는 후보 묶음 번호. NULL=후보 없음 |
+| basis_hash | CHAR(64) | Y | NULL | — | 현재 묶음을 만든 근거의 SHA-256(ASCII bin). stale 판정용 |
+| selected_candidate_id | BIGINT | Y | NULL | 복합 FK(6.4절) | 고른 후보. 같은 항목의 후보만 |
+| approved_at | DATETIME(6) | Y | NULL | — | 확정 시각. 선택·편집·새 묶음 적용·이야기 변경(DIRECTION) 시 NULL |
+| pending_ai_job_id | BIGINT | Y | NULL | FK ai_job.ai_job_id; UQ | 결과를 기다리는 생성 작업. 취소·완료 시 NULL |
+| version | BIGINT | N | 0 | — | 항목과 소속 후보 편집의 낙관적 잠금 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creator_profile_id, item_key)`; `(creator_profile_id, item_group, sort_order)`; `(pending_ai_job_id)`.
+- 인덱스: `(choice_item_id, selected_candidate_id)`(복합 FK용).
+- 행 내부 CHECK: `item_group IN (...)`; `sort_order BETWEEN 0 AND 6`; `current_generation_no IS NULL OR current_generation_no >= 1`; `(current_generation_no IS NULL AND basis_hash IS NULL) OR (current_generation_no IS NOT NULL AND basis_hash IS NOT NULL)`.
+- 서비스 불변조건(DB CHECK 아님): `approved_at IS NULL OR selected_candidate_id IS NOT NULL`; 선택 후보의 `generation_no = current_generation_no`; `item_key`↔`item_group`·`sort_order` 고정 대응.
+
+확정 문장(`text`)은 저장하지 않고 선택 후보의 `edited_text`(NULL이면 `original_text`)로 계산한다. 확정 순간의 문장은 결과 버전(`content_revision`)에 남는다. 초기화 때 13행을 만들고 삭제하지 않는다.
+
+**현재 묶음**은 `current_generation_no` 하나로 식별하며 별도 묶음 테이블을 두지 않는다(묶음을 만든 작업은 후보 행의 `ai_job_id`). 선택 후보가 같은 항목 소속인지는 복합 FK(6.4절), 현재 묶음 소속인지는 항목 잠금 안의 서비스 검사가 보장한다. 생성 접수는 `pending_ai_job_id`·version만 바꾸고, 생성 실패·취소·입력 변경으로 결과가 버려지면 현재 묶음·선택·확정·후보별 편집은 그대로다. 새 묶음 적용과 `current_generation_no` 변경은 한 트랜잭션이다(8.7절).
+
+### 4.25. `choice_candidate` — ChoiceCandidate
+
+소유 도메인: `onboarding` · 단계: **DEPTH 1차(신규)** · API: D-ON-01, D-CH-02~04
+
+생성 묶음마다 3개인 후보의 원문과 후보별 편집문. 묶음이 바뀌어도 이전 후보·편집문을 지우지 않는다.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| choice_candidate_id | BIGINT | N | AUTO_INCREMENT | PK | 후보 ID |
+| choice_item_id | BIGINT | N | 없음 | FK choice_item.choice_item_id | 소속 항목 |
+| generation_no | INT | N | 없음 | — | 생성 묶음 번호(항목 안 1부터) |
+| candidate_no | TINYINT | N | 없음 | — | 묶음 안 순서 0~2 |
+| title | VARCHAR(100) | N | 없음 | — | 후보 이름 |
+| summary | VARCHAR(300) | Y | NULL | — | 브랜드 후보의 짧은 요약 |
+| original_text | TEXT | N | 없음 | — | 생성 원문. 이후 변경 금지 |
+| edited_text | TEXT | Y | 없음 | — | 후보별 편집문. NULL=편집 없음, ''=모두 지운 편집 |
+| reason | VARCHAR(300) | Y | NULL | — | 이 방향을 권하는 이유 |
+| evidence_text | VARCHAR(500) | Y | NULL | — | 생성에 쓴 근거 발췌 |
+| attributes | JSON | Y | NULL | — | 디자인 후보의 표시 속성(아래 스키마). 그 밖 NULL |
+| ai_job_id | BIGINT | N | 없음 | FK ai_job.ai_job_id | 이 묶음을 만든 작업(mock 포함) |
+| edited_at | DATETIME(6) | Y | NULL | — | 마지막 편집 시각 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+- UNIQUE: `(choice_item_id, generation_no, candidate_no)`; `(choice_item_id, choice_candidate_id)`(복합 FK 대상).
+- 인덱스: `(ai_job_id)`.
+- 행 내부 CHECK: `generation_no >= 1`; `candidate_no BETWEEN 0 AND 2`; `(edited_text IS NULL AND edited_at IS NULL) OR (edited_text IS NOT NULL AND edited_at IS NOT NULL)`.
+- 서비스 불변조건: 한 묶음은 정확히 3행이며 같은 `ai_job_id`. 같은 작업의 후보는 한 항목에만 속한다.
+
+`attributes` JSON 계약(서버가 생성 결과 저장 전에 검증, 다른 키 금지, 사용자가 편집하지 않음):
+
+| item_key | 구조 |
+| --- | --- |
+| DESIGN_PALETTE | `{"swatches": ["#RRGGBB", …]}` 2~6개, 대문자 16진 6자리 |
+| DESIGN_TYPOGRAPHY | `{"typeFamily": …, "typeDetail": 1~100자}`, typeFamily는 `"sans"`·`"bold"`·`"serif"` 중 하나 |
+| DESIGN_LOGO | `{"symbol": …, "symbolDetail": 1~100자}`, symbol은 `"orbit"`·`"frame"`·`"stack"` 중 하나 |
+| DESIGN_FORMAT | `{"ratioPreview": 1~100자, "layout": …}`, layout은 정수 0·1·2 중 하나 |
+| DESIGN_STYLE | `{"style": {"radius": 0~64, "gap": 0~64, "padding": 0~96}}`(정수 px) |
+| DIRECTION, BRAND_* | NULL |
+
+구조를 바꾸면 `ai_job.prompt_version`을 올리고, 읽기 코드는 이전 구조의 행도 처리한다. 필터·관계·완료 판정에 이 JSON을 쓰지 않는다. 확정 컬러는 현재처럼 확정 문장의 색 코드를 먼저 읽고 없으면 `swatches`를 쓴다(조회 계산).
+
+편집은 항목 version으로 충돌을 검사하며 후보 행 자체에는 version이 없다. 후보 행은 삭제하지 않는다. `generation_no`는 결과 적용 트랜잭션에서 `MAX(generation_no)+1`로 정하므로 실패·취소한 작업은 번호를 쓰지 않는다. 이전 묶음은 보존만 하며 조회·복원 API는 없다.
+
+### 4.26. `onboarding_checkpoint` — OnboardingCheckpoint
+
+소유 도메인: `onboarding` · 단계: **DEPTH 1차(신규)** · API: D-ON-01, D-CP-01, D-CP-02
+
+다섯 단계 정리의 마지막 문단, 그 문단을 만든 입력 서명, 확인 시각.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| onboarding_checkpoint_id | BIGINT | N | AUTO_INCREMENT | PK | 정리 ID |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 창작자 |
+| stage_key | VARCHAR(20) | N | 없음 | — | ABOUT / START / BRAND / PRODUCTS / DESIGN |
+| sort_order | TINYINT | N | 없음 | — | 0~4 |
+| sections | JSON | Y | NULL | — | 마지막으로 만든 정리 `[{heading, body}]` |
+| input_hash | CHAR(64) | Y | NULL | — | `sections`를 만든 입력 서명의 SHA-256(ASCII bin) |
+| signature_version | INT | N | 1 | — | 서명 입력 규칙 버전(API 8.4절) |
+| built_at | DATETIME(6) | Y | NULL | — | 정리를 만든 시각 |
+| accepted_at | DATETIME(6) | Y | NULL | — | 사용자가 확인한 시각. 다시 만들면 NULL |
+| accepted_revision_id | BIGINT | Y | NULL | FK content_revision.content_revision_id | 확인 때 기록한 정리 문서 버전 |
+| version | BIGINT | N | 0 | — | 낙관적 잠금 |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creator_profile_id, stage_key)`; `(creator_profile_id, sort_order)`.
+- 인덱스: `(accepted_revision_id)`.
+- 행 내부 CHECK: `stage_key IN (...)`; `sort_order BETWEEN 0 AND 4`; `signature_version >= 1`; `(sections IS NULL AND input_hash IS NULL AND built_at IS NULL) OR (sections IS NOT NULL AND input_hash IS NOT NULL AND built_at IS NOT NULL)`; `accepted_at IS NULL OR built_at IS NOT NULL`.
+- 서비스 불변조건: `accepted_at IS NOT NULL ⇔ accepted_revision_id IS NOT NULL`; 연결한 revision은 같은 단계의 CHECKPOINT_* 문서 소속.
+
+`sections` JSON 계약: 1~5개 배열, 원소 `{"heading": 1~100자, "body": 0~5,000자}`, 다른 키 금지. 서버 템플릿(`checkpoint-v1`)이 만든다. 상태(`NOT_BUILT`·`STALE`·`READY`·`ACCEPTED`·`NEEDS_RECHECK`)와 완료 여부는 `input_hash`·`accepted_at`과 현재 입력 해시로 계산하며 저장하지 않는다. 입력이 바뀌어도 이 행을 즉시 고치지 않으므로 ‘확인했지만 다시 확인 필요’를 구분할 수 있다. 확인한 정리 내용은 `accepted_revision_id`의 불변 본문으로 남는다. 초기화 때 5행을 만든다.
+
+### 4.27. `work_project` — WorkProject
+
+소유 도메인: `work` · 단계: **DEPTH 1차(신규)** · API: D-WK-01~04
+
+제작 작업 초안. 작가가 입력한 준비 정보이며 AI 글·확정 결과물이 아니다.
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| work_project_id | BIGINT | N | AUTO_INCREMENT | PK | 작업 ID(URL `/work/projects/{id}`) |
+| creator_profile_id | BIGINT | N | 없음 | FK creator_profile.creator_profile_id | 창작자 |
+| work_type | VARCHAR(20) | N | 없음 | — | DETAIL_PAGE / SNS_IMAGE / WEB_LAYOUT / PRINT |
+| title | VARCHAR(200) | Y | NULL | — | 작업 이름. 1단계 진행 시 필수 |
+| product_id | BIGINT | Y | NULL | FK product.product_id | 소개할 상품(선택 참조, 스냅샷 없음) |
+| context | TEXT | Y | 없음 | — | 전하고 싶은 이야기. 2단계 진행 시 필수 |
+| concept | TEXT | Y | 없음 | — | 구성 방향 |
+| status | VARCHAR(20) | N | ‘DRAFT’ | — | DRAFT(작성 중) |
+| step | TINYINT | N | 0 | — | 재개 단계. 현재 API는 0~3 |
+| creation_idempotency_key | VARCHAR(64) | N | 없음 | UQ | 최초 저장 멱등 키(ASCII bin) |
+| creation_request_hash | CHAR(64) | N | 없음 | — | 같은 키의 다른 요청 판별 |
+| version | BIGINT | N | 0 | — | 낙관적 잠금(이전 브라우저 `revision`-1) |
+| created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각. 목록 정렬 기준 |
+| updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
+- UNIQUE: `(creation_idempotency_key)`.
+- 조회 인덱스: `(creator_profile_id, created_at, work_project_id)`; `(product_id)`.
+- 행 내부 CHECK: `work_type IN (...)`; `status IN ('DRAFT')`; `step BETWEEN 0 AND 7`(원본 8단계 수용, API가 0~3으로 제한).
+
+상품은 ID만 참조한다. 상품 정보가 바뀌어도 작업 입력은 그대로이며 조회 때 `productAvailable`로 상품 존재·숨김을 알린다. 상품 삭제 기능이 없으므로 FK는 RESTRICT다. 목록은 `created_at DESC, work_project_id DESC`. 삭제·숨김 기능은 없다. 4단계 이후 본문·확정 결과와의 연결(예: `content_document` 참조)은 후속 설계다.
+
+### 4.28. `product_image_original` — ProductImageOriginal
+
+소유 도메인: `product` · 단계: **DEPTH 1차(신규)** · API: D-IM-04(기록만, 조회 API 없음)
+
+사진 칸의 파일을 바꿀 때 밀려난 **교체 전 원본 파일 한 개**의 추적 기록. 현재 사진이 아니며 사진 수·목록·대표 사진·정리 서명에 쓰지 않는다(API U-03).
+
+| 컬럼 | MySQL 타입 | NULL | DB 기본값/생성 | 키 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| product_image_original_id | BIGINT | N | AUTO_INCREMENT | PK | 보관 원본 ID |
+| product_image_id | BIGINT | N | 없음 | FK product_image.product_image_id | 이 파일이 쓰였던 사진 칸 |
+| storage_key | VARCHAR(512) | N | 없음 | UQ | 보관 파일의 서버 저장 키(ASCII bin). 교체 전 `product_image.storage_key` 값 그대로 |
+| original_filename | VARCHAR(255) | N | 없음 | — | 그 파일의 업로드 파일명 |
+| content_type | VARCHAR(100) | N | 없음 | — | 그 파일의 검사된 MIME |
+| byte_size | BIGINT | N | 없음 | — | 그 파일의 크기 |
+| uploaded_at | DATETIME(6) | N | 없음 | — | 그 파일이 칸에 들어간 시각(교체 전 행의 `file_replaced_at`, 없으면 `created_at`) |
+| created_at | DATETIME(6) | N | 없음 | — | 교체되어 보관 기록이 생긴 시각 |
+- UNIQUE: `(storage_key)`.
+- 조회 인덱스: `(product_image_id, created_at, product_image_original_id)`(FK 인덱스 겸용).
+- 행 내부 CHECK: `byte_size > 0`.
+- 서비스 불변조건(DB CHECK 아님): 같은 `storage_key`가 `product_image`와 이 테이블에 동시에 있지 않다(교체 트랜잭션에서 이전 키를 옮기고 새 키를 씀).
+
+교체 트랜잭션(8.10절)에서만 INSERT하며 수정하지 않는다. version이 없다. 1차에는 행·파일을 자동 삭제하지 않으며 사용자 삭제 화면도 없다. 영구 보관을 약속하는 것은 아니며 보관 기간·정리 방식은 후속 결정이다. 정리를 도입할 때는 파일 삭제와 행 삭제의 순서·실패 처리를 함께 설계한다. 사진 칸 삭제(후속 EP-IM-05)는 이 행의 FK(RESTRICT) 때문에 그대로 할 수 없으며 재설계 대상이다(API B1절).
+
 ## 5. 도메인 소유권과 개발 순서
 
 | 도메인 | 소유 테이블 | 의존 관계 |
 | --- | --- | --- |
-| profile | creator_profile, brand_guideline | 없음 |
-| product | product, product_image, product_evidence | profile |
-| ai | ai_job | product; 외부 호출 공통부 |
-| writing | content_document, content_revision | product, ai; 펀딩글은 funding_plan |
+| profile | creator_profile, brand_guideline(후속) | 없음 |
+| onboarding | onboarding_progress, story_answer, choice_item, choice_candidate, onboarding_checkpoint | profile, product(상품 단계 판정 읽기), ai(후보 생성), writing(결과 버전 기록) |
+| product | product, product_image, product_image_original, product_evidence(후속) | profile |
+| ai | ai_job | product(선택); 외부 호출·mock 제공자 공통부 |
+| writing | content_document, content_revision | profile(문서 소유), product(상품 글), ai; 펀딩글은 funding_plan |
+| work | work_project | profile, product |
 | coaching | diagnosis_report, diagnosis_item, content_review, content_review_suggestion | profile, product, writing, ai |
 | funding | funding_plan, funding_reward, funding_check_run, funding_check_item | product, ai; 작성 후 점검은 writing |
 | marketing | marketing_plan, marketing_topic, sns_post, customer_reaction, customer_feedback | product, writing, ai |
 
-기본 패키지는 `{basePackage}.{domain}.{entity|repository|dto|service|controller}`로 제안한다. basePackage는 새 프로젝트에서 정하고 기존 `com.kkirikkiri`를 그대로 복사하지 않는다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다.
+패키지는 `com.axcoaching.backend.{domain}.{entity|repository|dto|service|controller}`다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다. onboarding은 writing의 좁은 ‘문답 결과 버전 기록’ 계약을 호출하고, writing은 onboarding을 알지 못한다. writing과 funding은 서로의 서비스를 주입하지 않는다.
 
-권장 작업 순서는 다음과 같다.
+DEPTH 1차 작업 순서(FK 선행 순서 포함, API 9.1절의 구현 단위와 같음). 각 단위는 앞 단위만으로 완결되며 초기화는 단위마다 자기 행을 더한다(4.1절).
 
-1. 프로젝트 공통 설정과 프로필·브랜드·상품 저장/조회.
-2. ai_job, 글 문서·버전 생성/편집/확정. 먼저 상품 소개글이 재접속 후에도 유지되는 한 흐름을 완성.
-3. 공방·상품 진단, 현재 버전 검토와 사용자 선택 반영.
-4. 펀딩 준비안·리워드, 펀딩글과 재점검. DB 마이그레이션상 funding_plan은 문서 FK 생성 전에 마련.
-5. Should 범위인 확정본 복사/내보내기·SNS 주제·캡션.
-6. Could 범위인 고객 반응 기록·분류·집계.
+1. `creator_profile` 개정과 재실행 가능한 초기화(프로필 1행). D-PF-01·D-PF-02. 기존 입력을 덮어쓰지 않는 초기화, 임시 저장(null 허용), 버전 충돌, 저장 후 재조회까지 이 단위에서 끝낸다.
+2. `product`·`product_image` 개정 → `product_image_original`과 파일 저장. D-PD-02·04, D-IM-02~08.
+3. `work_project`. D-WK-01~04.
+4. `ai_job` 개정 → `onboarding_progress`·`story_answer` → `choice_item`(선택·작업 포인터 FK 없이) → `choice_candidate` → `choice_item`에 `pending_ai_job_id` FK와 선택 복합 FK를 ALTER로 추가, 초기 행 추가. mock 제공자와 D-ON-02·D-ST-01~03·D-CH-02~04·D-AI-*.
+5. `content_document`·`content_revision` 개정(`creator_profile_id`·`result_source` 포함, 포인터 복합 FK는 6.2절 순서, `funding_plan_id` FK는 후속 단계에서 추가) → `onboarding_checkpoint`, 초기 행 추가. 결과 기록과 D-CH-05·D-CP-*·D-RS-01.
+6. D-ON-01(읽기·완료 판정). 1~5의 저장 구조가 모두 있어야 응답 전체를 실제 값으로 계산할 수 있으므로 마지막에 둔다.
 
-각 단계 안에서 기존 방식대로 Entity → Repository → DTO → Service → Controller를 구현한다. 단, 레이어 작업 범위 밖의 선행 요소가 빠졌을 때는 다른 레이어를 우회 구현하지 말고 필요한 테이블·클래스·메서드를 보고한다. writing과 funding은 서로의 서비스를 주입하는 순환 의존성을 만들지 않는다. 펀딩 정보 조회와 글 참조 확인은 좁은 조회 계약 또는 상위 작업 조정 코드로 처리한다.
+후속 순서는 이전 판과 같다: 상품 소개글 생성·편집·확정 → 진단·검토 → 펀딩 → SNS → 고객 반응. 각 단계 안에서 Entity → Repository → DTO → Service → Controller 순으로 구현한다. 레이어 작업 범위 밖의 선행 요소가 빠졌으면 우회 구현하지 말고 필요한 테이블·클래스·메서드를 보고한다.
 
 ## 6. FK·인덱스·삭제 정책
 
@@ -713,13 +1017,27 @@ JPA에서는 document_id를 중복 쓰기 매핑하지 않도록 포인터를 Lo
 | 데이터 | 기본 정책 |
 | --- | --- |
 | 프로필·브랜드 | 초기 한 건 유지. 사용자 기능에서 행 삭제 안 함 |
+| 문답 진행·이야기 답·후보 항목·정리 | 초기화한 행 유지, 삭제 기능 없음. 값을 비우는 것은 NULL 저장 |
+| 후보 | 새 묶음이 생겨도 이전 묶음·편집문 보존(물리 삭제 안 함) |
+| 제작 초안 | 삭제·숨김 기능 없음(화면 없음) |
 | 상품·글 문서·펀딩 준비안 | archived_at으로 숨김. 이력·확정본 참조 유지 |
 | 글 버전·검토·진단·완료된 AI 작업·펀딩 점검 | 사용자 작업 중 물리 삭제하지 않음 |
-| 상품 사진 | 명시적 제거 시 메타데이터 제거 후 파일 정리. 사진 변경으로 상품 확인 상태 초기화 |
+| 상품 사진 | 제거는 후속(화면 없음, 재설계 필요). 파일 교체 시 같은 행 유지, 교체 전 파일은 `product_image_original` 행으로 추적하고 1차에는 자동 삭제하지 않음(정리 정책 후속). 사진 파일 변경으로 상품 확인 상태 초기화 |
+| 서버 파일 | 현재 사진·보관 원본처럼 행이 참조하는 파일은 자동 정리하지 않음. 어떤 행도 참조하지 않고 만든 지 24시간이 지난 파일(실패한 업로드·교체가 남긴 파일)만 정리 대상(8.10절) |
 | 근거·리워드 | 수정/제거를 허용하되 기존 AI 스냅샷·점검 이력은 유지. 부모 version 변경 |
 | 마케팅 결과·반응·의견 | 기본은 저장/수정 중심. 삭제 기능은 요청되기 전 추가하지 않음 |
 
 상품·준비안을 숨긴 뒤에는 그 대상의 신규 AI 생성/확정을 막는다. 과거 결과는 읽을 수 있다. 정리·영구 삭제가 필요해지면 별도 작업에서 참조 순서와 파일 삭제를 설계한다. 특히 version의 본문을 삭제하거나 바꿔서 확정본 이력을 훼손하지 않는다.
+
+### 6.4 선택 후보는 같은 항목의 후보만 참조
+
+```sql
+FOREIGN KEY (choice_item_id, selected_candidate_id)
+  REFERENCES choice_candidate (choice_item_id, choice_candidate_id)
+  ON DELETE RESTRICT ON UPDATE RESTRICT;
+```
+
+`choice_candidate`에 `UNIQUE(choice_item_id, choice_candidate_id)`를 두고, `choice_item`을 먼저 만든 뒤 `choice_candidate` 생성 후 ALTER로 추가한다. `selected_candidate_id`가 NULL이면 검사하지 않는다. 선택 후보가 **현재 묶음**인지는 서비스가 검사한다. `choice_item.pending_ai_job_id`·`choice_candidate.ai_job_id`·`work_project.product_id`·`onboarding_checkpoint.accepted_revision_id`·`product_image_original.product_image_id`·`content_document.creator_profile_id`는 일반 FK(RESTRICT)다.
 
 ## 7. 상태 코드와 행 내부 제약
 
@@ -729,10 +1047,18 @@ JPA에서는 document_id를 중복 쓰기 매핑하지 않도록 포인터를 Lo
 | --- | --- | --- |
 | product / product_evidence.verification_status | UNCONFIRMED, CONFIRMED | 사람의 사실 확인 전/후 |
 | product_evidence.evidence_type | MATERIAL, PROCESS, OTHER | 소재 / 제작 / 기타 근거 |
-| ai_job.purpose | PRODUCT_DESCRIPTION, FUNDING_STORY, DIAGNOSIS, CONTENT_REVIEW, FUNDING_CHECK, SNS_TOPICS, SNS_CAPTION, REACTION_CLASSIFICATION | 기능별 AI 작업 |
-| ai_job.status | PENDING, RUNNING, SUCCEEDED, FAILED | 접수 / 실행 / 결과 저장 완료 / 실패 |
-| content_document.document_type | PRODUCT_DESCRIPTION, FUNDING_STORY | 상품 소개글 / 펀딩글 |
-| content_revision.source_type | AI_GENERATED, MANUAL_EDIT, REVIEW_APPLIED | AI 생성 / 직접 수정 / 제안 반영 |
+| ai_job.purpose | ONBOARDING_DIRECTION, BRAND_LAYER, DESIGN_ITEM, PRODUCT_DESCRIPTION, FUNDING_STORY, DIAGNOSIS, CONTENT_REVIEW, FUNDING_CHECK, SNS_TOPICS, SNS_CAPTION, REACTION_CLASSIFICATION | 문답 후보 생성 3종 + 후속 기능별 AI 작업 |
+| ai_job.status | PENDING, RUNNING, SUCCEEDED, FAILED, CANCELLED | 접수 / 실행 / 결과 저장 완료 / 실패 / 취소(결과 적용 중단) |
+| content_document.document_type | PRODUCT_DESCRIPTION, FUNDING_STORY, BRAND_DOCUMENT, DESIGN_ASSET, STAGE_SUMMARY | 목록 분류: 상품 소개글 / 펀딩글 / 브랜드 문서 / 디자인 자산 / 단계 정리 |
+| content_document.result_source | BRAND_FIRST_DOCUMENT, BRAND_DOCUMENT, DESIGN_SYSTEM, CHECKPOINT_ABOUT, CHECKPOINT_START, CHECKPOINT_BRAND, CHECKPOINT_PRODUCTS, CHECKPOINT_DESIGN | 문서 식별 출처(현재 프론트 `source` 8종과 1:1): 첫 브랜드 문서 / 브랜드 문서 / 디자인 자산 / 단계 정리 5종. 분류 대응은 4.9절 CHECK |
+| content_revision.source_type | AI_GENERATED, MANUAL_EDIT, REVIEW_APPLIED, COMPOSED | AI 생성 / 직접 수정 / 제안 반영 / 서버 조합(문답 결과) |
+| story_answer.question_key | ORIGIN, PRINCIPLE, CUSTOMER, IMPRESSION, MONTHLY_GOAL | 시작 계기 / 지키는 생각 / 떠올린 고객 / 바라는 인상 / 이번 달 목표 |
+| choice_item.item_group | DIRECTION, BRAND, DESIGN | 첫 방향 / 브랜드 7영역 / 디자인 5항목 |
+| choice_item.item_key | DIRECTION; BRAND_MISSION, BRAND_ESSENCE, BRAND_STORY, BRAND_TARGET, BRAND_POSITIONING, BRAND_VOICE, BRAND_VISUAL; DESIGN_PALETTE, DESIGN_TYPOGRAPHY, DESIGN_LOGO, DESIGN_FORMAT, DESIGN_STYLE | 미션·비전·가치 … 시각 방향 / 컬러 팔레트 … 스타일 시트 |
+| onboarding_checkpoint.stage_key | ABOUT, START, BRAND, PRODUCTS, DESIGN | 다섯 단계 |
+| product_image.cut_code | FRONT, TOP, SIDE, ANGLE_45, DETAIL | 정면 / 위 / 옆 / 45도 / 디테일 컷 |
+| work_project.work_type | DETAIL_PAGE, SNS_IMAGE, WEB_LAYOUT, PRINT | 상세페이지 / SNS 한 장 / 웹 시안 / 인쇄물 |
+| work_project.status | DRAFT | 작성 중 |
 | diagnosis_item.target_section | PROFILE, BRAND, PRODUCT, EVIDENCE | 진단 대상 정보 영역 |
 | diagnosis_item.priority | HIGH, MEDIUM, LOW | 우선 보완 정도 |
 | content_review_suggestion.decision | PENDING, APPLIED, DEFERRED | 미결정 / 사용자 반영 / 보류 |
@@ -764,6 +1090,7 @@ funding_check_item의 기본 item_code는 아래처럼 코드로 관리하고 ch
 
 | ai_job.purpose | 성공 결과 소유 테이블 | 관계 |
 | --- | --- | --- |
+| ONBOARDING_DIRECTION / BRAND_LAYER / DESIGN_ITEM | choice_candidate.ai_job_id | 작업 1 : 후보 3(한 묶음) |
 | PRODUCT_DESCRIPTION / FUNDING_STORY | content_revision.ai_job_id | 작업 1 : 버전 1 |
 | DIAGNOSIS | diagnosis_report.ai_job_id | 작업 1 : 결과 1 + 항목 N |
 | CONTENT_REVIEW | content_review.ai_job_id | 작업 1 : 검토 1 + 제안 0~3 |
@@ -772,7 +1099,7 @@ funding_check_item의 기본 item_code는 아래처럼 코드로 관리하고 ch
 | SNS_CAPTION | sns_post.ai_job_id | 작업 1 : 짧은 글 1 |
 | REACTION_CLASSIFICATION | customer_feedback.classification_job_id | 작업 1 : 의견 N; 현재 분류만 참조 |
 
-실패·대기 작업에는 성공 결과 행이 없다. 의견 재분류·수정 후에는 이전 classification 작업을 현재 의견이 참조하지 않을 수 있다. 이때 이전 작업의 입력·실행 이력은 남으며, 과거 분류 결과 전체를 보존하는 기능까지 요구하지 않는다.
+실패·대기·취소 작업에는 성공 결과 행이 없다. 의견 재분류·수정 후에는 이전 classification 작업을 현재 의견이 참조하지 않을 수 있다. 이때 이전 작업의 입력·실행 이력은 남으며, 과거 분류 결과 전체를 보존하는 기능까지 요구하지 않는다.
 
 서버는 접수 시 관련 입력을 일관된 조회 트랜잭션으로 읽고 스냅샷을 고정한다. JSON 최소 계약은 다음과 같다. 값은 예시 구조이며 실제 창작자 사실을 채워 넣은 것이 아니다.
 
@@ -855,6 +1182,47 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 
 의견이 0건이면 비율을 0%로 표시하고 0으로 나누지 않는다. 표시 반올림으로 합계가 100%와 조금 다를 수 있다. 문의 수가 모두 미입력이면 문의 합계를 0으로 단정하지 말고 미입력으로 반환한다. 일부만 입력됐다면 입력된 기록 수/전체 기록 수를 함께 표시한다.
 
+### 8.7 문답 후보: 생성 → 선택 → 후보별 편집 → 확정
+
+1. 생성 접수(D-CH-02): 루트 잠금 → `choice_item` 잠금 → 멱등 키·version·진행 중 작업 확인 → `ai_job`(PENDING, 스냅샷에 근거·공방명·확정 브랜드 문장, `target.choiceItemId`, `expectedItemVersion`, `basisHash`, 생성 입력 해시 `inputHash`) INSERT → `pending_ai_job_id` 설정·version 증가 → 커밋. 현재 묶음·선택·확정·편집은 바꾸지 않는다.
+2. 실행: 짧은 트랜잭션으로 PENDING→RUNNING 후 트랜잭션 밖에서 제공자 호출(현재 mock).
+3. 결과 적용: `ai_job` 잠금(RUNNING·`cancel_requested_at IS NULL`) → 루트 → `choice_item` 잠금 → `pending_ai_job_id` 일치, `version = expectedItemVersion`, 현재 값으로 다시 계산한 생성 입력 해시 = 스냅샷 `inputHash`(세 목적 모두)를 확인 → `generation_no = MAX+1`로 후보 3행 INSERT, `current_generation_no`·`basis_hash` 갱신, `selected_candidate_id`·`approved_at`·`pending_ai_job_id`를 NULL, version 증가 → `ai_job` SUCCEEDED와 함께 커밋. 조건이 하나라도 깨지면 후보를 저장하지 않고 FAILED/SOURCE_CHANGED(취소 요청이면 CANCELLED)이며 오래된 입력의 결과를 적용하지 않는다. 이때와 제공자 오류·결과 검증 실패·복구 작업의 FAILED 전환에서도 같은 트랜잭션에서 `pending_ai_job_id`가 이 작업이면 NULL·version 증가만 한다(그래야 다음 생성 접수가 `AI_JOB_IN_PROGRESS`에 막히지 않는다).
+4. 취소(D-AI-02): `ai_job` 잠금 → PENDING이면 CANCELLED·`finished_at`, RUNNING이면 `cancel_requested_at` → 루트 → 대상 항목의 `pending_ai_job_id`가 이 작업이면 NULL·version 증가.
+5. 선택(D-CH-03): 현재 묶음의 후보인지 확인 → `selected_candidate_id` 변경, `approved_at` NULL. 편집문은 그대로.
+6. 편집(D-CH-04): 선택한 현재 묶음 후보만 `edited_text`·`edited_at` 갱신, 항목 `approved_at` NULL·version 증가.
+7. 확정(D-CH-05): 그룹의 항목을 sort_order 순으로 잠그고 선행 조건·앞 항목 확정·문장 길이 확인 → `approved_at` 설정. DIRECTION이면 출처 BRAND_FIRST_DOCUMENT, 이 확정 뒤 그룹(BRAND 7·DESIGN 5)이 모두 확정 상태이면(앞 항목 재확정 포함) 출처 BRAND_DOCUMENT·DESIGN_SYSTEM 결과를 기록한다(8.9절). 모두 한 트랜잭션.
+
+이야기 답·보충·건너뛰기 변경(D-ST-01)은 같은 트랜잭션에서 DIRECTION `approved_at`을 NULL로 한다. 다른 항목·다른 단계 입력·이전 묶음·편집문·결과 버전은 건드리지 않는다. 근거만 바뀐 BRAND·DESIGN 후보는 `basis_hash` 비교로 stale을 표시할 뿐 지우지 않는다.
+
+### 8.8 단계 정리와 완료 판정
+
+- 정리 만들기(D-CP-01): 루트 잠금 → 단계 준비 확인 → 현재 입력 서명 해시 계산(API 8.4절) → 저장 해시와 같으면 그대로, 다르면 `sections`·`input_hash`·`built_at` 갱신과 `accepted_at`·`accepted_revision_id` NULL.
+- 확인(D-CP-02): 루트 잠금 → 요청 해시 = 저장 해시 = 현재 해시 확인 → `accepted_at` 설정, CHECKPOINT 결과 기록(같은 본문이면 기존 revision) 후 `accepted_revision_id` 연결.
+- 상태 계산: `sections IS NULL` → NOT_BUILT; 현재 해시 = `input_hash`이면 `accepted_at` 유무로 ACCEPTED/READY; 다르면 `accepted_at` 유무로 NEEDS_RECHECK/STALE.
+- 완료: 다섯 단계 모두 준비 조건(API 8.2절)과 ACCEPTED. 저장하지 않으며 입력이 바뀌면 즉시 false다. 상품 변경은 루트 잠금을 쓰지 않으므로 확인 직후 상품이 바뀌어도 다음 조회에서 NEEDS_RECHECK로 드러난다(확인 결과를 덮어쓰지 않음).
+
+### 8.9 문답 결과 버전 기록
+
+호출 트랜잭션은 이미 문답 루트 행을 잠근 상태다(API 8.9절, 문답 쓰기 직렬화). 그 안에서 `(creator_profile_id=1, result_source)` 문서 행을 `FOR UPDATE`로 잠그고(없으면 INSERT, UNIQUE 충돌이면 롤백·재시도 가능 오류) 직전 확정 revision(confirmed 포인터)의 body와 새 body를 비교한다. 같으면 기존 revision을 결과로 쓴다. 다르면 `revision_no = MAX+1`, `source_type = COMPOSED`, `composition_version`, `confirmed_at = 현재 시각`으로 INSERT하고 current·confirmed 포인터를 함께 옮긴다. 과거 revision은 바꾸지 않는다.
+
+- 출처마다 독립: BRAND_FIRST_DOCUMENT·BRAND_DOCUMENT·DESIGN_SYSTEM·CHECKPOINT_* 5개는 각각 다른 문서 행·버전 순번이다. 분류(`document_type`)가 같아도 버전을 공유하지 않는다.
+- 그룹 결과: BRAND_DOCUMENT·DESIGN_SYSTEM은 그룹 전체가 확정 상태가 되는 모든 확정(앞 항목 재확정 포함)에서 위 비교를 한다. A → B → A는 직전 확정본과만 비교하므로 v1·v2·v3이다.
+- 중복 방지: 루트 잠금이 동시 확정을 직렬화하고, 문서 행 잠금이 `MAX+1` 계산을 보호하며, `(creator_profile_id, result_source)`·`(content_document_id, revision_no)` UNIQUE가 마지막 방어선이다. 확정 요청 재전송은 항목·정리 version 검사로 거절되므로 같은 기록을 두 번 하지 않는다.
+
+결과 목록(D-RS-01)은 `result_source IS NOT NULL` 문서의 `confirmed_at IS NOT NULL` revision을 `confirmed_at, content_revision_id` 순으로 읽는다. 제작 초안은 이 목록·개수에 들어가지 않는다.
+
+### 8.10 상품 사진 업로드·교체
+
+업로드(API D-IM-02): 멱등 키 조회 → 잠금 없는 사전 상한 검사 → 형식·크기·디코딩 검사와 파일 해시 → 새 저장 키로 파일 쓰기(트랜잭션 밖) → 트랜잭션: 상품 행 `FOR UPDATE` → version 검사 → **잠금 안에서 현재 사진 행 수 < 10 확인** → `sort_order = MAX+1`, 컷 배정 → `product_image` INSERT(멱등 키·해시)·상품 version 증가·확인 상태 초기화 → 커밋. 트랜잭션이 실패하면 쓴 파일을 지운다. 같은 상품의 업로드는 상품 행 잠금으로 직렬화되므로 동시 요청도 10장을 넘지 않는다. 같은 키 재전송은 기존 행을 돌려주고, 처리 중인 같은 키는 UNIQUE 키 잠금에서 기다린 뒤 결과를 받는다(API 3.6절).
+
+교체(API D-IM-04): 새 파일 검사·쓰기(트랜잭션 밖) → 트랜잭션: 상품·사진 잠금, 두 version 검사 → 이전 파일의 `storage_key`·파일명·형식·크기·`uploaded_at`으로 `product_image_original` INSERT → 같은 행의 파일 컬럼·`file_replaced_at` 갱신, `check_*` FALSE, `review_approved_at`·`composition_requests`·`selected_request_no`·`cutout_requested_at` NULL, 사진·상품 version 증가 → 커밋. 현재 사진 수는 그대로다. 실패하면 롤백으로 이전 파일 연결·검수 상태가 남고 보관 행도 생기지 않으며, 새 파일은 지운다.
+
+파일 정리: 자동 정리 작업은 `product_image`·`product_image_original` 어느 행도 참조하지 않고 만든 지 24시간이 지난 파일(실패한 업로드·교체, 정리 중 삭제 실패가 남긴 파일)만 지운다. 24시간은 처리 중인 업로드 파일을 지우지 않기 위한 여유다. 보관 원본은 행이 참조하므로 정리 대상이 아니며 1차에는 지우지 않는다(정리 정책은 후속, API U-03).
+
+### 8.11 제작 초안
+
+최초 저장(D-WK-02): 멱등 키 조회 → 상품 존재 확인 → INSERT(`step=0`, version 0). 같은 키·같은 해시는 기존 행, 다른 해시는 409. 저장(D-WK-04): 작업 행 잠금 → version 검사 → `step`이 커지면 앞 단계 필수값 검사(상품은 FOR SHARE로 읽음) → UPDATE·version 증가. 다른 탭의 늦은 저장은 version 불일치로 거절되고 화면 입력은 탭 임시 보관에 남는다. 목록은 `created_at DESC, work_project_id DESC`.
+
 ## 9. 설계 선택과 제외 범위
 
 | 항목 | 이번 결정과 근거 |
@@ -868,14 +1236,22 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 | 근거 확인 | 사람이 입력·확인한 정보. AI 출력 자체를 검증된 사실로 자동 승인하지 않음 |
 | 펀딩 | 준비·글쓰기·체크 기능. 후원자·주문·결제·정산·재고 관리 제외 |
 | 마케팅 | 콘텐츠 준비와 수동 반응 기록. 자동 게시·크롤링·계정 연결 제외 |
-| 디자인 | 디자인 결과가 나오면 DESIGN.md에서 정의. 화면 수·배치로 DB 테이블을 나누지 않음 |
+| 디자인 | 화면 수·배치로 DB 테이블을 나누지 않음. 공방이 고른 디자인 5항목은 `choice_item`·`choice_candidate`의 데이터 |
+| 문답 상태 | 프론트 `stages` 객체를 JSON 한 덩어리로 저장하지 않음. 답·항목·후보·정리를 행으로 나눠 단위별 충돌 감지·확정 해제·이력 보존 |
+| 브랜드 기준 원본 | 7영역·5항목은 `choice_item`이 소유. `brand_guideline`·결과 문서에 원본을 복제하지 않고, 결과 문서는 확정 순간의 불변 사본(버전)만 가짐 |
+| 완료·상태 | 완료 여부·정리 상태·대표 상품·대표 사진·stale 여부는 계산값. 영속 컬럼 없음 |
+| 관리 주소 | 마지막 관리 주소·`mode`를 저장하지 않음. 완료 사용자의 루트 진입은 항상 `/work` |
+| 단계 정리·요약 | 결정적 조합으로 충분하므로 `ai_job`을 만들지 않음 |
+| 브라우저 자료 반입 | 1차 연동은 반입하지 않음(API 10장, U-01 결정). 반입용 컬럼·테이블을 만들지 않음. 이후 수동 반입 작업에서 멱등 키 컬럼으로 이전 ID 매핑이 가능함만 확인 |
+| 교체 전 사진 원본 | `product_image_original`로 추적, 1차 자동 삭제 없음, 정리 정책 후속(API U-03 결정) |
+| 결과 문서 식별 | `(creator_profile_id, result_source)` UNIQUE. `document_type`은 목록 분류. 유형만으로 유일성을 정하지 않음 |
 | 기술 버전 | React/Spring Boot/Java 버전은 환경 구축에서 확정. 기존 프로젝트 버전을 자동 복제하지 않음 |
 
 브라우저 기반 다중 익명 사용, 파일 형식 추가, 실제 판매 채널 연동 등은 현재 설계 가정을 바꾸는 요구다. 해당 기능을 추가하기 전에 ERD와 API 계약을 함께 갱신한다. 이 문서의 기본 설계 가정은 질문 대기 항목이 아니라 작업을 진행하기 위해 명시한 제안값이다.
 
 ## 10. 구현 후 검증할 시나리오
 
-아래는 이후 개발의 검증 기준이며 **이번에 실행한 테스트 결과가 아니다.** 이번 산출물에는 애플리케이션·DB가 없으므로 동작 테스트 통과 수를 보고하지 않는다.
+아래는 이후 개발의 검증 기준이며 **이번에 실행한 테스트 결과가 아니다.** ERD-25~48이 DEPTH 1차, 나머지는 후속 기능 기준이다. 이번 산출물에는 애플리케이션·DB가 없으므로 동작 테스트 통과 수를 보고하지 않는다.
 
 | ID | 검증 내용 | 기대 결과 |
 | --- | --- | --- |
@@ -903,3 +1279,27 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 | ERD-22 | 의견 0건·미분류 포함 집계 | 0 나누기 없음, 분모·미분류 명시 |
 | ERD-23 | 상품·문서 숨김 및 참조 중 물리 삭제 | 과거 결과 조회 유지, FK로 잘못된 삭제 차단 |
 | ERD-24 | 실제 MySQL에 마이그레이션 적용 | PK/FK/UNIQUE/CHECK/인덱스가 문서와 일치 |
+| ERD-25 | 초기화 두 번 실행 | 프로필·진행·답 5·항목 13·정리 5가 한 번만 생기고 기존 입력 유지 |
+| ERD-26 | 다른 항목의 후보 ID로 선택 저장 | 복합 FK 거절 |
+| ERD-27 | 후보 A 편집 → B 선택 → A 재선택 | A의 `edited_text` 유지, 각 선택에서 확정 해제 |
+| ERD-28 | 다시 생성 결과 적용 | 새 `generation_no` 3행, 이전 묶음·편집문 보존, 확정 결과 버전 유지 |
+| ERD-29 | 생성 중 선택·편집·취소 후 늦은 결과 | 후보 미저장, 작업 FAILED/SOURCE_CHANGED 또는 CANCELLED, `pending_ai_job_id` NULL |
+| ERD-30 | 같은 후보 생성 키 재전송 | `ai_job` 1행 |
+| ERD-31 | 이야기 답 수정 | DIRECTION 확정 해제, START 정리 NEEDS_RECHECK, 완료 false, 다른 입력·결과 보존 |
+| ERD-32 | 같은 본문으로 반복 확정·확인 | 결과 revision 추가 없음 |
+| ERD-33 | 같은 프로필·같은 출처의 결과 문서 두 개 생성 시도 / 같은 분류의 다른 출처 문서 | `(creator_profile_id, result_source)` UNIQUE 거절 / 둘 다 허용 |
+| ERD-34 | 사진 교체 중 DB 실패 | 새 파일 정리, 이전 파일·검수 상태 유지 |
+| ERD-35 | 같은 키로 제작 작업·상품·사진 생성 재전송 | 각 1행, 다른 요청이면 409 |
+| ERD-36 | 두 탭에서 같은 제작 작업 저장 | 한쪽만 커밋, 다른 쪽 version 충돌 |
+| ERD-37 | 제작 초안 저장 후 결과물 목록 | 결과물 수 변화 없음 |
+| ERD-38 | 출처·분류 대응이 틀린 행(예: `result_source='DESIGN_SYSTEM'`, `document_type='BRAND_DOCUMENT'`) | 행 내부 CHECK 거절 |
+| ERD-39 | 브랜드 문장 A → B → A로 그룹 확정 | BRAND_DOCUMENT revision 3개, 과거 행 불변 |
+| ERD-40 | 앞 항목만 고쳐 다시 확정(나머지 확정 상태) | 본문이 다르면 새 revision, 같으면 없음 |
+| ERD-41 | 두 트랜잭션이 같은 출처를 동시에 기록 | 루트·문서 행 잠금으로 직렬화, 같은 `revision_no` 중복 없음 |
+| ERD-42 | 다섯 단계 정리 확인 | CHECKPOINT_* 문서 5개, 각각 revision_no 1부터 |
+| ERD-43 | 생성 중 근거(이야기 답·공방명) 변경 후 결과 도착(세 목적) | 후보 미저장, 현재 묶음·선택·편집·확정 유지 |
+| ERD-44 | 실패·취소 뒤 다시 생성 | 새 접수 허용(`AI_JOB_IN_PROGRESS` 아님), 성공 시 `generation_no`가 빈 번호 없이 증가 |
+| ERD-45 | 9장 상품에 동시 업로드 2건 | `product_image` 10행, 실패 쪽 파일 삭제 |
+| ERD-46 | 10장 상품의 사진 교체 | 허용, `product_image` 10행 유지, `product_image_original` 1행 추가 |
+| ERD-47 | 교체 성공 / 교체 중 DB 실패 | 보관 행·이전 키 기록, 검수·요청안 초기화 / 보관 행 없음, 이전 파일·검수 유지, 새 파일 삭제 |
+| ERD-48 | 파일 정리 작업 실행 | 미참조·24시간 경과 파일만 삭제, 현재 사진·보관 원본 파일 유지 |
