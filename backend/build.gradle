@@ -34,5 +34,15 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform { excludeTags 'mysql' }
+}
+
+tasks.register('integrationTest', Test) {
+	description = 'Explicit isolated MySQL tests; requires TEST_DB_URL/USERNAME/PASSWORD.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'mysql' }
+	systemProperty 'spring.config.location', 'classpath:application-test.properties'
+	systemProperty 'spring.profiles.active', 'test'
 }
