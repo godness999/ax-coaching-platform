@@ -2,7 +2,6 @@ package com.axcoaching.backend.global.error;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +59,6 @@ public class ApiExceptionHandler {
                                                Map<String, String> details) {
         return ResponseEntity.status(code.status).body(new ApiError(
                 new ApiError.Error(code.name(), code.message, fields, details),
-                new ApiError.Meta("req_" + UUID.randomUUID(), false)));
+                ApiError.Meta.fresh()));
     }
 }

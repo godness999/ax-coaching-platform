@@ -1,6 +1,6 @@
 # AX Coaching Platform — ERD
 
-개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **구현 전 설계**. 예외: `creator_profile`(4.1)만 마이그레이션 `V1`·Entity·Repository를 작성했다(2026-11-23, 실제 MySQL 적용·validate 미검증). 나머지 테이블은 마이그레이션·DB 없음. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
+개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **구현 전 설계**. 예외: `creator_profile`(4.1)만 마이그레이션 `V1`·Entity·Repository·DTO를 작성했다(2026-11-23, 실제 MySQL 적용·validate 미검증). 나머지 테이블은 마이그레이션·DB 없음. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
 
 ## 1. 사용 전제와 설계 범위
 
@@ -233,7 +233,7 @@ customer_reaction은 상품을 선택 참조하며, SNS 초안 없이 외부 게
 
 소유 도메인: `profile` · 단계: **DEPTH 1차(개정)** · API: D-ON-01, D-PF-01, D-PF-02
 
-구현 상태(2026-11-23, `feat/api-profile`): `db/migration/V1__create_creator_profile.sql`, `profile/entity/CreatorProfile`, `profile/repository/CreatorProfileRepository`(PK 조회, `FOR UPDATE` 조회, 없는 행만 넣는 초기화 INSERT)를 작성했다. 실제 MySQL에서 Flyway 적용·`ddl-auto=validate`·CHECK·잠금 동작은 아직 검증하지 않았다(격리 DB 테스트 작성, 미실행). 초기화 실행·조회·저장(D-PF-01·02)은 미구현이다. `region_code` CHECK는 이 표의 A~Z이고, API 허용 목록(현재 지도 타일 A~Q)은 서비스 검사로 둔다.
+구현 상태(2026-11-23, `feat/api-profile`): `db/migration/V1__create_creator_profile.sql`, `profile/entity/CreatorProfile`, `profile/repository/CreatorProfileRepository`(PK 조회, `FOR UPDATE` 조회, 없는 행만 넣는 초기화 INSERT), `profile/dto`(요청·응답 DTO)를 작성했다. 실제 MySQL에서 Flyway 적용·`ddl-auto=validate`·CHECK·잠금 동작은 아직 검증하지 않았다(격리 DB 테스트 작성, 미실행). 초기화 실행·조회·저장(D-PF-01·02)은 미구현이다. `region_code` CHECK는 이 표의 A~Z이고, API 허용 목록(현재 지도 타일 A~Q)은 서비스 검사로 둔다.
 
 회원 계정이 아닌 창작자·공방의 기본 정보 한 건. 문답 ‘작가님 소개’의 원본이다.
 
