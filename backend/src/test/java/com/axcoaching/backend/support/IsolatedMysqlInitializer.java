@@ -9,14 +9,14 @@ import org.springframework.core.env.MapPropertySource;
 
 /** Runs before datasource/Flyway/JPA construction. No schema creation, deletion, or data reset. */
 public final class IsolatedMysqlInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-    public static final String SCHEMA = "ax_coaching_test";
+    public static final String SCHEMA = "ax_coaching_isolated_test";
 
     public static void validateTarget(String url, String username, String password) {
         // No alternate hosts, URL parameters, credentials in URL, or alternate catalogs.
         if (url == null || !url.matches("jdbc:mysql://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}/" + SCHEMA)
                 || username == null || !username.matches("[a-zA-Z0-9_]+_test")
                 || password == null || password.isBlank()) {
-            throw new IllegalStateException("Explicit local ax_coaching_test database and dedicated *_test credentials required");
+            throw new IllegalStateException("Explicit local ax_coaching_isolated_test database and dedicated *_test credentials required");
         }
     }
 

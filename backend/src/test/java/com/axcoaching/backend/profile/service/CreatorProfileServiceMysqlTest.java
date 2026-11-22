@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Service against the isolated {@code ax_coaching_test} schema (run with {@code integrationTest}).
+ * Service against the isolated {@code ax_coaching_isolated_test} schema (run with {@code integrationTest}).
  * Each test resets the single row by DELETE + {@link CreatorProfileService#ensureInitialRow()};
  * allowed only in the dedicated test schema (see CreatorProfileRepositoryMysqlTest).
  */

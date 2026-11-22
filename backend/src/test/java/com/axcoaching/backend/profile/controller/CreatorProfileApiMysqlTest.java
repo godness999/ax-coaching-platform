@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Full stack (servlet filter → controller → service → MySQL) against the isolated
- * {@code ax_coaching_test} schema; run with {@code integrationTest}. Resets the single row by
+ * {@code ax_coaching_isolated_test} schema; run with {@code integrationTest}. Resets the single row by
  * DELETE + the real startup initializer (dedicated test schema only).
  */
 @SpringBootTest

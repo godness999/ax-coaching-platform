@@ -3,6 +3,7 @@ package com.axcoaching.backend.profile.repository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.profile.entity.CreatorProfileContent;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * Repository-level checks against the isolated {@code ax_coaching_test} schema only
+ * Repository-level checks against the isolated {@code ax_coaching_isolated_test} schema only
  * ({@link IsolatedMysqlInitializer} refuses any other target). Run with {@code integrationTest}.
  *
  * <p>Each test resets the single profile row by DELETE + initializer INSERT. This is allowed only
@@ -113,8 +114,14 @@ class CreatorProfileRepositoryMysqlTest {
                 "UPDATE creator_profile SET version = -1",
                 "INSERT INTO creator_profile (creator_profile_id, version, created_at, updated_at) "
                         + "VALUES (2, 0, '2026-11-23 00:00:00', '2026-11-23 00:00:00')"}) {
-            assertThatThrownBy(() -> jdbc.update(sql)).as(sql).isInstanceOf(DataIntegrityViolationException.class);
+            // MySQL 3819 = "Check constraint ... is violated". Plain JdbcTemplate leaves 3819
+            // uncategorized; the JPA path translates it to DataIntegrityViolationException (service test).
+            var thrown = catchThrowable(() -> jdbc.update(sql));
+            assertThat(thrown).as(sql).isInstanceOf(DataAccessException.class);
+            assertThat(((DataAccessException) thrown).getMostSpecificCause()).as(sql)
+                    .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getErrorCode()).isEqualTo(3819));
         }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM creator_profile", Integer.class)).isEqualTo(1);
         // DB range is A~Z (ERD 4.1); the narrower A~Q allow-list is a service rule.
         assertThat(jdbc.update("UPDATE creator_profile SET region_code = 'Z', activity_years = 99")).isEqualTo(1);
         assertThat(jdbc.update("UPDATE creator_profile SET region_code = NULL, activity_years = NULL")).isEqualTo(1);
