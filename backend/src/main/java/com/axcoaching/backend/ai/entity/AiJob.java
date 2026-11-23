@@ -37,6 +37,8 @@ import org.hibernate.type.SqlTypes;
         @UniqueConstraint(name = "uq_ai_job_idempotency_key", columnNames = "idempotency_key"))
 public class AiJob {
     public static final int MAX_ERROR_MESSAGE_LENGTH = 500;
+    /** API 4.1: the in-server template provider (no external call, no billing); explicitly configured. */
+    public static final String MOCK_PROVIDER = "mock";
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9_-]{16,64}");
     private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
 
@@ -257,6 +259,9 @@ public class AiJob {
     public boolean isTerminal() { return status.terminal(); }
 
     public boolean isCancelRequested() { return cancelRequestedAt != null; }
+
+    /** API 7.1 {@code AiJob.simulated}: produced by the mock provider, shown as '모의 생성'. */
+    public boolean isSimulated() { return MOCK_PROVIDER.equals(provider); }
 
     private void requireStatus(AiJobStatus expected, String action) {
         if (status != expected) {
