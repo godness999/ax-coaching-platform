@@ -11,6 +11,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -20,10 +22,10 @@ import org.hibernate.type.SqlTypes;
  * No version: progress uses last-write-wins and is not a completion flag.
  * The unique profile FK enforces one progress row per profile, without a reverse association.
  *
- * <p>Mapping only at this stage. Startup initialization must add only missing rows; APIs must
- * never create them. Later writes must lock this row before profile/story/choice rows, including
- * existing profile writes. Path/query validation, monotonic intro confirmation and no-op timestamp
- * handling belong to the subsequent DTO/service integration, not automatic lifecycle callbacks.
+ * <p>Startup initialization adds only the missing row; APIs never create it. Every onboarding write
+ * locks this row before profile/story/choice rows (API 8.9). Path/query format is validated by the
+ * DTO; {@link #recordProgress} applies the merge, the monotonic intro flag and no-op handling
+ * explicitly (no lifecycle callbacks).
  */
 @Entity
 @Table(name = "onboarding_progress", uniqueConstraints =
@@ -73,7 +75,41 @@ public class OnboardingProgress {
     private Instant updatedAt;
 
     protected OnboardingProgress() {
-        // JPA only; initialization is implemented in a later repository/service stage.
+        // JPA only; the row is inserted by server-start initialization (repository native insert).
+    }
+
+    /**
+     * D-ON-02 merge. {@code null} arguments keep the stored value (the API cannot clear a path or
+     * position). The intro confirmation only moves FALSE → TRUE (ERD 4.22).
+     * {@code positionUpdatedAt} changes only when the path or a position changed; {@code updatedAt}
+     * on any change. Nothing is touched for a no-op.
+     *
+     * @return false for a no-op
+     */
+    public boolean recordProgress(String nextPath, String nextAbout, String nextStart, String nextBrand,
+                                  String nextDesign, boolean markBrandIntroSeen, Instant changedAt) {
+        String path = nextPath == null ? lastQuestionPath : nextPath;
+        String about = nextAbout == null ? aboutPosition : nextAbout;
+        String start = nextStart == null ? startPosition : nextStart;
+        String brand = nextBrand == null ? brandPosition : nextBrand;
+        String design = nextDesign == null ? designPosition : nextDesign;
+        boolean positionChanged = !Objects.equals(path, lastQuestionPath) || !Objects.equals(about, aboutPosition)
+                || !Objects.equals(start, startPosition) || !Objects.equals(brand, brandPosition)
+                || !Objects.equals(design, designPosition);
+        boolean introChanged = markBrandIntroSeen && !brandIntroSeen;
+        if (!positionChanged && !introChanged) return false;
+        Instant stamp = Objects.requireNonNull(changedAt, "changedAt").truncatedTo(ChronoUnit.MICROS);
+        if (positionChanged) {
+            lastQuestionPath = path;
+            aboutPosition = about;
+            startPosition = start;
+            brandPosition = brand;
+            designPosition = design;
+            positionUpdatedAt = stamp;
+        }
+        if (introChanged) brandIntroSeen = true;
+        updatedAt = stamp;
+        return true;
     }
 
     public Long getOnboardingProgressId() { return onboardingProgressId; }

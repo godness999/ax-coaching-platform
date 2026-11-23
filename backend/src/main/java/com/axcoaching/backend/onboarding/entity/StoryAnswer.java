@@ -16,13 +16,16 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
  * ERD 4.23, Flyway V2: one persistent answer per question, initialized at server startup.
- * Mapping only: no API, initial-row insertion or cross-entity mutation is implemented here.
+ * State changes only through the explicit methods below; no initial-row insertion or cross-entity
+ * mutation is implemented here.
  *
  * <p>Skipping must preserve answer/detail/summary text. Later services must check expectedVersion
  * before no-op detection and atomically invalidate DIRECTION on answer/detail/skipped changes.
@@ -93,6 +96,49 @@ public class StoryAnswer {
 
     protected StoryAnswer() {
         // JPA only; startup initialization must preserve all existing rows and input.
+    }
+
+    /**
+     * D-ST-01: replaces answer/detail/skipped with the already merged, validated state. Skipping never
+     * clears text, and summary/followup are kept (summaryCurrent is derived). The caller must compare
+     * expectedVersion before this call and release the DIRECTION approval when this returns true.
+     *
+     * @return false for a no-op (nothing written; version and updatedAt unchanged)
+     */
+    public boolean changeAnswer(String nextAnswer, String nextDetail, boolean nextSkipped, Instant changedAt) {
+        if (Objects.equals(nextAnswer, answerText) && Objects.equals(nextDetail, detailText)
+                && nextSkipped == skipped) {
+            return false;
+        }
+        answerText = nextAnswer;
+        detailText = nextDetail;
+        skipped = nextSkipped;
+        updatedAt = stamp(changedAt);
+        return true;
+    }
+
+    /** D-ST-02: records a deterministic summary; the same text is a no-op (summarizedAt kept). */
+    public boolean recordSummary(String summary, Instant changedAt) {
+        Objects.requireNonNull(summary, "summary");
+        if (summary.equals(summaryText)) return false;
+        Instant stamp = stamp(changedAt);
+        summaryText = summary;
+        summarizedAt = stamp;
+        updatedAt = stamp;
+        return true;
+    }
+
+    /** D-ST-03: records the fixed followup question; the same text is a no-op. */
+    public boolean recordFollowup(String followup, Instant changedAt) {
+        Objects.requireNonNull(followup, "followup");
+        if (followup.equals(followupText)) return false;
+        followupText = followup;
+        updatedAt = stamp(changedAt);
+        return true;
+    }
+
+    private static Instant stamp(Instant instant) {
+        return Objects.requireNonNull(instant, "changedAt").truncatedTo(ChronoUnit.MICROS);
     }
 
     public Long getStoryAnswerId() { return storyAnswerId; }

@@ -1,11 +1,15 @@
 package com.axcoaching.backend.onboarding.repository;
 
 import com.axcoaching.backend.onboarding.entity.StoryQuestionKey;
+import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import com.axcoaching.backend.support.IsolatedRows;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +21,11 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
-/** Isolated MySQL only. Never deletes existing fixtures; refuses occupied onboarding tables. */
+/**
+ * Isolated MySQL only. Server-start initialization fills the onboarding tables, so each test first
+ * clears onboarding rows of the isolated schema (never creator_profile) and the real initializer
+ * restores them afterwards.
+ */
 @SpringBootTest
 @Tag("mysql")
 @ContextConfiguration(initializers = IsolatedMysqlInitializer.class)
@@ -27,6 +35,16 @@ class OnboardingRepositoryMysqlTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired EntityManagerFactory emf;
+    @Autowired OnboardingInitializer initializer;
+
+    @BeforeEach void clearOnboardingRows() {
+        IsolatedRows.deleteOnboarding(jdbc);
+    }
+
+    @AfterEach void restoreStartupRows() {
+        IsolatedRows.deleteOnboarding(jdbc);
+        initializer.afterSingletonsInstantiated();
+    }
 
     private void requireEmpty() {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_progress", Integer.class)).isZero();

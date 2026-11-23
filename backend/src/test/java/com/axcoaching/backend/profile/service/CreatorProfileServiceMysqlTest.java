@@ -7,6 +7,7 @@ import com.axcoaching.backend.profile.dto.CreatorProfileResponse;
 import com.axcoaching.backend.profile.dto.ProfilePatchCommand;
 import com.axcoaching.backend.profile.dto.ProfilePatchRequest;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import com.axcoaching.backend.support.IsolatedRows;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -39,7 +40,7 @@ class CreatorProfileServiceMysqlTest {
     @Autowired JsonMapper mapper;
 
     @BeforeEach void reset() {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         service.ensureInitialRow();
     }
 
@@ -63,7 +64,7 @@ class CreatorProfileServiceMysqlTest {
     }
 
     @Test void missingRowIs503ForReadAndWriteAndNothingIsCreated() {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         assertThat(apiError(service::get).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(apiError(() -> service.update(command("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}")))
                 .code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
