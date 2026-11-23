@@ -1,5 +1,7 @@
--- Unversioned draft outside Flyway's resource path. Requires the product table.
--- Assign a version only after the existing product and onboarding migrations are reconciled.
+-- ERD 4.4 product_image and 4.28 product_image_original (DEPTH 1st connection, D-IM-02~08).
+-- Requires V3 product. product_image is created first because product_image_original references it.
+-- The two selected_request_no CHECKs of ERD 4.4 are combined into ck_product_image_selection
+-- (same condition); ck_product_image_review_flags keeps the BOOLEAN (TINYINT) columns to 0/1.
 CREATE TABLE product_image (
     product_image_id         BIGINT       NOT NULL AUTO_INCREMENT,
     product_id               BIGINT       NOT NULL,

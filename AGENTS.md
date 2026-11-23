@@ -60,7 +60,7 @@
 - 제작 작업 초안은 문답 v2·사진 DB와 분리한 IndexedDB `ax-coaching-platform-depth-work`(저장소 `records`, 키 `drafts`, 값 `{ version: 1, works: [] }`)에 시연용으로 저장한다. 초안은 AI가 쓴 글이 아니라 작가가 입력한 준비 정보이며, 레코드는 `id`(`work-` + UUID)·`type`·`title`·`productId`(문답 상품 ID 참조만, 상품 스냅샷·사진 Blob·base64 없음)·`context`·`concept`·`status: 'draft'`·`step`(재개 위치 0~3)·`revision`·`createdAt`·`updatedAt`(UTC ISO, 화면은 Asia/Seoul)이다. 모든 쓰기(최초 저장·수정 저장·기록 보관 후 재시작·이관)는 readwrite 트랜잭션 하나에서 읽기 → revision 비교 → 쓰기를 하며, 브라우저가 탭 사이의 같은 저장소 readwrite 트랜잭션을 차례로 실행하므로 동시 저장에서도 다른 작업·새 작업이 사라지지 않고 같은 작업은 늦은 쪽이 충돌로 멈춘다. 저장 완료는 커밋 후에만 표시하고, BroadcastChannel로 다른 탭에 다시 읽기를 알린다. 이전 단계의 localStorage `ax-coaching-platform:depth:work-drafts` v1 기록은 IndexedDB 기록이 없을 때 한 번 옮기고 원문은 지우지 않는다. 새 작업 화면을 열기만 해서는 저장하지 않고 ‘이 작업 시작하기’에서 최초 저장한다. 같은 선택의 재시도는 같은 요청(같은 ID·생성 시각)을 보내 기존 작업을 돌려받고, 같은 ID에 다른 내용이 있으면 성공으로 표시하지 않고 새 ID로 다시 만든다. 이후 ‘다음으로’(원본 단계 검증)·‘이전으로’·‘지금 저장하기’·‘저장하고 나가기’에서 같은 ID로 수정 저장하며, 임시 저장에는 필수값을 강제하지 않는다. 쓰기 실패 시 입력과 기존 저장본을 유지하고 재시도를 안내한다. 손상·구조 오류·미래 버전(이전 localStorage 기록 포함)은 빈 목록으로 보지 않고 쓰기를 막으며, 사용자가 요청할 때만 원문을 `:unreadable-<시각>` 접미사 키에 보관한 뒤 새로 시작한다. DB를 열 수 없으면(사용 중 연결 끊김 포함) 빈 목록 대신 저장소 오류로 안내하고 생성·수정·이관을 하지 않으며, 열린 편집 화면은 입력과 임시 보관을 유지한다. 원인이 해소되면 ‘다시 저장하기’ 또는 새로고침으로 이어간다. 초안은 확정 결과물 수(`results`)에 넣지 않는다. 이 모델은 브라우저 시연용이며 서버 계약(API.md·ERD.md)이 아니다.
 - 저장하지 않은 입력은 작업마다 이 탭의 sessionStorage(`ax-coaching-platform:depth:work-draft-recovery:<작업 ID>`)에 입력할 때마다 임시 보관한다. 브라우저 뒤로·앞으로, 다른 작업 열기, 새로고침 뒤 다시 열면 같은 저장본(revision)에서 시작한 입력만 다시 채우고 ‘아직 저장하지 않았어요’로 표시한다. 그 뒤 저장본이 바뀌었으면 자동으로 채우지 않고 ‘이전 입력’으로 보여 바꾸기·버리기를 고르게 한다. 저장 성공, ‘복구한 입력 버리기’, ‘저장하지 않고 나가기’ 뒤에 정리하고, 보관 실패와 읽을 수 없는 보관 입력(지우기 전에는 덮어쓰지 않음)은 화면에 알린다. 탭마다 따로 보관해 다른 탭과 섞이지 않으며 탭을 닫으면 사라진다. 미저장 상태의 ‘나중에 이어하기’·‘목록으로’는 이탈 대화상자를, 새로고침·창 닫기는 `beforeunload` 확인을 띄운다. 다른 탭의 저장 뒤 ‘최신 저장본 불러오기’를 누르면 화면에서 고친 내용을 이전 입력으로 남긴다.
 
-백엔드는 초기 애플리케이션과 contextLoads 테스트이며 현재 resources에 마이그레이션 파일은 없다. H2·격리 test 프로필·테스트 DB 안전 검사가 이미 있다고 가정하지 않는다. MySQL 실제 버전은 DB 작업 시 확인하고 ERD의 8.4 제안만 보고 자동 업그레이드하지 않는다.
+백엔드 API 구현 현황은 `backend/API.md` 머리말을 따른다. 스키마는 `db/migration`의 Flyway V1~V5(`creator_profile`, `onboarding_progress`·`story_answer`, `product`, `ai_job`·`choice_item`·`choice_candidate`, `product_image`·`product_image_original`)다. DB 없는 테스트는 `test`(`mysql` 태그 제외), DB 테스트는 `integrationTest`(`application-isolated.properties`, `IsolatedMysqlInitializer`가 로컬 `ax_coaching_isolated_test`와 `*_test` 계정만 허용, 행 정리는 `IsolatedRows`)로 실행한다. H2는 없다. MySQL 실제 버전은 DB 작업 시 확인하고 ERD의 8.4 제안만 보고 자동 업그레이드하지 않는다.
 
 디자인 적용에는 JavaScript·React·Vite·BrowserRouter·CSS Modules와 기존 공통 스타일, Java·Spring Boot·Gradle·JPA·MySQL을 유지한다. 잠금 기준 React/React DOM 19.3.1, Vite 8.3.5, react-router-dom 7.18.5다. 이 개편을 위해 의존성을 변경하거나 TypeScript로 전환하지 않는다. 룸메이트 프로젝트의 Spring Security·JWT·SMTP·WebSocket·Jsoup·FullCalendar·패키지명은 복사하지 않는다. 기능에 필요한 의존성만 추가하고 잠금 파일도 함께 관리한다.
 
@@ -151,12 +151,12 @@
 
 ## 9. 검증과 완료 보고
 
-현재 contextLoads는 격리 DB가 보장되지 않는다. test 프로필을 이름만 지정해 안전하다고 주장하지 않는다. DB를 쓰는 테스트는 별도 설정·격리 스키마·초기화 범위를 먼저 마련한 뒤 실행한다. H2는 현재 설치되지 않았으며 도입하더라도 MySQL FK/CHECK/잠금 검증을 대체하지 않는다. Docker/Testcontainers를 필수로 강제하지 않는다.
+contextLoads와 DB 테스트는 `mysql` 태그로 `integrationTest`에서만 격리 스키마에 실행한다. 프로필 이름만 지정해 안전하다고 주장하지 않는다. 새 DB 테스트는 이 격리 설정과 `IsolatedRows` 정리 범위를 재사용하고, 새 테이블은 FK 순서대로 정리 대상에 더한다. H2는 현재 설치되지 않았으며 도입하더라도 MySQL FK/CHECK/잠금 검증을 대체하지 않는다. Docker/Testcontainers를 필수로 강제하지 않는다.
 
 | 작업 | 확인 명령 및 조건 |
 | --- | --- |
 | 백엔드 컴파일·패키징 | backend에서 `./gradlew.bat compileJava bootJar` (PowerShell), `./gradlew compileJava bootJar` (bash) |
-| 백엔드 테스트 | 격리 설정 확인 후 backend에서 `./gradlew.bat test` / `./gradlew test` |
+| 백엔드 테스트 | backend에서 DB 없는 `./gradlew.bat test` / `./gradlew test`; 격리 MySQL은 `TEST_DB_URL`·`TEST_DB_USERNAME`·`TEST_DB_PASSWORD` 확인 후 `./gradlew.bat integrationTest` / `./gradlew integrationTest` |
 | 프론트 | frontend에서 `npm run lint`, `npm run build` |
 | 프론트 기능 | 구성된 테스트가 있으면 관련 테스트; 현재 npm test 스크립트는 없음 |
 | 로컬 수동 확인 | 필요한 경우 `npm run dev`, backend의 `./gradlew.bat bootRun`; DB 대상과 마이그레이션 확인 후 |

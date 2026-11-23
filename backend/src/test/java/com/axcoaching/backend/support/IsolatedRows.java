@@ -32,9 +32,23 @@ public final class IsolatedRows {
         jdbc.update("DELETE FROM ai_job WHERE purpose IN ('ONBOARDING_DIRECTION', 'BRAND_LAYER', 'DESIGN_ITEM')");
     }
 
+    /**
+     * Products and their photo rows (Flyway V3, V5), children first: replaced originals, current photos,
+     * product-purpose AI jobs (ai_job.product_id), then products. Files under the image storage root are
+     * not touched; tests that write files clean their own storage directory.
+     */
+    public static void deleteProducts(JdbcTemplate jdbc) {
+        requireIsolatedSchema(jdbc);
+        jdbc.update("DELETE FROM product_image_original");
+        jdbc.update("DELETE FROM product_image");
+        jdbc.update("DELETE FROM ai_job WHERE product_id IS NOT NULL");
+        jdbc.update("DELETE FROM product");
+    }
+
     /** Every row of the current tables, in FK order. */
     public static void deleteAll(JdbcTemplate jdbc) {
         deleteOnboarding(jdbc);
+        deleteProducts(jdbc);
         jdbc.update("DELETE FROM creator_profile");
     }
 
