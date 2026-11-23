@@ -26,6 +26,19 @@ public interface ProductRepository extends Repository<Product, Long> {
     Optional<Product> findByIdAndCreatorProfileIdForUpdate(
             @Param("productId") Long productId, @Param("creatorProfileId") Long creatorProfileId);
 
+    /**
+     * Shared lock (MySQL {@code FOR SHARE}) for readers that must not see the product change before they
+     * commit, without blocking each other: D-WK-04 reads the selected product after locking its work row
+     * (lock order work_project → product, ERD 8.11). Product writers ({@code FOR UPDATE}) wait for it.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            select p from Product p
+            where p.productId = :productId and p.creatorProfile.creatorProfileId = :creatorProfileId
+            """)
+    Optional<Product> findByIdAndCreatorProfileIdForShare(
+            @Param("productId") Long productId, @Param("creatorProfileId") Long creatorProfileId);
+
     /** Inserts a new draft in the caller's creation transaction. */
     <S extends Product> S saveAndFlush(S draft);
 
