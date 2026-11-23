@@ -12,5 +12,7 @@ public record ApiError(Error error, Meta meta) {
     public record Meta(String requestId, boolean replayed) {
         /** New request ID; {@code replayed} is true only for idempotent replays (API 3.6). */
         public static Meta fresh() { return new Meta("req_" + UUID.randomUUID(), false); }
+        /** New request ID for a same-key, same-hash replay of an already committed creation (API 3.6). */
+        public static Meta replay() { return new Meta("req_" + UUID.randomUUID(), true); }
     }
 }

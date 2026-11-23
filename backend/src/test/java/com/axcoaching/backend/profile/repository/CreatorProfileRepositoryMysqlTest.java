@@ -3,6 +3,7 @@ package com.axcoaching.backend.profile.repository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.profile.entity.CreatorProfileContent;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import com.axcoaching.backend.support.IsolatedRows;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -29,8 +30,8 @@ import static org.assertj.core.api.Assertions.*;
  * ({@link IsolatedMysqlInitializer} refuses any other target). Run with {@code integrationTest}.
  *
  * <p>Each test resets the single profile row by DELETE + initializer INSERT. This is allowed only
- * because the schema is the dedicated test schema; once later units add child rows with
- * RESTRICT FKs to creator_profile, this reset must be redesigned.
+ * because the schema is the dedicated test schema. Onboarding rows (created at startup) reference
+ * creator_profile with RESTRICT FKs, so {@link IsolatedRows#deleteAll} removes them first.
  */
 @SpringBootTest
 @Tag("mysql")
@@ -45,7 +46,7 @@ class CreatorProfileRepositoryMysqlTest {
     @Autowired TransactionTemplate tx;
 
     @BeforeEach void resetSingletonRow() {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         tx.executeWithoutResult(status -> repository.insertInitialRowIfAbsent(T0));
     }
 
@@ -76,7 +77,7 @@ class CreatorProfileRepositoryMysqlTest {
     }
 
     @Test void missingRowIsEmptyAndReadsNeverCreateIt() {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         assertThat(repository.findById(CreatorProfile.SINGLETON_ID)).isEmpty();
         Optional<CreatorProfile> locked =
                 tx.execute(status -> repository.findByIdForUpdate(CreatorProfile.SINGLETON_ID));

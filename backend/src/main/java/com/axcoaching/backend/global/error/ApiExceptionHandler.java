@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -28,9 +29,16 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    /** API 3.4: 429 AI_RATE_LIMITED also carries {@code Retry-After} (seconds) from {@code details.retryAfterSeconds}. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> business(ApiException exception) {
-        return response(exception.code(), exception.fieldErrors(), exception.details());
+        ResponseEntity<ApiError> response = response(exception.code(), exception.fieldErrors(), exception.details());
+        String retryAfter = exception.details().get("retryAfterSeconds");
+        if (exception.code() == ErrorCode.AI_RATE_LIMITED && retryAfter != null && retryAfter.matches("[1-9][0-9]{0,8}")) {
+            return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())
+                    .header(HttpHeaders.RETRY_AFTER, retryAfter).body(response.getBody());
+        }
+        return response;
     }
 
     /** Unreadable JSON is 400, except a body over the 1 MiB limit (API 3.2), which is 413. */
