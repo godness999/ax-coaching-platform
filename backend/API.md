@@ -1,13 +1,13 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **구현 전 계약**. 예외: D-PF-01·02만 서버에 연결했다(2026-11-23 `feat/api-profile`, DB 없는 HTTP 계약 테스트와 로컬 격리 MySQL 8.0.44 통합 테스트 통과). 나머지 27개는 미구현이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
+개정: 2026-11-22 · 상태: **1차 연결 구현 중**(계약 내용은 아래 그대로). 2026-11-24 기준 라우트가 등록된 A부 API는 23개다: D-PF-01·02, D-ON-02, D-ST-02·03, D-CH-02~04, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04(`feat/api-work-projects`, 격리 MySQL 검증, develop 병합 전). 나머지 6개(D-ON-01, D-ST-01, D-CH-05, D-CP-01·02, D-RS-01)는 미구현이며 404다(D-ST-01은 DIRECTION 확정 해제 통합과 함께 등록). 스키마는 `db/migration`의 Flyway V1~V6다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
 
 ## 0. 문서 구성과 기준
 
 | 구분 | 내용 |
 | --- | --- |
 | 기준 코드 | `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a`(2026-11-22 fetch, PR #12 병합). 작업 브랜치 `docs/align-depth-api-erd`의 HEAD와 같다. |
-| 조사 방법 | 위 커밋의 `frontend/src` 소스를 정적으로 추적했다. 앱·백엔드·DB·AI를 실행하지 않았다. 백엔드는 `BackendApplication.java`와 빈 `db/migration`뿐이며 업무 컨트롤러가 없다. |
+| 조사 방법 | 위 커밋의 `frontend/src` 소스를 정적으로 추적했다. 앱·백엔드·DB·AI를 실행하지 않았다. 당시 백엔드는 `BackendApplication.java`와 빈 `db/migration`뿐이며 업무 컨트롤러가 없었다(현재 구현 현황은 머리말). |
 | A부(0~10장) | **DEPTH 1차 연결 계약.** 현재 React가 브라우저에 저장하며 실제로 동작하는 기능과 모의 생성 기능을 서버로 옮기기 위한 계약이다. |
 | B부(B1~B12장) | **후속 계약.** 2026-11-03 작성한 상품 소개글·진단·검토·펀딩·SNS·고객 반응 계약을 보존한다. A부와 겹치는 프로필·상품·사진·AI 계약은 A부로 대체했고 해당 위치에 표시했다. A부와 즉시 호환되지 않는 부분은 B1절에 표시했다. |
 | 저장 구조 | [ERD.md](ERD.md). 화면 기준은 [frontend/DESIGN.md](../frontend/DESIGN.md). |
@@ -618,13 +618,14 @@ Content-Type: image/jpeg
 
 - 요청: `page`(기본 0), `size`(기본 100, 1~100). 정렬 고정: `createdAt DESC, workProjectId DESC`(현재 `sortWorkDrafts`: 만든 순서의 역순).
 - 응답 200 `Page<WorkProject>`. 기록 없음은 200 `items: []`. 오류는 빈 목록으로 보내지 않는다(3.3절). 테이블: `work_project`, `product`(존재 확인).
+- query 오류(구현 시 보완): 정수 형식이 아닌 값(`01`·`+1`·`1.0`·빈 값), `page`·`size` 밖의 파라미터(`sort` 등), 같은 파라미터 반복은 400 `INVALID_REQUEST`, 정수의 범위 밖은 422 `VALIDATION_FAILED`(`fieldErrors`). 프로필 행이 없으면 빈 목록이 아니라 503 `INITIALIZATION_REQUIRED`.
 
 #### D-WK-02. 제작 작업 최초 저장
 
 `POST /api/work-projects` · 1차 · `Idempotency-Key` 필수
 
 - 요청 `WorkCreate {workType!, productId?, title?}`. 프론트는 현재처럼 대표 상품과 ‘상품명(없으면 공방명) + 유형’ 이름을 미리 정해 보낸다.
-- 검증: `productId`가 있으면 존재해야 한다(없으면 422 `VALIDATION_FAILED`). 숨김 상품은 422.
+- 검증: `productId`가 있으면 존재해야 한다(없으면 422 `VALIDATION_FAILED`). 숨김 상품은 422. 상품은 `FOR SHARE`로 읽어 존재·숨김 확인부터 INSERT 커밋까지 공유 잠금을 유지한다(동시 상품 수정은 이 커밋을 기다리고, 이미 진행 중인 상품 수정이 있으면 생성이 그 커밋 뒤의 상태로 판정한다).
 - 처리: `status=DRAFT`, `step=0`, `context`·`concept`=null, version 0. 같은 키·같은 요청은 기존 작업 200(`replayed=true`), 같은 키·다른 요청은 409(프론트는 새 키로 재시도).
 - 응답 201 `WorkProject`, `Location: /api/work-projects/{id}`. 테이블: `work_project`.
 
@@ -648,6 +649,13 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 
 - 요청 `WorkPatch {expectedVersion!, title?, productId?, context?, concept?, step?}`. `step`은 0~3(이번 단계에서 연결한 단계).
 - 단계 검사: 요청 `step`이 저장된 `step`보다 크면(‘다음으로’) 병합 후 상태로 그 앞 단계를 모두 검사한다 — 0단계: 상품 선택 및 그 상품의 소재·양수 가격(422 `PRODUCT_NOT_READY`), 1단계: 제목, 2단계: 전하고 싶은 이야기(422 `WORK_STEP_INCOMPLETE`, `fieldErrors`). 같거나 작은 `step`(‘지금 저장하기’·‘저장하고 나가기’·‘이전으로’)은 필수값을 검사하지 않는다(현재 임시 저장 규칙과 같음).
+- 상품 참조(구현 시 보완, 확정): 요청 본문의 `productId` 키 유무로 구분한다(기존 ID와 같은지 다른지로 구분하지 않는다).
+  - **명시적 지정**(`"productId": "12"`): 기존 ID와 같아도 D-WK-02와 같이 존재·비숨김을 검사한다. 숨김·없는 상품은 422 `VALIDATION_FAILED`(`fieldErrors[].field=productId`)이며 함께 보낸 값도 저장하지 않는다.
+  - **생략**: 저장된 연결을 그대로 둔다. 연결 뒤 숨겨진 상품도 유지하고(`productAvailable=false`) 임시 저장(같은·이전 단계)은 허용한다.
+  - **`null`**: 연결을 해제한다(단계 상승이 없으면 상품 검사 없음).
+  - **단계 상승**: 병합 결과의 상품으로 0단계를 검사한다. 상품 없음·숨김·소재 없음·가격 0 이하는 422 `PRODUCT_NOT_READY`(생략으로 유지한 숨김 상품 포함).
+  - 상품은 `FOR SHARE`로 읽고(잠금 순서 `work_project` → `product`) 커밋까지 유지한다.
+- 단계 검사는 `PRODUCT_NOT_READY`를 먼저 보내고, 그다음 누락 필드를 모아 `WORK_STEP_INCOMPLETE`로 보낸다. 거절된 요청은 함께 보낸 값도 저장하지 않는다(트랜잭션 롤백).
 - 처리: 실제로 바뀌면 version 증가·`updatedAt` 갱신. 같은 상태는 no-op(버전 검사 후). 409 `VERSION_CONFLICT`면 프론트는 입력을 유지하고 ‘다른 탭에서 이 작업이 저장됐어요’와 ‘최신 저장본 불러오기’를 보인다.
 - 응답 200 `WorkProject`. 트랜잭션: `work_project` 잠금 → 상품 읽기 → UPDATE. 테이블: `work_project`, `product`.
 
@@ -939,7 +947,7 @@ U-01~U-05는 결정되어 위 계약에 반영했다. U-06·U-07은 확정 계�
 ## 13. 문서 적용 정보
 
 - 기준: `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a`. 이 커밋의 프론트 소스를 정적으로 추적했다.
-- A부 엔드포인트 29개(모두 1차). 2026-11-22 보완에서 D-PF-01을 더했다. 2026-11-23 기준 D-PF-01·02만 구현(로컬 격리 MySQL 검증), 나머지 27개는 구현 전.
+- A부 엔드포인트 29개(모두 1차). 2026-11-22 보완에서 D-PF-01을 더했다. 2026-11-24 기준 23개 라우트 구현, 6개 구현 전(목록은 머리말).
 - B부: 기존 71개 중 A부와 경로가 같은 7개(EP-PF-01, EP-PF-02, EP-PD-02, EP-PD-04, EP-IM-02, EP-IM-03, EP-AI-01)는 A부 계약으로 대체했다. EP-PD-01, EP-PD-03, EP-IM-01은 1차에 구현하지 않으며(D-ON-01이 같은 자료를 반환) 후속에서 필요하면 A부 DTO로 구현한다. 나머지 61개는 후속 계약으로 보존했으며 A부와 즉시 호환되지 않는 부분은 B1절 영향표에 표시했다.
 - 저장 구조는 ERD의 1차 13개 테이블(2026-11-22 보완에서 `product_image_original` 추가)이다.
 - 이번 개정에서 서버·DB·브라우저·AI를 실행하지 않았다. 9장은 문서 검토이며 테스트 결과가 아니다.

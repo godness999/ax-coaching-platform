@@ -272,7 +272,8 @@ class ChoiceFlowMysqlTest {
 
     @Test void recoveryExpiresOldPendingJobsAndReleasesTheItem() {
         long id = Long.parseLong(accept(ChoiceItemKey.DIRECTION, "flow-recover-key-001").aiJobId());
-        jdbc.update("UPDATE ai_job SET created_at = NOW(6) - INTERVAL 10 MINUTE WHERE ai_job_id = ?", id);
+        // created_at holds UTC (hibernate.jdbc.time_zone=UTC); NOW(6) would follow the MySQL session time zone.
+        jdbc.update("UPDATE ai_job SET created_at = UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE WHERE ai_job_id = ?", id);
         execution.recover();
         assertThat(jdbc.queryForMap("SELECT status, error_code FROM ai_job WHERE ai_job_id = ?", id))
                 .containsEntry("status", "FAILED").containsEntry("error_code", "QUEUE_EXPIRED");

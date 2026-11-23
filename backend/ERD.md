@@ -933,6 +933,8 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 
 상품은 ID만 참조한다. 상품 정보가 바뀌어도 작업 입력은 그대로이며 조회 때 `productAvailable`로 상품 존재·숨김을 알린다. 상품 삭제 기능이 없으므로 FK는 RESTRICT다. 목록은 `created_at DESC, work_project_id DESC`. 삭제·숨김 기능은 없다. 4단계 이후 본문·확정 결과와의 연결(예: `content_document` 참조)은 후속 설계다.
 
+구현 상태(2026-11-24, `feat/api-work-projects`): `db/migration/V6__create_work_project.sql`(이 표의 컬럼·FK 2개·UNIQUE·조회 인덱스 2개·CHECK 4개, 코드·키·해시는 ASCII bin), `work/entity/WorkProject`, `work/repository/WorkProjectRepository`(키 조회, 상품을 같은 쿼리로 읽는 단건·목록, 상품을 조인하지 않는 `FOR UPDATE`), `ProductRepository`의 `FOR SHARE` 조회, `work/dto`, `work/service`, `work/controller`(D-WK-01~04)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 V6 적용·`ddl-auto=validate`·제약 거절·잠금 순서·멱등 경쟁·같은 version 경쟁·롤백을 `integrationTest`로 검증했다. 개발 DB `ax_coaching`에는 아직 적용하지 않았다.
+
 ### 4.28. `product_image_original` — ProductImageOriginal
 
 소유 도메인: `product` · 단계: **DEPTH 1차(신규)** · API: D-IM-04(기록만, 조회 API 없음)
@@ -1223,7 +1225,7 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 
 ### 8.11 제작 초안
 
-최초 저장(D-WK-02): 멱등 키 조회 → 상품 존재 확인 → INSERT(`step=0`, version 0). 같은 키·같은 해시는 기존 행, 다른 해시는 409. 저장(D-WK-04): 작업 행 잠금 → version 검사 → `step`이 커지면 앞 단계 필수값 검사(상품은 FOR SHARE로 읽음) → UPDATE·version 증가. 다른 탭의 늦은 저장은 version 불일치로 거절되고 화면 입력은 탭 임시 보관에 남는다. 목록은 `created_at DESC, work_project_id DESC`.
+최초 저장(D-WK-02): 멱등 키 조회 → 상품 존재·숨김 확인(FOR SHARE, INSERT 커밋까지 유지) → INSERT(`step=0`, version 0). 같은 키·같은 해시는 기존 행, 다른 해시는 409. 저장(D-WK-04): 작업 행 잠금 → version 검사 → `step`이 커지면 앞 단계 필수값 검사(상품은 FOR SHARE로 읽음) → UPDATE·version 증가. 다른 탭의 늦은 저장은 version 불일치로 거절되고 화면 입력은 탭 임시 보관에 남는다. 목록은 `created_at DESC, work_project_id DESC`.
 
 ## 9. 설계 선택과 제외 범위
 
