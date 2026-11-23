@@ -18,6 +18,8 @@ public enum ErrorCode {
     IMAGE_LIMIT_EXCEEDED(422, "상품 사진은 최대 10장까지 올릴 수 있어요."),
     PHOTO_REVIEW_INCOMPLETE(422, "사진 검수 항목을 모두 확인해 주세요."),
     PREREQUISITE_NOT_READY(422, "앞 단계를 먼저 마쳐 주세요."),
+    PRODUCT_NOT_READY(422, "소개할 상품을 고르고 상품의 소재와 가격을 먼저 보완해 주세요."),
+    WORK_STEP_INCOMPLETE(422, "앞 단계의 필수 항목을 먼저 채워 주세요."),
     CANDIDATE_NOT_SELECTED(422, "선택한 후보만 고칠 수 있어요."),
     INPUT_TOO_LARGE(422, "생성에 쓸 입력이 너무 길어요."),
     AI_RATE_LIMITED(429, "요청이 많아요. 잠시 후 다시 시도해 주세요."),
