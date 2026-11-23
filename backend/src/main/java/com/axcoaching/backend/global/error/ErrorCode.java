@@ -1,3 +1,4 @@
+
 package com.axcoaching.backend.global.error;
 
 public enum ErrorCode {
@@ -5,12 +6,17 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND(404, "요청한 자료를 찾을 수 없어요."),
     VERSION_CONFLICT(409, "다른 곳에서 먼저 저장했어요. 최신 내용을 확인해 주세요."),
     IDEMPOTENCY_KEY_REUSED(409, "같은 요청 키로 다른 요청을 보냈어요. 새로 시도해 주세요."),
+    RESOURCE_ARCHIVED(409, "숨긴 상품은 수정할 수 없어요."),
     AI_JOB_IN_PROGRESS(409, "이 항목의 후보를 준비하고 있어요. 끝난 뒤 다시 시도해 주세요."),
     CANDIDATE_NOT_CURRENT(409, "지금 보이는 후보가 아니에요. 최신 후보를 확인해 주세요."),
     REQUEST_TOO_LARGE(413, "요청 내용이 너무 커요."),
+    FILE_TOO_LARGE(413, "사진 파일이 너무 커요."),
     UNSUPPORTED_MEDIA_TYPE(415, "지원하지 않는 요청 형식이에요."),
     VALIDATION_FAILED(422, "입력 내용을 확인해 주세요."),
     EMPTY_PATCH(422, "변경할 항목을 보내 주세요."),
+    INVALID_IMAGE(422, "사진 파일을 열 수 없거나 해상도 제한을 넘었어요."),
+    IMAGE_LIMIT_EXCEEDED(422, "상품 사진은 최대 10장까지 올릴 수 있어요."),
+    PHOTO_REVIEW_INCOMPLETE(422, "사진 검수 항목을 모두 확인해 주세요."),
     PREREQUISITE_NOT_READY(422, "앞 단계를 먼저 마쳐 주세요."),
     CANDIDATE_NOT_SELECTED(422, "선택한 후보만 고칠 수 있어요."),
     INPUT_TOO_LARGE(422, "생성에 쓸 입력이 너무 길어요."),
