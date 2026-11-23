@@ -128,7 +128,11 @@ public class ChoiceItem {
      */
     public void markCandidateEdited(Instant editedAt) {
         approvedAt = null;
-        updatedAt = stamp(editedAt);
+        Instant next = stamp(editedAt);
+        // The edit itself is on the candidate row; the item must still become dirty so Hibernate bumps the
+        // version. A clock that has not advanced (same microsecond, or a step back) must not hide the edit.
+        if (updatedAt != null && !next.isAfter(updatedAt)) next = updatedAt.plus(1, ChronoUnit.MICROS);
+        updatedAt = next;
     }
 
     /**

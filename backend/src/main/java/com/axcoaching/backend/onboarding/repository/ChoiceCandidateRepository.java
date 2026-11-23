@@ -52,6 +52,17 @@ public interface ChoiceCandidateRepository extends Repository<ChoiceCandidate, L
     @Query("select coalesce(max(c.generationNo), 0) from ChoiceCandidate c where c.choiceItem.choiceItemId = :itemId")
     int findMaxGenerationNo(@Param("itemId") Long itemId);
 
+    /**
+     * D-AI-01 result link of a SUCCEEDED job: the (item, bundle) its candidates were stored in, via the
+     * ai_job_id index. One element for a succeeded job (one job = one bundle of one item), [] otherwise.
+     */
+    @Query("""
+            select distinct new com.axcoaching.backend.onboarding.repository.JobBundle(
+                c.choiceItem.choiceItemId, c.generationNo)
+            from ChoiceCandidate c where c.aiJobId = :aiJobId
+            """)
+    List<JobBundle> findBundlesByAiJobId(@Param("aiJobId") Long aiJobId);
+
     /** Inserts a new candidate (IDENTITY ID); generated fields are never updated afterwards. */
     <S extends ChoiceCandidate> S save(S candidate);
 

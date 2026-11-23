@@ -16,15 +16,20 @@ import org.springframework.stereotype.Component;
 public class OnboardingInitializer implements SmartInitializingSingleton {
     private final CreatorProfileService profiles;
     private final OnboardingProgressService onboarding;
+    private final ChoiceItemService choices;
 
-    public OnboardingInitializer(CreatorProfileService profiles, OnboardingProgressService onboarding) {
+    public OnboardingInitializer(CreatorProfileService profiles, OnboardingProgressService onboarding,
+                                 ChoiceItemService choices) {
         this.profiles = profiles;
         this.onboarding = onboarding;
+        this.choices = choices;
     }
 
+    /** Profile (FK prerequisite) → root and 5 answers → 13 choice items; each adds only missing rows. */
     @Override
     public void afterSingletonsInstantiated() {
         profiles.ensureInitialRow();
         onboarding.ensureInitialRows();
+        choices.ensureInitialRows();
     }
 }
