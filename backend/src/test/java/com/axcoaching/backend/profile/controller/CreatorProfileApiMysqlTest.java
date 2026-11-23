@@ -2,6 +2,7 @@ package com.axcoaching.backend.profile.controller;
 
 import com.axcoaching.backend.profile.service.CreatorProfileInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import com.axcoaching.backend.support.IsolatedRows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class CreatorProfileApiMysqlTest {
     @Autowired CreatorProfileInitializer initializer;
 
     @BeforeEach void reset() {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
 
@@ -63,7 +64,7 @@ class CreatorProfileApiMysqlTest {
     }
 
     @Test void missingRowIs503AndNeitherApiCreatesIt() throws Exception {
-        jdbc.update("DELETE FROM creator_profile");
+        IsolatedRows.deleteAll(jdbc);
         mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
