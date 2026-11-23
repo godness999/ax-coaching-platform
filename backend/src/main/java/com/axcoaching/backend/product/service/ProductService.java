@@ -7,6 +7,7 @@ import com.axcoaching.backend.product.dto.ProductCreateRequest;
 import com.axcoaching.backend.product.dto.ProductPatchCommand;
 import com.axcoaching.backend.product.dto.ProductResponse;
 import com.axcoaching.backend.product.entity.Product;
+import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
@@ -27,14 +28,16 @@ public class ProductService {
     private static final String CREATION_KEY_UNIQUE = "uq_product_creation_idempotency_key";
 
     private final ProductRepository products;
+    private final ProductImageRepository images;
     private final CreatorProfileRepository profiles;
     private final Clock clock;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public ProductService(ProductRepository products, CreatorProfileRepository profiles,
+    public ProductService(ProductRepository products, ProductImageRepository images, CreatorProfileRepository profiles,
             Clock clock, PlatformTransactionManager transactionManager) {
         this.products = products;
+        this.images = images;
         this.profiles = profiles;
         this.clock = clock;
         write = new TransactionTemplate(transactionManager);
@@ -62,7 +65,7 @@ public class ProductService {
                 CreatorProfile profile = profiles.findById(CreatorProfile.SINGLETON_ID)
                         .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
                 Product product = new Product(profile, content, key, hash, clock.instant());
-                return new CreationResult(response(products.saveAndFlush(product)), false);
+                return new CreationResult(ProductResponse.from(products.saveAndFlush(product), List.of()), false);
             });
         } catch (RuntimeException exception) {
             if (!isCreationKeyViolation(exception)) {
@@ -114,8 +117,10 @@ public class ProductService {
         return false;
     }
 
-    private static ProductResponse response(Product product) {
-        // The product-only schema has no photo rows. Supply current images when photo storage is integrated.
-        return ProductResponse.from(product, List.of());
+    private ProductResponse response(Product product) {
+        long productId = product.getProductId();
+        var current = images.findAllByProduct_ProductIdOrderBySortOrderAsc(productId).stream()
+                .map(image -> ProductImageService.toResponse(image, productId)).toList();
+        return ProductResponse.from(product, current);
     }
 }

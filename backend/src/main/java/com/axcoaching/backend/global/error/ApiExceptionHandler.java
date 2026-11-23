@@ -16,6 +16,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -62,6 +64,24 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiError> media(Exception exception) {
         return response(ErrorCode.UNSUPPORTED_MEDIA_TYPE, List.of(), Map.of());
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiError> multipart(MultipartException exception) {
+        // Preserve the two limits when the Servlet resolver wraps Tomcat's parser exception.
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            switch (cause.getClass().getName()) {
+                case "org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededException":
+                    return response(ErrorCode.FILE_TOO_LARGE, List.of(), Map.of());
+                case "org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException":
+                    return response(ErrorCode.REQUEST_TOO_LARGE, List.of(), Map.of());
+                default:
+                    break;
+            }
+        }
+        var code = exception instanceof MaxUploadSizeExceededException
+                ? ErrorCode.REQUEST_TOO_LARGE : ErrorCode.INVALID_REQUEST;
+        return response(code, List.of(), Map.of());
     }
 
     /**

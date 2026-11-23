@@ -166,6 +166,14 @@ public class Product {
         return Objects.requireNonNull(instant, "instant").truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** A file upload or replacement changes the product's facts even if its text is unchanged. */
+    public void photoFileChanged(Instant changedAt) {
+        Instant stamp = storagePrecision(changedAt);
+        updatedAt = stamp.isAfter(updatedAt) ? stamp : updatedAt.plus(1, ChronoUnit.MICROS);
+        verificationStatus = VerificationStatus.UNCONFIRMED;
+        verifiedAt = null;
+    }
+
     public boolean isBasicReady() {
         return !BlankText.isBlank(name) && !BlankText.isBlank(material) && price != null && price.signum() > 0;
     }

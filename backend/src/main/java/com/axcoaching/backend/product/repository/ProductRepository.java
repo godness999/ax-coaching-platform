@@ -8,11 +8,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** Persistence operations used by D-PD-02 and D-PD-04. */
+/** Persistence operations for product drafts and the parent of a photo slot. */
 public interface ProductRepository extends Repository<Product, Long> {
 
     /** Reads by the globally unique creation key without locking the row. */
     Optional<Product> findByCreationIdempotencyKey(String creationIdempotencyKey);
+
+    /** Checks ownership without taking a write lock, including before starting an upload. */
+    Optional<Product> findByProductIdAndCreatorProfile_CreatorProfileId(Long productId, Long creatorProfileId);
 
     /** Locks the owned product in the caller's write transaction before checking its version. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

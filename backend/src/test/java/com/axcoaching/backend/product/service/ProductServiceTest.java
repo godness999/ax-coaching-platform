@@ -17,6 +17,7 @@ import com.axcoaching.backend.product.dto.ProductPatchCommand;
 import com.axcoaching.backend.product.dto.ProductPatchRequest;
 import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.product.repository.ProductRepository;
+import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.nio.charset.StandardCharsets;
@@ -46,7 +47,7 @@ class ProductServiceTest {
     private final CreatorProfile profile = mock(CreatorProfile.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final TransactionStatus transaction = mock(TransactionStatus.class);
-    private final ProductService service = new ProductService(products, profiles,
+    private final ProductService service = new ProductService(products, mock(ProductImageRepository.class), profiles,
             Clock.fixed(NOW, ZoneOffset.UTC), transactions);
 
     @BeforeEach

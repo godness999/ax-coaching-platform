@@ -24,13 +24,20 @@ final class ProductCreationHash {
         body.put("productionMethod", content.productionMethod());
         body.put("description", content.description());
 
+        return canonical("/api/products", body);
+    }
+
+    static String canonical(String path, Map<String, ?> body) {
         Map<String, Object> request = new TreeMap<>();
         request.put("body", body);
         request.put("method", "POST");
-        request.put("path", "/api/products");
+        request.put("path", path);
+        return sha256(JSON.writeValueAsString(request).getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String sha256(byte[] bytes) {
         try {
-            byte[] json = JSON.writeValueAsString(request).getBytes(StandardCharsets.UTF_8);
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
