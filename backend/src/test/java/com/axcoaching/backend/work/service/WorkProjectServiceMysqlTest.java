@@ -3,8 +3,20 @@ package com.axcoaching.backend.work.service;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
+import com.axcoaching.backend.product.entity.Product;
+import com.axcoaching.backend.product.repository.ProductRepository;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
+import com.axcoaching.backend.support.LockAssertions;
+import com.axcoaching.backend.work.entity.WorkProject;
+import com.axcoaching.backend.work.repository.WorkProjectRepository;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.axcoaching.backend.work.dto.WorkCreateCommand;
 import com.axcoaching.backend.work.dto.WorkCreateRequest;
 import com.axcoaching.backend.work.dto.WorkListQuery;
@@ -43,10 +55,55 @@ class WorkProjectServiceMysqlTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
+    @Autowired ProductRepository products;
+    @Autowired WorkProjectRepository works;
+    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
 
     @BeforeEach @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+    }
+
+    /**
+     * D-WK-02 reads the product FOR SHARE: while a product writer holds the row (archiving it, uncommitted),
+     * creation waits instead of reading the old state, then sees the committed archive and stores nothing.
+     * An unlocked read would see "not archived" and insert a draft pointing to an archived product.
+     */
+    @Test void creationWaitsForAConcurrentProductWriterAndSeesItsCommit() throws Exception {
+        long product = product("work-svc-product-0005", "놋쇠", "1000");
+        var request = create("{\"workType\":\"PRINT\",\"productId\":\"" + product + "\"}");
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            AtomicReference<Future<WorkProjectService.CreationResult>> creation = new AtomicReference<>();
+            LockAssertions.whileHeld(tx, () -> {
+                products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow();
+                jdbc.update("UPDATE product SET archived_at = '2026-11-23 06:00:00.000000' WHERE product_id = ?", product);
+            }, () -> {
+                creation.set(pool.submit(() -> service.create("work-svc-share-000001", request)));
+                assertThatThrownBy(() -> creation.get().get(1, TimeUnit.SECONDS))
+                        .as("blocked by the writer's row lock").isInstanceOf(TimeoutException.class);
+            });
+            var outcome = catchThrowable(() -> creation.get().get(15, TimeUnit.SECONDS));
+            assertThat(outcome).isInstanceOf(ExecutionException.class).cause().isInstanceOf(ApiException.class);
+            var error = (ApiException) outcome.getCause();
+            assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+            assertThat(error.fieldErrors()).extracting(e -> e.field()).containsExactly("productId");
+            assertThat(rows()).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** The creation's shared lock lasts through the INSERT until commit: a product writer waits for it. */
+    @Test void creationSequenceHoldsTheProductShareLockUntilCommit() throws Exception {
+        long product = product("work-svc-product-0006", "놋쇠", "1000");
+        LockAssertions.assertBlocks(tx, jdbc, () -> {
+            Product read = products.findByIdAndCreatorProfileIdForShare(product, 1L).orElseThrow();
+            works.saveAndFlush(new WorkProject(em.getReference(CreatorProfile.class, 1L), WorkProject.WorkType.PRINT,
+                    read, null, "work-svc-share-000002", "a".repeat(64), Instant.parse("2026-11-23T00:00:00Z")));
+        }, () -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow());
+        assertThat(rows()).isOne();
     }
 
     @Test void createGetAndListReturnTheCommittedState() {

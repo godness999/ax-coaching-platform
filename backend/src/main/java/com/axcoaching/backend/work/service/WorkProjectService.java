@@ -20,7 +20,6 @@ import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.stereotype.Service;
@@ -31,8 +30,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * D-WK-01~04 (API 6.8, ERD 8.11). Work drafts are the artist's preparation input, not AI text or confirmed
  * results, so nothing here touches content documents, AI jobs or onboarding confirmations. Every response
- * leaves only after its transaction committed. Lock order for writes: work_project → product (shared); work
- * writes never take the onboarding root lock, and product writers never lock work rows.
+ * leaves only after its transaction committed. Product reads in writes take a shared lock held until commit
+ * (D-WK-04: work_project → product; D-WK-02: product → new work row); work writes never take the onboarding
+ * root lock, and product writers never lock work rows.
  */
 @Service
 public class WorkProjectService {
@@ -84,7 +84,8 @@ public class WorkProjectService {
 
     /**
      * D-WK-02 (API 3.6). Replay check first (no lock, no re-validation: the committed row's current state);
-     * then profile and product checks and the INSERT in one transaction. A concurrent request with the same
+     * then profile and product checks (product read FOR SHARE, so it cannot be archived or changed before the
+     * INSERT commits) and the INSERT in one transaction. A concurrent request with the same
      * key waits on the UNIQUE key lock; if the INSERT loses, its transaction rolls back and the committed row
      * is re-read (replay or 409). Failed requests store nothing, so the same key can be retried.
      */
@@ -98,8 +99,9 @@ public class WorkProjectService {
         try {
             return write.execute(status -> {
                 CreatorProfile profile = requireProfile();
+                // FOR SHARE: the checked existence/archive state cannot change until this INSERT commits.
                 Product product = command.productId() == null ? null : availableProduct(command.productId(),
-                        products.findByProductIdAndCreatorProfile_CreatorProfileId(command.productId(), PROFILE));
+                        products.findByIdAndCreatorProfileIdForShare(command.productId(), PROFILE));
                 WorkProject draft = new WorkProject(profile, command.workType(), product, command.title(), key, hash,
                         clock.instant());
                 return new CreationResult(WorkProjectResponse.from(works.saveAndFlush(draft)), false);
@@ -114,7 +116,8 @@ public class WorkProjectService {
 
     /**
      * D-WK-04. Lock the work row, check the version (before any no-op decision), merge, read the merged
-     * product with a shared lock, validate a changed product reference and, only when the step advances, every
+     * product with a shared lock, validate an explicitly sent productId (even the stored one; omitted keeps the
+     * stored reference, null clears it) and, only when the step advances, every
      * earlier step on the merged state. A rejected request rolls back with nothing stored. Identical state is
      * a no-op: no UPDATE, same version and updatedAt.
      */
@@ -133,9 +136,11 @@ public class WorkProjectService {
             Product product = null;
             if (merged.productId() != null) {
                 Optional<Product> found = products.findByIdAndCreatorProfileIdForShare(merged.productId(), PROFILE);
-                product = Objects.equals(merged.productId(), work.getProductId())
-                        ? found.orElseGet(work::getProduct)            // kept reference (FK: it exists), may be archived
-                        : availableProduct(merged.productId(), found); // new reference: must exist, not archived
+                // A productId in the request (even the stored one) must exist and not be archived; an omitted
+                // productId keeps the stored reference (FK: it exists), which may have been archived since.
+                product = command.productId().present()
+                        ? availableProduct(merged.productId(), found)
+                        : found.orElseGet(work::getProduct);
             }
             if (work.isAdvanceTo(merged.step())) {
                 WorkStepRules.requireStepsBefore(merged.step(), merged, product);

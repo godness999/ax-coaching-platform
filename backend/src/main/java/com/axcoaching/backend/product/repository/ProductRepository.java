@@ -28,8 +28,9 @@ public interface ProductRepository extends Repository<Product, Long> {
 
     /**
      * Shared lock (MySQL {@code FOR SHARE}) for readers that must not see the product change before they
-     * commit, without blocking each other: D-WK-04 reads the selected product after locking its work row
-     * (lock order work_project → product, ERD 8.11). Product writers ({@code FOR UPDATE}) wait for it.
+     * commit, without blocking each other: D-WK-02 checks the product before inserting the work row, D-WK-04
+     * reads it after locking its work row (lock order work_project → product, ERD 8.11). Product writers
+     * ({@code FOR UPDATE}) wait for both until they commit.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("""

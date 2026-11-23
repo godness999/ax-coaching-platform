@@ -60,7 +60,7 @@ class WorkProjectServiceTest {
 
     @Test void createInsertsDraftWithKeyAndHashThenCommits() {
         Product product = product(12L, "놋쇠", "120000", null);
-        when(products.findByProductIdAndCreatorProfile_CreatorProfileId(12L, PROFILE)).thenReturn(Optional.of(product));
+        when(products.findByIdAndCreatorProfileIdForShare(12L, PROFILE)).thenReturn(Optional.of(product));
         when(works.saveAndFlush(any(WorkProject.class))).thenAnswer(call -> persisted(call.getArgument(0), 31L, 0L));
         var command = new WorkCreateCommand(WorkProject.WorkType.DETAIL_PAGE, 12L, "유기 그릇 상세페이지");
 
@@ -79,7 +79,7 @@ class WorkProjectServiceTest {
         var order = inOrder(works, profiles, products, transactions);
         order.verify(works).findByCreationIdempotencyKey(KEY);
         order.verify(profiles).findById(PROFILE);
-        order.verify(products).findByProductIdAndCreatorProfile_CreatorProfileId(12L, PROFILE);
+        order.verify(products).findByIdAndCreatorProfileIdForShare(12L, PROFILE);
         order.verify(works).saveAndFlush(argThat(draft -> draft.getCreationIdempotencyKey().equals(KEY)
                 && draft.getCreationRequestHash().equals(hash(command))));
         order.verify(transactions).commit(transaction);
@@ -133,12 +133,12 @@ class WorkProjectServiceTest {
     }
 
     @Test void createRejectsMissingOrArchivedProductWith422AndRollsBack() {
-        when(products.findByProductIdAndCreatorProfile_CreatorProfileId(12L, PROFILE)).thenReturn(Optional.empty());
+        when(products.findByIdAndCreatorProfileIdForShare(12L, PROFILE)).thenReturn(Optional.empty());
         var missing = apiError(() -> service.create(KEY, new WorkCreateCommand(WorkProject.WorkType.PRINT, 12L, null)));
         assertThat(missing.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(missing.fieldErrors()).extracting(e -> e.field()).containsExactly("productId");
 
-        when(products.findByProductIdAndCreatorProfile_CreatorProfileId(13L, PROFILE))
+        when(products.findByIdAndCreatorProfileIdForShare(13L, PROFILE))
                 .thenReturn(Optional.of(product(13L, "놋쇠", "1000", NOW)));
         var archived = apiError(() -> service.create(KEY, new WorkCreateCommand(WorkProject.WorkType.PRINT, 13L, null)));
         assertThat(archived.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -272,15 +272,29 @@ class WorkProjectServiceTest {
         verify(transactions, times(2)).rollback(transaction);
     }
 
-    @Test void keptArchivedProductAllowsTemporarySaveAndClearingIt() {
+    @Test void keptArchivedProductOmittedIsKeptExplicitIsCheckedNullClears() {
         Product archived = product(12L, "놋쇠", "1000", NOW);
-        lockable(31L, 0L, archived);
         when(products.findByIdAndCreatorProfileIdForShare(12L, PROFILE)).thenReturn(Optional.of(archived));
 
+        lockable(31L, 0L, archived);                                    // a. omitted: kept, temporary save
         var saved = service.update(31L, patch(0L, PatchValue.supplied("이름"), PatchValue.absent(),
                 PatchValue.absent(), PatchValue.absent(), PatchValue.absent()));
         assertThat(saved.productId()).isEqualTo("12");
         assertThat(saved.productAvailable()).isFalse();
+
+        WorkProject explicit = lockable(31L, 0L, archived);             // b. the same ID sent explicitly
+        var error = apiError(() -> service.update(31L, patch(0L, PatchValue.supplied("새 이름"), PatchValue.supplied(12L),
+                PatchValue.absent(), PatchValue.absent(), PatchValue.absent())));
+        assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(error.fieldErrors()).extracting(e -> e.field()).containsExactly("productId");
+        assertThat(explicit.getTitle()).as("nothing applied").isEqualTo("작업");
+
+        lockable(31L, 0L, archived);                                    // d. null clears, no advance
+        var cleared = service.update(31L, patch(0L, PatchValue.absent(), PatchValue.supplied(null),
+                PatchValue.absent(), PatchValue.absent(), PatchValue.absent()));
+        assertThat(cleared.productId()).isNull();
+        assertThat(cleared.productAvailable()).isFalse();
+        verify(products, times(2)).findByIdAndCreatorProfileIdForShare(12L, PROFILE); // a and b only
     }
 
     @Test void advancingFromStepZeroNeedsAReadyProduct() {
