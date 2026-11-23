@@ -63,7 +63,7 @@ public class StoryAnswer {
     @Column(name = "detail_text", columnDefinition = "TEXT")
     private String detailText;
 
-    @JdbcTypeCode(SqlTypes.TINYINT)
+    @JdbcTypeCode(SqlTypes.BOOLEAN)
     @ColumnDefault("FALSE")
     @Column(name = "skipped", nullable = false, columnDefinition = "BOOLEAN")
     private boolean skipped;

@@ -55,7 +55,7 @@ public class OnboardingProgress {
     @Column(name = "design_position", length = 100)
     private String designPosition;
 
-    @JdbcTypeCode(SqlTypes.TINYINT)
+    @JdbcTypeCode(SqlTypes.BOOLEAN)
     @ColumnDefault("FALSE")
     @Column(name = "brand_intro_seen", nullable = false, columnDefinition = "BOOLEAN")
     private boolean brandIntroSeen;
