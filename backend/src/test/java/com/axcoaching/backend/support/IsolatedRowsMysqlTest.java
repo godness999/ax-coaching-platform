@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 class IsolatedRowsMysqlTest {
     private static final String STAMP = "2026-11-23 04:00:00.000000";
     private static final String[] TABLES = {
-            "product_image_original", "product_image", "ai_job", "product",
+            "work_project", "product_image_original", "product_image", "ai_job", "product",
             "choice_candidate", "choice_item", "story_answer", "onboarding_progress", "creator_profile"};
 
     @Autowired JdbcTemplate jdbc;
@@ -49,7 +49,15 @@ class IsolatedRowsMysqlTest {
         jdbc.update("INSERT INTO ai_job (product_id, purpose, idempotency_key, request_hash, input_snapshot, "
                 + "prompt_version, provider, model_name, created_at, updated_at) VALUES (?, 'PRODUCT_DESCRIPTION', "
                 + "'rows-product-job-0001', REPEAT('b', 64), '{}', 'v1', 'mock', 'm', ?, ?)", productId, STAMP, STAMP);
+        jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, title, product_id, "
+                + "creation_idempotency_key, creation_request_hash, created_at, updated_at) VALUES (1, 'DETAIL_PAGE', "
+                + "'유기 그릇 상세페이지', ?, 'rows-work-key-000001', REPEAT('c', 64), ?, ?)", productId, STAMP, STAMP);
+        jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, creation_idempotency_key, "
+                + "creation_request_hash, created_at, updated_at) VALUES (1, 'PRINT', 'rows-work-key-000002', "
+                + "REPEAT('d', 64), ?, ?)", STAMP, STAMP);
 
+        assertThat(count("work_project WHERE product_id = " + productId)).as("work draft with a product").isOne();
+        assertThat(count("work_project WHERE product_id IS NULL")).as("work draft without a product").isOne();
         assertThat(count("product_image_original")).isOne();
         assertThat(count("product_image")).isOne();
         assertThat(count("ai_job WHERE product_id = " + productId)).isOne();
@@ -60,6 +68,8 @@ class IsolatedRowsMysqlTest {
         assertThatThrownBy(() -> jdbc.update("DELETE FROM product"))
                 .as("RESTRICT FKs are active, so the order matters").isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("DELETE FROM product_image"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM creator_profile"))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         IsolatedRows.deleteAll(jdbc);

@@ -45,9 +45,10 @@ public final class IsolatedRows {
         jdbc.update("DELETE FROM product");
     }
 
-    /** Every row of the current tables, in FK order. */
+    /** Every row of the current tables, in FK order (work drafts reference product and creator_profile). */
     public static void deleteAll(JdbcTemplate jdbc) {
         deleteOnboarding(jdbc);
+        jdbc.update("DELETE FROM work_project");
         deleteProducts(jdbc);
         jdbc.update("DELETE FROM creator_profile");
     }
