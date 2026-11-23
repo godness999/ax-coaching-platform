@@ -12,11 +12,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class IsolatedRows {
     private IsolatedRows() {}
 
-    /** Onboarding rows only (story answers, then the root). */
+    /** Onboarding rows only (candidate/AI rows, story answers, then the root). */
     public static void deleteOnboarding(JdbcTemplate jdbc) {
-        requireIsolatedSchema(jdbc);
+        deleteChoices(jdbc);
         jdbc.update("DELETE FROM story_answer");
         jdbc.update("DELETE FROM onboarding_progress");
+    }
+
+    /**
+     * Candidate items/candidates and onboarding AI jobs (Flyway V4). choice_item and choice_candidate
+     * reference each other (selected-candidate composite FK) and both reference ai_job, so the item
+     * pointers are cleared first, then candidates, items and the onboarding-purpose jobs are deleted.
+     */
+    public static void deleteChoices(JdbcTemplate jdbc) {
+        requireIsolatedSchema(jdbc);
+        jdbc.update("UPDATE choice_item SET selected_candidate_id = NULL, pending_ai_job_id = NULL");
+        jdbc.update("DELETE FROM choice_candidate");
+        jdbc.update("DELETE FROM choice_item");
+        jdbc.update("DELETE FROM ai_job WHERE purpose IN ('ONBOARDING_DIRECTION', 'BRAND_LAYER', 'DESIGN_ITEM')");
     }
 
     /** Every row of the current tables, in FK order. */
