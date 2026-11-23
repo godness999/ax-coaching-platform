@@ -1,0 +1,87 @@
+package com.axcoaching.backend.ai.repository;
+
+import com.axcoaching.backend.ai.entity.AiJob;
+import com.axcoaching.backend.ai.entity.AiJobStatus;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * ai_job persistence (ERD 4.6). Narrow {@link Repository}: insert through {@link #save}; no delete and
+ * no unbounded list (jobs are kept as the request record; A-part has no job deletion, API 3.6).
+ *
+ * <p>Lock order (API 8.9): result apply, non-success end and cancellation lock this row first
+ * ({@link #findByIdForUpdate}) → onboarding root → choice_item. Request handling (D-CH-02) never locks
+ * an existing job: it reads by key under the root lock and only inserts. The executor's PENDING →
+ * RUNNING claim locks only this row in its own short transaction.
+ */
+public interface AiJobRepository extends Repository<AiJob, Long> {
+
+    /** D-AI-01 plain read. Empty is 404 (a job is never created by a read). */
+    Optional<AiJob> findById(Long aiJobId);
+
+    /**
+     * {@code SELECT ... FOR UPDATE} by primary key: D-AI-02, executor claim, result apply, failure and
+     * recovery. Re-check the status after this returns (another transaction may have finished it).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from AiJob j where j.aiJobId = :aiJobId")
+    Optional<AiJob> findByIdForUpdate(@Param("aiJobId") Long aiJobId);
+
+    /**
+     * D-CH-02 replay lookup through the idempotency-key unique index (ASCII binary: case-sensitive).
+     * Run under the onboarding root lock so a committed job with the same key is always visible here;
+     * the unique key remains the last line of defence on insert.
+     */
+    @Query("select j from AiJob j where j.idempotencyKey = :idempotencyKey")
+    Optional<AiJob> findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
+
+    /** Inserts a new PENDING job (IDENTITY ID, initial version 0). Flush to surface a duplicate key. */
+    <S extends AiJob> S save(S job);
+
+    /** Flushes pending changes so constraint and @Version effects happen inside the transaction. */
+    void flush();
+
+    /** Unfinished jobs (PENDING/RUNNING) for the AI_QUEUE_FULL limit and the RUNNING concurrency limit. */
+    @Query("select count(j) from AiJob j where j.status in :statuses")
+    long countByStatusIn(@Param("statuses") Collection<AiJobStatus> statuses);
+
+    /** Jobs accepted at or after {@code since}, for the AI_RATE_LIMITED window (60 s, 5 jobs). */
+    @Query("select count(j) from AiJob j where j.createdAt >= :since")
+    long countCreatedSince(@Param("since") Instant since);
+
+    /** Oldest acceptance inside the window, for {@code Retry-After}; null when the window is empty. */
+    @Query("select min(j.createdAt) from AiJob j where j.createdAt >= :since")
+    Instant findEarliestCreatedSince(@Param("since") Instant since);
+
+    /**
+     * Executor dispatch: IDs of jobs in {@code status}, oldest first, via the (status, created_at,
+     * ai_job_id) index; bounded by {@code page} (no count query). Claim each with
+     * {@link #findByIdForUpdate} and re-check the status before starting it.
+     */
+    @Query("select j.aiJobId from AiJob j where j.status = :status order by j.createdAt asc, j.aiJobId asc")
+    List<Long> findIdsByStatusInCreationOrder(@Param("status") AiJobStatus status, Pageable page);
+
+    /** Recovery QUEUE_EXPIRED: PENDING jobs accepted before {@code cutoff}, oldest first. */
+    @Query("""
+            select j.aiJobId from AiJob j
+            where j.status = :status and j.createdAt < :cutoff
+            order by j.createdAt asc, j.aiJobId asc
+            """)
+    List<Long> findIdsByStatusCreatedBefore(@Param("status") AiJobStatus status, @Param("cutoff") Instant cutoff);
+
+    /** Recovery WORKER_INTERRUPTED: RUNNING jobs started before {@code cutoff}, oldest start first. */
+    @Query("""
+            select j.aiJobId from AiJob j
+            where j.status = :status and j.startedAt < :cutoff
+            order by j.startedAt asc, j.aiJobId asc
+            """)
+    List<Long> findIdsByStatusStartedBefore(@Param("status") AiJobStatus status, @Param("cutoff") Instant cutoff);
+}
