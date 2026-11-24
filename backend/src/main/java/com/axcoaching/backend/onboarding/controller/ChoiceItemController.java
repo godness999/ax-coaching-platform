@@ -7,6 +7,8 @@ import com.axcoaching.backend.onboarding.dto.CandidateEditRequest;
 import com.axcoaching.backend.onboarding.dto.ChoiceGenerationRequest;
 import com.axcoaching.backend.onboarding.dto.ChoiceItemResult;
 import com.axcoaching.backend.onboarding.dto.SelectionRequest;
+import com.axcoaching.backend.onboarding.dto.VersionRequest;
+import com.axcoaching.backend.onboarding.service.ChoiceApprovalService;
 import com.axcoaching.backend.onboarding.service.ChoiceGenerationService;
 import com.axcoaching.backend.onboarding.service.ChoiceItemService;
 import java.net.URI;
@@ -21,24 +23,28 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * D-CH-02~04 (API 6.4). Binding, stateless validation (request DTOs) and one service call per request;
+ * D-CH-02~05 (API 6.4). Binding, stateless validation (request DTOs) and one service call per request;
  * each service call is one transaction, so a success status is written only after commit (a commit
  * failure surfaces as 500/503 through the global handler, never as success).
  *
  * <p>D-CH-02 answers <b>202</b> with {@code Location: /api/ai-jobs/{id}} both for a new acceptance and for
  * a same-key replay; only {@code data.replayed}/{@code meta.replayed} tell them apart. Request order:
  * JSON parsing 400 (converter) → item code 400 → {@code Idempotency-Key} 400 → body rules 400/422 →
- * service. D-CH-05 (approval) is not registered here (later unit; unregistered routes are 404).
+ * service. D-CH-03~05 answer 200 {@code ChoiceItemResult}; only D-CH-05 can carry recorded result versions
+ * ({@code results}, the versions this approval newly recorded; a repeat or an unchanged body answers []).
  */
 @RestController
 @RequestMapping(path = "/api/onboarding/choice-items/{itemKey}", produces = MediaType.APPLICATION_JSON_VALUE)
 public class ChoiceItemController {
     private final ChoiceGenerationService generation;
     private final ChoiceItemService choices;
+    private final ChoiceApprovalService approvals;
 
-    public ChoiceItemController(ChoiceGenerationService generation, ChoiceItemService choices) {
+    public ChoiceItemController(ChoiceGenerationService generation, ChoiceItemService choices,
+                                ChoiceApprovalService approvals) {
         this.generation = generation;
         this.choices = choices;
+        this.approvals = approvals;
     }
 
     /** D-CH-02: 202 AiJobAccepted (new or replayed); the job runs after commit. */
@@ -65,5 +71,16 @@ public class ChoiceItemController {
                                              @PathVariable("candidateId") String candidateId,
                                              @RequestBody CandidateEditRequest request) {
         return ApiSuccess.of(choices.edit(request.toCommand(itemKey, candidateId)));
+    }
+
+    /**
+     * D-CH-05: 200 ChoiceItemResult {choiceItem, results: versions newly recorded by this approval}. The item
+     * approval and its result versions commit together (one service transaction); a resend after a lost
+     * response carries the old version and gets 409, so it never records twice.
+     */
+    @PostMapping(path = "/approval", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiSuccess<ChoiceItemResult> approve(@PathVariable("itemKey") String itemKey,
+                                                @RequestBody VersionRequest request) {
+        return ApiSuccess.of(approvals.approve(request.toApprovalCommand(itemKey)));
     }
 }

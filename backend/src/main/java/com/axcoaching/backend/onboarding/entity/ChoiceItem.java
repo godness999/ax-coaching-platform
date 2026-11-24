@@ -149,6 +149,26 @@ public class ChoiceItem {
     }
 
     /**
+     * D-CH-05 (ERD 8.7 step 7): approves the selected candidate's current text. The service has already
+     * checked the expected version, the prerequisites, the text length and that the selection is in the
+     * current bundle, and records the result versions in the same transaction. The approved sentence is
+     * not stored here (text stays derived); the result version keeps it.
+     *
+     * @return false when already approved (no-op: nothing written, version unchanged)
+     * @throws IllegalStateException without a selected candidate (ERD 4.24 invariant
+     *         {@code approved_at IS NULL OR selected_candidate_id IS NOT NULL}); the service answers 422
+     *         CHOICE_NOT_SELECTED before calling this
+     */
+    public boolean approve(Instant approvedAt) {
+        if (selectedCandidateId == null) throw new IllegalStateException("no candidate selected");
+        if (this.approvedAt != null) return false;
+        Instant at = stamp(approvedAt);
+        this.approvedAt = at;
+        updatedAt = at;
+        return true;
+    }
+
+    /**
      * D-CH-02 acceptance: records the job awaiting its result. The current bundle, selection, approval
      * and edits do not change. The service answers 409 AI_JOB_IN_PROGRESS before calling this.
      */

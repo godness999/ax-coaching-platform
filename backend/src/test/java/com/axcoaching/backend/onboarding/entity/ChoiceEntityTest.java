@@ -120,6 +120,33 @@ class ChoiceEntityTest {
         assertThat(item.releaseApproval(T2)).as("nothing approved: no-op").isFalse();
     }
 
+    @Test void approvalNeedsASelectionAndRepeatingItIsANoOp() {
+        ChoiceItem item = item();
+        assertThatIllegalStateException().as("approved_at IS NULL OR selected_candidate_id IS NOT NULL")
+                .isThrownBy(() -> item.approve(T0));
+        assertThat(item.isApproved()).isFalse();
+
+        item.select(5L, T0);
+        assertThat(item.approve(T1)).isTrue();
+        assertThat(item.getApprovedAt()).isEqualTo(Instant.parse("2026-11-23T02:00:01Z")).isEqualTo(item.getUpdatedAt());
+        assertThat(item.approve(T2)).as("already approved: nothing written").isFalse();
+        assertThat(item.getApprovedAt()).isEqualTo(Instant.parse("2026-11-23T02:00:01Z"));
+        assertThat(item.getUpdatedAt()).isEqualTo(Instant.parse("2026-11-23T02:00:01Z"));
+    }
+
+    @Test void selectingOrEditingAfterApprovalReleasesItAndKeepsTheSelectionState() {
+        ChoiceItem item = item();
+        item.select(5L, T0);
+        item.approve(T0);
+        item.select(6L, T1);
+        assertThat(item.isApproved()).isFalse();
+        item.approve(T1);
+        item.markCandidateEdited(T2);
+        assertThat(item.isApproved()).isFalse();
+        assertThat(item.getSelectedCandidateId()).isEqualTo(6L);
+        assertThat(item.approve(T2)).as("re-approval after an edit").isTrue();
+    }
+
     @Test void candidateGuardsMirrorTheDatabase() {
         ChoiceItem item = item();
         assertThatIllegalArgumentException().isThrownBy(() -> candidate(item, 0, 0));

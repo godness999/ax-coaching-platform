@@ -178,7 +178,7 @@ class ChoiceRepositoryMysqlTest {
                     + "selected_candidate_id = ?, approved_at = ? WHERE choice_item_id = ?", m, TS, mission);
             jdbc.update("UPDATE choice_item SET current_generation_no = 1, basis_hash = REPEAT('e', 64), "
                     + "selected_candidate_id = ? WHERE choice_item_id = ?", e, essence);
-            jdbc.update("UPDATE choice_item SET selected_candidate_id = ? WHERE choice_item_id = ?", f.current()[0], f.story());
+            jdbc.update("UPDATE choice_item SET selected_candidate_id = ? WHERE choice_item_id = ?", f.current()[2], f.story());
 
             var brand = items.findSelectionsByGroup(1L, ChoiceItemGroup.BRAND);
             assertThat(brand).extracting(ChoiceSelection::itemKey).containsExactly(
@@ -187,16 +187,40 @@ class ChoiceRepositoryMysqlTest {
                     ChoiceItemKey.BRAND_VISUAL);
             assertThat(brand).extracting(ChoiceSelection::text)
                     .as("edit wins, \"\" edit is kept, else original, no selection → \"\"")
-                    .containsExactly("고친 문장", "", "new 0", "", "", "", "");
+                    .containsExactly("고친 문장", "", "new 2", "", "", "", "");
             assertThat(brand).extracting(ChoiceSelection::approved)
                     .containsExactly(true, false, false, false, false, false, false);
             assertThat(brand).extracting(ChoiceSelection::selectedGenerationNo)
                     .containsExactly(1, 1, 2, null, null, null, null);
+            assertThat(brand).extracting(ChoiceSelection::selectedCandidateNo)
+                    .as("DESIGN signature input (API 8.4)").containsExactly(0, 0, 2, null, null, null, null);
+            assertThat(brand).extracting(ChoiceSelection::selectedTitle)
+                    .as("DESIGN result body/summary input (API 8.5)")
+                    .containsExactly("후보 0", "후보 0", "후보 2", null, null, null, null);
             assertThat(items.findSelectionsByGroup(1L, ChoiceItemGroup.DESIGN)).hasSize(5)
                     .allSatisfy(s -> assertThat(s.text()).isEmpty());
             assertThat(items.findSelectionsByGroup(2L, ChoiceItemGroup.BRAND)).isEmpty();
             status.setRollbackOnly();
         });
+    }
+
+    /** D-CH-05: the approved item's whole group, in sort order, locked together; other groups stay free. */
+    @Test void groupLockReturnsTheGroupInSortOrderAndBlocksItsItems() throws Exception {
+        tx.executeWithoutResult(status -> items.insertInitialRowsIfAbsent(T0));
+        tx.executeWithoutResult(status -> {
+            assertThat(items.findGroupForUpdate(1L, ChoiceItemGroup.BRAND)).extracting(ChoiceItem::getItemKey)
+                    .containsExactly(ChoiceItemKey.BRAND_MISSION, ChoiceItemKey.BRAND_ESSENCE, ChoiceItemKey.BRAND_STORY,
+                            ChoiceItemKey.BRAND_TARGET, ChoiceItemKey.BRAND_POSITIONING, ChoiceItemKey.BRAND_VOICE,
+                            ChoiceItemKey.BRAND_VISUAL);
+            assertThat(items.findGroupForUpdate(1L, ChoiceItemGroup.DESIGN)).extracting(ChoiceItem::getSortOrder)
+                    .containsExactly(0, 1, 2, 3, 4);
+            assertThat(items.findGroupForUpdate(1L, ChoiceItemGroup.DIRECTION)).hasSize(1);
+            assertThat(items.findGroupForUpdate(2L, ChoiceItemGroup.BRAND)).isEmpty();
+        });
+        LockAssertions.assertBlocks(tx, jdbc, () -> items.findGroupForUpdate(1L, ChoiceItemGroup.BRAND),
+                () -> items.findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.BRAND_VISUAL));
+        LockAssertions.assertDoesNotBlock(tx, jdbc, () -> items.findGroupForUpdate(1L, ChoiceItemGroup.BRAND),
+                () -> items.findGroupForUpdate(1L, ChoiceItemGroup.DESIGN));
     }
 
     @Test void pendingJobLookupFindsOnlyTheItemStillWaitingForThatJob() {

@@ -60,7 +60,7 @@ final class ChoiceTestFixtures {
 
     static List<ChoiceSelection> brandSelections(boolean approved, String text) {
         return BRAND_KEYS.stream().map(k -> new ChoiceSelection(k, k.getSortOrder(), approved ? UPDATED : null,
-                100L + k.getSortOrder(), 1, text, null)).toList();
+                100L + k.getSortOrder(), 1, text, null, 0, "후보")).toList();
     }
 
     static ChoiceInputReader.Snapshot snapshot(ChoiceInputs inputs, boolean aboutReady, List<ChoiceSelection> brand) {

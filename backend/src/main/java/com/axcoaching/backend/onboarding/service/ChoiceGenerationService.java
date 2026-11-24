@@ -9,13 +9,11 @@ import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.DecimalStrings;
-import com.axcoaching.backend.global.text.BlankText;
 import com.axcoaching.backend.onboarding.dto.ChoiceGenerationCommand;
 import com.axcoaching.backend.onboarding.entity.ChoiceItem;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemGroup;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
-import com.axcoaching.backend.onboarding.repository.ChoiceSelection;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Clock;
@@ -117,41 +115,7 @@ public class ChoiceGenerationService {
     }
 
     private void requirePrerequisites(ChoiceItemKey key, ChoiceInputReader.Snapshot current) {
-        switch (key.getGroup()) {
-            case DIRECTION -> {
-                if (!current.aboutReady()) throw notReady("stage", "ABOUT");
-            }
-            case BRAND -> {
-                List<ChoiceSelection> direction = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID,
-                        ChoiceItemGroup.DIRECTION);
-                if (direction.size() != 1) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
-                ChoiceSelection d = direction.getFirst();
-                if (!d.approved() || BlankText.trim(d.text()).isEmpty()) throw notReady("stage", "START");
-                requireEarlierApproved(key, current.brandSelections());
-            }
-            case DESIGN -> {
-                List<ChoiceSelection> brand = current.brandSelections();
-                if (!brand.stream().allMatch(s -> s.approved() && BlankText.trim(s.text()).length() >= 5)) {
-                    throw notReady("stage", "BRAND");
-                }
-                List<ChoiceSelection> design = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID,
-                        ChoiceItemGroup.DESIGN);
-                if (design.size() != 5) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
-                requireEarlierApproved(key, design);
-                OnboardingProductReadiness readiness = products.getIfAvailable();
-                if (readiness == null) {
-                    throw new IllegalStateException(
-                            "DESIGN prerequisite PRODUCTS needs the product unit (OnboardingProductReadiness)");
-                }
-                if (!readiness.anyBasicReadyProduct()) throw notReady("stage", "PRODUCTS");
-            }
-        }
-    }
-
-    private static void requireEarlierApproved(ChoiceItemKey key, List<ChoiceSelection> group) {
-        for (ChoiceSelection s : group) {
-            if (s.sortOrder() < key.getSortOrder() && !s.approved()) throw notReady("itemKey", s.itemKey().name());
-        }
+        ChoicePrerequisites.require(key, current, items, products.getIfAvailable());
     }
 
     private void requireCapacity(Instant now) {
@@ -166,9 +130,5 @@ public class ChoiceGenerationService {
                     : Math.max(1, (Duration.between(now, earliest.plus(properties.getRateWindow())).toMillis() + 999) / 1000);
             throw new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(), Map.of("retryAfterSeconds", Long.toString(wait)));
         }
-    }
-
-    private static ApiException notReady(String detail, String value) {
-        return new ApiException(ErrorCode.PREREQUISITE_NOT_READY, List.of(), Map.of(detail, value));
     }
 }

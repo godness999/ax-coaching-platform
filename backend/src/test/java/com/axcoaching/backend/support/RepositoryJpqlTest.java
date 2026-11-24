@@ -4,14 +4,22 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.onboarding.entity.ChoiceCandidate;
 import com.axcoaching.backend.onboarding.entity.ChoiceItem;
+import com.axcoaching.backend.onboarding.entity.OnboardingCheckpoint;
 import com.axcoaching.backend.onboarding.entity.OnboardingProgress;
 import com.axcoaching.backend.onboarding.entity.StoryAnswer;
 import com.axcoaching.backend.onboarding.repository.ChoiceCandidateRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
+import com.axcoaching.backend.onboarding.repository.OnboardingCheckpointRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
 import com.axcoaching.backend.onboarding.repository.StoryAnswerRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.product.entity.Product;
+import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
+import com.axcoaching.backend.writing.entity.ContentDocument;
+import com.axcoaching.backend.writing.entity.ContentRevision;
+import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
+import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -30,10 +38,12 @@ import static org.assertj.core.api.Assertions.*;
  */
 class RepositoryJpqlTest {
     private static final List<Class<?>> ENTITIES = List.of(CreatorProfile.class, OnboardingProgress.class,
-            StoryAnswer.class, ChoiceItem.class, ChoiceCandidate.class, AiJob.class);
+            StoryAnswer.class, ChoiceItem.class, ChoiceCandidate.class, AiJob.class, Product.class,
+            OnboardingCheckpoint.class, ContentDocument.class, ContentRevision.class);
     private static final List<Class<?>> REPOSITORIES = List.of(CreatorProfileRepository.class,
             OnboardingProgressRepository.class, StoryAnswerRepository.class, ChoiceItemRepository.class,
-            ChoiceCandidateRepository.class, AiJobRepository.class);
+            ChoiceCandidateRepository.class, AiJobRepository.class, ProductRepository.class,
+            OnboardingCheckpointRepository.class, ContentDocumentRepository.class, ContentRevisionRepository.class);
 
     @Test void everyJpqlQueryParsesAgainstTheEntityModel() {
         Configuration configuration = new Configuration();
@@ -55,12 +65,22 @@ class RepositoryJpqlTest {
                     String name = repository.getSimpleName() + "." + method.getName();
                     assertThatCode(() -> em.createQuery(query.value())).as(name).doesNotThrowAnyException();
                     checked.add(name);
+                    if (!query.countQuery().isEmpty()) {
+                        assertThatCode(() -> em.createQuery(query.countQuery())).as(name + " count")
+                                .doesNotThrowAnyException();
+                        checked.add(name + " count");
+                    }
                 }
             }
         }
         assertThat(checked).contains("ChoiceItemRepository.findSelectionsByGroup",
                 "ChoiceItemRepository.findByPendingAiJobIdForUpdate",
                 "ChoiceCandidateRepository.findByItemAndIdForUpdate", "ChoiceCandidateRepository.findMaxGenerationNo",
-                "AiJobRepository.findIdsByStatusStartedBefore");
+                "AiJobRepository.findIdsByStatusStartedBefore", "ChoiceItemRepository.findGroupForUpdate",
+                "OnboardingCheckpointRepository.findByProfileAndStageForUpdate",
+                "ContentDocumentRepository.findResultDocumentForUpdate", "ContentRevisionRepository.findMaxRevisionNo",
+                "ContentRevisionRepository.findByIdAndDocumentId", "ContentRevisionRepository.findResults",
+                "ContentRevisionRepository.findResults count", "ContentRevisionRepository.findResultById",
+                "ProductRepository.findAllByCreatorProfileIdInCreationOrder");
     }
 }

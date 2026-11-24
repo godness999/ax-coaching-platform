@@ -6,6 +6,8 @@ import com.axcoaching.backend.global.error.ApiExceptionHandler;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.ApiJsonConfiguration;
 import com.axcoaching.backend.global.web.RequestBodyLimitFilter;
+import com.axcoaching.backend.writing.dto.ResultVersionResponse;
+import com.axcoaching.backend.onboarding.dto.ApprovalCommand;
 import com.axcoaching.backend.onboarding.dto.CandidateEditCommand;
 import com.axcoaching.backend.onboarding.dto.ChoiceCandidateResponse;
 import com.axcoaching.backend.onboarding.dto.ChoiceGenerationCommand;
@@ -14,6 +16,7 @@ import com.axcoaching.backend.onboarding.dto.ChoiceItemResponse;
 import com.axcoaching.backend.onboarding.dto.ChoiceItemResult;
 import com.axcoaching.backend.onboarding.dto.SelectionCommand;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
+import com.axcoaching.backend.onboarding.service.ChoiceApprovalService;
 import com.axcoaching.backend.onboarding.service.ChoiceGenerationService;
 import com.axcoaching.backend.onboarding.service.ChoiceItemService;
 import java.util.List;
@@ -37,7 +40,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * DB-free HTTP contract of D-CH-02~04: real controller, strict JSON converter, body-limit filter and error
+ * DB-free HTTP contract of D-CH-02~05: real controller, strict JSON converter, body-limit filter and error
  * handler; services are mocked. Persistence and re-read: ChoiceApiMysqlTest.
  */
 class ChoiceItemControllerTest {
@@ -52,14 +55,16 @@ class ChoiceItemControllerTest {
 
     private ChoiceGenerationService generation;
     private ChoiceItemService choices;
+    private ChoiceApprovalService approvals;
     private MockMvc mvc;
 
     @BeforeEach void setUp() {
         generation = mock(ChoiceGenerationService.class);
         choices = mock(ChoiceItemService.class);
+        approvals = mock(ChoiceApprovalService.class);
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
-        mvc = MockMvcBuilders.standaloneSetup(new ChoiceItemController(generation, choices))
+        mvc = MockMvcBuilders.standaloneSetup(new ChoiceItemController(generation, choices, approvals))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -184,12 +189,13 @@ class ChoiceItemControllerTest {
 
     @Test void unregisteredMethodsAndPathsAre404() throws Exception {
         error(mvc.perform(get(BASE + "DIRECTION/generations")), 404, "RESOURCE_NOT_FOUND");
-        error(json(post(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"1\"}"), 404, "RESOURCE_NOT_FOUND");
+        error(json(put(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"1\"}"), 404, "RESOURCE_NOT_FOUND");
+        error(mvc.perform(get(BASE + "DIRECTION/approval")), 404, "RESOURCE_NOT_FOUND");
         error(json(post(BASE + "DIRECTION/selection"), "{\"expectedVersion\":\"1\",\"candidateId\":\"1\"}"), 404,
                 "RESOURCE_NOT_FOUND");
         error(json(patch(BASE + "DIRECTION/candidates/1/edit"), "{\"expectedVersion\":\"1\",\"editedText\":\"\"}"), 404,
                 "RESOURCE_NOT_FOUND");
-        verifyNoInteractions(generation, choices);
+        verifyNoInteractions(generation, choices, approvals);
     }
 
     // ---- D-CH-03 ----
@@ -254,5 +260,76 @@ class ChoiceItemControllerTest {
         when(choices.edit(any())).thenThrow(new TransactionSystemException("commit failed"));
         error(json(put(BASE + "BRAND_STORY/candidates/101/edit"), "{\"expectedVersion\":\"6\",\"editedText\":\"x\"}"),
                 500, "INTERNAL_ERROR");
+    }
+
+    // ---- D-CH-05 ----
+
+    private static final ResultVersionResponse RESULT = new ResultVersionResponse("88", "40", "BRAND_DOCUMENT",
+            "BRAND_DOCUMENT", "새벽공방 브랜드 문서", 2, "브랜드의 약속 (미션·비전·가치)\n문장", "2026-11-24T05:20:00.000000Z");
+
+    @Test void approvalIs200WithTheNewlyRecordedResults() throws Exception {
+        when(approvals.approve(any())).thenReturn(ChoiceItemResult.withResults(ITEM, List.of(RESULT)));
+        json(post(BASE + "BRAND_VISUAL/approval"), "{\"expectedVersion\":\"6\"}")
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.data.choiceItem.itemKey").value("BRAND_STORY"))
+                .andExpect(jsonPath("$.data.results.length()").value(1))
+                .andExpect(jsonPath("$.data.results[0].resultId").value("88"))
+                .andExpect(jsonPath("$.data.results[0].documentId").value("40"))
+                .andExpect(jsonPath("$.data.results[0].resultSource").value("BRAND_DOCUMENT"))
+                .andExpect(jsonPath("$.data.results[0].version").value(2))
+                .andExpect(jsonPath("$.data.results[0].body").value("브랜드의 약속 (미션·비전·가치)\n문장"))
+                .andExpect(jsonPath("$.data.status").doesNotExist())
+                .andExpect(jsonPath("$.meta.replayed").value(false));
+        verify(approvals).approve(new ApprovalCommand(ChoiceItemKey.BRAND_VISUAL, 6));
+    }
+
+    @Test void repeatedApprovalIs200WithEmptyResults() throws Exception {
+        when(approvals.approve(any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
+        json(post(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"7\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.results").isArray())
+                .andExpect(jsonPath("$.data.results").isEmpty());
+    }
+
+    @Test void approvalRequestErrorsNeverReachTheService() throws Exception {
+        for (String item : new String[]{"direction", "BRAND", "DESIGN_ITEM"}) {
+            error(json(post(BASE + item + "/approval"), "{\"expectedVersion\":\"1\"}"), 400, "INVALID_REQUEST");
+        }
+        for (String body : new String[]{"{", "", "[]", "{\"expectedVersion\":1}", "{\"expectedVersion\":\"01\"}",
+                "{\"expectedVersion\":\"1\",\"expectedVersion\":\"1\"}", "{\"expectedVersion\":\"1\",\"approved\":true}",
+                "{\"expectedVersion\":\"1\",\"text\":\"문장\"}"}) {
+            error(json(post(BASE + "DIRECTION/approval"), body), 400, "INVALID_REQUEST");
+        }
+        error(json(post(BASE + "DIRECTION/approval"), "{}"), 422, "VALIDATION_FAILED");
+        error(mvc.perform(post(BASE + "DIRECTION/approval").contentType(MediaType.TEXT_PLAIN).content("x")),
+                415, "UNSUPPORTED_MEDIA_TYPE");
+        verifyNoInteractions(approvals);
+    }
+
+    @Test void approvalServiceOutcomesMapToTheContractTable() throws Exception {
+        Object[][] cases = {
+                {new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of("currentVersion", "8")), 409, "VERSION_CONFLICT"},
+                {new ApiException(ErrorCode.PREREQUISITE_NOT_READY, List.of(), Map.of("itemKey", "BRAND_MISSION")), 422,
+                        "PREREQUISITE_NOT_READY"},
+                {new ApiException(ErrorCode.CHOICE_NOT_SELECTED), 422, "CHOICE_NOT_SELECTED"},
+                {new ApiException(ErrorCode.INITIALIZATION_REQUIRED), 503, "INITIALIZATION_REQUIRED"},
+                {new ApiException(ErrorCode.SERVICE_UNAVAILABLE), 503, "SERVICE_UNAVAILABLE"},
+                {new TransactionSystemException("commit failed: secret detail"), 500, "INTERNAL_ERROR"},
+        };
+        for (Object[] c : cases) {
+            reset(approvals);
+            when(approvals.approve(any())).thenThrow((RuntimeException) c[0]);
+            var result = json(post(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"1\"}");
+            error(result, (int) c[1], (String) c[2]);
+            result.andExpect(content().string(not(containsString("secret"))));
+        }
+        reset(approvals);
+        when(approvals.approve(any())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED,
+                List.of(new com.axcoaching.backend.global.error.ApiError.FieldError("text", "VALIDATION_FAILED", "5자 이상")),
+                Map.of()));
+        error(json(post(BASE + "BRAND_VOICE/approval"), "{\"expectedVersion\":\"1\"}"), 422, "VALIDATION_FAILED");
+        json(post(BASE + "BRAND_VOICE/approval"), "{\"expectedVersion\":\"1\"}")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("text"));
     }
 }
