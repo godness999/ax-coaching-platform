@@ -85,7 +85,7 @@ class ChoiceGenerationServiceTest {
 
     private void directionApproved(boolean approved, String text) {
         when(items.findSelectionsByGroup(1L, ChoiceItemGroup.DIRECTION)).thenReturn(List.of(new ChoiceSelection(
-                ChoiceItemKey.DIRECTION, 0, approved ? NOW : null, 1L, 1, text, null)));
+                ChoiceItemKey.DIRECTION, 0, approved ? NOW : null, 1L, 1, text, null, 0, "후보")));
     }
 
     private void designApproved(int approvedCount) {
@@ -93,7 +93,7 @@ class ChoiceGenerationServiceTest {
         for (ChoiceItemKey k : ChoiceItemKey.values()) {
             if (k.getGroup() != ChoiceItemGroup.DESIGN) continue;
             design.add(new ChoiceSelection(k, k.getSortOrder(), k.getSortOrder() < approvedCount ? NOW : null,
-                    1L, 1, "디자인", null));
+                    1L, 1, "디자인", null, 0, "후보"));
         }
         when(items.findSelectionsByGroup(1L, ChoiceItemGroup.DESIGN)).thenReturn(design);
     }

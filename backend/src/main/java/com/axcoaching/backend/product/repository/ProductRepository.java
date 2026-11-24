@@ -2,6 +2,7 @@ package com.axcoaching.backend.product.repository;
 
 import com.axcoaching.backend.product.entity.Product;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -39,6 +40,22 @@ public interface ProductRepository extends Repository<Product, Long> {
             """)
     Optional<Product> findByIdAndCreatorProfileIdForShare(
             @Param("productId") Long productId, @Param("creatorProfileId") Long creatorProfileId);
+
+    /**
+     * The profile's products in creation order ({@code created_at ASC, product_id ASC}), plain read without
+     * locks: onboarding PRODUCTS readiness ("basicReady 상품이 하나 이상") and the representative product
+     * ("만든 순서에서 basicReady인 첫 상품, 없으면 첫 상품") of API 8.2/8.7, for D-CH-05 (DESIGN prerequisite)
+     * and D-CP-01/02 (PRODUCTS). Onboarding summaries never lock products (API 8.9); a later product change
+     * shows up as a changed signature. Uses the (creator_profile_id, archived_at, created_at, product_id)
+     * index prefix; archived products are included because the A part has no archiving (API 8.7 names no
+     * archive rule).
+     */
+    @Query("""
+            select p from Product p
+            where p.creatorProfile.creatorProfileId = :creatorProfileId
+            order by p.createdAt asc, p.productId asc
+            """)
+    List<Product> findAllByCreatorProfileIdInCreationOrder(@Param("creatorProfileId") Long creatorProfileId);
 
     /** Inserts a new draft in the caller's creation transaction. */
     <S extends Product> S saveAndFlush(S draft);

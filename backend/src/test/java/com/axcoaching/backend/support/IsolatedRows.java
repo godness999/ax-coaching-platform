@@ -12,11 +12,26 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class IsolatedRows {
     private IsolatedRows() {}
 
-    /** Onboarding rows only (candidate/AI rows, story answers, then the root). */
+    /** Onboarding rows only (summaries and result versions, candidate/AI rows, story answers, then the root). */
     public static void deleteOnboarding(JdbcTemplate jdbc) {
+        deleteResults(jdbc);
         deleteChoices(jdbc);
         jdbc.update("DELETE FROM story_answer");
         jdbc.update("DELETE FROM onboarding_progress");
+    }
+
+    /**
+     * Stage summaries and result documents/versions (Flyway V7). onboarding_checkpoint references
+     * content_revision, and content_document's current/confirmed composite FKs reference its versions while
+     * the versions reference the document, so: summaries, then the pointers are cleared, then versions and
+     * documents. Run before products, AI jobs and the profile (document/version FKs).
+     */
+    public static void deleteResults(JdbcTemplate jdbc) {
+        requireIsolatedSchema(jdbc);
+        jdbc.update("DELETE FROM onboarding_checkpoint");
+        jdbc.update("UPDATE content_document SET current_revision_id = NULL, confirmed_revision_id = NULL");
+        jdbc.update("DELETE FROM content_revision");
+        jdbc.update("DELETE FROM content_document");
     }
 
     /**

@@ -21,7 +21,8 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>Lock order (API 8.9): every caller must already hold the onboarding root
  * ({@code OnboardingProgressRepository#findSingletonForUpdate}). Request writes (D-CH-02~04, D-ST-01)
- * lock root → this item → candidate; job result/cancel/failure lock ai_job → root → this item.
+ * lock root → this item → candidate; D-CH-05 locks root → the item's whole group (sort order) →
+ * result document; job result/cancel/failure lock ai_job → root → this item.
  * Because all item locks are taken under the root lock, the gap locks of an empty locking lookup
  * cannot conflict with another item write.
  */
@@ -35,6 +36,20 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
     @Query("select i from ChoiceItem i where i.creatorProfile.creatorProfileId = :profileId and i.itemKey = :itemKey")
     Optional<ChoiceItem> findByProfileAndItemKeyForUpdate(
             @Param("profileId") Long profileId, @Param("itemKey") ChoiceItemKey itemKey);
+
+    /**
+     * D-CH-05 (ERD 8.7 step 7): {@code SELECT ... FOR UPDATE} of every item of the approved item's group,
+     * in sort order, through the (creator_profile_id, item_group, sort_order) unique index, so the
+     * "earlier items approved" check and the "whole group approved" result decision cannot change before
+     * commit. Call after the onboarding root lock; the approved item is one of the returned rows.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from ChoiceItem i
+            where i.creatorProfile.creatorProfileId = :profileId and i.itemGroup = :itemGroup
+            order by i.sortOrder asc
+            """)
+    List<ChoiceItem> findGroupForUpdate(@Param("profileId") Long profileId, @Param("itemGroup") ChoiceItemGroup itemGroup);
 
     /**
      * Job result apply, non-success end and D-AI-02 cancellation: the item whose pending pointer is
@@ -54,7 +69,7 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
     @Query("""
             select new com.axcoaching.backend.onboarding.repository.ChoiceSelection(
                 i.itemKey, i.sortOrder, i.approvedAt, i.selectedCandidateId,
-                c.generationNo, c.originalText, c.editedText)
+                c.generationNo, c.originalText, c.editedText, c.candidateNo, c.title)
             from ChoiceItem i left join ChoiceCandidate c on c.choiceCandidateId = i.selectedCandidateId
             where i.creatorProfile.creatorProfileId = :profileId and i.itemGroup = :itemGroup
             order by i.sortOrder asc
