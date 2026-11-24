@@ -10,29 +10,25 @@ import com.axcoaching.backend.onboarding.dto.StoryAnswerResponse;
 import com.axcoaching.backend.onboarding.entity.StoryQuestionKey;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
-import java.time.Instant;
+import com.axcoaching.backend.support.LockAssertions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import static com.axcoaching.backend.onboarding.entity.StoryQuestionKey.*;
 import static org.assertj.core.api.Assertions.*;
@@ -41,10 +37,11 @@ import static org.assertj.core.api.Assertions.*;
  * D-ON-02 / D-ST-01~03 services and unit-4 startup rows against the isolated
  * {@code ax_coaching_isolated_test} schema (run with {@code integrationTest}).
  *
- * <p>{@code choice_item} does not exist yet, so D-ST-01 runs with {@link RecordingRelease}, a test-only
- * {@link DirectionApprovalRelease}. It proves the seam's transactional contract (called once per real
- * change, inside the same transaction after the answer flush, failure rolls the answer back); the real
- * DIRECTION row update is verified only when unit 4's candidate structure is integrated.
+ * <p>D-ST-01 runs with the production {@link DirectionApprovalReleaser}: an approved DIRECTION item is set
+ * up with SQL (one generated bundle, a selection and {@code approved_at}) and the real {@code choice_item}
+ * row is checked after every save — released once per real change, inside the same transaction (a failure
+ * at the DIRECTION lock rolls the answer back), never for a no-op, summary or followup. HTTP-level
+ * scenarios: StoryAnswerApiMysqlTest.
  *
  * <p>Each test resets rows of the dedicated schema with {@link IsolatedRows} and the real startup
  * initializer.
@@ -53,50 +50,40 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("mysql")
 @ContextConfiguration(initializers = IsolatedMysqlInitializer.class)
 class OnboardingServiceMysqlTest {
+    private static final String TS = "2026-11-24 13:00:00.000000";
+
     @Autowired OnboardingProgressService progressService;
     @Autowired StoryAnswerService storyService;
     @Autowired OnboardingInitializer initializer;
-    @Autowired RecordingRelease release;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
-
-    /** Test-only stand-in for the unit-4 DIRECTION implementation; simulates one approved item. */
-    static class RecordingRelease implements DirectionApprovalRelease {
-        final JdbcTemplate jdbc;
-        final AtomicBoolean approved = new AtomicBoolean();
-        final AtomicReference<RuntimeException> failure = new AtomicReference<>();
-        final List<String> observedInTransaction = new CopyOnWriteArrayList<>();
-
-        RecordingRelease(JdbcTemplate jdbc) { this.jdbc = jdbc; }
-
-        @Override public boolean releaseApproval(Instant changedAt) {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-            assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
-            // Same connection as the JPA transaction: sees the flushed, uncommitted answer row.
-            observedInTransaction.add(jdbc.queryForObject("SELECT CONCAT_WS('|', question_key, version, "
-                    + "COALESCE(answer_text,'-'), COALESCE(detail_text,'-'), skipped) FROM story_answer "
-                    + "WHERE updated_at = (SELECT MAX(updated_at) FROM story_answer) LIMIT 1", String.class));
-            RuntimeException fail = failure.getAndSet(null);
-            if (fail != null) throw fail;
-            return approved.getAndSet(false);
-        }
-
-        void reset() {
-            approved.set(false);
-            failure.set(null);
-            observedInTransaction.clear();
-        }
-    }
-
-    @TestConfiguration
-    static class ReleaseConfig {
-        @Bean RecordingRelease recordingRelease(JdbcTemplate jdbc) { return new RecordingRelease(jdbc); }
-    }
+    @Autowired TransactionTemplate tx;
 
     @BeforeEach void reset() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
-        release.reset();
+    }
+
+    /** One generated DIRECTION bundle (SQL), candidate 1 selected and approved; version stays 0. */
+    private void approvedDirection() {
+        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', "
+                + "'service-direction-0001', REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
+                + "'SUCCEEDED', ?, ?, ?, ?)", TS, TS, TS, TS);
+        long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        long item = jdbc.queryForObject("SELECT choice_item_id FROM choice_item WHERE item_key = 'DIRECTION'", Long.class);
+        for (int no = 0; no < 3; no++) {
+            jdbc.update("INSERT INTO choice_candidate (choice_item_id, generation_no, candidate_no, title, original_text, "
+                    + "ai_job_id, created_at) VALUES (?, 1, ?, ?, ?, ?, ?)", item, no, "방향 " + no, "첫 방향 문장 " + no, job, TS);
+        }
+        long selected = jdbc.queryForObject("SELECT choice_candidate_id FROM choice_candidate WHERE choice_item_id = ? "
+                + "AND candidate_no = 1", Long.class, item);
+        jdbc.update("UPDATE choice_item SET current_generation_no = 1, basis_hash = REPEAT('e', 64), "
+                + "selected_candidate_id = ?, approved_at = ? WHERE choice_item_id = ?", selected, TS, item);
+    }
+
+    private Map<String, Object> direction() {
+        return jdbc.queryForMap("SELECT * FROM choice_item WHERE item_key = 'DIRECTION'");
     }
 
     private StoryAnswerPatchCommand patch(StoryQuestionKey key, String json) {
@@ -176,7 +163,7 @@ class OnboardingServiceMysqlTest {
         assertThat(apiError(() -> storyService.patch(patch(CUSTOMER, "{\"expectedVersion\":\"0\",\"skipped\":true}")))
                 .code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(count("story_answer")).isEqualTo(4);
-        assertThat(release.observedInTransaction).isEmpty();
+        assertThat(direction()).as("DIRECTION never touched").containsEntry("version", 0L);
     }
 
     // ---- D-ON-02 ----
@@ -209,17 +196,21 @@ class OnboardingServiceMysqlTest {
     // ---- D-ST-01 ----
 
     @Test void patchSavesDraftsSkipsWithoutLosingTextAndReleasesInTheSameTransaction() {
-        release.approved.set(true);
+        approvedDirection();
         var first = storyService.patch(patch(ORIGIN,
                 "{\"expectedVersion\":\"0\",\"answerText\":\"짧음\",\"detailText\":\"보충\"}"));
         assertThat(first.storyAnswer().version()).isEqualTo("1");
         assertThat(first.storyAnswer().valid()).as("4-char draft is saved but invalid").isFalse();
         assertThat(first.directionReleased()).isTrue();
-        assertThat(release.observedInTransaction).containsExactly("ORIGIN|1|짧음|보충|0");
+        assertThat(first.directionItem().approved()).isFalse();
+        assertThat(first.directionItem().version()).isEqualTo("1");
+        assertThat(direction()).containsEntry("approved_at", null).containsEntry("version", 1L);
+        var released = direction();
 
         var skipped = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"1\",\"skipped\":true}"));
         assertThat(skipped.storyAnswer().version()).isEqualTo("2");
         assertThat(skipped.directionReleased()).as("nothing approved any more").isFalse();
+        assertThat(skipped.directionItem()).isNull();
         assertThat(row(ORIGIN)).containsEntry("answer_text", "짧음").containsEntry("detail_text", "보충")
                 .containsEntry("skipped", true);
 
@@ -228,7 +219,7 @@ class OnboardingServiceMysqlTest {
         assertThat(cleared.storyAnswer().detailText()).isNull();
         assertThat(cleared.storyAnswer().answerText()).as("non-blank kept verbatim").isEqualTo("  처음 배운 날  ");
         assertThat(cleared.storyAnswer().skipped()).as("omitted kept").isTrue();
-        assertThat(release.observedInTransaction).hasSize(3);
+        assertThat(direction()).as("already released: item not written again").isEqualTo(released);
 
         var before = row(ORIGIN);
         var noOp = storyService.patch(patch(ORIGIN,
@@ -236,46 +227,112 @@ class OnboardingServiceMysqlTest {
         assertThat(noOp.storyAnswer()).isEqualTo(cleared.storyAnswer());
         assertThat(noOp.directionReleased()).isFalse();
         assertThat(row(ORIGIN)).as("no-op: version and updated_at unchanged").isEqualTo(before);
-        assertThat(release.observedInTransaction).as("no release for a no-op").hasSize(3);
+        assertThat(direction()).as("no release for a no-op").isEqualTo(released);
+    }
+
+    @Test void noOpLeavesAnApprovedDirectionApproved() {
+        storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
+        approvedDirection();
+        var approved = direction();
+        var noOp = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"1\",\"answerText\":\"처음 배운 날이에요\","
+                + "\"detailText\":\"  \",\"skipped\":false}"));
+        assertThat(noOp.directionItem()).isNull();
+        assertThat(noOp.storyAnswer().version()).isEqualTo("1");
+        assertThat(direction()).as("same values: approval and version kept").isEqualTo(approved);
     }
 
     @Test void resentPatchAfterSuccessIs409AndIsNotAppliedTwice() {
+        approvedDirection();
         String request = "{\"expectedVersion\":\"0\",\"answerText\":\"선물하는 분들이에요\"}";
         var saved = storyService.patch(patch(CUSTOMER, request));
+        assertThat(saved.directionReleased()).isTrue();
+        var released = direction();
         var error = apiError(() -> storyService.patch(patch(CUSTOMER, request)));
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("resourceType", "STORY_ANSWER")
                 .containsEntry("resourceId", saved.storyAnswer().storyAnswerId()).containsEntry("currentVersion", "1");
         assertThat(row(CUSTOMER).get("version")).isEqualTo(1L);
-        assertThat(release.observedInTransaction).hasSize(1);
+        assertThat(direction()).as("released exactly once").isEqualTo(released).containsEntry("version", 1L);
     }
 
-    @Test void releaseFailureRollsBackTheAnswerChange() {
+    @Test void releaseFailureRollsBackTheAnswerChange() throws Exception {
         storyService.patch(patch(IMPRESSION, "{\"expectedVersion\":\"0\",\"answerText\":\"따뜻한 인상이에요\"}"));
-        var before = row(IMPRESSION);
-        release.failure.set(new IllegalStateException("DIRECTION lock failed"));
-        assertThatThrownBy(() -> storyService.patch(patch(IMPRESSION,
-                "{\"expectedVersion\":\"1\",\"answerText\":\"바뀌면 안 돼요\",\"skipped\":true}")))
-                .hasMessage("DIRECTION lock failed");
-        assertThat(release.observedInTransaction).as("release saw the flushed change").last().asString()
-                .startsWith("IMPRESSION|2|바뀌면 안 돼요");
-        assertThat(row(IMPRESSION)).as("answer, skipped, version, updated_at rolled back").isEqualTo(before);
+        approvedDirection();
+        var answerBefore = row(IMPRESSION);
+        var directionBefore = direction();
+        var change = patch(IMPRESSION, "{\"expectedVersion\":\"1\",\"answerText\":\"바뀌면 안 돼요\",\"skipped\":true}");
+
+        // Another transaction holds the DIRECTION row: D-ST-01 has already locked root + answer and flushed the
+        // change, then times out at the DIRECTION lock. The whole transaction rolls back.
+        LockAssertions.whileHeld(tx,
+                () -> jdbc.queryForList("SELECT * FROM choice_item WHERE item_key = 'DIRECTION' FOR UPDATE"),
+                () -> assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc, () -> storyService.patch(change)))
+                        .isInstanceOf(PessimisticLockingFailureException.class));
+        assertThat(row(IMPRESSION)).as("answer, skipped, version, updated_at rolled back").isEqualTo(answerBefore);
+        assertThat(direction()).as("approval kept").isEqualTo(directionBefore);
+
+        // A missing DIRECTION row (503) also rolls the answer back.
+        jdbc.update("UPDATE choice_item SET approved_at = NULL, selected_candidate_id = NULL WHERE item_key = 'DIRECTION'");
+        jdbc.update("DELETE FROM choice_candidate");
+        jdbc.update("DELETE FROM choice_item WHERE item_key = 'DIRECTION'");
+        assertThat(apiError(() -> storyService.patch(change)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(row(IMPRESSION)).isEqualTo(answerBefore);
+        assertThat(count("choice_item")).as("never re-created by a write").isEqualTo(12);
+
+        // Once the cause is gone the same request succeeds.
+        initializer.afterSingletonsInstantiated();
+        assertThat(storyService.patch(change).storyAnswer().version()).isEqualTo("2");
+    }
+
+    @Test void lockOrderIsRootThenAnswerThenDirection() throws Exception {
+        approvedDirection();
+        // Root held elsewhere: D-ST-01 waits at its first lock (nothing locked or written yet).
+        LockAssertions.assertBlocks(tx, jdbc,
+                () -> jdbc.queryForList("SELECT * FROM onboarding_progress FOR UPDATE"),
+                () -> storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"skipped\":true}")));
+        assertThat(direction()).as("the competitor's final run released").containsEntry("approved_at", null);
+
+        // A DIRECTION-only holder (e.g. a choice write that has not reached the answers) does not stop
+        // D-ST-01 from taking root and the answer: it only waits at the last lock, so no cycle is possible
+        // (no writer locks choice_item before story_answer).
+        approvedDirection2();
+        var before = row(PRINCIPLE);
+        LockAssertions.whileHeld(tx,
+                () -> jdbc.queryForList("SELECT * FROM choice_item WHERE item_key = 'DIRECTION' FOR UPDATE"),
+                () -> {
+                    assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc,
+                            () -> storyService.patch(patch(PRINCIPLE, "{\"expectedVersion\":\"0\",\"skipped\":true}"))))
+                            .isInstanceOf(PessimisticLockingFailureException.class);
+                    // While the DIRECTION holder still runs, the root and the answer row are free again.
+                    LockAssertions.withShortLockWait(tx, jdbc, () -> {
+                        jdbc.queryForList("SELECT * FROM onboarding_progress FOR UPDATE");
+                        jdbc.queryForList("SELECT * FROM story_answer WHERE question_key = 'PRINCIPLE' FOR UPDATE");
+                    });
+                });
+        assertThat(row(PRINCIPLE)).isEqualTo(before);
+    }
+
+    /** Re-approves the existing DIRECTION selection (SQL) after an earlier release. */
+    private void approvedDirection2() {
+        jdbc.update("UPDATE choice_item SET approved_at = ? WHERE item_key = 'DIRECTION'", TS);
     }
 
     @Test void databaseRejectionAtFlushRollsBackWithoutRelease() {
         storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
+        approvedDirection();
         var before = row(ORIGIN);
-        int releases = release.observedInTransaction.size();
+        var directionBefore = direction();
         // Bypasses the DTO on purpose (it allows 60,000 UTF-8 bytes): 70,000 bytes exceed MySQL TEXT,
         // which strict mode rejects at flush, before the DIRECTION release would run.
         var tooLong = new StoryAnswerPatchCommand(ORIGIN, 1, PatchValue.supplied("가".repeat(23_334)),
                 PatchValue.absent(), PatchValue.supplied(true));
         assertThatThrownBy(() -> storyService.patch(tooLong)).isInstanceOf(DataAccessException.class);
-        assertThat(release.observedInTransaction).hasSize(releases);
+        assertThat(direction()).isEqualTo(directionBefore);
         assertThat(row(ORIGIN)).isEqualTo(before);
     }
 
     @Test void concurrentSameVersionPatchesOneWinsOneGets409() throws Exception {
+        approvedDirection();
         var start = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
@@ -293,7 +350,9 @@ class OnboardingServiceMysqlTest {
             StoryAnswerResponse winner = null;
             for (var result : results) {
                 try {
-                    winner = result.get(30, TimeUnit.SECONDS).storyAnswer();
+                    var saved = result.get(30, TimeUnit.SECONDS);
+                    winner = saved.storyAnswer();
+                    assertThat(saved.directionReleased()).as("the winner released the approval").isTrue();
                     ok++;
                 } catch (ExecutionException e) {
                     assertThat(e.getCause()).isInstanceOf(ApiException.class);
@@ -304,7 +363,8 @@ class OnboardingServiceMysqlTest {
             assertThat(ok).isEqualTo(1);
             assertThat(conflicts).isEqualTo(1);
             assertThat(row(PRINCIPLE)).containsEntry("answer_text", winner.answerText()).containsEntry("version", 1L);
-            assertThat(release.observedInTransaction).as("only the winner released").hasSize(1);
+            assertThat(direction()).as("only the winner released").containsEntry("approved_at", null)
+                    .containsEntry("version", 1L);
         } finally {
             pool.shutdownNow();
         }
@@ -321,7 +381,8 @@ class OnboardingServiceMysqlTest {
 
         storyService.patch(patch(ORIGIN,
                 "{\"expectedVersion\":\"1\",\"answerText\":\"처음 배운 날이에요\",\"detailText\":\"할머니 공방\"}"));
-        int releases = release.observedInTransaction.size();
+        approvedDirection();
+        var directionBefore = direction();
         var summary = storyService.summarize(ORIGIN, 2);
         assertThat(summary.summaryText()).isEqualTo("처음 배운 날이에요\n할머니 공방");
         assertThat(summary.summaryCurrent()).isTrue();
@@ -332,14 +393,17 @@ class OnboardingServiceMysqlTest {
         var again = storyService.summarize(ORIGIN, 3);
         assertThat(again).isEqualTo(summary);
         assertThat(row(ORIGIN)).as("same summary is a no-op").isEqualTo(stored);
-        assertThat(release.observedInTransaction).as("summary never touches DIRECTION").hasSize(releases);
+        assertThat(direction()).as("summary never touches DIRECTION").isEqualTo(directionBefore);
 
         var changed = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"3\",\"detailText\":\"첫 작품\"}"));
         assertThat(changed.storyAnswer().summaryText()).as("kept").isEqualTo("처음 배운 날이에요\n할머니 공방");
         assertThat(changed.storyAnswer().summaryCurrent()).isFalse();
+        assertThat(changed.directionReleased()).as("the answer change releases it").isTrue();
     }
 
     @Test void followupStoresFixedTextOnceForSupportedQuestionsOnly() {
+        approvedDirection();
+        var directionBefore = direction();
         var saved = storyService.recordFollowup(PRINCIPLE, 0);
         assertThat(saved.followupText()).isEqualTo("재료를 고르거나 마무리할 때 특히 신경 쓰는 부분이 있나요?");
         assertThat(saved.version()).isEqualTo("1");
@@ -351,6 +415,6 @@ class OnboardingServiceMysqlTest {
         assertThat(apiError(() -> storyService.recordFollowup(MONTHLY_GOAL, 0)).code())
                 .isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(row(MONTHLY_GOAL).get("followup_text")).isNull();
-        assertThat(release.observedInTransaction).isEmpty();
+        assertThat(direction()).as("followup never touches DIRECTION").isEqualTo(directionBefore);
     }
 }

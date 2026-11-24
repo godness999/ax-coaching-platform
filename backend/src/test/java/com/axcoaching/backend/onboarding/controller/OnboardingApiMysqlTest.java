@@ -24,13 +24,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Full stack (filter → controller → service → MySQL) for D-ON-02, D-ST-02, D-ST-03 against the isolated
- * {@code ax_coaching_isolated_test} schema (run with {@code integrationTest}). Real application context:
- * no DirectionApprovalRelease bean exists, exactly as in production, so D-ST-01 must stay unregistered.
+ * {@code ax_coaching_isolated_test} schema (run with {@code integrationTest}). D-ST-01 with its DIRECTION
+ * release is covered in StoryAnswerApiMysqlTest; here only its route registration is checked.
  *
  * <p>No GET exists for these resources before D-ON-01 (unit 6), so stored values are re-read with JDBC
- * and with repeated (no-op) requests. Story answers needed by D-ST-02 are set up with JDBC because the
- * D-ST-01 route is not available yet. Each test resets rows of the dedicated schema with
- * {@link IsolatedRows} and the real startup initializer.
+ * and with repeated (no-op) requests. Story answers needed by D-ST-02 are set up with JDBC so these tests
+ * stay independent of D-ST-01. Each test resets rows of the dedicated schema with {@link IsolatedRows} and
+ * the real startup initializer.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -184,13 +184,22 @@ class OnboardingApiMysqlTest {
 
     // ---- unavailable, unregistered and initialization ----
 
-    @Test void storyAnswerPatchD_ST_01Is404AndChangesNothing() throws Exception {
+    @Test void storyAnswerPatchD_ST_01IsRegisteredButOtherMethodsOnTheAnswerAre404AndChangeNothing() throws Exception {
         storedAnswer("ORIGIN", "처음 배운 날이에요", "보충", false);
         var before = jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order");
-        json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"skipped\":true}")
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+        for (var request : new MockHttpServletRequestBuilder[]{get(STORY + "ORIGIN"), put(STORY + "ORIGIN"),
+                post(STORY + "ORIGIN"), delete(STORY + "ORIGIN")}) {
+            json(request, "{\"expectedVersion\":\"0\",\"skipped\":true}")
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+        }
         assertThat(jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order")).isEqualTo(before);
+
+        var saved = ok(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"skipped\":true}");
+        assertThat(saved.get("storyAnswer").get("skipped").asBoolean()).isTrue();
+        assertThat(saved.get("directionItem").isNull()).as("DIRECTION was not approved").isTrue();
+        assertThat(answerRow("ORIGIN")).containsEntry("skipped", true).containsEntry("version", 1L)
+                .containsEntry("answer_text", "처음 배운 날이에요").containsEntry("detail_text", "보충");
     }
 
     @Test void missingRowsAre503ForEveryRouteAndNothingIsCreated() throws Exception {
@@ -201,6 +210,9 @@ class OnboardingApiMysqlTest {
             json(post(path), "{\"expectedVersion\":\"0\"}").andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         }
+        json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"skipped\":true}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_progress", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM story_answer", Integer.class)).isZero();
     }

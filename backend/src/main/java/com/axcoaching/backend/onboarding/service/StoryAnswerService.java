@@ -4,6 +4,7 @@ import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.DecimalStrings;
+import com.axcoaching.backend.onboarding.dto.ChoiceItemResponse;
 import com.axcoaching.backend.onboarding.dto.StoryAnswerPatchCommand;
 import com.axcoaching.backend.onboarding.dto.StoryAnswerResponse;
 import com.axcoaching.backend.onboarding.entity.StoryAnswer;
@@ -15,7 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.ObjectProvider;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,32 +35,28 @@ import org.springframework.transaction.annotation.Transactional;
 public class StoryAnswerService {
     private final OnboardingProgressRepository progress;
     private final StoryAnswerRepository answers;
-    private final ObjectProvider<DirectionApprovalRelease> directionRelease;
+    private final DirectionApprovalRelease directionRelease;
     private final Clock clock;
 
+    /** The DIRECTION release is required: D-ST-01 must never save an answer without it (no partial save). */
     public StoryAnswerService(OnboardingProgressRepository progress, StoryAnswerRepository answers,
-                              ObjectProvider<DirectionApprovalRelease> directionRelease, Clock clock) {
+                              DirectionApprovalRelease directionRelease, Clock clock) {
         this.progress = progress;
         this.answers = answers;
-        this.directionRelease = directionRelease;
+        this.directionRelease = Objects.requireNonNull(directionRelease, "directionRelease");
         this.clock = clock;
     }
 
     /**
      * D-ST-01 temporary save (5-character drafts allowed). Omitted fields keep stored values, null
      * clears answer/detail, skipping preserves the text. When answer/detail/skipped actually change,
-     * the DIRECTION approval is released in the same transaction; summary/followup are kept.
+     * the DIRECTION approval is released in the same transaction (root → story_answer → DIRECTION
+     * choice_item); summary/followup are kept. A no-op writes nothing and never touches DIRECTION.
      *
-     * @throws IllegalStateException before any lock/write while no {@link DirectionApprovalRelease}
-     *         is integrated (unit 4 choice_item missing): the change must not be saved half-way
+     * @return the answer and the released DIRECTION item (null when nothing was approved or nothing changed)
      */
     @Transactional
     public StoryAnswerPatchResult patch(StoryAnswerPatchCommand command) {
-        DirectionApprovalRelease release = directionRelease.getIfAvailable();
-        if (release == null) {
-            throw new IllegalStateException(
-                    "D-ST-01 requires the DIRECTION choice_item integration (unit 4); refusing a partial save");
-        }
         StoryAnswer answer = lockAnswer(command.questionKey());
         requireVersion(answer, command.expectedVersion());
         String nextAnswer = command.answerText().orExisting(answer.getAnswerText());
@@ -67,12 +64,12 @@ public class StoryAnswerService {
         boolean nextSkipped = command.skipped().present() ? command.skipped().value() : answer.isSkipped();
         requireMergedAnswer(command.questionKey(), nextAnswer);
         Instant now = clock.instant();
-        boolean released = false;
+        ChoiceItemResponse directionItem = null;
         if (answer.changeAnswer(nextAnswer, nextDetail, nextSkipped, now)) {
             answers.flush();
-            released = release.releaseApproval(now);
+            directionItem = directionRelease.releaseApproval(now).orElse(null);
         }
-        return new StoryAnswerPatchResult(response(answer), released);
+        return new StoryAnswerPatchResult(response(answer), directionItem);
     }
 
     /** D-ST-02: deterministic summary of a valid answer (skipped does not matter); approval untouched. */
