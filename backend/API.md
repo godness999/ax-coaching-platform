@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **1차 연결 구현 중**(계약 내용은 아래 그대로). 2026-11-24 기준 라우트가 등록된 A부 API는 28개다: D-PF-01·02, D-ON-02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21로 develop 병합, `origin/develop` `3cf981b`). 나머지 1개(D-ON-01)는 미구현이며 404다. D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 `fix/api-profile-onboarding-lock`에서 구현해 격리 MySQL로 검증했다(develop 병합 전). 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
+개정: 2026-11-22 · 상태: **1차 연결 구현 중**(계약 내용은 아래 그대로). `origin/develop` `588a1f7` 기준 라우트가 등록된 A부 API는 28개다: D-PF-01·02, D-ON-02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21, D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 PR #22로 develop 병합). 마지막 1개인 D-ON-01(9.1절 6단위)은 `feat/api-onboarding-query`에서 구현해 격리 MySQL로 검증했다(develop 병합 전, 병합 전까지 develop에서는 404). 새 테이블·컬럼 없이 기존 V1~V7을 읽기 전용 REPEATABLE READ 한 스냅샷으로 읽고 잠그지 않는다. 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
 
 ## 0. 문서 구성과 기준
 
