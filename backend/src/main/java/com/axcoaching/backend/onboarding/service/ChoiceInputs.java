@@ -2,6 +2,7 @@ package com.axcoaching.backend.onboarding.service;
 
 import com.axcoaching.backend.global.json.CanonicalJson;
 import com.axcoaching.backend.global.text.BlankText;
+import com.axcoaching.backend.onboarding.entity.ChoiceItem;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemGroup;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import java.util.LinkedHashMap;
@@ -59,6 +60,15 @@ public record ChoiceInputs(List<String> evidence, String workshopName, String wo
 
     public String basisHash(ChoiceItemKey key) {
         return CanonicalJson.sha256Hex(basis(key));
+    }
+
+    /**
+     * API 7.1/8.3 {@code ChoiceItem.candidatesStale}: the item shows a bundle and the current basis differs from
+     * the basis it was generated from (stored {@code basis_hash}). An item without a bundle is never stale. The one
+     * rule for every response that shows an item (D-CH-* writes and D-ON-01).
+     */
+    public boolean candidatesStale(ChoiceItem item) {
+        return item.getCurrentGenerationNo() != null && !basisHash(item.getItemKey()).equals(item.getBasisHash());
     }
 
     public String inputHash(ChoiceItemKey key) {

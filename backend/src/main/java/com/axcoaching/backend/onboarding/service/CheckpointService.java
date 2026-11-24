@@ -112,7 +112,8 @@ public class CheckpointService {
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
     }
 
-    private static CheckpointResponse response(OnboardingCheckpoint checkpoint, String currentInputHash) {
+    /** API 7.1 Checkpoint of a summary row and the current input hash; shared by D-CP-01/02 and D-ON-01. */
+    static CheckpointResponse response(OnboardingCheckpoint checkpoint, String currentInputHash) {
         List<CheckpointSection> sections = checkpoint.isBuilt()
                 ? CheckpointSectionsCodec.decode(checkpoint.getSections()) : null;
         return CheckpointResponse.from(checkpoint, sections, currentInputHash);

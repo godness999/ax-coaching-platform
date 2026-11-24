@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
 /**
  * Reads the current inputs of one stage (API 8.4 table) with plain reads and hands them to
  * {@link CheckpointTemplates}. Call after the onboarding root lock in a write transaction (onboarding inputs
- * cannot change before commit; products are not locked, API 8.9). Missing initial rows are 503
+ * cannot change before commit; products are not locked, API 8.9), or in a read-only REPEATABLE READ transaction
+ * (D-ON-01: every stage read from one snapshot). Missing initial rows are 503
  * INITIALIZATION_REQUIRED, never empty defaults. At most one profile/answer/group query per stage.
  */
 @Component

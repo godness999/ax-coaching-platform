@@ -46,6 +46,21 @@ public interface ChoiceCandidateRepository extends Repository<ChoiceCandidate, L
     List<ChoiceCandidate> findBundle(@Param("itemId") Long itemId, @Param("generationNo") Integer generationNo);
 
     /**
+     * D-ON-01: the current bundle of every item of the profile in one query (instead of one
+     * {@link #findBundle} per item), ordered by item ID then candidate number. Only candidates of the item's
+     * {@code current_generation_no} are returned; earlier bundles and their edits stay stored but are not
+     * served (API 5). Items without a bundle contribute nothing. Plain read without locks; the item is joined,
+     * not fetched, and its ID comes with each row.
+     */
+    @Query("""
+            select new com.axcoaching.backend.onboarding.repository.ItemCandidate(i.choiceItemId, c)
+            from ChoiceCandidate c join c.choiceItem i
+            where i.creatorProfile.creatorProfileId = :profileId and c.generationNo = i.currentGenerationNo
+            order by i.choiceItemId asc, c.candidateNo asc
+            """)
+    List<ItemCandidate> findCurrentBundlesByProfile(@Param("profileId") Long profileId);
+
+    /**
      * Highest bundle number of an item, 0 when it has none. Result apply uses MAX+1 inside the item lock,
      * so failed/cancelled jobs never consume a number (ERD 4.25).
      */

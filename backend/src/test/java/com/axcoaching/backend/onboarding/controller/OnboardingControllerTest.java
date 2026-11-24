@@ -372,7 +372,7 @@ class OnboardingControllerTest {
         error(json(put(PROGRESS).accept(MediaType.TEXT_PLAIN), "{\"brandIntroSeen\":true}"), 400, "INVALID_REQUEST");
         for (var request : List.of(get(PROGRESS), patch(PROGRESS), post(PROGRESS), delete(PROGRESS),
                 get(STORY + "ORIGIN/summary"), put(STORY + "ORIGIN/summary"), get(STORY + "ORIGIN/followup"),
-                get(STORY + "ORIGIN"), get("/api/onboarding"), post(STORY + "ORIGIN/unknown"))) {
+                get(STORY + "ORIGIN"), post(STORY + "ORIGIN/unknown"))) {
             error(mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{}")), 404, "RESOURCE_NOT_FOUND");
         }
         verifyNoInteractions(progress, story);
