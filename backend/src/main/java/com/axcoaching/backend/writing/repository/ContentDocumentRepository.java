@@ -3,6 +3,7 @@ package com.axcoaching.backend.writing.repository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ResultSource;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -34,6 +35,32 @@ public interface ContentDocumentRepository extends Repository<ContentDocument, L
             """)
     Optional<ContentDocument> findResultDocumentForUpdate(
             @Param("profileId") Long profileId, @Param("resultSource") ResultSource resultSource);
+
+    /**
+     * D-ON-01 {@code resultHeads}: one row per onboarding result document that has a record, with the version
+     * its confirmed pointer names (not the highest revision number) in the same query. Sources without a
+     * record have no document and are absent. Ordered by source code order (API 7.3); the stored codes would
+     * sort alphabetically. Product texts ({@code result_source IS NULL}) never appear, and only confirmed
+     * versions are named, like D-RS-01. Plain read without locks.
+     */
+    @Query("""
+            select new com.axcoaching.backend.writing.repository.ResultHeadRow(
+                d.resultSource, d.documentType, r.contentRevisionId, r.revisionNo, r.confirmedAt)
+            from ContentDocument d
+            join ContentRevision r on r.contentRevisionId = d.confirmedRevisionId and r.contentDocument = d
+            where d.creatorProfile.creatorProfileId = :profileId
+              and d.resultSource is not null and r.confirmedAt is not null
+            order by case d.resultSource
+                when com.axcoaching.backend.writing.entity.ResultSource.BRAND_FIRST_DOCUMENT then 0
+                when com.axcoaching.backend.writing.entity.ResultSource.BRAND_DOCUMENT then 1
+                when com.axcoaching.backend.writing.entity.ResultSource.DESIGN_SYSTEM then 2
+                when com.axcoaching.backend.writing.entity.ResultSource.CHECKPOINT_ABOUT then 3
+                when com.axcoaching.backend.writing.entity.ResultSource.CHECKPOINT_START then 4
+                when com.axcoaching.backend.writing.entity.ResultSource.CHECKPOINT_BRAND then 5
+                when com.axcoaching.backend.writing.entity.ResultSource.CHECKPOINT_PRODUCTS then 6
+                else 7 end asc
+            """)
+    List<ResultHeadRow> findResultHeads(@Param("profileId") Long profileId);
 
     /** Inserts a new result document (pointers NULL) so its ID exists before the first version row. */
     <S extends ContentDocument> S saveAndFlush(S document);

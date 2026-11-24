@@ -77,6 +77,21 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
     List<ChoiceSelection> findSelectionsByGroup(
             @Param("profileId") Long profileId, @Param("itemGroup") ChoiceItemGroup itemGroup);
 
+    /**
+     * D-ON-01: every item of the profile in API order (DIRECTION, BRAND 0~6, DESIGN 0~4), plain read without
+     * locks inside the caller's read-only snapshot. The group order is explicit because the stored codes sort
+     * alphabetically (BRAND, DESIGN, DIRECTION). Fewer than 13 rows means initialization is missing; the
+     * caller reports 503 and this read never creates rows.
+     */
+    @Query("""
+            select i from ChoiceItem i where i.creatorProfile.creatorProfileId = :profileId
+            order by case i.itemGroup
+                when com.axcoaching.backend.onboarding.entity.ChoiceItemGroup.DIRECTION then 0
+                when com.axcoaching.backend.onboarding.entity.ChoiceItemGroup.BRAND then 1
+                else 2 end asc, i.sortOrder asc
+            """)
+    List<ChoiceItem> findAllByProfileInDisplayOrder(@Param("profileId") Long profileId);
+
     /** Writes pending changes so the @Version increment is applied before the response is built. */
     void flush();
 

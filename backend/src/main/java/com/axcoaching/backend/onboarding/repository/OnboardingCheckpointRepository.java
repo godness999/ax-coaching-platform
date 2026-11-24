@@ -5,6 +5,7 @@ import com.axcoaching.backend.onboarding.entity.OnboardingCheckpoint;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -33,6 +34,18 @@ public interface OnboardingCheckpointRepository extends Repository<OnboardingChe
             """)
     Optional<OnboardingCheckpoint> findByProfileAndStageForUpdate(
             @Param("profileId") Long profileId, @Param("stageKey") CheckpointStage stageKey);
+
+    /**
+     * D-ON-01: the profile's stage summaries in stage order (ABOUT → DESIGN) through the
+     * (creator_profile_id, sort_order) unique index. Plain read without locks; fewer than 5 rows means
+     * initialization is missing (the caller reports 503, this read never creates rows).
+     */
+    @Query("""
+            select c from OnboardingCheckpoint c
+            where c.creatorProfile.creatorProfileId = :profileId
+            order by c.sortOrder asc
+            """)
+    List<OnboardingCheckpoint> findAllByProfileInStageOrder(@Param("profileId") Long profileId);
 
     /** Writes pending changes so the @Version increment is applied before the response is built. */
     void flush();

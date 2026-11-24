@@ -34,6 +34,21 @@ public interface ProductImageRepository extends Repository<ProductImage, Long> {
 
     List<ProductImage> findAllByProduct_ProductIdOrderBySortOrderAsc(Long productId);
 
+    /**
+     * D-ON-01: the current photos of every product of the profile in one query (instead of one query per
+     * product), in product creation order ({@code created_at, product_id}, like
+     * {@code ProductRepository#findAllByCreatorProfileIdInCreationOrder}) and then {@code sort_order}. Current
+     * slots only: replaced originals ({@code product_image_original}) are never listed. Plain read without
+     * locks; the product is joined, not fetched, and its ID comes with each row.
+     */
+    @Query("""
+            select new com.axcoaching.backend.product.repository.ProductPhoto(p.productId, i)
+            from ProductImage i join i.product p
+            where p.creatorProfile.creatorProfileId = :creatorProfileId
+            order by p.createdAt asc, p.productId asc, i.sortOrder asc
+            """)
+    List<ProductPhoto> findCurrentPhotosByCreatorProfileId(@Param("creatorProfileId") Long creatorProfileId);
+
     /** First choice for the representative photo (API.md 8.7). */
     Optional<ProductImage> findFirstByProduct_ProductIdAndReviewApprovedAtIsNotNullOrderBySortOrderAsc(Long productId);
 

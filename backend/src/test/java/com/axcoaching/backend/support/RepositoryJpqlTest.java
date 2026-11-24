@@ -14,6 +14,8 @@ import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository
 import com.axcoaching.backend.onboarding.repository.StoryAnswerRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.product.entity.Product;
+import com.axcoaching.backend.product.entity.ProductImage;
+import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
@@ -39,11 +41,12 @@ import static org.assertj.core.api.Assertions.*;
 class RepositoryJpqlTest {
     private static final List<Class<?>> ENTITIES = List.of(CreatorProfile.class, OnboardingProgress.class,
             StoryAnswer.class, ChoiceItem.class, ChoiceCandidate.class, AiJob.class, Product.class,
-            OnboardingCheckpoint.class, ContentDocument.class, ContentRevision.class);
+            ProductImage.class, OnboardingCheckpoint.class, ContentDocument.class, ContentRevision.class);
     private static final List<Class<?>> REPOSITORIES = List.of(CreatorProfileRepository.class,
             OnboardingProgressRepository.class, StoryAnswerRepository.class, ChoiceItemRepository.class,
             ChoiceCandidateRepository.class, AiJobRepository.class, ProductRepository.class,
-            OnboardingCheckpointRepository.class, ContentDocumentRepository.class, ContentRevisionRepository.class);
+            ProductImageRepository.class, OnboardingCheckpointRepository.class, ContentDocumentRepository.class,
+            ContentRevisionRepository.class);
 
     @Test void everyJpqlQueryParsesAgainstTheEntityModel() {
         Configuration configuration = new Configuration();
@@ -81,6 +84,12 @@ class RepositoryJpqlTest {
                 "ContentDocumentRepository.findResultDocumentForUpdate", "ContentRevisionRepository.findMaxRevisionNo",
                 "ContentRevisionRepository.findByIdAndDocumentId", "ContentRevisionRepository.findResults",
                 "ContentRevisionRepository.findResults count", "ContentRevisionRepository.findResultById",
-                "ProductRepository.findAllByCreatorProfileIdInCreationOrder");
+                "ProductRepository.findAllByCreatorProfileIdInCreationOrder",
+                // D-ON-01 reads
+                "ChoiceItemRepository.findAllByProfileInDisplayOrder",
+                "ChoiceCandidateRepository.findCurrentBundlesByProfile",
+                "OnboardingCheckpointRepository.findAllByProfileInStageOrder",
+                "ProductImageRepository.findCurrentPhotosByCreatorProfileId",
+                "ContentDocumentRepository.findResultHeads");
     }
 }
