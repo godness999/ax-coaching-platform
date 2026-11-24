@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **1차 연결 구현 중**(계약 내용은 아래 그대로). 2026-11-24 기준 라우트가 등록된 A부 API는 28개다: D-PF-01·02, D-ON-02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20으로 develop 병합, D-ST-01은 DIRECTION 확정 해제 통합과 함께 `feat/api-onboarding-direction-release`에서 등록·격리 MySQL 검증, develop 병합 전). 나머지 1개(D-ON-01)는 미구현이며 404다. D-PF-02는 아직 문답 루트를 먼저 잠그지 않는다(8.9절, 후속 작업). 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
+개정: 2026-11-22 · 상태: **1차 연결 구현 중**(계약 내용은 아래 그대로). 2026-11-24 기준 라우트가 등록된 A부 API는 28개다: D-PF-01·02, D-ON-02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21로 develop 병합, `origin/develop` `3cf981b`). 나머지 1개(D-ON-01)는 미구현이며 404다. D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 `fix/api-profile-onboarding-lock`에서 구현해 격리 MySQL로 검증했다(develop 병합 전). 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
 
 ## 0. 문서 구성과 기준
 
@@ -391,8 +391,9 @@ PENDING → RUNNING → SUCCEEDED
 
 - 요청 `ProfilePatch`(7.2절): `expectedVersion!`, 선택 필드 `creatorName`(작가명·호칭), `workField`, `representativeWorks`(만드는 작품), `productionMethod`(재료와 기법), `workshopName`(공방·브랜드 이름), `activityYears`, `region`, `regionCode`, `referenceLink`, `careerDescription`, `introduction`.
 - 처리: 임시 저장이므로 필수값을 강제하지 않는다(`creatorName=null` 허용). `activityYears`는 1~99 정수 또는 null(현재 슬라이더 0은 미입력). `regionCode`는 지도 타일 코드 한 글자(`A`~`Z` 중 서버 목록) 또는 null. `referenceLink`는 링크 또는 계정명이므로 URL 형식을 강제하지 않고 자동 방문하지 않는다. 확정·정리 확인을 직접 해제하지 않으며, 바뀐 값은 ABOUT 정리 서명과 공방 이름을 쓰는 후보 근거에 반영되어 파생 상태로 드러난다(8.6절).
-- 요청 판정 순서(DTO, 2026-11-23 구현): 파싱 오류·미허용/읽기 전용 필드(`creatorProfileId`·`version`·`createdAt`·`updatedAt`)·중복 키·자료형 오류 400 → `expectedVersion` 형식 오류 400 → 필드 규칙 위반 422 `VALIDATION_FAILED`(`expectedVersion` 누락·null 포함, 위반 필드를 모두 `fieldErrors`로) → 선택 필드가 하나도 없으면 422 `EMPTY_PATCH`. 명시적 null은 변경이므로 빈 변경이 아니다. `regionCode` 서버 목록은 현재 지도 타일 `A`~`Q`(프론트 `app/regionMap.js`)이고 DB CHECK는 A~Z다. 그 뒤 행 없음 503 → 버전 409 → no-op 순서는 Service가 맡는다.
-- 응답 200 `CreatorProfile`(완료 판정 없음, 5장). 충돌 409 `VERSION_CONFLICT`(`details.currentVersion`). 트랜잭션: `creator_profile` 행 잠금 → UPDATE. 문답 루트(`onboarding_progress`)가 생긴 단계(9.1절 4단계)부터는 8.9절대로 루트를 먼저 잠근다. 테이블: `creator_profile`.
+- 요청 판정 순서(DTO, 2026-11-23 구현): 파싱 오류·미허용/읽기 전용 필드(`creatorProfileId`·`version`·`createdAt`·`updatedAt`)·중복 키·자료형 오류 400 → `expectedVersion` 형식 오류 400 → 필드 규칙 위반 422 `VALIDATION_FAILED`(`expectedVersion` 누락·null 포함, 위반 필드를 모두 `fieldErrors`로) → 선택 필드가 하나도 없으면 422 `EMPTY_PATCH`. 명시적 null은 변경이므로 빈 변경이 아니다. `regionCode` 서버 목록은 현재 지도 타일 `A`~`Q`(프론트 `app/regionMap.js`)이고 DB CHECK는 A~Z다. 그 뒤 문답 루트 잠금(루트 없음 503) → 프로필 행 잠금(행 없음 503) → 버전 409 → no-op 순서는 Service가 맡는다.
+- 응답 200 `CreatorProfile`(완료 판정 없음, 5장). 충돌 409 `VERSION_CONFLICT`(`details.currentVersion`). 트랜잭션(8.9절): 문답 루트(`onboarding_progress` ID 1) 행 잠금 → `creator_profile` 행 잠금 → `expectedVersion` 검사 → UPDATE, 한 트랜잭션. 루트는 고정 키로 잠그므로 그 전에 프로필을 읽지 않는다. 루트가 없으면 503 `INITIALIZATION_REQUIRED`이며 프로필을 읽거나 쓰지 않고 루트를 만들지 않는다. 루트 잠금 실패(대기 시간 초과 포함)도 프로필을 바꾸지 않고 전체 롤백한다. 루트 없이 프로필만 잠그는 경로는 없다. 테이블: `creator_profile`(잠금만 `onboarding_progress`).
+- 루트 선행 잠금 구현(2026-11-24, `fix/api-profile-onboarding-lock`): profile 도메인이 좁은 `ProfileWriteLock` 계약을 정의하고, onboarding의 `OnboardingRootProfileWriteLock`이 기존 `OnboardingRoot.lock`(`findSingletonForUpdate`)으로 구현한다(`Propagation.MANDATORY`: D-PF-02 트랜잭션에만 참여). `CreatorProfileService`는 인터페이스에만 의존하고 profile 패키지는 onboarding을 import하지 않는다(ERD 5장). 요청·응답 DTO, 버전·no-op·409 규칙은 그대로다. 격리 MySQL(8.0.44, `ProfileOnboardingLockMysqlTest`)에서 앞 요청을 열린 트랜잭션으로 붙잡아 두 실행 순서를 명시적으로 제어해 확인했다: D-PF-02 ↔ D-CP-02(ABOUT) — PATCH가 먼저면 확인은 루트에서 기다린 뒤 409 `CHECKPOINT_INPUT_CHANGED`(결과 버전 기록 없음), 확인이 먼저면 PATCH가 기다린 뒤 저장되고 정리는 NEEDS_RECHECK; D-PF-02 ↔ D-CP-01 — PATCH가 먼저면 정리는 커밋된 프로필로 해시, 정리가 먼저면 STALE이 되고 옛 해시로 확인하면 409; D-PF-02 ↔ D-ST-01 — 양쪽 순서 모두 루트에서 대기 후 두 변경 유지, D-ST-01은 `creator_profile`을 잠그지 않음; 같은 version의 PATCH 두 개 — 뒤 요청이 기다린 뒤 409; 루트를 다른 트랜잭션이 잡고 있으면 PATCH는 프로필 행을 잡지 않은 채 대기, 프로필 행을 다른 트랜잭션이 잡고 있으면 PATCH가 루트를 먼저 잡은 상태로 대기(NOWAIT 확인); 루트·프로필 잠금 시간 초과와 루트 없음은 프로필 변경 없이 롤백. 루트 선행 잠금을 빼면 위 8개 중 6개가 실패함을 확인했다.
 
 ### 6.3 처음 이야기
 
@@ -830,7 +831,7 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 
 ### 8.9 트랜잭션과 잠금 순서
 
-- 문답 쓰기(D-ON-02, D-PF-02, D-ST-*, D-CH-*, D-CP-*)는 먼저 `onboarding_progress`(ID 1) 행을 잠가 직렬화한다(단일 사용자, 짧은 트랜잭션). 이어 `creator_profile` → `story_answer`(sortOrder) → `choice_item`(그룹·sortOrder) → `choice_candidate` → `onboarding_checkpoint` → `content_document`(출처 문서 행) → `content_revision` 순이다. 루트 행이 아직 없는 1단계(9.1절)의 D-PF-02는 `creator_profile`만 잠근다.
+- 문답 쓰기(D-ON-02, D-PF-02, D-ST-*, D-CH-*, D-CP-*)는 먼저 `onboarding_progress`(ID 1) 행을 잠가 직렬화한다(단일 사용자, 짧은 트랜잭션). 이어 `creator_profile` → `story_answer`(sortOrder) → `choice_item`(그룹·sortOrder) → `choice_candidate` → `onboarding_checkpoint` → `content_document`(출처 문서 행) → `content_revision` 순이다. D-PF-02도 예외 없이 루트를 먼저 잠그고, 루트가 없으면 503이다(6.2절). `creator_profile`을 `FOR UPDATE`로 잠그는 쓰기는 D-PF-02뿐이며, 다른 문답 쓰기는 루트 잠금 뒤 프로필을 일반 읽기로만 본다(루트 뒤의 첫 일반 읽기이므로 앞서 루트를 쥐었던 D-PF-02의 커밋을 본다). 결과 문서·상품·제작 INSERT의 FK 검사는 `creator_profile`에 공유 잠금을 걸지만 상품·제작 쓰기는 루트를 기다리지 않고 결과 문서 기록은 루트 뒤에서만 일어나므로 루트와 프로필 사이의 역순 대기는 없다.
 - 상품·사진: `product` → `product_image` → `product_image_original`. 파일 쓰기는 트랜잭션 밖에서 새 저장 키로 하고, 트랜잭션이 실패하면 그 파일을 지운다(6.7절). 사진 개수 확인은 상품 행 잠금 안에서 한다. 문답 정리 확인은 상품을 잠그지 않는다. 확인 뒤 상품이 바뀌면 파생 상태가 NEEDS_RECHECK가 된다.
 - 제작: `work_project` → (`product` 읽기). 제작 쓰기는 루트 잠금을 쓰지 않는다.
 - AI 결과 적용·취소: `ai_job` → 루트 → `choice_item` → `choice_candidate`. 일반 업무 쓰기는 `ai_job`을 잠그지 않는다.

@@ -3,6 +3,7 @@ package com.axcoaching.backend.profile.service;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.PatchValue;
+import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.profile.dto.CreatorProfileResponse;
 import com.axcoaching.backend.profile.dto.ProfilePatchCommand;
 import com.axcoaching.backend.profile.dto.ProfilePatchRequest;
@@ -28,20 +29,22 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Service against the isolated {@code ax_coaching_isolated_test} schema (run with {@code integrationTest}).
- * Each test resets the single row by DELETE + {@link CreatorProfileService#ensureInitialRow()};
- * allowed only in the dedicated test schema (see CreatorProfileRepositoryMysqlTest).
+ * Each test resets rows by DELETE + the real startup initializer ({@link OnboardingInitializer}: profile, then the
+ * onboarding root that D-PF-02 locks first, API 8.9); allowed only in the dedicated test schema (see
+ * CreatorProfileRepositoryMysqlTest). Lock order and races with onboarding writes: ProfileOnboardingLockMysqlTest.
  */
 @SpringBootTest
 @Tag("mysql")
 @ContextConfiguration(initializers = IsolatedMysqlInitializer.class)
 class CreatorProfileServiceMysqlTest {
     @Autowired CreatorProfileService service;
+    @Autowired OnboardingInitializer initializer;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
 
     @BeforeEach void reset() {
         IsolatedRows.deleteAll(jdbc);
-        service.ensureInitialRow();
+        initializer.afterSingletonsInstantiated();
     }
 
     private ProfilePatchCommand command(String json) {
@@ -69,6 +72,21 @@ class CreatorProfileServiceMysqlTest {
         assertThat(apiError(() -> service.update(command("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}")))
                 .code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM creator_profile", Integer.class)).isZero();
+    }
+
+    @Test void missingOnboardingRootIs503AndTheProfileIsNotWritten() {
+        var saved = service.update(command("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}"));
+        IsolatedRows.deleteOnboarding(jdbc);
+        var error = apiError(() -> service.update(command(
+                "{\"expectedVersion\":\"1\",\"creatorName\":\"바뀌면 안 됨\",\"activityYears\":20}")));
+        assertThat(error.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(service.get()).as("no partial save; D-PF-01 still reads the profile").isEqualTo(saved);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_progress", Integer.class))
+                .as("the write never creates the root").isZero();
+
+        initializer.afterSingletonsInstantiated();
+        assertThat(service.update(command("{\"expectedVersion\":\"1\",\"creatorName\":\"고친 이름\"}")).version())
+                .isEqualTo("2");
     }
 
     @Test void temporarySaveThenReadBackMatchesExactly() {

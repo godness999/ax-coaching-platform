@@ -1,6 +1,6 @@
 # AX Coaching Platform — ERD
 
-개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **구현 전 설계**. 예외: `creator_profile`(4.1)만 마이그레이션 `V1`과 D-PF-01·02 서버 코드를 작성했다(2026-11-23, 로컬 격리 MySQL 8.0.44에서 Flyway·validate·CHECK 검증). 나머지 테이블은 마이그레이션·DB 없음. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
+개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **1차 연결 구현 중**(2026-11-24, `origin/develop` `3cf981b`). DEPTH 1차 테이블은 Flyway V1~V7로 만들었다: 4.1 `creator_profile`(V1), 4.22·4.23 문답 루트·답(V2), 4.3 `product`(V3), 4.6 `ai_job`·4.24·4.25 후보(V4), 4.4·4.28 사진(V5), 4.27 `work_project`(V6), 4.9·4.10 결과 문서·버전과 4.26 단계 정리(V7). 로컬 격리 MySQL 8.0.44에서 Flyway·validate를 검증했고 개발 DB 적용 여부는 각 절의 구현 상태를 따른다. 후속 테이블은 마이그레이션이 없다. 구현 API 현황은 API.md 머리말이다. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
 
 ## 1. 사용 전제와 설계 범위
 
@@ -233,7 +233,7 @@ customer_reaction은 상품을 선택 참조하며, SNS 초안 없이 외부 게
 
 소유 도메인: `profile` · 단계: **DEPTH 1차(개정)** · API: D-ON-01, D-PF-01, D-PF-02
 
-구현 상태(2026-11-23, `feat/api-profile`): `db/migration/V1__create_creator_profile.sql`, `profile/entity/CreatorProfile`, `profile/repository/CreatorProfileRepository`(PK 조회, `FOR UPDATE` 조회, 없는 행만 넣는 초기화 INSERT), `profile/dto`(요청·응답 DTO), `profile/service`(조회·저장·서버 시작 초기화), `profile/controller`(D-PF-01·02 라우트)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 Flyway V1 적용·`ddl-auto=validate`·CHECK 4개·`FOR UPDATE` 잠금·초기화 재실행 보존을 `integrationTest`로 검증했다(2026-11-23). 개발 DB `ax_coaching`에는 아직 적용하지 않았다. `region_code` CHECK는 이 표의 A~Z이고, API 허용 목록(현재 지도 타일 A~Q)은 서비스 검사로 둔다.
+구현 상태(2026-11-23, `feat/api-profile`): `db/migration/V1__create_creator_profile.sql`, `profile/entity/CreatorProfile`, `profile/repository/CreatorProfileRepository`(PK 조회, `FOR UPDATE` 조회, 없는 행만 넣는 초기화 INSERT), `profile/dto`(요청·응답 DTO), `profile/service`(조회·저장·서버 시작 초기화), `profile/controller`(D-PF-01·02 라우트)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 Flyway V1 적용·`ddl-auto=validate`·CHECK 4개·`FOR UPDATE` 잠금·초기화 재실행 보존을 `integrationTest`로 검증했다(2026-11-23). 개발 DB `ax_coaching`에는 아직 적용하지 않았다. `region_code` CHECK는 이 표의 A~Z이고, API 허용 목록(현재 지도 타일 A~Q)은 서비스 검사로 둔다. D-PF-02 잠금 순서(2026-11-24, `fix/api-profile-onboarding-lock`): 문답 루트(4.22) → 이 행(API 8.9). 루트가 없으면 503이고 이 행을 읽거나 쓰지 않는다. 루트 잠금은 profile이 정의한 `ProfileWriteLock`을 onboarding이 구현한다(5장).
 
 회원 계정이 아닌 창작자·공방의 기본 정보 한 건. 문답 ‘작가님 소개’의 원본이다.
 
@@ -974,7 +974,7 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 | funding | funding_plan, funding_reward, funding_check_run, funding_check_item | product, ai; 작성 후 점검은 writing |
 | marketing | marketing_plan, marketing_topic, sns_post, customer_reaction, customer_feedback | product, writing, ai |
 
-패키지는 `com.axcoaching.backend.{domain}.{entity|repository|dto|service|controller}`다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다. onboarding은 writing의 좁은 ‘문답 결과 버전 기록’ 계약을 호출하고, writing은 onboarding을 알지 못한다. writing과 funding은 서로의 서비스를 주입하지 않는다.
+패키지는 `com.axcoaching.backend.{domain}.{entity|repository|dto|service|controller}`다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다. onboarding은 writing의 좁은 ‘문답 결과 버전 기록’ 계약을 호출하고, writing은 onboarding을 알지 못한다. profile도 onboarding을 알지 못한다: D-PF-02의 문답 루트 선행 잠금(API 8.9)은 profile이 정의한 좁은 `ProfileWriteLock` 계약을 onboarding의 `OnboardingRootProfileWriteLock`이 구현해 주입하므로 의존 방향은 onboarding → profile 하나다. writing과 funding은 서로의 서비스를 주입하지 않는다.
 
 DEPTH 1차 작업 순서(FK 선행 순서 포함, API 9.1절의 구현 단위와 같음). 각 단위는 앞 단위만으로 완결되며 초기화는 단위마다 자기 행을 더한다(4.1절).
 
