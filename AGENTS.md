@@ -141,7 +141,7 @@
 
 현재 모의 단계는 DB 실행·초기화·마이그레이션을 요구하지 않는다. 비밀정보·기존 데이터 보호는 모든 단계에 적용하며 아래 DB·서버 업로드 규칙은 실제 연동 시 적용한다.
 
-- 실행은 backend 디렉터리에서 한다. 현재 설정은 루트 `.env`를 `file:../.env[.properties]`로 읽는다. DB_URL/DB_USERNAME/DB_PASSWORD를 사용한다.
+- 실행은 backend 디렉터리에서 한다. 현재 설정은 루트 `.env`를 `file:../.env[.properties]`로 읽는다. DB_URL/DB_USERNAME/DB_PASSWORD와 사진 저장소 PRODUCT_IMAGE_STORAGE_ROOT(이미 있는 저장소 밖 절대 경로, `.env`에는 슬래시 표기, 미설정 시 대체 없이 503; [API.md 6.7절](backend/API.md))를 사용한다.
 - `.env`, AI 키, DB 비밀번호, 실제 개인 데이터는 출력·커밋하지 않는다. `.env.example`에는 변수명과 비밀이 아닌 예시만 둔다. VITE_ 변수는 공개 클라이언트 값이므로 비밀키를 넣지 않는다.
 - 바인딩 `127.0.0.1`을 유지한다. 로컬 기능 작업을 위해 임의로 0.0.0.0·터널·공개 인터넷 노출을 설정하지 않는다.
 - Flyway와 validate를 유지한다. 테이블 생성 오류를 피하려고 update/create/create-drop으로 바꾸지 않는다. 스키마는 `src/main/resources/db/migration`의 버전 SQL로 관리한다.
