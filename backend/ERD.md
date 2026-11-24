@@ -905,6 +905,8 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 
 `sections` JSON 계약: 1~5개 배열, 원소 `{"heading": 1~100자, "body": 0~60,000자}`, 다른 키 금지. 본문 상한은 각자의 상한(5,000자 등) 안의 입력을 여러 개 잇는 `checkpoint-v1` 문단(예: 처음 이야기 답 5개, 디자인 5항목)을 담는 값이다(2026-11-24 사용자 결정, 이전 5,000자는 유효 입력으로도 넘을 수 있었다). 유효 입력의 정리 생성이 길이 때문에 실패하지 않는다. 서버 템플릿(`checkpoint-v1`)이 만든다. 상태(`NOT_BUILT`·`STALE`·`READY`·`ACCEPTED`·`NEEDS_RECHECK`)와 완료 여부는 `input_hash`·`accepted_at`과 현재 입력 해시로 계산하며 저장하지 않는다. 입력이 바뀌어도 이 행을 즉시 고치지 않으므로 ‘확인했지만 다시 확인 필요’를 구분할 수 있다. 확인한 정리 내용은 `accepted_revision_id`의 불변 본문으로 남는다. 초기화 때 5행을 만든다.
 
+구현 상태(2026-11-24, `feat/api-onboarding-results`): `db/migration/V7__create_content_documents_and_checkpoints.sql`(4.9·4.10·4.26의 컬럼·FK·UNIQUE·조회 인덱스·CHECK, `content_document` 생성 → `content_revision` → 포인터 복합 FK 2개 ALTER → `onboarding_checkpoint` 순서, `funding_plan_id` FK는 후속), `writing/entity`·`writing/repository`·`writing/dto`·`writing/service`(`ResultRecorder`: 호출자 트랜잭션 필수, 문서 행 잠금 → 직전 확정본 본문 비교 → `MAX+1` INSERT·포인터 이동)·`writing/controller`(D-RS-01), `onboarding`의 `OnboardingCheckpoint`·확정(D-CH-05)·정리(D-CP-01·02) 서비스와 컨트롤러, 서버 시작 초기화(정리 5행)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 V7 적용·`ddl-auto=validate`·제약 거절(ERD-10·33·38)·잠금·반복 확정(ERD-32)·A→B→A(ERD-39)·앞 항목 재확정(ERD-40)·동시 확정(ERD-41)·다섯 정리 독립(ERD-42)·결과 기록 실패 시 확정·확인 롤백·HTTP 저장 후 D-RS-01 재조회를 `integrationTest`로 검증했다. 개발 DB `ax_coaching`에는 아직 적용하지 않았다.
+
 ### 4.27. `work_project` — WorkProject
 
 소유 도메인: `work` · 단계: **DEPTH 1차(신규)** · API: D-WK-01~04
