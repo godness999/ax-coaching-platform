@@ -70,6 +70,52 @@ class ProductImageFilesTest {
         }
     }
 
+    @Test
+    void acceptsAbsoluteRootWrittenWithForwardSlashesAndTrailingSeparator() throws Exception {
+        var files = new ProductImageFiles(root.toString().replace('\\', '/') + "/");
+        StoredFile file = files.save(files.inspect(mock(encode("png", 2))));
+        assertThat(root.resolve(file.storageKey())).isRegularFile();
+    }
+
+    @Test
+    void rejectsRelativeMissingAndNonDirectoryRootsWithoutCreatingThem() throws Exception {
+        var checked = new ProductImageFiles(root.toString()).inspect(mock(encode("png", 2)));
+        Path missing = root.resolve("missing");
+        Path regularFile = Files.writeString(root.resolve("not-a-directory"), "x");
+        for (String configured : new String[]{"relative-product-images", "./uploads", missing.toString(),
+                regularFile.toString(), "   "}) {
+            var files = new ProductImageFiles(configured);
+            assertCode(() -> files.save(checked), ErrorCode.SERVICE_UNAVAILABLE);
+            assertCode(() -> files.read(new StoredFile("00000000-0000-0000-0000-000000000000", "a.png", "image/png", 1)),
+                    ErrorCode.SERVICE_UNAVAILABLE);
+        }
+        assertThat(missing).doesNotExist();
+        assertThat(Path.of("relative-product-images")).doesNotExist();
+        assertCode(() -> new ProductImageFiles(missing.toString()).expiredKeys(java.time.Instant.now()),
+                ErrorCode.SERVICE_UNAVAILABLE);
+        assertThat(new ProductImageFiles("").expiredKeys(java.time.Instant.now())).isEmpty();
+        try (var entries = Files.list(root)) {
+            assertThat(entries.toList()).containsExactly(regularFile);
+        }
+    }
+
+    @Test
+    void rejectsRootReachedThroughSymbolicLink() throws Exception {
+        Path target = Files.createDirectory(root.resolve("target"));
+        Path link = root.resolve("link");
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (java.io.IOException | UnsupportedOperationException exception) {
+            org.junit.jupiter.api.Assumptions.abort("Symbolic links are not available: " + exception);
+        }
+        var files = new ProductImageFiles(link.toString());
+        var checked = files.inspect(mock(encode("png", 2)));
+        assertCode(() -> files.save(checked), ErrorCode.SERVICE_UNAVAILABLE);
+        try (var entries = Files.list(target)) {
+            assertThat(entries.count()).isZero();
+        }
+    }
+
     private static MockMultipartFile mock(byte[] bytes) {
         return new MockMultipartFile("file", "photo.png", "image/png", bytes);
     }

@@ -532,6 +532,59 @@ Idempotency-Key: 019a52d0-0000-7000-8000-000000000101
 
 **파일 수명 구분**: 서버 파일은 (가) 현재 사진(`product_image.storage_key`가 참조), (나) 교체 전 보관 원본(`product_image_original.storage_key`가 참조), (다) 실패한 업로드·교체가 남긴 미참조 파일 세 가지다. 자동 정리 대상은 (다) 중 만든 지 24시간이 지난 파일뿐이다. (나)는 1차에서 자동 삭제하지 않으며, 영구 보관을 약속하지 않고 정리 정책(보관 기간·삭제 화면)은 후속 결정이다(U-03).
 
+#### 사진 저장소 설정(`PRODUCT_IMAGE_STORAGE_ROOT`)
+
+(가)·(나)·(다) 파일을 모두 담는 서버 디렉터리다. DB에는 저장 키(UUID 문자열)만 있고, 파일은 이 디렉터리 바로 아래에 저장 키 이름(확장자 없음)으로 저장된다. 원래 파일명·형식은 DB에만 있다. 구현은 `ProductImageFiles`다.
+
+- **연결**: `application.properties`의 `product.images.storage-root=${PRODUCT_IMAGE_STORAGE_ROOT:}`. 값은 (1) OS 환경변수 `PRODUCT_IMAGE_STORAGE_ROOT` 또는 (2) 루트 `.env`(DB 변수와 같은 `spring.config.import=file:../.env[.properties]`, backend 디렉터리에서 실행)에서 온다. 둘 다 있으면 Spring Boot 외부 설정 우선순위에 따라 OS 환경변수가 이긴다. 기본값은 빈 문자열이며 **대체 디렉터리는 없다**. 값을 바꾸면 서버를 다시 시작한다.
+- **`.env` 표기**: `.env`는 `.properties` 형식으로 읽힌다. 역슬래시가 이스케이프 문자이므로 `C:\ax\photos`는 `C:axphotos`(상대 경로)가 되어 거부된다. `.env`에는 슬래시(`C:/...`)나 겹 역슬래시(`C:\\...`)를 쓴다. OS 환경변수에는 역슬래시를 그대로 써도 된다.
+- **경로 조건**(요청마다 검사, 하나라도 어기면 아래 503):
+  - 절대 경로여야 한다. **상대 경로는 기준 디렉터리 없이 거부한다**(작업 디렉터리 기준으로 해석하지 않는다). Windows의 `C:photos`처럼 드라이브만 붙은 경로도 상대 경로다.
+  - 이미 있는 디렉터리여야 한다. 서버는 디렉터리를 만들지 않는다.
+  - 정규화한 경로가 실제 경로(`toRealPath`)와 같아야 한다. 경로 자체나 상위 폴더가 심볼릭 링크·Windows 디렉터리 정션이면 거부한다. Windows의 대소문자 차이·끝 구분자·슬래시 표기는 허용한다.
+  - 파일은 서버가 만든 UUID 저장 키로만 열고(사용자 파일명은 경로에 쓰지 않음), 링크를 따라가지 않으며(`NOFOLLOW_LINKS`), 새 파일은 기존 파일을 덮어쓰지 않는다(`CREATE_NEW`).
+- **권한**: 서버 실행 계정이 이 디렉터리에서 파일 목록·읽기·쓰기·삭제를 할 수 있어야 한다. 쓰기 권한은 시작 시 미리 검사하지 않고 파일을 쓸 때 실패하면 503이다. 다른 파일과 섞지 않는 **전용 디렉터리**를 쓴다(정리 작업이 UUID 이름 파일을 다룬다).
+- **위치**: 저장소(Git 작업 트리) 밖을 권장한다. `frontend/public`·`frontend/dist`·`backend/src/main/resources/static` 등 정적 리소스 경로에 두지 않는다. 사진은 D-IM-03으로만 내보낸다.
+- **미설정·사용 불가 시 응답**: 서버는 정상 시작한다(시작 시 검사 없음). 파일을 다루는 요청만 503 `SERVICE_UNAVAILABLE`(`"잠시 후 다시 시도해 주세요."`, `fieldErrors: []`, `details: {}`)이며 경로·저장 키는 응답하지 않는다.
+  - D-IM-02: 멱등 키 재생·상품 확인(404)·상한 사전 검사(422)와 형식·크기·디코딩 검사(413·415·422)를 먼저 하고, 유효한 파일을 쓸 때 503. DB 행은 생기지 않는다.
+  - D-IM-03: 상품·사진 확인(404) 뒤 파일을 읽을 때 503. 설정은 맞지만 참조 파일이 없거나 크기가 DB와 다를 때도 503.
+  - D-IM-04: 형식 검사 뒤 상품·사진 확인보다 먼저 새 파일을 쓰므로 유효한 파일이면 503(이전 사진·검수 상태 유지).
+  - 파일을 다루지 않는 상품·사진 API(D-PD-02·04, D-IM-05~08 등)는 영향이 없다.
+  - 1시간마다 도는 미참조 파일 정리는 값이 비면 건너뛰고, 값이 있으나 조건을 어기면 그 회차가 실패해 서버 로그에 남는다.
+- **Git 제외**: 경로는 `.env`(`.gitignore`의 `.env`)나 OS 환경변수에만 둔다. 저장소 밖 디렉터리를 쓰면 Git과 무관하다. 저장소 안에 둘 수밖에 없으면 이름을 `uploads/`로 한다(`.gitignore`의 `uploads/`가 어느 깊이에서든 제외). 커밋 전 `git status`로 사진 파일이 보이지 않는지 확인한다.
+- **격리 통합 테스트**: `integrationTest`는 `application-isolated.properties`만 읽으므로 이 값이 비어 있고, 개발용 사진 디렉터리를 사용하지 않는다. 사진 파일을 쓰는 통합 테스트는 테스트 전용 임시 디렉터리를 `product.images.storage-root`로 지정한다.
+
+설정 예(경로는 예시이며 코드에 넣지 않는다):
+
+```properties
+# Windows 로컬, 루트 .env (슬래시 표기)
+PRODUCT_IMAGE_STORAGE_ROOT=C:/ax-coaching-data/product-images
+```
+
+```powershell
+# Windows: 디렉터리 만들기(서버는 만들지 않음)
+New-Item -ItemType Directory -Force C:\ax-coaching-data\product-images
+# .env 대신 사용자 환경변수로 둘 때(새 터미널·IDE에서 적용)
+[Environment]::SetEnvironmentVariable('PRODUCT_IMAGE_STORAGE_ROOT', 'C:\ax-coaching-data\product-images', 'User')
+```
+
+```bash
+# Linux 배포: 서비스 계정 전용 디렉터리
+sudo install -d -m 700 -o <서비스계정> -g <서비스그룹> /var/lib/ax-coaching/product-images
+export PRODUCT_IMAGE_STORAGE_ROOT=/var/lib/ax-coaching/product-images
+# systemd 단위 파일이면: Environment=PRODUCT_IMAGE_STORAGE_ROOT=/var/lib/ax-coaching/product-images
+```
+
+현재 `spring.config.import=file:../.env[.properties]`는 `optional:`이 없어 실행 디렉터리 상위에 `.env`가 없으면 서버가 시작하지 않는다(기존 DB 설정과 같은 동작). 배포 방식은 검토 대상이며 이 절은 그 동작을 바꾸지 않는다.
+
+**보존·백업 주의**:
+
+- DB의 `product_image.storage_key`·`product_image_original.storage_key`와 디렉터리 파일이 한 쌍이다. 파일만 지우거나 옮기거나 이름을 바꾸면 해당 사진의 D-IM-03이 503이 된다. 경로를 바꿀 때는 서버를 멈추고 파일을 이름 그대로 새 디렉터리로 모두 옮긴 뒤 값을 바꾼다.
+- 백업은 서버를 멈추고 DB와 디렉터리를 함께 하거나, DB 덤프 **뒤에** 파일을 복사한다. 파일을 먼저 복사하면 그 사이 올린 사진이 DB에는 있고 파일 백업에는 없을 수 있다. 복원은 같은 시점의 DB와 파일을 함께 한다.
+- DB만 과거 시점으로 되돌리면 그 뒤에 올린 파일은 미참조 (다)가 되어 정리 작업(만든 지 24시간 경과)이 지운다. 필요한 파일은 DB 복원 전에 따로 보관한다.
+- 한 디렉터리를 서로 다른 DB(개발 DB·격리 테스트 DB·다른 개발자의 DB)와 공유하지 않는다. 정리 작업은 연결된 DB에서만 참조를 확인하므로 다른 DB가 참조하는 파일을 지울 수 있다.
+- 실제 작품 사진이므로 백업본도 Git·공유 드라이브의 공개 위치·정적 웹 경로에 두지 않는다.
+
 #### D-IM-02. 사진 1장 올리기
 
 `POST /api/products/{productId}/images` · 1차 · `Idempotency-Key` 필수 · multipart
