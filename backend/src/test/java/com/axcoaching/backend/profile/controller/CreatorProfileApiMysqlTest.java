@@ -1,5 +1,6 @@
 package com.axcoaching.backend.profile.controller;
 
+import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.profile.service.CreatorProfileInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
@@ -21,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Full stack (servlet filter → controller → service → MySQL) against the isolated
- * {@code ax_coaching_isolated_test} schema; run with {@code integrationTest}. Resets the single row by
- * DELETE + the real startup initializer (dedicated test schema only).
+ * {@code ax_coaching_isolated_test} schema; run with {@code integrationTest}. Resets rows by DELETE + the real
+ * startup initializers (profile and the onboarding root D-PF-02 locks first; dedicated test schema only).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,10 +36,11 @@ class CreatorProfileApiMysqlTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired CreatorProfileInitializer initializer;
+    @Autowired OnboardingInitializer onboardingInitializer;
 
     @BeforeEach void reset() {
         IsolatedRows.deleteAll(jdbc);
-        initializer.afterSingletonsInstantiated();
+        onboardingInitializer.afterSingletonsInstantiated();
     }
 
     private JsonNode getData() throws Exception {
@@ -72,6 +74,17 @@ class CreatorProfileApiMysqlTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM creator_profile", Integer.class)).isZero();
+    }
+
+    @Test void missingOnboardingRootIs503AndNothingIsSaved() throws Exception {
+        var saved = patchOk("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}");
+        IsolatedRows.deleteOnboarding(jdbc);
+        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedVersion\":\"1\",\"creatorName\":\"바뀌면 안 됨\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
+        assertThat(getData()).isEqualTo(saved);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_progress", Integer.class)).isZero();
     }
 
     @Test void saveThenReadBackIsIdentical() throws Exception {

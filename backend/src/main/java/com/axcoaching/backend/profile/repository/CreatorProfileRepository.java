@@ -16,8 +16,8 @@ import org.springframework.data.repository.query.Param;
  * read/write APIs must never create it (API 9.1). All lookups are by the fixed primary key;
  * there are no associations, so there is no list scan or N+1 path.
  *
- * <p>Lock order (API 8.9): unit 1 locks only this row. From unit 4 the onboarding root
- * ({@code onboarding_progress}) must be locked before {@link #findByIdForUpdate}.
+ * <p>Lock order (API 8.9): the onboarding root ({@code onboarding_progress}) is locked before
+ * {@link #findByIdForUpdate} (D-PF-02 through {@code ProfileWriteLock}).
  */
 public interface CreatorProfileRepository extends Repository<CreatorProfile, Long> {
 
@@ -25,7 +25,8 @@ public interface CreatorProfileRepository extends Repository<CreatorProfile, Lon
     Optional<CreatorProfile> findById(Long creatorProfileId);
 
     /**
-     * {@code SELECT ... FOR UPDATE} for D-PF-02. Must run inside the write transaction; compare
+     * {@code SELECT ... FOR UPDATE} for D-PF-02, after the onboarding root lock. Must run inside the write
+     * transaction; compare
      * {@code expectedVersion} only after this returns. Waits up to MySQL's
      * {@code innodb_lock_wait_timeout}; a timeout surfaces as a transient lock exception.
      */

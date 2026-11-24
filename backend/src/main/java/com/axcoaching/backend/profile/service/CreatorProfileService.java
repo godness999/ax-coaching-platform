@@ -20,17 +20,21 @@ import org.springframework.transaction.annotation.Transactional;
  * writes only creator_profile; no confirmation/checkpoint is cleared (API 8.6, derived state).
  * PATCH has no idempotency key: a resent request carries a stale expectedVersion and gets 409.
  *
- * <p>Lock order (API 8.9): unit 1 locks only creator_profile. When onboarding_progress exists
- * (unit 4), the onboarding root must be locked first; that is introduced without a profile → onboarding
- * dependency (onboarding depends on profile, ERD 5).
+ * <p>Lock order (API 8.9): D-PF-02 is an onboarding write. It first takes {@link ProfileWriteLock} (the
+ * onboarding root, implemented in the onboarding domain) and only then locks creator_profile, the same order
+ * as every other onboarding write, so profile changes and stage summaries/answers/choices serialize on the
+ * root. The profile domain depends only on that interface (onboarding → profile stays the only direction,
+ * ERD 5).
  */
 @Service
 public class CreatorProfileService {
     private final CreatorProfileRepository repository;
+    private final ProfileWriteLock writeLock;
     private final Clock clock;
 
-    public CreatorProfileService(CreatorProfileRepository repository, Clock clock) {
+    public CreatorProfileService(CreatorProfileRepository repository, ProfileWriteLock writeLock, Clock clock) {
         this.repository = repository;
+        this.writeLock = writeLock;
         this.clock = clock;
     }
 
@@ -43,12 +47,15 @@ public class CreatorProfileService {
 
     /**
      * D-PF-02 temporary save of an already validated command (stateless rules: ProfilePatchRequest).
-     * Order: row lock (503 if missing) → expectedVersion (409) → merge → no-op check → flush → response.
-     * The response is built before commit; the caller sends it only after this method (and so the
-     * transaction) returns successfully. Any exception rolls the whole change back.
+     * Order: onboarding root lock (503 if missing) → profile row lock (503 if missing) → expectedVersion (409)
+     * → merge → no-op check → flush → response. The root is identified by fixed keys, so no profile read
+     * happens before it. The response is built before commit; the caller sends it only after this method (and
+     * so the transaction) returns successfully. Any exception, including a root lock failure, rolls the whole
+     * change back and releases both locks.
      */
     @Transactional
     public CreatorProfileResponse update(ProfilePatchCommand command) {
+        writeLock.acquire();
         CreatorProfile profile = repository.findByIdForUpdate(CreatorProfile.SINGLETON_ID)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         long currentVersion = profile.getVersion();

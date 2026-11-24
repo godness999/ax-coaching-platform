@@ -13,13 +13,15 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Mock unit tests: decision order and branches only. Transactions, row locks, @Version flush,
- * CHECK constraints and concurrency are verified in CreatorProfileServiceMysqlTest.
+ * Mock unit tests: decision order and branches only (root lock → profile lock → version → no-op).
+ * Transactions, row locks, @Version flush, CHECK constraints and concurrency are verified in
+ * CreatorProfileServiceMysqlTest and ProfileOnboardingLockMysqlTest.
  */
 class CreatorProfileServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-23T09:00:00.123456789Z");
@@ -27,11 +29,13 @@ class CreatorProfileServiceTest {
     private static final Instant EARLIER = Instant.parse("2026-11-23T01:00:00Z");
 
     private CreatorProfileRepository repository;
+    private ProfileWriteLock writeLock;
     private CreatorProfileService service;
 
     @BeforeEach void setUp() {
         repository = mock(CreatorProfileRepository.class);
-        service = new CreatorProfileService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
+        writeLock = mock(ProfileWriteLock.class);
+        service = new CreatorProfileService(repository, writeLock, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     static CreatorProfile profile(long version, String creatorName) throws Exception {
@@ -69,6 +73,38 @@ class CreatorProfileServiceTest {
         when(repository.findById(1L)).thenReturn(Optional.empty());
         assertThat(apiError(service::get).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         verify(repository, never()).insertInitialRowIfAbsent(any());
+    }
+
+    @Test void updateLocksOnboardingRootBeforeProfileRow() throws Exception {
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(profile(3, "유기")));
+        service.update(creatorName(3, "새 이름"));
+        var order = inOrder(writeLock, repository);
+        order.verify(writeLock).acquire();
+        order.verify(repository).findByIdForUpdate(1L);
+        order.verify(repository).flush();
+        verify(repository, never()).findById(any());
+    }
+
+    @Test void rootLockFailureStopsBeforeTheProfileIsReadOrLocked() {
+        doThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED)).when(writeLock).acquire();
+        assertThat(apiError(() -> service.update(creatorName(0, "유기"))).code())
+                .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        verify(repository, never()).findByIdForUpdate(any());
+        verify(repository, never()).findById(any());
+        verify(repository, never()).flush();
+        verify(repository, never()).insertInitialRowIfAbsent(any());
+
+        var timeout = new PessimisticLockingFailureException("lock wait timeout");
+        doThrow(timeout).when(writeLock).acquire();
+        assertThat(catchThrowable(() -> service.update(creatorName(0, "유기")))).isSameAs(timeout);
+        verify(repository, never()).findByIdForUpdate(any());
+    }
+
+    @Test void readAndInitializationTakeNoWriteLock() throws Exception {
+        when(repository.findById(1L)).thenReturn(Optional.of(profile(0, null)));
+        service.get();
+        service.ensureInitialRow();
+        verifyNoInteractions(writeLock);
     }
 
     @Test void updateOnMissingRowIs503AndCreatesNothing() {
