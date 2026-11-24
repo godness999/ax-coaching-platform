@@ -168,7 +168,7 @@
 | 413 | FILE_TOO_LARGE, REQUEST_TOO_LARGE | 파일·요청 크기 초과 |
 | 415 | UNSUPPORTED_MEDIA_TYPE | JSON/multipart 불일치, 허용하지 않은 이미지 형식 |
 | 422 | VALIDATION_FAILED, EMPTY_PATCH | 범위·형식·최종 상태 오류(`fieldErrors`) |
-| 422 | STAGE_NOT_READY | 단계 준비 조건 미충족으로 정리를 만들 수 없음 |
+| 422 | STAGE_NOT_READY | 단계 준비 조건 미충족으로 정리를 만들거나 확인할 수 없음(`details.stageKey`) |
 | 422 | PREREQUISITE_NOT_READY | 앞 단계·앞 항목이 준비·확정되지 않음 |
 | 422 | CHOICE_NOT_SELECTED, CANDIDATE_NOT_SELECTED | 선택 없이 확정, 선택하지 않은 후보 편집 |
 | 422 | PHOTO_REVIEW_INCOMPLETE | 검수 5항목을 모두 확인하지 않고 확정 |
@@ -502,8 +502,9 @@ Idempotency-Key: 019a52d0-0000-7000-8000-000000000101
 `POST /api/onboarding/checkpoints/{stageKey}/acceptance` · 1차
 
 - 요청 `CheckpointAcceptRequest {expectedVersion, inputHash}`. `inputHash`는 화면에 보인 정리의 `inputHash`다.
-- 검증: 정리 없음 409 `CHECKPOINT_NOT_BUILT`. 요청 해시·저장 해시·현재 계산 해시가 모두 같아야 한다. 다르면 409 `CHECKPOINT_INPUT_CHANGED`(프론트는 D-CP-01로 다시 만든다).
-- 처리: 이미 같은 해시로 확인됐으면 200 반복 응답. 아니면 `accepted_at` 설정, 같은 트랜잭션에서 출처 `CHECKPOINT_{STAGE}` 결과 버전 기록(다섯 단계는 서로 다른 출처·문서, 직전 확정본과 같은 본문이면 기존 버전), `accepted_revision_id` 연결.
+- 검증: 정리 없음 409 `CHECKPOINT_NOT_BUILT`. 요청 해시·저장 해시·현재 계산 해시가 모두 같아야 한다. 다르면 409 `CHECKPOINT_INPUT_CHANGED`(프론트는 D-CP-01로 다시 만든다). 단계가 준비되지 않았으면 422 `STAGE_NOT_READY`(서명에 들어가지 않는 준비 조건, 예: 같은 문장의 다른 첫 방향 후보를 다시 골라 DIRECTION 확정이 풀린 경우).
+- 판정 순서(2026-11-24 사용자 결정): 루트 잠금 → 정리 행 잠금 → 정리 없음 409 → **이미 확인됐고 세 해시가 같으면 `expectedVersion`과 관계없이 200 반복 응답**(연결된 결과 버전, D-IM-08과 같은 방식: 응답 유실 뒤 재전송이 409가 되지 않는다) → `expectedVersion` 409 → 해시 불일치 409 → 단계 준비 422 → 확인·기록.
+- 처리: 위 반복 응답이 아니면 `accepted_at` 설정, 같은 트랜잭션에서 출처 `CHECKPOINT_{STAGE}` 결과 버전 기록(다섯 단계는 서로 다른 출처·문서, 직전 확정본과 같은 본문이면 기존 버전), `accepted_revision_id` 연결.
 - 응답 200 `CheckpointResult {checkpoint, result: ResultVersion}`. 완료 여부는 D-ON-01로 다시 읽는다. 테이블: `onboarding_checkpoint`, `content_document`, `content_revision`.
 
 ### 6.6 상품
@@ -932,7 +933,7 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 
 ## 12. 결정 사항과 미결정 사항
 
-U-01~U-05는 결정되어 위 계약에 반영했다. U-06·U-07은 확정 계약이 아니며 결정 전 기본 동작을 따르고, 해당 구현을 시작하기 전에 사용자 결정을 받는다. 두 항목은 1차 구현 단위(9.1절)를 막지 않는다.
+U-01~U-05와 U-08은 결정되어 위 계약에 반영했다. U-06·U-07은 확정 계약이 아니며 결정 전 기본 동작을 따르고, 해당 구현을 시작하기 전에 사용자 결정을 받는다. 두 항목은 1차 구현 단위(9.1절)를 막지 않는다.
 
 | ID | 내용 | 상태 | 결정·결정 전 계약 |
 | --- | --- | --- | --- |
@@ -943,6 +944,7 @@ U-01~U-05는 결정되어 위 계약에 반영했다. U-06·U-07은 확정 계�
 | U-05 | 브랜드 문서·디자인 자산 결과 버전 기록 시점 | **결정**(사용자) | 그룹 전체가 확정 상태가 되는 모든 확정에서 직전 확정본과 본문이 다르면 새 버전(A→B→A는 v3). 같은 본문은 새 버전 없음. 현재 프론트와 다른 점은 DESIGN.md에 반영(8.5절, D-CH-05) |
 | U-06 | 실제 AI 제공자·모델·호출 비용 상한과 실호출 검증 범위 | 미결정(유료 외부 실행) | mock 제공자만. 실제 호출 없음. 실제 제공자 연결 작업 전에 결정 |
 | U-07 | 로그인 없는 쓰기 API의 배포 접근 범위(전용 기기·허용 네트워크) | 미결정(배포는 검토 대상) | 로컬 127.0.0.1 실행만. 배포를 정할 때 결정 |
+| U-08 | 단계 정리 문단 상한과 D-CP-02 판정 | **결정**(사용자, 2026-11-24) | 정리 문단 본문 0~60,000자(ERD 4.26, 이전 5,000자는 유효 입력으로도 초과). D-CP-02는 이미 확인됐고 세 해시가 같으면 버전 검사 전에 200 반복 응답, 해시가 같아도 단계가 준비되지 않았으면 422 `STAGE_NOT_READY`(6.5절) |
 
 ## 13. 문서 적용 정보
 
