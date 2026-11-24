@@ -3,6 +3,7 @@ package com.axcoaching.backend.onboarding.service;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.PatchValue;
+import com.axcoaching.backend.onboarding.dto.ChoiceItemResponse;
 import com.axcoaching.backend.onboarding.dto.StoryAnswerPatchCommand;
 import com.axcoaching.backend.onboarding.entity.StoryAnswer;
 import com.axcoaching.backend.onboarding.entity.StoryQuestionKey;
@@ -11,11 +12,11 @@ import com.axcoaching.backend.onboarding.repository.StoryAnswerRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.beans.factory.ObjectProvider;
 import static com.axcoaching.backend.onboarding.entity.StoryQuestionKey.*;
 import static com.axcoaching.backend.onboarding.service.OnboardingTestEntities.CREATED;
 import static org.assertj.core.api.Assertions.*;
@@ -32,19 +33,20 @@ class StoryAnswerServiceTest {
 
     private OnboardingProgressRepository progress;
     private StoryAnswerRepository answers;
-    private ObjectProvider<DirectionApprovalRelease> provider;
+    /** The DIRECTION item as the release returns it (approval already cleared). */
+    private static final ChoiceItemResponse RELEASED = new ChoiceItemResponse("21", "DIRECTION", "DIRECTION", 0, 1,
+            List.of(), "101", "작은 기쁨을 전하는 공방", false, null, true, null, "5", "2026-11-23T09:00:00.123456Z");
+
     private DirectionApprovalRelease release;
     private StoryAnswerService service;
 
-    @SuppressWarnings("unchecked")
     @BeforeEach void setUp() {
         progress = mock(OnboardingProgressRepository.class);
         answers = mock(StoryAnswerRepository.class);
-        provider = mock(ObjectProvider.class);
         release = mock(DirectionApprovalRelease.class);
-        when(provider.getIfAvailable()).thenReturn(release);
+        when(release.releaseApproval(any())).thenReturn(Optional.empty());
         when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
-        service = new StoryAnswerService(progress, answers, provider, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new StoryAnswerService(progress, answers, release, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private StoryAnswer stored(StoryQuestionKey key, long version, String answer, String detail, boolean skipped) {
@@ -69,10 +71,9 @@ class StoryAnswerServiceTest {
 
     // ---- D-ST-01 ----
 
-    @Test void withoutDirectionIntegrationPatchRefusesBeforeAnyLockOrWrite() {
-        when(provider.getIfAvailable()).thenReturn(null);
-        assertThatThrownBy(() -> service.patch(patch(ORIGIN, 0, set("새 답변입니다"), keep(), keep())))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("unit 4");
+    @Test void withoutDirectionReleaseTheServiceCannotBeBuiltSoNoPartialSaveIsPossible() {
+        assertThatThrownBy(() -> new StoryAnswerService(progress, answers, null, Clock.fixed(NOW, ZoneOffset.UTC)))
+                .isInstanceOf(NullPointerException.class).hasMessageContaining("directionRelease");
         verifyNoInteractions(progress, answers);
     }
 
@@ -114,6 +115,7 @@ class StoryAnswerServiceTest {
         StoryAnswer row = stored(ORIGIN, 1, "같은 답변이에요", "보충", true);
         var result = service.patch(patch(ORIGIN, 1, set("같은 답변이에요"), set("보충"), set(true)));
         assertThat(result.directionReleased()).isFalse();
+        assertThat(result.directionItem()).isNull();
         assertThat(result.storyAnswer().version()).isEqualTo("1");
         assertThat(row.getUpdatedAt()).isEqualTo(CREATED);
         verify(answers, never()).flush();
@@ -122,9 +124,12 @@ class StoryAnswerServiceTest {
 
     @Test void skippingPreservesDraftTextAndReleasesDirection() {
         StoryAnswer row = stored(CUSTOMER, 0, "짧음", "보충 설명", false);
-        when(release.releaseApproval(any())).thenReturn(true);
+        when(release.releaseApproval(any())).thenReturn(Optional.of(RELEASED));
         var result = service.patch(patch(CUSTOMER, 0, keep(), keep(), set(true)));
         assertThat(result.directionReleased()).isTrue();
+        assertThat(result.directionItem()).isSameAs(RELEASED);
+        assertThat(result.toResult().directionItem()).isSameAs(RELEASED);
+        assertThat(result.toResult().storyAnswer()).isSameAs(result.storyAnswer());
         assertThat(result.storyAnswer().skipped()).isTrue();
         assertThat(result.storyAnswer().answerText()).isEqualTo("짧음");
         assertThat(result.storyAnswer().detailText()).isEqualTo("보충 설명");
@@ -142,6 +147,8 @@ class StoryAnswerServiceTest {
         assertThat(result.storyAnswer().summaryText()).isEqualTo("처음 답변이에요\n보충");
         assertThat(result.storyAnswer().summaryCurrent()).isFalse();
         verify(release).releaseApproval(NOW);
+        assertThat(result.directionItem()).as("nothing was approved").isNull();
+        assertThat(result.toResult().directionItem()).isNull();
     }
 
     @Test void releaseFailurePropagatesSoTheTransactionRollsBack() {
@@ -181,7 +188,7 @@ class StoryAnswerServiceTest {
 
         service.summarize(PRINCIPLE, 0);  // version unchanged in a mock: proves the second call is a no-op
         verify(answers, times(1)).flush();
-        verifyNoInteractions(provider, release);
+        verifyNoInteractions(release);
     }
 
     @Test void monthlyGoalSummaryUsesTheStoredNumber() {
@@ -207,6 +214,6 @@ class StoryAnswerServiceTest {
         assertThat(row.getUpdatedAt()).isEqualTo(STORED_NOW);
         service.recordFollowup(CUSTOMER, 5);
         verify(answers, times(1)).flush();
-        verifyNoInteractions(provider, release);
+        verifyNoInteractions(release);
     }
 }

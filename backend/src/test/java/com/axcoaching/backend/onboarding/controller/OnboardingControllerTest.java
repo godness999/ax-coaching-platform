@@ -6,11 +6,14 @@ import com.axcoaching.backend.global.error.ApiExceptionHandler;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.ApiJsonConfiguration;
 import com.axcoaching.backend.global.web.RequestBodyLimitFilter;
+import com.axcoaching.backend.onboarding.dto.ChoiceItemResponse;
 import com.axcoaching.backend.onboarding.dto.OnboardingProgressResponse;
 import com.axcoaching.backend.onboarding.dto.ProgressUpdateCommand;
+import com.axcoaching.backend.onboarding.dto.StoryAnswerPatchCommand;
 import com.axcoaching.backend.onboarding.dto.StoryAnswerResponse;
 import com.axcoaching.backend.onboarding.entity.StoryQuestionKey;
 import com.axcoaching.backend.onboarding.service.OnboardingProgressService;
+import com.axcoaching.backend.onboarding.service.StoryAnswerPatchResult;
 import com.axcoaching.backend.onboarding.service.StoryAnswerService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -37,8 +40,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * DB-free HTTP contract of D-ON-02, D-ST-02, D-ST-03 and the unregistered D-ST-01 route: real
- * controllers, strict JSON converter, body-limit filter and error handler; services are mocked.
+ * DB-free HTTP contract of D-ON-02 and D-ST-01~03: real controllers, strict JSON converter, body-limit
+ * filter and error handler; services are mocked.
  * Persistence, re-read and concurrency: OnboardingApiMysqlTest.
  */
 class OnboardingControllerTest {
@@ -50,6 +53,8 @@ class OnboardingControllerTest {
     private static final StoryAnswerResponse ANSWER = new StoryAnswerResponse("11", "ORIGIN", 0, "처음 배운 날이에요",
             null, true, "처음 배운 날이에요", "2026-11-23T01:02:03.123456Z", null, true, true, "3",
             "2026-11-23T01:02:03.123456Z");
+    private static final ChoiceItemResponse DIRECTION = new ChoiceItemResponse("21", "DIRECTION", "DIRECTION", 0, 1,
+            List.of(), "101", "작은 기쁨을 전하는 공방", false, null, true, null, "5", "2026-11-23T01:02:03.123456Z");
 
     private OnboardingProgressService progress;
     private StoryAnswerService story;
@@ -145,6 +150,108 @@ class OnboardingControllerTest {
         error(putProgress("{\"brandIntroSeen\":true}"), 503, "SERVICE_UNAVAILABLE");
     }
 
+    // ---- D-ST-01 ----
+
+    @Test void patchPassesTheParsedCommandAndReturnsStoryAnswerResultWithDirectionItem() throws Exception {
+        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, DIRECTION));
+        json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"2\",\"answerText\":\"처음 배운 날이에요\",\"detailText\":null}")
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.data.storyAnswer.storyAnswerId").value("11"))
+                .andExpect(jsonPath("$.data.storyAnswer.version").value("3"))
+                .andExpect(jsonPath("$.data.storyAnswer.valid").value(true))
+                .andExpect(jsonPath("$.data.directionItem.choiceItemId").value("21"))
+                .andExpect(jsonPath("$.data.directionItem.itemKey").value("DIRECTION"))
+                .andExpect(jsonPath("$.data.directionItem.approved").value(false))
+                .andExpect(jsonPath("$.data.directionItem.approvedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.directionItem.version").value("5"))
+                .andExpect(jsonPath("$.data.status").doesNotExist())
+                .andExpect(jsonPath("$.data.*", hasSize(2)))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(header().doesNotExist("Location"));
+        var captor = ArgumentCaptor.forClass(StoryAnswerPatchCommand.class);
+        verify(story).patch(captor.capture());
+        var command = captor.getValue();
+        assertThat(command.questionKey()).isEqualTo(StoryQuestionKey.ORIGIN);
+        assertThat(command.expectedVersion()).isEqualTo(2L);
+        assertThat(command.answerText().value()).isEqualTo("처음 배운 날이에요");
+        assertThat(command.detailText().present()).as("explicit null is a change").isTrue();
+        assertThat(command.detailText().value()).isNull();
+        assertThat(command.skipped().present()).as("omitted is kept").isFalse();
+    }
+
+    @Test void patchWithoutReleaseReturnsDirectionItemNull() throws Exception {
+        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
+        json(patch(STORY + "MONTHLY_GOAL"), "{\"expectedVersion\":\"0\",\"answerText\":\"30\"}")
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"directionItem\":null")))
+                .andExpect(jsonPath("$.data.storyAnswer.questionKey").value("ORIGIN"));
+    }
+
+    @Test void patchParsingAndPathErrorsAre400AndNeverReachService() throws Exception {
+        for (String body : new String[]{"{", "", "null", "[]", "{} {}", "{\"expectedVersion\":0,\"skipped\":true}",
+                "{\"expectedVersion\":\"01\",\"skipped\":true}", "{\"expectedVersion\":\"-1\",\"skipped\":true}",
+                "{\"expectedVersion\":\"9223372036854775808\",\"skipped\":true}",
+                "{\"expectedVersion\":\"0\",\"skipped\":\"true\"}", "{\"expectedVersion\":\"0\",\"skipped\":1}",
+                "{\"expectedVersion\":\"0\",\"answerText\":7}", "{\"expectedVersion\":\"0\",\"answerText\":[\"a\"]}",
+                "{\"expectedVersion\":\"0\",\"answerText\":\"a\",\"answerText\":\"b\"}",
+                "{\"expectedVersion\":\"0\",\"version\":\"0\",\"skipped\":true}",
+                "{\"expectedVersion\":\"0\",\"summaryText\":\"x\"}", "{\"expectedVersion\":\"0\",\"valid\":true}",
+                "{\"expectedVersion\":\"0\",\"questionKey\":\"ORIGIN\",\"skipped\":true}"}) {
+            error(json(patch(STORY + "ORIGIN"), body), 400, "INVALID_REQUEST");
+        }
+        for (String code : new String[]{"origin", "Origin", "UNKNOWN", "0", "ORIGIN%20"}) {
+            error(json(patch(STORY + code), "{\"expectedVersion\":\"0\",\"skipped\":true}"), 400, "INVALID_REQUEST");
+        }
+        verifyNoInteractions(story);
+    }
+
+    @Test void patchRuleViolationsAre422AndNeverReachService() throws Exception {
+        for (String body : new String[]{"{\"skipped\":true}", "{\"expectedVersion\":null,\"skipped\":true}"}) {
+            json(patch(STORY + "ORIGIN"), body).andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.error.fieldErrors[0].field").value("expectedVersion"));
+        }
+        error(json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\"}"), 422, "EMPTY_PATCH");
+        error(json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"skipped\":null}"), 422, "VALIDATION_FAILED");
+        error(json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"answerText\":\"" + "가".repeat(5_001) + "\"}"),
+                422, "VALIDATION_FAILED");
+        error(json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"0\",\"detailText\":\"\\ud800\"}"),
+                422, "VALIDATION_FAILED");
+        for (String goal : new String[]{"0", "1000000", "abc", "1.5", "-3", "030"}) {
+            json(patch(STORY + "MONTHLY_GOAL"), "{\"expectedVersion\":\"0\",\"answerText\":\"" + goal + "\"}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.error.fieldErrors[0].field").value("answerText"));
+        }
+        json(patch(STORY + "ORIGIN"), "{\"answerText\":\"" + "가".repeat(5_001) + "\",\"skipped\":null}")
+                .andExpect(jsonPath("$.error.fieldErrors[*].field", contains("expectedVersion", "answerText", "skipped")));
+        verifyNoInteractions(story);
+    }
+
+    @Test void patchServiceOutcomesKeepContractStatusesAndDetails() throws Exception {
+        String body = "{\"expectedVersion\":\"3\",\"skipped\":true}";
+        when(story.patch(any())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
+                Map.of("resourceType", "STORY_ANSWER", "resourceId", "11", "currentVersion", "4")));
+        error(json(patch(STORY + "ORIGIN"), body), 409, "VERSION_CONFLICT");
+        json(patch(STORY + "ORIGIN"), body)
+                .andExpect(jsonPath("$.error.details.resourceType").value("STORY_ANSWER"))
+                .andExpect(jsonPath("$.error.details.currentVersion").value("4"));
+
+        reset(story);
+        when(story.patch(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        error(json(patch(STORY + "ORIGIN"), body), 503, "INITIALIZATION_REQUIRED");
+
+        reset(story);
+        when(story.patch(any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        error(json(patch(STORY + "ORIGIN"), body), 503, "SERVICE_UNAVAILABLE");
+
+        reset(story);
+        when(story.patch(any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        error(json(patch(STORY + "ORIGIN"), body), 500, "INTERNAL_ERROR");
+        json(patch(STORY + "ORIGIN"), body).andExpect(content().string(not(containsString("secret"))));
+    }
+
     // ---- D-ST-02 / D-ST-03 ----
 
     @Test void summaryAndFollowupPassPathKeyAndVersionAndReturnStoryAnswer() throws Exception {
@@ -238,10 +345,22 @@ class OnboardingControllerTest {
 
     // ---- routes, media types, limits ----
 
-    @Test void storyAnswerPatchD_ST_01IsNotRegisteredUntilDirectionIntegration() throws Exception {
+    @Test void storyAnswerPatchD_ST_01IsRegisteredOnlyForPatchOnTheAnswerPath() throws Exception {
+        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
         for (String code : new String[]{"ORIGIN", "MONTHLY_GOAL"}) {
-            error(json(patch(STORY + code), "{\"expectedVersion\":\"0\",\"skipped\":true}"), 404, "RESOURCE_NOT_FOUND");
+            json(patch(STORY + code), "{\"expectedVersion\":\"0\",\"skipped\":true}").andExpect(status().isOk());
         }
+        verify(story, times(2)).patch(any());
+        reset(story);
+        for (var request : List.of(get(STORY + "ORIGIN"), put(STORY + "ORIGIN"), post(STORY + "ORIGIN"),
+                delete(STORY + "ORIGIN"), patch(STORY + "ORIGIN/summary"), patch("/api/onboarding/story-answers"))) {
+            error(mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":\"0\"}")),
+                    404, "RESOURCE_NOT_FOUND");
+        }
+        error(mvc.perform(patch(STORY + "ORIGIN").contentType(MediaType.TEXT_PLAIN).content("{}")),
+                415, "UNSUPPORTED_MEDIA_TYPE");
+        error(json(patch(STORY + "ORIGIN").accept(MediaType.TEXT_PLAIN), "{\"expectedVersion\":\"0\",\"skipped\":true}"),
+                400, "INVALID_REQUEST");
         verifyNoInteractions(story);
     }
 
