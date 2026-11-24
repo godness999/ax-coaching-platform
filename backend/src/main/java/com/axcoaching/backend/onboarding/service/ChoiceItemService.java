@@ -97,8 +97,7 @@ public class ChoiceItemService {
         Integer generation = item.getCurrentGenerationNo();
         List<ChoiceCandidate> bundle = generation == null ? List.of()
                 : candidates.findBundle(item.getChoiceItemId(), generation);
-        boolean stale = generation != null
-                && !reader.read().inputs().basisHash(item.getItemKey()).equals(item.getBasisHash());
+        boolean stale = generation != null && reader.read().inputs().candidatesStale(item);
         return ChoiceItemResponse.from(item, bundle, stale);
     }
 

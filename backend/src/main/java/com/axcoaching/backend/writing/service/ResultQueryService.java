@@ -2,9 +2,12 @@ package com.axcoaching.backend.writing.service;
 
 import com.axcoaching.backend.global.response.PageResponse;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.writing.dto.ResultHeadResponse;
 import com.axcoaching.backend.writing.dto.ResultListQuery;
 import com.axcoaching.backend.writing.dto.ResultVersionResponse;
+import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +20,21 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ResultQueryService {
     private final ContentRevisionRepository revisions;
+    private final ContentDocumentRepository documents;
 
-    public ResultQueryService(ContentRevisionRepository revisions) {
+    public ResultQueryService(ContentRevisionRepository revisions, ContentDocumentRepository documents) {
         this.revisions = revisions;
+        this.documents = documents;
+    }
+
+    /**
+     * D-ON-01 {@code resultHeads} (API 7.1): the latest confirmed version of each onboarding result document that
+     * has a record, in source code order; [] when nothing was recorded yet. Read-only, no locks; joins the caller's
+     * read snapshot when called inside one (the D-ON-01 query), so the heads match the rest of the response.
+     */
+    @Transactional(readOnly = true)
+    public List<ResultHeadResponse> heads() {
+        return documents.findResultHeads(CreatorProfile.SINGLETON_ID).stream().map(ResultHeadResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
