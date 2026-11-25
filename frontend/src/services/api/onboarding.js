@@ -1,6 +1,6 @@
 import { getJson, invalidResponse } from './client'
 
-const stageKeys = ['ABOUT', 'START', 'BRAND', 'PRODUCTS', 'DESIGN']
+export const stageKeys = ['ABOUT', 'START', 'BRAND', 'PRODUCTS', 'DESIGN']
 export const itemKeys = ['DIRECTION', 'BRAND_MISSION', 'BRAND_ESSENCE', 'BRAND_STORY', 'BRAND_TARGET', 'BRAND_POSITIONING', 'BRAND_VOICE', 'BRAND_VISUAL',
   'DESIGN_PALETTE', 'DESIGN_TYPOGRAPHY', 'DESIGN_LOGO', 'DESIGN_FORMAT', 'DESIGN_STYLE']
 const checkpointStates = ['NOT_BUILT', 'STALE', 'READY', 'ACCEPTED', 'NEEDS_RECHECK']
@@ -29,6 +29,23 @@ export function validChoice(item) {
     Array.isArray(item.candidates) && (item.generationNo === null ? item.candidates.length === 0 : Number.isInteger(item.generationNo) && item.generationNo > 0 && item.candidates.length === 3) &&
     item.candidates.every(validCandidate) && new Set(item.candidates.map(c => c.choiceCandidateId)).size === item.candidates.length &&
     (item.selectedCandidateId === null || item.candidates.some(c => c.choiceCandidateId === item.selectedCandidateId))
+}
+
+const hash = (value) => string(value) && /^[0-9a-f]{64}$/.test(value)
+
+// D-ON-01의 Checkpoint와 D-CP-01·02 응답이 같이 쓴다(API 7.1). 정리를 만들었으면 sections와 inputHash가 함께 있고, 확인했으면 결과 버전이 연결돼 있다.
+export function validCheckpoint(checkpoint) {
+  const c = checkpoint
+  return stageKeys.includes(c?.stageKey) && validLong(c.version) && checkpointStates.includes(c.status) && hash(c.currentInputHash) &&
+    (c.sections === null ? c.inputHash === null && c.builtAt === null :
+      Array.isArray(c.sections) && c.sections.length > 0 && c.sections.every(s => string(s?.heading) && string(s.body)) && hash(c.inputHash) && string(c.builtAt)) &&
+    (c.acceptedAt === null ? c.acceptedResultId === null : string(c.acceptedAt) && id(c.acceptedResultId))
+}
+
+// 결과 버전(API 7.1 ResultVersion). resultHeads는 본문이 없으므로 이 형식이 아니다.
+export function validResultVersion(result) {
+  return id(result?.resultId) && id(result.documentId) && string(result.resultSource) && string(result.documentType) && string(result.title) &&
+    Number.isInteger(result.version) && result.version > 0 && string(result.body) && string(result.confirmedAt)
 }
 
 function validProduct(product) {
@@ -79,8 +96,8 @@ export function onboardingView(dto) {
 
   requireField(ordered(storyAnswers, 'questionKey', storyKeys) && storyAnswers.every(validStoryAnswer))
   requireField(ordered(choiceItems, 'itemKey', itemKeys) && choiceItems.every(validChoice))
-  requireField(ordered(checkpoints, 'stageKey', stageKeys) && checkpoints.every((c, i) => validLong(c.version) &&
-    c.status === status.stages[i].checkpointStatus && (c.sections === null || Array.isArray(c.sections) && c.sections.every(s => string(s?.heading) && string(s.body)))))
+  requireField(ordered(checkpoints, 'stageKey', stageKeys) && checkpoints.every((c, i) => validCheckpoint(c) &&
+    c.stageKey === stageKeys[i] && c.status === status.stages[i].checkpointStatus))
   requireField(Array.isArray(products) && products.every(validProduct))
   requireField(primaryProductId === null ? products.length === 0 : products.some(p => p.productId === primaryProductId))
   requireField(Array.isArray(resultHeads) && resultHeads.every(h => id(h?.latestResultId) && string(h.resultSource) && Number.isInteger(h.latestVersion)))

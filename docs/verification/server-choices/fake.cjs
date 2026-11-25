@@ -31,6 +31,7 @@ function createChoiceFake() {
       i.candidatesStale = i.basis !== undefined && i.basis !== basis()
     }
     base.derive()
+    control.beforeStatus?.() // ④ 정리 fake: 입력 해시·정리 상태를 단계 판정(status) 전에 맞춘다
     const brand = state.choiceItems.slice(1, 8).every((i) => i.approved && i.text.trim().length >= 5)
     const design = state.choiceItems.slice(8).every((i) => i.approved && i.text.trim())
     const ready = [state.status.stages[0].ready, state.status.stages[1].ready, brand, control.productsReady, design]

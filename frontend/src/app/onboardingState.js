@@ -4,6 +4,7 @@ import { getOnboarding, onboardingView } from '../services/api/onboarding'
 import { putProgress } from '../services/api/progress'
 import { createAiJobTracker } from './aiJobTracker'
 import { createChoiceSync } from './choiceSync'
+import { createCheckpointSync } from './checkpointSync'
 import { createProfileDraft, createStoryDraft } from './onboardingWrites'
 import { createProgressSync } from './progressSync'
 import { getEntryPath, getResumePath } from './questionRoutes'
@@ -35,6 +36,7 @@ export function createOnboardingStore(read = getOnboarding, progressApi = putPro
   let progress = null
   const drafts = new Map()
   const choices = new Map()
+  const checkpoints = new Map()
   let tracker = null
   const listeners = new Set()
 
@@ -136,6 +138,11 @@ export function createOnboardingStore(read = getOnboarding, progressApi = putPro
       return choices.get(itemKey)
     },
     choices: () => [...choices.values()],
+    // 단계 정리 하나의 만들기·확인(D-CP-01·02). 화면을 옮겨도 진행 중인 요청과 큐가 남는다.
+    checkpoint(stageKey) {
+      if (!checkpoints.has(stageKey)) checkpoints.set(stageKey, createCheckpointSync({ store, stageKey }))
+      return checkpoints.get(stageKey)
+    },
     progress() {
       if (!progress) progress = createProgressSync({
         progress: snapshot.data.progress, put: progressApi,
@@ -178,7 +185,7 @@ export function useOptionalExternal(source) {
   return useSyncExternalStore(source?.subscribe ?? noSubscribe, source?.getSnapshot ?? noSnapshot)
 }
 
-// Legacy editor entry points (checkpoints, products, photos) stay closed until their server writes are connected.
+// Legacy editor entry points (products, photos) stay closed until their server writes are connected.
 export function useOnboardingStore() {
   throw new Error('이 문답 쓰기 API는 아직 연결하지 않았어요.')
 }

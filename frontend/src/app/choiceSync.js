@@ -1,5 +1,5 @@
 import { isConflict, outcomeUnknown } from '../services/api/client'
-import { editCandidate, requestGeneration, selectCandidate } from '../services/api/choices'
+import { approveChoice, editCandidate, requestGeneration, selectCandidate } from '../services/api/choices'
 import { itemKeys } from '../services/api/onboarding'
 import { staleJobMessage } from './mockJobContext'
 import { textError } from './onboardingWrites'
@@ -11,6 +11,8 @@ import { createServerDraft, draftStoragePrefix } from './serverDraft'
 //   선택을 바꾸기 전과 새 후보를 요청하기 전에 지금 고른 후보의 입력을 먼저 저장하고, 저장하지 못하면 진행하지 않는다.
 // - 후보 묶음(generationNo)이 바뀌면 이전 묶음의 입력은 더 보내지 않고 새 묶음에 옮기지도 않는다(임시 보관은 남아 '이전 후보의 입력'으로 보임).
 // - 생성은 사용자 행동마다 Idempotency-Key를 만들고, 결과를 모르는 실패의 재전송은 같은 키·같은 expectedVersion을 보낸다.
+// - 확정(D-CH-05)은 지금 고른 후보의 입력을 먼저 저장한 뒤 같은 큐에서 그 시점의 항목 version으로 보낸다. 확정·결과 버전은 서버 응답으로만 알고
+//   (결과 버전을 화면에서 만들지 않음), 충돌(409)에는 최신 version으로 다시 보내지 않으며, 응답을 모르는 실패는 다시 보내지 않고 재조회로 확인한다.
 // - 후보·선택·확정 상태는 서버 응답(D-ON-01, 쓰기 응답)으로만 바꾼다. 작업 결과를 화면에서 만들거나 적용하지 않는다.
 const editMax = 5000
 const validId = (value) => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value)
@@ -48,7 +50,8 @@ export function createChoiceSync({ store, itemKey, tracker }) {
   let bundle = null
   let pendingGenerate = null
   let watchers = 0
-  let state = { acceptance: null, jobId: null, job: null, dismissed: true, handled: null, applied: null, notice: '', message: '', selecting: 0, autoStarted: false }
+  let approval = null
+  let state = { acceptance: null, jobId: null, job: null, dismissed: true, handled: null, applied: null, notice: '', message: '', selecting: 0, approving: false, autoStarted: false }
 
   const item = () => store.getSnapshot().data?.choiceItems[index] ?? null
   function set(patch) {
@@ -169,6 +172,49 @@ export function createChoiceSync({ store, itemKey, tracker }) {
     }
   }
 
+  const sameConfirmation = (latest, before) => latest.approved && latest.selectedCandidateId === before.selectedCandidateId &&
+    latest.generationNo === before.generationNo && latest.text === before.text && BigInt(latest.version) >= BigInt(before.version)
+
+  async function approvalFailed(error, before) {
+    if (isConflict(error)) {
+      try { await refreshItem() } catch { return { ok: false, reason: 'conflict', error, latestUnavailable: true } }
+      return { ok: false, reason: 'conflict', error }
+    }
+    if (!outcomeUnknown(error)) return { ok: false, reason: 'rejected', error }
+    // 응답을 받지 못했거나 5xx: 확정을 다시 보내지 않고 재조회로 반영 여부를 확인한다(API 6.4 '응답 유실 후 재전송').
+    let latest
+    try { latest = await refreshItem() } catch { return { ok: false, reason: 'unknown', error } }
+    // 결과 버전은 이 응답으로 알 수 없다(새로 기록됐는지는 D-RS-01 범위). 확정 자체만 서버 상태로 확인한다.
+    if (sameConfirmation(latest, before)) return { ok: true, synced: true, results: null, recovered: true }
+    return { ok: false, reason: BigInt(latest.version) === BigInt(before.version) ? 'failed' : 'conflict', error }
+  }
+
+  async function sendApproval(candidateId, generationNo) {
+    const before = item()
+    // 저장하는 사이 다른 곳에서 후보 묶음·선택이 바뀌었으면 보고 있던 후보가 아니므로 확정하지 않는다.
+    if (!before || before.selectedCandidateId !== candidateId || before.generationNo !== generationNo || before.pendingAiJobId) return { ok: false, reason: 'changed' }
+    let data
+    try {
+      data = await approveChoice(itemKey, before.version)
+    } catch (error) {
+      return approvalFailed(error, before)
+    }
+    store.applyChoiceItem(data.choiceItem)
+    serverChanged(data.choiceItem)
+    // 확정 응답에는 완료·단계 판정이 없으므로 D-ON-01을 다시 읽는다. 다시 읽지 못해도 확정은 저장된 것이므로 확정을 반복하지 않는다.
+    try { await store.refresh() } catch { return { ok: true, synced: false, results: data.results } }
+    return { ok: true, synced: true, results: data.results }
+  }
+
+  async function doApprove() {
+    const dto = item()
+    const selected = dto?.selectedCandidateId
+    if (!dto || !selected || !dto.candidates.some((c) => c.choiceCandidateId === selected)) return { ok: false, reason: 'missing' }
+    if (dto.pendingAiJobId || activeJob() || (state.acceptance && ['queued', 'sending'].includes(state.acceptance.phase))) return { ok: false, reason: 'job' }
+    if (!await flushSelected()) return { ok: false, reason: 'save' }
+    return queue(() => sendApproval(selected, dto.generationNo))
+  }
+
   async function sendGeneration(key, fixedVersion) {
     const expectedVersion = fixedVersion ?? item().version
     set({ acceptance: { key, expectedVersion, phase: 'sending' } })
@@ -248,6 +294,13 @@ export function createChoiceSync({ store, itemKey, tracker }) {
           return result
         })
     },
+    // D-CH-05. 성공 응답(또는 재조회로 확인한 확정)일 때만 ok. 같은 항목의 확정 요청이 진행 중이면 그 결과를 함께 받는다.
+    approve() {
+      if (approval) return approval
+      set({ approving: true, message: '', notice: '' })
+      approval = doApprove().finally(() => { approval = null; set({ approving: false }) })
+      return approval
+    },
     // D-CH-02. auto: 처음 들어온 항목의 자동 준비(이 탭에서 한 번). retrySame: 결과를 모르는 접수의 같은 키 재전송.
     generate({ auto = false, retrySame = false } = {}) {
       const dto = item()
@@ -298,7 +351,7 @@ export function createChoiceSync({ store, itemKey, tracker }) {
     serverChanged,
     drafts: () => [...(bundle?.drafts.values() ?? [])],
     hasUnsaved() {
-      return sync.drafts().some((draft) => draft.hasUnsaved()) || state.selecting > 0 ||
+      return sync.drafts().some((draft) => draft.hasUnsaved()) || state.selecting > 0 || state.approving ||
         (!!state.acceptance && ['queued', 'sending'].includes(state.acceptance.phase))
     },
     // 이 탭에 남은 이전 후보 묶음의 저장하지 않은 문장(새 묶음에 자동으로 옮기지 않음).

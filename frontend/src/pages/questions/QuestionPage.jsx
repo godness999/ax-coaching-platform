@@ -2,20 +2,16 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { parseQuestionLocation } from '../../app/questionRoutes'
-import { brandIntroSlides, checkpointMeta } from '../../app/questionContent'
+import { brandIntroSlides } from '../../app/questionContent'
 import { getQuestionCheckpointPath, managementDefaultPath, questionStages } from '../../app/navigation'
 import Button from '../../components/common/Button'
 import LinkButton from '../../components/common/LinkButton'
 import { QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
 import AboutQuestionPage from './AboutQuestionPage'
+import CheckpointPage from './CheckpointPage'
 import ChoiceItemsPage from './ChoiceItemsPage'
 import CompletePage from './CompletePage'
 import StoryQuestionPage from './StoryQuestionPage'
-
-const checkpointLabels = {
-  NOT_BUILT: '아직 정리를 만들지 않았어요.', STALE: '원답이 바뀌어 정리를 다시 만들어야 해요.',
-  READY: '정리 확인 대기', ACCEPTED: '확인 완료', NEEDS_RECHECK: '원답이 바뀌어 다시 확인해야 해요.',
-}
 
 function ReadOnlyFields({ fields }) {
   return <dl>{fields.map(([label, value], index) => <div key={index}><dt>{label}</dt><dd>{value ?? '미입력'}</dd></div>)}</dl>
@@ -23,13 +19,6 @@ function ReadOnlyFields({ fields }) {
 
 function stageContent(location, params, data) {
   const { stageId } = location
-  if (location.kind === 'checkpoint') {
-    const record = data.checkpoints.find(c => c.stageKey.toLowerCase() === stageId)
-    return [checkpointMeta[stageId].title, <>
-      <p>{checkpointLabels[record.status]}</p>
-      {record.sections && <ReadOnlyFields fields={record.sections.map(s => [s.heading, s.body])} />}
-    </>]
-  }
   if (stageId === 'products') {
     const product = data.products.find(p => p.productId === location.productId)
     if (!location.productId) return ['어떤 작품을 먼저 소개할까요?', data.products.map(p => <p key={p.productId}>
@@ -73,14 +62,15 @@ function BrandIntro({ page }) {
   </QuestionSurface>
 }
 
-// 작가 소개·처음 이야기·후보(생성 접수·작업 조회·취소·선택·편집)는 서버로 연결했다. 후보 확정(D-CH-05)은 다음 단위다.
-// 단계 정리·상품·사진 화면은 쓰기 API를 연결하기 전까지 서버 자료를 읽기만 한다.
+// 작가 소개·처음 이야기·후보(생성 접수·작업 조회·취소·선택·편집·확정)·단계 정리(만들기·확인)는 서버로 연결했다.
+// 상품·사진 화면은 쓰기 API를 연결하기 전까지 서버 자료를 읽기만 한다.
 export default function QuestionPage() {
   const { pathname, search } = useLocation()
   const { data, complete } = useOnboarding()
   const location = parseQuestionLocation(pathname)
   const params = new URLSearchParams(search)
   if (location.kind === 'complete') return <CompletePage />
+  if (location.kind === 'checkpoint') return <CheckpointPage key={location.stageId} stageId={location.stageId} />
   if (location.kind === 'stage' && location.stageId === 'about') return <AboutQuestionPage />
   if (location.kind === 'stage' && location.stageId === 'start' && !params.has('view')) return <StoryQuestionPage key={params.get('q') + ':' + params.get('pane')} />
   if (location.kind === 'stage' && location.stageId === 'start') return <ChoiceItemsPage key="start" stageId="start" />

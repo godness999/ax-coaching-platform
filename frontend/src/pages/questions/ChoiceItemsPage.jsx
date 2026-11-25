@@ -16,8 +16,6 @@ const object = (word) => {
   return word + (code >= 0 && code <= 11171 && code % 28 ? '을' : '를')
 }
 
-const confirmNote = '확정은 다음 연결 단계에서 열려요. 지금은 고른 방향과 고친 문장만 서버에 저장돼요.'
-
 const configs = {
   start: {
     title: '첫 브랜드 방향', label: '브랜드 초안 3안', kind: 'brand-drafts', base: '/questions/start', minLength: 1, auto: false,
@@ -45,6 +43,23 @@ function selectionMessage(result) {
   if (result.reason === 'missing') return '고른 방향이 지금 후보에 없어요. 화면의 후보에서 다시 골라주세요.'
   if (result.reason === 'unknown') return '선택이 저장됐는지 확인하지 못했어요. 연결을 확인한 뒤 다시 골라주세요.'
   return '고른 방향을 저장하지 못했어요. 다시 골라주세요.'
+}
+
+function approvalMessage(result) {
+  if (result.reason === 'save') return '고친 문장을 먼저 저장하지 못해 확정하지 않았어요. 아래 저장 안내를 확인해 주세요.'
+  if (result.reason === 'job') return '새 후보를 준비하는 중이라 확정하지 않았어요. 준비가 끝난 뒤 다시 확정해 주세요.'
+  if (result.reason === 'missing') return '고른 방향이 지금 후보에 없어요. 화면의 후보에서 다시 골라주세요.'
+  if (result.reason === 'changed') return '저장하는 사이 다른 곳에서 후보나 선택이 바뀌어 확정하지 않았어요. 최신 상태를 확인하고 다시 확정해 주세요.'
+  if (result.reason === 'conflict') {
+    return '다른 곳에서 이 항목이 먼저 바뀌어 확정하지 않았어요.' + (result.latestUnavailable ? ' 최신 상태도 불러오지 못했어요. 연결을 확인해 주세요.' : ' 최신 상태를 불러왔으니 내용을 확인하고 다시 확정해 주세요.')
+  }
+  if (result.reason === 'rejected') {
+    const code = result.error.error?.code
+    const lead = code === 'PREREQUISITE_NOT_READY' ? '앞 단계를 먼저 마쳐야 확정할 수 있어요.' : code === 'CHOICE_NOT_SELECTED' ? '서버에 고른 방향이 없어 확정하지 않았어요. 방향을 다시 골라주세요.' : '확정하지 못했어요.'
+    return [lead, result.error.message, ...result.error.error.fieldErrors.map((f) => f.message)].filter(Boolean).join(' ')
+  }
+  if (result.reason === 'unknown') return '확정이 저장됐는지 확인하지 못했어요. 연결을 확인한 뒤 다시 확정해 주세요. 문장은 그대로예요.'
+  return '확정하지 못했어요. 문장은 그대로예요. 다시 확정해 주세요.'
 }
 
 // 후보 카드의 표시: 저장하지 않은 문장(임시 보관·충돌·이전 입력 포함)과 서버에 저장된 고친 문장을 구분한다.
@@ -85,6 +100,7 @@ export default function ChoiceItemsPage({ stageId }) {
   const [outlineMessage, setOutlineMessage] = useState('')
   const [moveError, setMoveError] = useState('')
   const [moving, setMoving] = useState(false)
+  const [afterConfirm, setAfterConfirm] = useState(null)
   const clicks = useRef(0)
   const items = direction ? [data.stages.start.direction] : data.stages[stageId].items
   const index = direction ? 0 : Number(params.get('item') || 0)
@@ -107,7 +123,7 @@ export default function ChoiceItemsPage({ stageId }) {
   const selected = item.selectedCandidateId
   const selectedDraft = selected ? sync.draftFor(selected) : null
   const draftState = useOptionalExternal(selectedDraft)
-  const busy = moving || state.selecting > 0
+  const busy = moving || state.selecting > 0 || state.approving
 
   // 고른 후보의 입력을 저장한 뒤 이동한다(저장하지 못하면 이동하지 않음).
   async function moveTo(target) {
@@ -127,6 +143,41 @@ export default function ChoiceItemsPage({ stageId }) {
     if (click !== clicks.current) return
     if (result.ok) navigate(at('review'))
     else setMoveError(selectionMessage(result))
+  }
+
+  // 서버가 확정을 받은 뒤: D-ON-01을 다시 읽은 최신 자료로 다음 위치를 정한다(결과 버전 안내는 서버가 기록한 것만).
+  function afterApproved(results) {
+    const latest = store.getSnapshot().data
+    const open = direction ? -1 : latest.stages[stageId].items.findIndex((current) => !current.approved)
+    const target = direction || open < 0 ? getQuestionCheckpointPath(stageId) : config.base + '?item=' + open
+    const recorded = (results ?? []).map((result) => '‘' + result.title + '’ 버전 ' + result.version + '이 기록됐어요.')
+    navigate(target, { state: recorded.length ? { questionNotice: recorded.join(' ') } : undefined })
+  }
+
+  async function confirm() {
+    setMoveError('')
+    sync.clearNotice()
+    setMoving(true)
+    const result = await sync.approve()
+    setMoving(false)
+    if (!result.ok) { setMoveError(approvalMessage(result)); return }
+    if (!result.synced) { setAfterConfirm(result); return }
+    afterApproved(result.results)
+  }
+
+  // 확정은 저장됐지만 진행 상태를 읽지 못했을 때: 확정을 다시 보내지 않고 상태만 다시 읽는다.
+  async function recheck() {
+    setMoving(true)
+    try {
+      await store.refresh()
+      const result = afterConfirm
+      setAfterConfirm(null)
+      afterApproved(result.results)
+    } catch {
+      setMoveError('진행 상태를 아직 확인하지 못했어요. 연결을 확인한 뒤 다시 확인해 주세요.')
+    } finally {
+      setMoving(false)
+    }
   }
 
   function previous() {
@@ -159,6 +210,10 @@ export default function ChoiceItemsPage({ stageId }) {
     {state.notice && <Notice tone="status" role="status">{state.notice}</Notice>}
     {state.message && <Notice tone="error" role="alert">{state.message}</Notice>}
     {moveError && <Notice tone="error" role="alert">{moveError}</Notice>}
+    {afterConfirm && <Notice tone="attention" role="alert">
+      <span>확정은 서버에 저장됐지만 진행 상태를 다시 읽지 못했어요. 확정을 다시 보내지 않고 상태만 다시 확인해요.</span>{' '}
+      <Button variant="secondary" size="small" disabled={busy} onClick={recheck}>진행 상태 다시 확인하기</Button>
+    </Notice>}
     {phase === 'review' && selectedDraft && <SaveStatus draft={selectedDraft} format={(field, value) => value ?? '(고친 문장 없음, 원래 문장 사용)'} />}
     {phase === 'review' && item.candidates.filter((c) => c.choiceCandidateId !== selected).map((c) =>
       <OtherUnsaved key={c.choiceCandidateId} draft={sync.draftFor(c.choiceCandidateId)} number={c.candidateNo + 1} />)}
@@ -177,7 +232,8 @@ export default function ChoiceItemsPage({ stageId }) {
       onRegenerate={() => { setMoveError(''); sync.generate() }}
       onChoose={() => moveTo(at('choose'))}
       onPrevious={previous}
-      confirmLabel={direction ? '이 방향으로 이어갈게요' : config.confirm(last)} confirmNote={confirmNote}
+      onConfirm={afterConfirm ? undefined : confirm}
+      confirmLabel={direction ? '이 방향으로 이어갈게요' : config.confirm(last)} confirmNote="진행 상태를 확인한 뒤 이어갈 수 있어요."
     />
     <ChoiceJob sync={sync} label={direction ? config.label : config.title + ' ' + friendly + ' 제안'} kind={config.kind} onApplied={toChoose} />
     {outlineOpen && <Dialog title={config.title + ' 항목'} onClose={() => setOutlineOpen(false)}>

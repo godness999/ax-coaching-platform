@@ -1,5 +1,5 @@
 import { sendJson } from './client'
-import { itemKeys, requireField, validChoice } from './onboarding'
+import { itemKeys, requireField, validChoice, validResultVersion } from './onboarding'
 import { validAccepted } from './aiJobs'
 
 const path = (itemKey) => {
@@ -32,4 +32,18 @@ export async function selectCandidate(itemKey, expectedVersion, candidateId) {
 export async function editCandidate(itemKey, candidateId, expectedVersion, editedText) {
   if (typeof editedText !== 'string') throw new Error('편집문은 문자열이어야 해요.')
   return choiceResult((await sendJson('PUT', path(itemKey) + '/candidates/' + candidateId + '/edit', { expectedVersion, editedText })).data, itemKey)
+}
+
+// 항목이 새로 기록할 수 있는 결과 출처(API 6.4·8.5): 첫 방향 확정은 첫 브랜드 문서, 그룹 전체가 확정이 되는 확정은 브랜드 문서·디자인 자산.
+const resultSources = { DIRECTION: ['BRAND_FIRST_DOCUMENT'], BRAND: ['BRAND_DOCUMENT'], DESIGN: ['DESIGN_SYSTEM'] }
+
+// D-CH-05. 서버가 고른 후보의 현재 문장을 확정한다(후보 ID는 보내지 않음). results는 이번 확정이 새로 기록한 결과 버전만이며
+// 비어 있어도 확정은 성공이다(이미 확정이거나 직전 확정본과 본문이 같음). 응답에는 OnboardingStatus가 없으므로 호출부가 D-ON-01을 다시 읽는다.
+export async function approveChoice(itemKey, expectedVersion) {
+  const { data } = await sendJson('POST', path(itemKey) + '/approval', { expectedVersion })
+  const allowed = resultSources[itemKey.split('_')[0]]
+  requireField(data && validChoice(data.choiceItem) && data.choiceItem.itemKey === itemKey && data.choiceItem.approved === true &&
+    data.choiceItem.selectedCandidateId !== null && Array.isArray(data.results) && data.results.length <= allowed.length &&
+    data.results.every(result => validResultVersion(result) && allowed.includes(result.resultSource)))
+  return data
 }

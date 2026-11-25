@@ -109,11 +109,11 @@ async function main() {
     let sel = calls(SEL('DIRECTION')).at(-1)
     assert.deepEqual(sel.body, { expectedVersion: v0, candidateId: c()[1].choiceCandidateId }, 'selection uses the server candidate ID and item version')
     assert.equal(D().selectedCandidateId, c()[1].choiceCandidateId)
+    // ④: 확정 버튼이 열렸다. 선택·확인 화면을 보기만 해서는 D-CH-05를 요청하지 않는다(확정 동작은 server-checkpoints/verify.cjs).
     const confirm = page.getByRole('button', { name: '이 방향으로 이어갈게요' })
-    assert.ok(await confirm.isDisabled(), 'D-CH-05 confirm stays disabled')
-    const note = await confirm.getAttribute('aria-describedby')
-    assert.match(await page.locator('#' + note.replace(/:/g, '\\:')).innerText(), /확정은 다음 연결 단계/)
-    console.log('PASS D-CH-03 server candidateId + expectedVersion, review shown, confirm disabled with linked reason')
+    assert.ok(await confirm.isEnabled(), 'D-CH-05 confirm is enabled after ④')
+    assert.equal(fake.log.filter((e) => /approval/.test(e.pathname)).length, 0, 'selecting does not confirm')
+    console.log('PASS D-CH-03 server candidateId + expectedVersion, review shown, selection alone never confirms')
 
     // ---------- D-CH-04 편집: 디바운스·저장 중 추가 입력·직렬화 ----------
     await page.getByRole('button', { name: '문장 수정하기' }).click()

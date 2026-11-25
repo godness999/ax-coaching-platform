@@ -86,12 +86,16 @@ async function main() {
       await respond(route)
     })
     const json = (body, status = 200) => { served = body?.data?.progress ?? served; respond = route => route.fulfill({ json: body, status }) }
-    const go = async (from, to, heading) => {
+    // extraGets: ④부터 정리 화면은 진입할 때 D-ON-01을 한 번 더 읽는다(입력 저장 뒤 서버 상태 확인). 그 밖의 화면은 마운트당 GET 한 번이다.
+    const go = async (from, to, heading, extraGets = 0) => {
       const previous = calls
       await page.goto(BASE + from)
       await page.getByRole('heading', { name: heading, exact: true }).first().waitFor()
       assert.equal(pathOf(page), to)
-      assert.equal(calls, previous + 1, 'one GET per mount, including StrictMode')
+      const deadline = Date.now() + 5000
+      while (calls < previous + 1 + extraGets && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50))
+      await new Promise(resolve => setTimeout(resolve, 300))
+      assert.equal(calls, previous + 1 + extraGets, 'one GET per mount, including StrictMode')
     }
 
     let release
@@ -124,8 +128,9 @@ async function main() {
     partial.data.progress.lastQuestionPath = '/questions/about?step=999'
     json(partial)
     await go('/', '/questions/about?step=6', '작품을 더 볼 수 있는 곳이 있나요?')
-    await go('/questions/design', '/questions/checkpoint/about', '작가님은 이런 작업을 하시네요.')
-    await go('/work', '/questions/checkpoint/about', '작가님은 이런 작업을 하시네요.')
+    // ④: 다시 확인할 정리는 입력이 바뀌었으므로 내용을 보여주지 않고 새로 만든다(이 fake는 D-CP-01을 받지 않아 만들기가 실패하고, 반영 여부를 모르는 실패는 D-ON-01로 한 번 더 확인하므로 GET이 진입 때 두 번 더 나간다).
+    await go('/questions/design', '/questions/checkpoint/about', '지금까지의 내용을 정리하고 있어요.', 2)
+    await go('/work', '/questions/checkpoint/about', '지금까지의 내용을 정리하고 있어요.', 2)
     await go('/whatever?panel=recovery', '/questions/about?step=6', '작품을 더 볼 수 있는 곳이 있나요?')
     console.log('PASS saved position, step bounds, firstBlocked and recovery')
 
@@ -210,7 +215,8 @@ async function main() {
     assert.deepEqual(race, [2, '/work', '9007199254740994'])
     assert.deepEqual(errors, [])
     assert.deepEqual(touches, [], 'app must never read/write business records')
-    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress'), ['GET /api/onboarding'])
+    // ④: 다시 확인할 정리 화면의 진입은 D-CP-01(ABOUT)을 요청한다. 그 밖의 API는 나가지 않는다.
+    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress'), ['GET /api/onboarding', 'POST /api/onboarding/checkpoints/ABOUT/build'])
     assert.deepEqual(await storageSnapshot(page), before)
     assert.equal(await page.evaluate(keys => keys.every(k => localStorage.getItem(k) === 'original:' + k) &&
       sessionStorage.getItem('ax-coaching-platform:depth:work-draft-recovery:work-test') === 'unsaved', extraKeys), true)
