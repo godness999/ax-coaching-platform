@@ -2673,7 +2673,9 @@ SP-02·MK-03은 명세에서 제외되며 API 수 0개다. WR-04 복사는 별�
 - 문서 준비(EP-WR-12): `work_project` `FOR SHARE` → `product` `FOR SHARE` → `content_document` INSERT. D-WK-04(`work_project` `FOR UPDATE` → `product` `FOR SHARE`)와 앞부분 순서가 같아 역순 대기가 없다. 생성 중에는 작업의 상품 변경이 이 커밋을 기다린다.
 - 문서 쓰기(EP-WR-05·08·09·10): `content_document` `FOR UPDATE` → `content_revision` INSERT(확정은 해당 버전 `confirmed_at` 1회 UPDATE). 작업·상품·프로필·결과 문서는 일반 읽기다.
 - AI 결과 적용: `ai_job` → `content_document` → 일반 읽기. 일반 업무 쓰기는 `ai_job`을 잠그지 않는다(8.9절).
-- 문답 루트를 잠그지 않는다. 문답 결과 기록(`ResultRecorder`)과는 서로 다른 문서 행을 잠근다. 같은 UNIQUE 인덱스 `(creator_profile_id, result_source)`에 대한 INSERT가 간격 잠금으로 잠시 기다릴 수 있으나 상대가 기다리는 잠금을 쥐지 않으므로 순환 대기가 없다(구현 후 격리 MySQL에서 확인).
+- 문답 루트를 잠그지 않는다. 문답 결과 기록(`ResultRecorder`)과는 서로 다른 문서 행을 잠근다. 같은 UNIQUE 인덱스 `(creator_profile_id, result_source)`에 대한 INSERT가 간격 잠금으로 잠시 기다릴 수 있으나 상대가 기다리는 잠금을 쥐지 않으므로 순환 대기가 없다. 2026-11-26 격리 MySQL 8.0.44에서 출처의 첫 기록을 커밋 전으로 붙잡은 동안 EP-WR-12가 그 커밋을 기다렸다가 끝났고(첫 출처에서 관찰, 이후 출처는 대기 없음), 양쪽 순서로 붙잡기(출처 5개)와 동시 경쟁(10회)에서 교착·잠금 시간 초과가 없었다(관찰 결과이며 모든 실행의 보장은 아니다).
+- 작업 `FOR SHARE`는 같은 작업의 두 준비 요청을 직렬화하지 않는다(둘 다 공유 잠금을 쥔다). 직렬화는 `uq_content_document_work_project`가 한다: 뒤 INSERT가 앞 요청의 커밋 전 키에서 기다렸다가 커밋 뒤 MySQL 1062 위반으로 끝나면 그 트랜잭션을 롤백하고 **새 트랜잭션**(새 스냅샷)에서 같은 판정을 한 번 더 하되 만들지는 않는다(문서가 없으면 500). 이 제약 이름의 1062만 이 경로로 처리하고 FK 위반·다른 키·잠금 대기 시간 초과는 그대로 오류다. 앞 요청이 롤백되면 뒤 INSERT가 만들기로 끝난다.
+- 문서 `FOR UPDATE`(EP-WR-05·08·09·10, W1-2 이후): InnoDB는 W1 조건에 맞지 않는 행(문답 결과 문서 ID)을 잠금 조회해도 결과는 비지만 그 행의 레코드 잠금을 트랜잭션 끝까지 쥐고, 없는 큰 ID는 마지막 행 뒤 간격을 잠가 새 문서 INSERT를 막는다(2026-11-26 격리 MySQL 확인). 따라서 쓰기는 먼저 일반 조회(`findProductDescriptionById`)로 W1 문서임을 확인하고 있을 때만 잠그며(404는 잠금 없이), 잠금 조회가 돌려준 상태로 version·포인터·상품 일치를 다시 판정한다. 같은 영속성 컨텍스트에서 먼저 읽은 엔티티는 잠금 조회로 값이 갱신되지 않으므로 잠금 전 조회와 잠금 후 판정을 같은 엔티티 값에 기대지 않는다. 조회 API(EP-WR-03·13)는 잠금을 쓰지 않는다.
 - 모든 쓰기 응답은 커밋 뒤에 보낸다.
 
 ### B13.9 시나리오(문서 검토 결과, 실행 테스트 아님)
@@ -2709,6 +2711,8 @@ SP-02·MK-03은 명세에서 제외되며 API 수 0개다. WR-04 복사는 별�
 | W1-2 직접 수정·버전·확정 | `writing/entity/ContentRevision`(직접 수정 팩터리, `confirmed_at` 최초 1회 설정), `ContentRevisionRepository`(문서 소속 목록·조회), `writing/service`·`controller`(EP-WR-06·07·08·10) | W1-1 | 빈 문서 첫 저장, no-op, 같은 version 동시 저장 409, 확정 반복 200, 확정 뒤 수정·재확정, `confirmedAt` 불변, 실패 시 롤백 | 커밋 뒤 재조회로 버전·포인터 확인 |
 | W1-3 AI 초안·선택 | `writing/service`(스냅샷·입력 읽기·해시, `AiJobTarget` 구현, mock 템플릿, BAZE 프롬프트·출력 검증), `ai/dto/AiJobResultResponse`(CONTENT_REVISION 결과), `ai/service/BazeChatClient`·`AiJobExecution`(목적 중립 실패 문구), controller(EP-WR-05·09) | W1-2 | mock: 멱등 재전송·다른 해시 409, 성공 시 current 이동, 생성 중 수정·입력 변경·확정 → 이력만 + `sourceChanged`, 실패·취소·복구, `INVALID_AI_OUTPUT`(길이·금지 표현), 결과 저장 실패 롤백, 한도 503·429, `AiJobTargets`가 목적마다 하나 | 실제 호출 없이 통과. 문답 후보 생성 테스트 불변 |
 | W1-4 프론트 연결 | `services/api/`(문서 API 모듈 신규), `pages/work/WorkProjectPage.jsx`(4~7단계), `app/workDraftModel.js`(단계 상수·문구), 필요 시 `components/work/*`, 기존 `JobDialog`·`exportService`·`workDraftRecovery` 재사용 | W1-1~3 | `npm run lint`, `npm run build`, DESIGN.md 흐름(재개·저장·충돌·생성·중단·이력 선택·확정·반복·작업 2개·상품 변경 안내·내보내기)의 브라우저 확인, 데스크톱·태블릿·모바일·키보드 | 화면 저장값이 서버 재조회와 일치 |
+
+W1-1 구현 상태(2026-11-26, `feat/api-writing-document`, develop 병합 전): V8·`ContentDocument` 팩터리, Repository(작업 키·문서 ID 조회, 문서 `FOR UPDATE`, 작업 `FOR SHARE`), `writing/dto` 응답 DTO, `writing/service/ProductDescriptionService`(EP-WR-12·13·03), `ErrorCode.WORK_PRODUCT_CHANGED`, `WorkStepRules.requireReadyForProductDescription`을 만들었다. `ApiException`의 `details`는 이 오류의 `workProductId: null`을 담도록 null 값을 허용한다(키는 null 불가, 순서 유지). Controller·라우트는 아직 없어 HTTP 경로는 404다. 버전이 없는 W1-1에서 AI 초안의 `sourceChanged`는 계산할 수 없으므로 포인터가 AI 초안을 가리키면 추정값 없이 500으로 끝나며 W1-3에서 입력 해시 비교로 채운다.
 
 ### B13.11 결정 사항과 미결정 사항
 

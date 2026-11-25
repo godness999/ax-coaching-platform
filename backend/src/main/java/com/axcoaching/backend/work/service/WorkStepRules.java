@@ -14,8 +14,12 @@ import java.util.Map;
  * API 6.8 / 8.8 step-advance check, the server copy of the frontend {@code workStepError}. Called only when
  * the requested step is larger than the stored one ("다음으로"); same-step and backward saves are temporary
  * saves without required values. Every step before {@code targetStep} is checked on the merged state.
+ * {@link #requireReadyForProductDescription} applies the same rules to the stored draft for W1 EP-WR-12.
  */
-final class WorkStepRules {
+public final class WorkStepRules {
+    /** The last stored step of the preparation (구성 방향); the product description starts after it. */
+    static final int LAST_PREPARATION_STEP = 3;
+
     private WorkStepRules() {}
 
     /**
@@ -36,6 +40,36 @@ final class WorkStepRules {
             missing.add(missing("context", "가장 전하고 싶은 이야기를 한 문장만 알려주세요."));
         }
         if (targetStep > 3 && BlankText.isBlank(merged.concept())) {
+            missing.add(missing("concept", "구성을 하나 고르거나 직접 적어 주세요."));
+        }
+        if (!missing.isEmpty()) {
+            throw new ApiException(ErrorCode.WORK_STEP_INCOMPLETE, missing, Map.of());
+        }
+    }
+
+    /**
+     * W1 EP-WR-12 (API B13.4) creation conditions after the work type, on the <b>stored</b> draft (no merge):
+     * the step 0 product rule first (422 PRODUCT_NOT_READY; {@code product} is the work's product read with a
+     * shared lock, null when the work has none), then the stored {@code step} must be 3 and title, context
+     * and concept must not be blank, every missing one reported together (422 WORK_STEP_INCOMPLETE with
+     * {@code step}/{@code title}/{@code context}/{@code concept} field errors). The D-WK-04 step range is not
+     * widened: the document is the body step itself.
+     */
+    public static void requireReadyForProductDescription(WorkProject.Draft stored, Product product) {
+        if (!productReady(stored, product)) {
+            throw new ApiException(ErrorCode.PRODUCT_NOT_READY);
+        }
+        List<ApiError.FieldError> missing = new ArrayList<>();
+        if (stored.step() != LAST_PREPARATION_STEP) {
+            missing.add(missing("step", "구성 방향까지 저장한 뒤 본문을 시작해 주세요."));
+        }
+        if (BlankText.isBlank(stored.title())) {
+            missing.add(missing("title", "작업 이름을 적어 주세요."));
+        }
+        if (BlankText.isBlank(stored.context())) {
+            missing.add(missing("context", "가장 전하고 싶은 이야기를 한 문장만 알려주세요."));
+        }
+        if (BlankText.isBlank(stored.concept())) {
             missing.add(missing("concept", "구성을 하나 고르거나 직접 적어 주세요."));
         }
         if (!missing.isEmpty()) {
