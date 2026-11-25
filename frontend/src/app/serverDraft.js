@@ -29,11 +29,15 @@ function readRecord(key) {
   }
 }
 
-export function createServerDraft({ resource, fields, dto: initialDto, read, normalize, validate, send, fetchLatest, onServer, delay = 800 }) {
+// queue: 같은 서버 자원(version)을 함께 쓰는 여러 입력이 한 줄로 보내도록 공유하는 큐(없으면 이 입력만의 큐).
+// rebaseUnchanged: 재조회한 저장본에서 이 입력의 필드 값이 그대로면, 저장 대기 입력이 있어도 기준 version만 옮긴다
+//   (후보 항목처럼 한 version을 여러 필드·요청이 나눠 쓰는 자원에서 자기 쓰기로 생긴 version 변화를 충돌로 보지 않기 위함).
+export function createServerDraft({ resource, fields, dto: initialDto, read, normalize, validate, send, fetchLatest, onServer, delay = 800, queue, rebaseUnchanged = false }) {
   const key = draftStoragePrefix + resource
   const listeners = new Set()
   let timer = null
   let chain = Promise.resolve()
+  let retired = false
   let state
 
   const fieldNames = Object.keys(fields)
@@ -47,7 +51,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
   }
 
   function persist() {
-    if (state.storage === 'unreadable') return
+    if (state.storage === 'unreadable' || retired) return
     const empty = !Object.keys(state.draft).length && !state.previous
     try {
       if (empty) sessionStorage.removeItem(key)
@@ -205,6 +209,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
   }
 
   function enqueue(task) {
+    if (queue) return queue(task)
     const run = chain.then(task)
     chain = run.then(() => {}, () => {})
     return run
@@ -223,6 +228,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
       return Object.hasOwn(state.draft, field) ? state.draft[field] : state.values[field]
     },
     edit(patch) {
+      if (retired) return
       const fieldErrors = { ...state.fieldErrors }
       Object.keys(patch).forEach((field) => delete fieldErrors[field])
       const conflict = state.phase === 'conflict'
@@ -235,6 +241,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
     flush() {
       clearTimeout(timer)
       timer = null
+      if (retired) return Promise.resolve(false)
       return enqueue(drain)
     },
     // 같은 자원을 바꾸는 다른 요청(정리·질문)도 저장 큐 안에서, 앞선 입력 저장 뒤 그 시점의 version으로 보낸다.
@@ -326,9 +333,25 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
     // 입력이 남아 있으면 기준을 옮기지 않아 다음 저장이 409로 충돌을 드러낸다(조용히 덮어쓰지 않음).
     serverChanged(dto) {
       const base = read(dto)
-      if (Object.keys(state.draft).length || !['idle'].includes(state.phase) || BigInt(base.version) < BigInt(state.version)) return
+      if (retired || BigInt(base.version) < BigInt(state.version)) return
+      if (Object.keys(state.draft).length || state.phase !== 'idle') {
+        const unchanged = fieldNames.every((field) => sameValue(base.values[field], state.values[field]))
+        // 충돌 화면도 그 뒤 이 필드와 무관한 version 변화만 있었다면 기준을 옮겨, '지금 입력으로 저장하기'가 다시 409로 막히지 않게 한다.
+        if (!rebaseUnchanged || !unchanged || state.latestUnavailable || !['dirty', 'idle', 'invalid', 'conflict'].includes(state.phase)) return
+        set({ version: base.version })
+        if (Object.keys(state.draft).length) persist()
+        return
+      }
       set({ version: base.version, values: base.values })
     },
+    // 서버의 자원이 다른 것으로 바뀌어(예: 후보 묶음 교체) 이 입력을 더 보낼 수 없을 때. 대기 중인 저장을 멈추고
+    // 임시 보관 기록은 그대로 남긴다(지우지도 다시 쓰지도 않음).
+    retire() {
+      clearTimeout(timer)
+      timer = null
+      retired = true
+    },
+    isRetired: () => retired,
     hasUnsaved() {
       const { result, errors } = changes()
       return Object.keys(result).length > 0 || Object.keys(errors).length > 0 || ['saving', 'checking', 'conflict'].includes(state.phase)

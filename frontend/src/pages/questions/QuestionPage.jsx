@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { parseQuestionLocation } from '../../app/questionRoutes'
-import { brandIntroSlides, brandLayerNames, checkpointMeta, designLayerNames } from '../../app/questionContent'
+import { brandIntroSlides, checkpointMeta } from '../../app/questionContent'
 import { getQuestionCheckpointPath, managementDefaultPath, questionStages } from '../../app/navigation'
 import Button from '../../components/common/Button'
 import LinkButton from '../../components/common/LinkButton'
-import { Notice, QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
+import { QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
 import AboutQuestionPage from './AboutQuestionPage'
+import ChoiceItemsPage from './ChoiceItemsPage'
 import CompletePage from './CompletePage'
 import StoryQuestionPage from './StoryQuestionPage'
 
@@ -42,12 +43,7 @@ function stageContent(location, params, data) {
     return [product.name || '상품 정보', <ReadOnlyFields fields={[['소재', product.material], ['가격', product.price === null ? null : product.price + '원'],
       ['크기', product.sizeDescription], ['제작 방식', product.productionMethod], ['설명', product.description]]} />]
   }
-  const index = Number(params.get('item'))
-  const item = stageId === 'start' ? data.stages.start.direction : data.stages[stageId].items[index]
-  const title = stageId === 'start' ? '첫 브랜드 방향' : (stageId === 'brand' ? brandLayerNames : designLayerNames)[index]
-  return [title, params.get('view') === 'choose'
-    ? <ReadOnlyFields fields={item.candidates.map(c => [c.title, c.text])} />
-    : <p>{item.text || '아직 선택한 문장이 없어요.'}</p>]
+  return ['', null]
 }
 
 // 브랜드 안내 3장. 마지막 장에서 안내 확인(D-ON-02 brandIntroSeen)을 서버에 저장한 뒤 영역 화면으로 간다.
@@ -77,8 +73,8 @@ function BrandIntro({ page }) {
   </QuestionSurface>
 }
 
-// 작가 소개·처음 이야기의 답·추가 설명·건너뛰기·정리·질문은 서버 저장으로 연결했다.
-// 후보·단계 정리·상품·사진 화면은 쓰기 API를 연결하기 전까지 서버 자료를 읽기만 한다.
+// 작가 소개·처음 이야기·후보(생성 접수·작업 조회·취소·선택·편집)는 서버로 연결했다. 후보 확정(D-CH-05)은 다음 단위다.
+// 단계 정리·상품·사진 화면은 쓰기 API를 연결하기 전까지 서버 자료를 읽기만 한다.
 export default function QuestionPage() {
   const { pathname, search } = useLocation()
   const { data, complete } = useOnboarding()
@@ -87,12 +83,13 @@ export default function QuestionPage() {
   if (location.kind === 'complete') return <CompletePage />
   if (location.kind === 'stage' && location.stageId === 'about') return <AboutQuestionPage />
   if (location.kind === 'stage' && location.stageId === 'start' && !params.has('view')) return <StoryQuestionPage key={params.get('q') + ':' + params.get('pane')} />
+  if (location.kind === 'stage' && location.stageId === 'start') return <ChoiceItemsPage key="start" stageId="start" />
   if (location.kind === 'stage' && location.stageId === 'brand' && params.has('intro')) return <BrandIntro key={search} page={Number(params.get('intro'))} />
+  if (location.kind === 'stage' && (location.stageId === 'brand' || location.stageId === 'design')) return <ChoiceItemsPage key={location.stageId} stageId={location.stageId} />
   const [title, content] = stageContent(location, params, data)
   const stage = data.stageStatus[location.stageId]
-  return <QuestionSurface title={title} use="서버에 저장된 내용이에요. 이 화면의 생성·선택·확정·저장은 다음 연결 단계에서 열려요.">
+  return <QuestionSurface title={title} use="서버에 저장된 내용이에요. 이 화면의 생성·확정·저장은 다음 연결 단계에서 열려요.">
     {content}
-    {location.stageId === 'start' && <Notice>처음 이야기의 답과 정리는 서버에 저장돼요. 세 방향 준비·선택·확정은 아직 연결하지 않았어요.</Notice>}
     <QuestionNav>
       {location.kind !== 'checkpoint' && stage.ready && <LinkButton to={getQuestionCheckpointPath(location.stageId)}>단계 정리 보기</LinkButton>}
       {location.kind === 'checkpoint' && <LinkButton to={questionStages.find(s => s.id === location.stageId).path}>문답 보기</LinkButton>}

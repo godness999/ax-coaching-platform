@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getQuestionCheckpointPath } from '../../app/navigation'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
@@ -7,12 +7,12 @@ import { moodDirections, storyQuestions } from '../../app/questionContent'
 import { storyKeys } from '../../services/api/onboarding'
 import Button from '../../components/common/Button'
 import FormField from '../../components/common/FormField'
+import ChoiceJob from '../../components/questions/ChoiceJob'
 import SaveStatus from '../../components/questions/SaveStatus'
 import { Notice, QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
 import styles from './StoryQuestionPage.module.css'
 
 const base = '/questions/start'
-const directionsPending = '세 방향 준비(후보 생성)는 다음 연결 단계에서 열려요. 지금은 서버에 저장한 답과 정리를 확인할 수 있어요.'
 
 function GoalControl({ value, onChange, error }) {
   const current = goalPattern.test(value || '') ? Number(value) : 0
@@ -68,7 +68,9 @@ export default function StoryQuestionPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
-  const [info, setInfo] = useState('')
+  const directionSync = store.choice('DIRECTION')
+  const directionState = useExternal(directionSync)
+  const toChoose = useCallback(() => navigate(base + '?view=choose'), [navigate])
   const question = storyQuestions[q]
   const saved = data.storyAnswers[q]
   const direction = data.stages.start.direction
@@ -86,14 +88,19 @@ export default function StoryQuestionPage() {
     if (await draft.flush()) navigate(target)
     else setActionError('입력을 저장하지 못해 이동하지 않았어요. 아래 안내를 확인해 주세요.')
   })
-  const toDirections = () => direction.candidates.length
-    ? navigate(base + (direction.selected !== null ? '?view=review' : '?view=choose'))
-    : setInfo(directionsPending)
+  // 후보가 있으면 보여주고(편집 보존), 없으면 서버에 세 방향 생성을 요청한다(D-CH-02). 결과는 작업이 끝난 뒤 D-ON-01로 받는다.
+  const toDirections = () => {
+    if (direction.candidates.length) navigate(base + (direction.selected !== null ? '?view=review' : '?view=choose'))
+    else directionSync.generate()
+  }
   const status = <>
     <SaveStatus draft={draft} format={formatStoryValue} />
     {actionError && <p className={styles.error} role="alert">{actionError}</p>}
-    {info && <Notice role="status">{info}</Notice>}
+    {q === 4 && directionState.notice && <Notice tone="status" role="status">{directionState.notice}</Notice>}
+    {q === 4 && directionState.message && <Notice tone="error" role="alert">{directionState.message}</Notice>}
   </>
+  // 마지막 질문의 모든 화면(답·보충·정리)에서 첫 방향 준비 작업을 보여준다(건너뛰기도 여기서 요청함).
+  const job = q === 4 ? <ChoiceJob sync={directionSync} label="브랜드 초안 3안" kind="brand-drafts" onApplied={toChoose} /> : null
 
   if (pane === 'detail') return <QuestionSurface title={question.more} use="떠오르지 않으면 비우고 계속해도 돼요." label={'처음 이야기 ' + (q + 1) + ' 보충'}>
     <FormField label="편하게 들려주세요" multiline placeholder="기억나는 장면이나 작은 에피소드를 적어주세요." value={detail} error={saveState.fieldErrors.detailText}
@@ -107,6 +114,7 @@ export default function StoryQuestionPage() {
         else setActionError(requestMessage(result))
       })}>내용 정리하기</Button>
     </QuestionNav>
+    {job}
   </QuestionSurface>
 
   if (pane === 'summary') {
@@ -128,8 +136,12 @@ export default function StoryQuestionPage() {
       {status}
       <QuestionNav label="이야기 이동">
         <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q + '&pane=detail')}>이전으로</Button>
-        <Button disabled={busy} onClick={() => q < 4 ? saveThen(base + '?q=' + (q + 1)) : toDirections()}>{q < 4 ? '다음 이야기로' : '브랜드 방향 보기'}</Button>
+        <Button disabled={busy} onClick={() => q < 4 ? saveThen(base + '?q=' + (q + 1)) : act(async () => {
+          if (await draft.flush()) toDirections()
+          else setActionError('입력을 저장하지 못해 요청하지 않았어요. 아래 안내를 확인해 주세요.')
+        })}>{q < 4 ? '다음 이야기로' : '브랜드 방향 보기'}</Button>
       </QuestionNav>
+      {job}
     </QuestionSurface>
   }
 
@@ -164,7 +176,7 @@ export default function StoryQuestionPage() {
       else toDirections()
     })
   }
-  const change = (value) => { setError(''); setInfo(''); draft.edit({ answerText: value }) }
+  const change = (value) => { setError(''); draft.edit({ answerText: value }) }
   const answerError = error || saveState.fieldErrors.answerText
   const title = question.title((data.profile.workField ?? '').trim())
 
@@ -189,5 +201,6 @@ export default function StoryQuestionPage() {
         : getQuestionCheckpointPath('about'))}>이전으로</Button>
       <Button disabled={busy} onClick={next}>다음으로</Button>
     </QuestionNav>
+    {job}
   </QuestionSurface>
 }

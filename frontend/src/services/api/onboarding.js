@@ -1,7 +1,7 @@
 import { getJson, invalidResponse } from './client'
 
 const stageKeys = ['ABOUT', 'START', 'BRAND', 'PRODUCTS', 'DESIGN']
-const itemKeys = ['DIRECTION', 'BRAND_MISSION', 'BRAND_ESSENCE', 'BRAND_STORY', 'BRAND_TARGET', 'BRAND_POSITIONING', 'BRAND_VOICE', 'BRAND_VISUAL',
+export const itemKeys = ['DIRECTION', 'BRAND_MISSION', 'BRAND_ESSENCE', 'BRAND_STORY', 'BRAND_TARGET', 'BRAND_POSITIONING', 'BRAND_VOICE', 'BRAND_VISUAL',
   'DESIGN_PALETTE', 'DESIGN_TYPOGRAPHY', 'DESIGN_LOGO', 'DESIGN_FORMAT', 'DESIGN_STYLE']
 const checkpointStates = ['NOT_BUILT', 'STALE', 'READY', 'ACCEPTED', 'NEEDS_RECHECK']
 export const storyKeys = ['ORIGIN', 'PRINCIPLE', 'CUSTOMER', 'IMPRESSION', 'MONTHLY_GOAL']
@@ -13,14 +13,21 @@ const validLong = (value) => decimal(value) && (value.length < 19 || value.lengt
 const id = (value) => validLong(value) && value !== '0'
 const nullableId = (value) => value === null || id(value)
 
-function validCandidate(candidate) {
-  return id(candidate?.choiceCandidateId) && string(candidate.title) && string(candidate.originalText) && nullableString(candidate.editedText) &&
+const plainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function validCandidate(candidate, i) {
+  return id(candidate?.choiceCandidateId) && candidate.candidateNo === i && string(candidate.title) && string(candidate.originalText) &&
+    nullableString(candidate.editedText) && [candidate.summary, candidate.reason, candidate.evidenceText].every(nullableString) &&
+    (candidate.attributes === null || plainObject(candidate.attributes)) &&
     (candidate.attributes?.swatches === undefined || Array.isArray(candidate.attributes.swatches) && candidate.attributes.swatches.every(string))
 }
 
+// 현재 묶음은 후보 0개(아직 없음) 또는 3개이며, 선택 후보는 그 안에 있어야 한다(API 6.4). 이전 묶음은 응답에 오지 않는다.
 export function validChoice(item) {
-  return id(item.choiceItemId) && validLong(item.version) && boolean(item.approved) && string(item.text) &&
-    nullableId(item.selectedCandidateId) && Array.isArray(item.candidates) && item.candidates.every(validCandidate) &&
+  return id(item?.choiceItemId) && itemKeys.includes(item.itemKey) && validLong(item.version) && boolean(item.approved) && string(item.text) &&
+    boolean(item.candidatesStale) && nullableId(item.pendingAiJobId) && nullableId(item.selectedCandidateId) &&
+    Array.isArray(item.candidates) && (item.generationNo === null ? item.candidates.length === 0 : Number.isInteger(item.generationNo) && item.generationNo > 0 && item.candidates.length === 3) &&
+    item.candidates.every(validCandidate) && new Set(item.candidates.map(c => c.choiceCandidateId)).size === item.candidates.length &&
     (item.selectedCandidateId === null || item.candidates.some(c => c.choiceCandidateId === item.selectedCandidateId))
 }
 
@@ -81,7 +88,8 @@ export function onboardingView(dto) {
   const items = choiceItems.map(item => ({
     ...item,
     selected: item.selectedCandidateId === null ? null : item.candidates.findIndex(c => c.choiceCandidateId === item.selectedCandidateId),
-    candidates: item.candidates.map(c => ({ ...c, text: c.editedText ?? c.originalText, swatches: c.attributes?.swatches })),
+    // 디자인 후보의 미리보기 속성(swatches·typeFamily·symbol·ratioPreview·style 등)을 화면 후보에 펼친다. 서버 필드가 우선한다.
+    candidates: item.candidates.map(c => ({ ...(c.attributes ?? {}), ...c, text: c.editedText ?? c.originalText })),
   }))
   return {
     ...dto,

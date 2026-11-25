@@ -38,7 +38,7 @@ function normalizeWith(fields) {
   }
 }
 
-function textError(field, value, max) {
+export function textError(field, value, max) {
   if (value === null) return null
   if (hasLoneSurrogate(value)) return '올바르지 않은 문자가 있어요. 해당 글자를 지우고 다시 입력해 주세요.'
   if (value.length > max) return `${max.toLocaleString('ko-KR')}자 이하로 입력해 주세요. (지금 ${value.length.toLocaleString('ko-KR')}자)`

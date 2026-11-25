@@ -3,7 +3,8 @@ import { Link, Navigate, Outlet, useLocation, useNavigationType } from 'react-ro
 import { getQuestionStage, questionStages, questionWelcomePath } from '../../app/navigation'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { describeQuestionPosition, resolveQuestionLocation } from '../../app/questionRoutes'
-import { storyKeys } from '../../services/api/onboarding'
+import { itemKeys, storyKeys } from '../../services/api/onboarding'
+import { brandFriendly, designFriendly } from '../../app/questionContent'
 import Button from '../common/Button'
 import styles from './QuestionLayout.module.css'
 
@@ -20,6 +21,24 @@ function DraftAlert({ draft, pathname, search }) {
   return <p className={styles.notice} role="alert">
     {story < 0 ? '작가 소개' : '처음 이야기 ' + (story + 1)}에 저장하지 못한 입력이 있어요. <Link to={to}>입력 확인하기</Link>
   </p>
+}
+
+function DraftProblem({ draft, onProblem }) {
+  const { phase } = useExternal(draft)
+  return problems.includes(phase) ? onProblem : null
+}
+
+// 후보 항목의 고친 문장 저장 문제(다른 화면에 남은 것만). 그 항목의 확인 화면으로 안내한다.
+function ChoiceAlert({ sync, pathname, search }) {
+  useExternal(sync)
+  const index = itemKeys.indexOf(sync.itemKey)
+  const to = index === 0 ? '/questions/start?view=review' : index < 8 ? '/questions/brand?item=' + (index - 1) + '&view=review' : '/questions/design?item=' + (index - 8) + '&view=review'
+  if ((pathname + search).toLowerCase() === to.toLowerCase()) return null
+  const name = index === 0 ? '첫 브랜드 방향' : index < 8 ? '브랜드 · ' + brandFriendly[index - 1] : '디자인 · ' + designFriendly[index - 8]
+  const alert = <p className={styles.notice} role="alert">{name}에 저장하지 못한 고친 문장이 있어요. <Link to={to}>문장 확인하기</Link></p>
+  const selected = sync.item()?.selectedCandidateId
+  const draft = selected ? sync.draftFor(selected) : null
+  return draft ? <DraftProblem draft={draft} onProblem={alert} /> : null
 }
 
 function ProgressAlert({ progress }) {
@@ -83,6 +102,7 @@ export default function QuestionLayout() {
         <Button variant="secondary" size="small" onClick={() => store.refresh().then(() => setRefreshError(''), (error) => setRefreshError(error.message))}>다시 확인하기</Button>
       </div>}
       {store.drafts().map((draft) => <DraftAlert key={draft.resource} draft={draft} pathname={pathname} search={search} />)}
+      {store.choices().map((sync) => <ChoiceAlert key={sync.itemKey} sync={sync} pathname={pathname} search={search} />)}
       <ProgressAlert progress={progress} />
       <Outlet />
     </main>

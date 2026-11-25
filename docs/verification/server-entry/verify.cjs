@@ -145,7 +145,8 @@ async function main() {
     await go('/questions/products/' + productId, '/questions/products/' + productId, '서버 검증 상품')
     await go('/questions/products/' + productId + '/photos/501/review', '/questions/products/' + productId + '/photos/501/review', '제품 사진')
     await page.getByText('server.jpg', { exact: true }).waitFor()
-    await go('/questions/brand?item=2&view=review', '/questions/brand?item=2&view=review', '브랜드 스토리')
+    // ③ 이후 후보 화면은 서버 연동 원본 화면(시작한 이야기 확인)이다. 서버 편집 문장을 그대로 보여준다.
+    await go('/questions/brand?item=2&view=review', '/questions/brand?item=2&view=review', '시작한 이야기를 이렇게 정할까요?')
     await page.getByText('서버 편집 문장', { exact: true }).waitFor()
     await go('/questions/complete', '/questions/complete', '브랜드를 사용할 준비가 되었어요.')
     await page.getByRole('button', { name: '견본 확인' }).click()

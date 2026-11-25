@@ -304,6 +304,9 @@ async function main() {
     await page.getByRole('button', { name: '다음 글 →' }).click()
     await page.getByRole('button', { name: '브랜드 정리 시작하기' }).click()
     await page.waitForURL(BASE + '/questions/brand?item=0')
+    // ③ 연결 뒤: 후보 없는 첫 항목은 자동 준비(D-CH-02)를 한 번 요청한다. 이 ② fake에는 후보 API가 없어 404 안내로 끝난다.
+    await page.getByText('새 후보를 요청하지 못했어요.', { exact: false }).waitFor()
+    assert.deepEqual(fake.log.filter((e) => /generations/.test(e.pathname)).map((e) => [e.pathname.split('/')[4], e.status]), [['BRAND_MISSION', 404]])
     assert.equal(fake.state.progress.brandIntroSeen, true)
     assert.ok(fake.calls(PROGRESS).some((e) => e.body.brandIntroSeen === true))
     console.log('PASS brand intro seen saved via D-ON-02 before moving')
@@ -361,7 +364,8 @@ async function main() {
     await page.goto(BASE + '/questions/start?q=3')
     await page.getByRole('button', { name: '차분하고 정돈된' }).click()
     await until(() => fake.state.storyAnswers[3].answerText === '차분하고 정돈된', 'IMPRESSION saved')
-    // 후보가 없는 상태에서 마지막 질문의 '브랜드 방향 보기'는 ③ 연결 전이라 이동하지 않는다.
+    // 후보가 없는 상태에서 마지막 질문의 '브랜드 방향 보기'는 ③ 연결 뒤 D-CH-02를 요청한다(이 ② fake에는 후보 API가 없어 404 안내).
+    // 후보 생성·작업 조회의 상세 동작은 server-choices/verify.cjs에서 확인한다.
     Object.assign(fake.state.choiceItems[0], { candidates: [], selectedCandidateId: null, text: '', generationNo: null })
     await page.goto(BASE + '/questions/start?q=4')
     await page.getByRole('button', { name: '다음으로' }).click()
@@ -374,13 +378,27 @@ async function main() {
     await heading(page, '그 목표를 생각하신 이유가 있나요?')
     await page.getByRole('button', { name: '내용 정리하기' }).click()
     await page.getByText('12점').waitFor()
+    // 저장 기능(②)과 후보 API(③)를 나눠 본다: 이 버튼은 먼저 이야기 입력을 저장하고, 그 뒤 후보 생성만 404로 거절된다.
+    const storyBefore = JSON.stringify(fake.state.storyAnswers.map((a) => [a.answerText, a.detailText, a.skipped, a.version]))
+    const mark = fake.log.length
     await page.getByRole('button', { name: '브랜드 방향 보기' }).click()
-    await page.getByText('세 방향 준비(후보 생성)는 다음 연결 단계에서 열려요.', { exact: false }).waitFor()
+    await page.getByText('새 후보를 요청하지 못했어요.', { exact: false }).waitFor()
+    await sleep(1000)
+    const window = fake.log.slice(mark)
+    assert.deepEqual(window.filter((e) => /generations/.test(e.pathname)).map((e) => [e.pathname.split('/')[4], e.status]), [['DIRECTION', 404]], 'one D-CH-02, rejected by the ② fake')
+    assert.deepEqual(window.filter((e) => !/generations/.test(e.pathname) && !(e.status >= 200 && e.status < 300)).map((e) => [e.method, e.pathname, e.status]), [], 'no other failed or unanswered request')
+    assert.ok(!window.some((e) => e.method === 'PATCH'), 'no re-sent story save')
+    assert.equal(JSON.stringify(fake.state.storyAnswers.map((a) => [a.answerText, a.detailText, a.skipped, a.version])), storyBefore, 'saved answers unchanged')
+    assert.equal(pathOf(page), '/questions/start?q=4&pane=summary', 'stays on the summary (no broken navigation)')
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'rejected request opens no job dialog')
+    assert.ok(!await page.getByText(/저장하지 못했어요|저장 결과를 확인하지 못했어요/).count(), 'no save failure shown')
     const keys = [...new Set(fake.log.filter((e) => e.method === 'PATCH' && e.pathname.includes('story-answers')).map((e) => e.pathname.split('/').pop()))]
     assert.deepEqual(keys, ['ORIGIN', 'PRINCIPLE', 'CUSTOMER', 'IMPRESSION', 'MONTHLY_GOAL'])
     assert.ok(fake.log.filter((e) => e.pathname.endsWith('MONTHLY_GOAL') && e.method === 'PATCH').every((e) => e.body.answerText === undefined || /^[1-9][0-9]{0,5}$/.test(e.body.answerText)))
-    assert.ok(!fake.log.some((e) => /generations|selection|approval|checkpoints|products|work-projects|ai-jobs/.test(e.pathname)), 'no ③ APIs')
-    console.log('PASS all five question keys, skip/unskip with preserved answer, mood, goal limits, no candidate APIs')
+    // 브랜드 첫 항목 진입의 자동 준비 1회와 이 버튼의 1회뿐이다(중복 요청 없음).
+    assert.deepEqual(fake.log.filter((e) => /generations/.test(e.pathname)).map((e) => e.pathname.split('/')[4]), ['BRAND_MISSION', 'DIRECTION'])
+    assert.ok(!fake.log.some((e) => /selection|approval|checkpoints|products|work-projects|ai-jobs/.test(e.pathname)), 'no other candidate/later APIs')
+    console.log('PASS all five question keys, skip/unskip with preserved answer, mood, goal limits, direction button requests D-CH-02 once')
 
     // 이야기 409: 다른 탭이 같은 답을 먼저 저장
     const tabB = await tab()
