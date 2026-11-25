@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { findProduct, latestResult, productPhoto, workshopName } from '../../app/onboardingModel'
+import { findProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
 import { useServerPhoto } from '../../app/serverPhoto'
 import { formatPrice, formatSavedAt, lastPreparedStep, sameWorkFields, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
-import { useWorkDrafts, workStorageMessages } from '../../app/workDraftState'
+import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
 import WorkIcon from '../../components/work/WorkIcons'
-import WorkStorageAlert from '../../components/work/WorkStorageAlert'
+import { id } from '../../services/api/onboarding'
+import { getWork } from '../../services/api/workProjects'
 import focus from '../../components/work/WorkFocus.module.css'
 
 // 첨부본 task-flows.js focusProjectView의 단계 문구. 이번에는 작가가 입력하는 준비 정보(0~3단계)까지 연결한다.
@@ -41,7 +42,7 @@ function TextField({ id, label, value, onChange, multiline = false, placeholder,
   const Control = multiline ? 'textarea' : 'input'
   return <div className={focus.field}>
     <label htmlFor={id}>{label}</label>
-    <Control ref={inputRef} id={id} className={multiline ? focus.textarea : focus.input} value={value} placeholder={placeholder}
+    <Control ref={inputRef} id={id} maxLength={multiline ? 5000 : 200} className={multiline ? focus.textarea : focus.input} value={value} placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} />
   </div>
 }
@@ -68,16 +69,16 @@ function bootFromRecovery(initial) {
   const recovery = readWorkRecovery(initial.id)
   if (recovery.kind !== 'entry') return { form: savedFields, recovered: null, stale: null, issue: recovery.kind === 'none' ? null : recovery.kind }
   let { input, stale } = recovery
-  if (input && input.baseRevision !== initial.revision) {
+  if (input && input.baseVersion !== initial.version) {
     if (!stale || input.at >= stale.at) stale = input
     input = null
   }
-  if (input && sameWorkFields(input.fields, savedFields)) input = null
-  if (stale && sameWorkFields(stale.fields, savedFields)) stale = null
+  if (input && !input.fields.productSelected && sameWorkFields(input.fields, savedFields)) input = null
+  if (stale && !stale.fields.productSelected && sameWorkFields(stale.fields, savedFields)) stale = null
   return { form: input ? input.fields : savedFields, recovered: input ? input.at : null, stale, issue: null }
 }
 
-function WorkEditor({ initial, stored, storeReady, store }) {
+function WorkEditor({ initial, stored, readError, retryRead, store }) {
   const navigate = useNavigate()
   const { data } = useOnboarding()
   const [boot] = useState(() => bootFromRecovery(initial))
@@ -101,29 +102,35 @@ function WorkEditor({ initial, stored, storeReady, store }) {
   const recoveryLock = useRef(boot.issue === 'unreadable')
   const fieldRef = useRef(null)
 
-  const dirty = !sameWorkFields(form, saved)
-  // 이 탭의 저장이 끝나기 직전(저장소 목록은 새 revision, 화면 기준은 아직 이전)에는 다른 탭 변경으로 보지 않는다.
-  // 저장소를 읽을 수 없는 동안(차단)에는 목록이 비어 보여도 작업이 없어진 것으로 판단하지 않는다(저장 오류로 안내).
-  const external = !storeReady ? null : !stored ? 'missing' : stored.revision !== saved.revision && !(inflight !== null && stored.revision === inflight + 1) ? 'changed' : null
+  const mounted = useRef(false)
+  const productEdits = useRef(0)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const dirty = !!form.productSelected || !sameWorkFields(form, saved)
+  const external = readError?.kind === 'http' && readError.status === 404 ? 'missing'
+    : stored && !inflight && BigInt(stored.version) > BigInt(saved.version) ? 'changed' : null
   const conflict = saveError === 'conflict' || external === 'changed' ? 'changed' : saveError === 'missing' || external === 'missing' ? 'missing' : null
-  const products = data.stages.products.items
-  const product = form.productId ? findProduct(data, form.productId) : null
+  const unavailableId = (stored ?? saved).productAvailable ? null : (stored ?? saved).productId
+  const products = data.stages.products.items.filter(p => p.id !== unavailableId)
+  const product = form.productId && form.productId !== unavailableId ? findProduct(data, form.productId) : null
   const workshop = workshopName(data)
-  const brandDocument = latestResult(data, 'brand-document')
+  const brandDocument = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
   const savedAt = formatSavedAt(saved.updatedAt)
   const copy = stepCopy[step]
   const saving = inflight !== null
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
-    if (!dirty) return undefined
+    if (!dirty && !saving) return undefined
     const warn = (event) => {
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [dirty, saving])
 
   function applyForm(next) {
     formRef.current = next
@@ -138,18 +145,28 @@ function WorkEditor({ initial, stored, storeReady, store }) {
   // 화면의 입력이 기준 저장본과 다르면 이 탭에 임시 보관하고, 같으면 지운다. 실패는 화면에 알린다.
   function keepRecovery(nextForm = formRef.current, base = savedRef.current) {
     if (recoveryLock.current) return
-    const input = sameWorkFields(nextForm, workFields(base)) ? null : { baseRevision: base.revision, fields: nextForm, at: new Date().toISOString() }
+    const input = !nextForm.productSelected && sameWorkFields(nextForm, workFields(base)) ? null : { baseVersion: base.version, fields: nextForm, at: new Date().toISOString() }
     setRecoveryIssue(writeWorkRecovery(base.id, { input, stale: staleRef.current }))
   }
 
   // 커밋이 끝났을 때만 화면의 기준 저장본을 바꾼다. 실패하면 입력·임시 보관·기존 저장본을 그대로 둔다.
   async function persist(changes) {
-    if (savingRef.current) return null
+    if (savingRef.current || conflict) return null
     savingRef.current = true
     const base = savedRef.current
-    setInflight(base.revision)
-    const result = await store.save(base.id, base.revision, changes)
+    const sentProductEdits = productEdits.current
+    const sent = formRef.current
+    const fields = {}
+    for (const key of Object.keys(workFields(base))) {
+      if (sent[key] !== base[key] || (key === 'productId' && sent.productSelected)) {
+        fields[key] = typeof sent[key] === 'string' && !sent[key].trim() ? null : sent[key]
+      }
+    }
+    if (changes.step !== base.step) fields.step = changes.step
+    setInflight(base.version)
+    const result = await store.save(base, fields)
     savingRef.current = false
+    if (!mounted.current) return null
     setInflight(null)
     if (result.error) {
       setSaveError(result.error)
@@ -160,13 +177,19 @@ function WorkEditor({ initial, stored, storeReady, store }) {
     setSaved(result.work)
     setSaveError(null)
     setRecovered(null)
-    // 저장하는 동안 더 입력했다면 그 입력만 새 기준으로 다시 임시 보관한다.
-    keepRecovery(formRef.current, result.work)
+    const next = { ...formRef.current }
+    for (const key of Object.keys(workFields(base))) {
+      if (next[key] === sent[key]) next[key] = result.work[key]
+    }
+    if (productEdits.current === sentProductEdits) delete next.productSelected
+    applyForm(next)
+    keepRecovery(next, result.work)
     return result.work
   }
 
   function setField(key, value) {
     const next = { ...formRef.current, [key]: value }
+    if (key === 'productId') { productEdits.current++; next.productSelected = true }
     applyForm(next)
     keepRecovery(next)
     setNotice(null)
@@ -201,12 +224,14 @@ function WorkEditor({ initial, stored, storeReady, store }) {
   }
 
   function requestExit() {
+    if (savingRef.current) return
     if (dirty) setLeaving(true)
     else navigate('/work')
   }
 
   async function saveAndExit() {
-    if (await persist({ ...formRef.current, step })) navigate('/work')
+    const work = await persist({ step })
+    if (work && !formRef.current.productSelected && sameWorkFields(formRef.current, work)) navigate('/work')
     else setLeaving(false)
   }
 
@@ -217,17 +242,20 @@ function WorkEditor({ initial, stored, storeReady, store }) {
   }
 
   // 최신 저장본을 다시 읽는다. 화면에서 고친 내용은 버리지 않고 '이전 입력'으로 남겨 다시 적용하거나 버릴 수 있게 한다.
-  function reload() {
-    if (!stored) return
-    if (dirty) applyStale({ baseRevision: savedRef.current.revision, fields: formRef.current, at: new Date().toISOString() })
-    savedRef.current = stored
-    setSaved(stored)
-    applyForm(workFields(stored))
-    setStep(stored.step)
+  async function reload() {
+    if (savingRef.current) return
+    let latest
+    try { latest = await getWork(saved.id) } catch (err) { setStepError(err.message); return }
+    if (!mounted.current) return
+    if (dirty) applyStale({ baseVersion: savedRef.current.version, fields: formRef.current, at: new Date().toISOString() })
+    savedRef.current = latest
+    setSaved(latest)
+    applyForm(workFields(latest))
+    setStep(latest.step)
     setSaveError(null)
     setStepError('')
     setRecovered(null)
-    keepRecovery(workFields(stored), stored)
+    keepRecovery(workFields(latest), latest)
     setNotice('reloaded')
   }
 
@@ -271,24 +299,23 @@ function WorkEditor({ initial, stored, storeReady, store }) {
   } else if (dirty) {
     status = '저장하지 않은 변경이 있어요 · ' + (recoveryIssue ? '임시 보관도 하지 못했어요' : '이 탭에만 임시 보관 중이며 저장된 것은 아니에요')
     statusAction = <button type="button" className={focus.saveAction} onClick={saveNow}>지금 저장하기</button>
-  } else if (notice === 'saved') status = '저장했어요 · ' + savedAt + ' · 이 브라우저에 시연용 저장'
+  } else if (notice === 'saved') status = '저장했어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reloaded') status = '최신 저장본을 불러왔어요 · ' + savedAt
-  else status = '마지막 저장 · ' + savedAt + ' · 이 브라우저에 시연용 저장'
+  else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
   const alerts = <>
     {conflict === 'changed' && <div className={focus.alert} role="alert">
       <p>다른 탭에서 이 작업이 저장됐어요. 그 변경을 덮어쓰지 않도록 이 화면에서는 저장을 멈췄어요.{dirty && ' 최신 저장본을 불러와도 이 화면에서 고친 내용은 ‘이전 입력’으로 남아 다시 적용하거나 버릴 수 있어요.'}</p>
-      <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={reload} disabled={!stored}>최신 저장본 불러오기</button></div>
+      <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={reload} disabled={saving}>최신 저장본 불러오기</button></div>
     </div>}
     {conflict === 'missing' && <div className={focus.alert} role="alert">
-      <p>이 작업의 저장본을 이 브라우저에서 찾을 수 없어 저장을 멈췄어요. 화면의 입력은 그대로이니 필요한 내용은 복사해 두세요. 잘못된 주소로 새 작업을 만들지는 않아요.</p>
+      <p>이 작업의 저장본을 서버에서 찾을 수 없어 저장을 멈췄어요. 화면의 입력은 그대로이니 필요한 내용은 복사해 두세요. 잘못된 주소로 새 작업을 만들지는 않아요.</p>
     </div>}
-    {saveError && !conflict && (['unreadable', 'newer', 'unavailable'].includes(saveError)
-      ? <WorkStorageAlert blocked={saveError} store={store} />
-      : <div className={focus.alert} role="alert">
-        <p>{workStorageMessages[saveError]} 화면의 입력과 마지막 저장본({savedAt})은 그대로예요.</p>
-        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={saveNow}>다시 저장하기</button></div>
-      </div>)}
+    {readError && !conflict && <div className={focus.alert} role="alert">{readError.message} <Button onClick={retryRead}>다시 불러오기</Button></div>}
+    {saveError && !conflict && <div className={focus.alert} role="alert">
+      <p>{saveError} 화면 입력은 그대로예요.</p>
+      <button type="button" className={focus.saveAction} onClick={saveNow}>다시 저장하기</button>
+    </div>}
     {recoveryIssue && <div className={focus.alert} role="alert">
       <p>{recoveryIssueMessages[recoveryIssue]}</p>
       {recoveryIssue === 'unreadable' && <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={clearUnreadableRecovery}>읽을 수 없는 임시 보관 입력 지우기</button></div>}
@@ -322,7 +349,7 @@ function WorkEditor({ initial, stored, storeReady, store }) {
         </>}
       {form.productId && !product && <p className={focus.notice}>선택했던 상품을 문답 자료에서 찾을 수 없어요. 소개할 상품을 다시 골라 주세요.</p>}
       <More label="불러오는 브랜드 기준">
-        <Summary rows={[['공방', workshop || '공방 이름 없음'], ['브랜드 버전', brandDocument ? 'v' + brandDocument.version : '확정본 없음']]} />
+        <Summary rows={[['공방', workshop || '공방 이름 없음'], ['브랜드 버전', brandDocument ? 'v' + brandDocument.latestVersion : '확정본 없음']]} />
         <Button variant="quiet" disabled aria-describedby="work-product-fix-note">상품 정보 보완하기</Button>
         <p id="work-product-fix-note" className={focus.actionNote}>상품 정보 보완 화면은 아직 준비 중이에요.</p>
       </More>
@@ -350,17 +377,17 @@ function WorkEditor({ initial, stored, storeReady, store }) {
     <WorkFocusShell name={saved.type + ' 만들기'} step={step} total={workStepTotal} title={copy.title} description={copy.description}
       screen={step === 0 ? 'choices' : 'writing'} focusKey={saved.id + ':' + step} alert={alerts} onExit={requestExit}
       back={{ label: step ? '이전으로' : '목록으로', onClick: goBack, busy: saving }}
-      next={{ label: copy.next, onClick: goNext, busy: saving, disabled: step >= lastPreparedStep, describedBy: step >= lastPreparedStep ? 'work-next-note' : undefined }}
+      next={{ label: copy.next, onClick: goNext, busy: saving, disabled: saving || !!conflict || step >= lastPreparedStep, describedBy: step >= lastPreparedStep ? 'work-next-note' : undefined }}
       status={status} statusAction={statusAction}>
       {body}
     </WorkFocusShell>
     {leaving && <Dialog title="저장하지 않은 변경이 있어요" onClose={() => setLeaving(false)}
       actions={<>
         <Button variant="quiet" onClick={() => setLeaving(false)}>계속 작성하기</Button>
-        <Button variant="secondary" onClick={discardAndExit}>저장하지 않고 나가기</Button>
-        {!conflict && <Button onClick={saveAndExit} aria-busy={saving || undefined}>저장하고 나가기</Button>}
+        <Button variant="secondary" disabled={saving} onClick={discardAndExit}>저장하지 않고 나가기</Button>
+        {!conflict && <Button disabled={saving} onClick={saveAndExit} aria-busy={saving || undefined}>저장하고 나가기</Button>}
       </>}>
-      <p>지금 나가면 이 화면에서 고친 내용은 저장되지 않고, 이 브라우저에 시연용으로 저장한 마지막 저장본({savedAt})이 남아요.</p>
+      <p>지금 나가면 이 화면에서 고친 내용은 저장되지 않고, 서버에 저장한 마지막 저장본({savedAt})이 남아요.</p>
     </Dialog>}
   </>
 }
@@ -368,26 +395,28 @@ function WorkEditor({ initial, stored, storeReady, store }) {
 function MessageScreen({ title, description, children }) {
   const navigate = useNavigate()
   return <WorkFocusShell name="제작 작업" title={title} description={description} screen="summary" focusKey={title}
-    back={{ label: '목록으로', onClick: () => navigate('/work') }} status="저장한 작업은 이 브라우저에 시연용으로 보관돼요.">
+    back={{ label: '목록으로', onClick: () => navigate('/work') }} status="제작 작업은 서버에 저장돼요.">
     {children}
   </WorkFocusShell>
 }
 
 // /work/projects/:projectId — 저장한 작업을 같은 ID로 다시 열고 고친다. 없는 ID로 새 작업을 만들지 않는다.
+function ProjectDetail({ projectId }) {
+  const store = useWorkStore()
+  const query = useWorkQuery(projectId)
+  const [opened, setOpened] = useState(null)
+  if (query.value && !opened) setOpened(query.value)
+  if (opened) return <WorkEditor initial={opened} stored={query.value} store={store}
+    readError={query.error} retryRead={query.retry} />
+  if (query.loading) return <MessageScreen title="작업을 불러오고 있어요." description="서버에서 제작 작업을 확인하고 있어요." />
+  if (query.error?.kind === 'http' && query.error.status === 404) return <MessageScreen title="작업을 찾을 수 없어요." description="작업 목록에서 다시 선택해 주세요." />
+  return <MessageScreen title="작업을 열 수 없어요." description={query.error?.message}>
+    <Button onClick={query.retry}>다시 불러오기</Button>
+  </MessageScreen>
+}
+
 export default function WorkProjectPage() {
   const { projectId } = useParams()
-  const { store, status, blocked, source, works } = useWorkDrafts()
-  const stored = works.find(({ id }) => id === projectId) || null
-  // 한 번 연 작업은 다른 탭에서 저장본이 사라져도 화면의 입력을 지우지 않도록 편집 화면을 유지한다.
-  const [opened, setOpened] = useState(null)
-  if (stored && opened?.id !== projectId) setOpened(stored)
-
-  if (opened?.id === projectId) return <WorkEditor key={projectId} initial={opened} stored={stored} storeReady={status === 'ready'} store={store} />
-  if (status === 'loading') return <MessageScreen title="작업을 불러오고 있어요." description="이 브라우저에 저장한 작업을 읽는 중이에요." />
-  if (blocked) return <MessageScreen title="작업을 열 수 없어요." description="제작 작업 저장 기록을 읽지 못했어요.">
-    <WorkStorageAlert blocked={blocked} source={source} store={store} />
-  </MessageScreen>
-  return <MessageScreen title="작업을 찾을 수 없어요." description="작업 목록에서 다시 선택해 주세요.">
-    <p className={focus.notice}>이 주소의 작업이 이 브라우저에 저장돼 있지 않아요. 잘못된 주소로는 새 작업을 만들지 않아요.</p>
-  </MessageScreen>
+  if (!id(projectId)) return <MessageScreen title="작업 주소를 확인해 주세요." description="작업 목록에서 다시 선택해 주세요." />
+  return <ProjectDetail key={projectId} projectId={projectId} />
 }

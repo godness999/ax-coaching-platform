@@ -1,6 +1,5 @@
 import { workNewPath } from '../app/navigation'
-import { sortWorkDrafts } from '../app/workDraftModel'
-import { useWorkDrafts } from '../app/workDraftState'
+import { useWorkQuery } from '../app/workDraftState'
 import Card from '../components/common/Card'
 import { ActionLink, StudioPage } from '../components/studio/StudioParts'
 import WorkDraftList from '../components/work/WorkDraftList'
@@ -9,20 +8,19 @@ import styles from './WorkPage.module.css'
 
 // /work/library — 첨부본 studio.js의 '모든 작업'. /work에는 최근 세 작업만 보여 주므로 나머지 초안도 여기서 다시 연다.
 export default function WorkLibraryPage() {
-  const { store, status, blocked, source, works } = useWorkDrafts()
-  const drafts = sortWorkDrafts(works)
+  const { value: drafts, loading, error, retry } = useWorkQuery()
   return <StudioPage className={styles.page} eyebrow="MY STUDIO" title="모든 작업" description="저장한 자료를 이어서 만들어요."
     actions={<><ActionLink to="/work" kind="quiet">제작으로</ActionLink><ActionLink to={workNewPath} kind="primary">새 작업</ActionLink></>}>
-    <Card className={styles.panel} aria-label={status === 'ready' ? '저장한 작업 ' + drafts.length + '개' : '저장한 작업'}>
-      {status === 'loading'
+    <Card className={styles.panel} aria-label={drafts ? '저장한 작업 ' + drafts.length + '개' : '저장한 작업'}>
+      {loading
         ? <p className={styles.loading} role="status">저장한 작업을 불러오고 있어요.</p>
-        : blocked
-        ? <WorkStorageAlert blocked={blocked} source={source} store={store} />
+        : error
+        ? <WorkStorageAlert error={error} retry={retry} />
         : drafts.length
           ? <WorkDraftList works={drafts} numbered={false} />
           : <div className={styles.empty}>
             <p className={styles.emptyTitle}>아직 만든 작업이 없어요.</p>
-            <p>새 작업을 시작하면 이 브라우저에 시연용으로 저장돼요.</p>
+            <p>새 작업을 시작하면 서버에 저장돼요.</p>
           </div>}
     </Card>
   </StudioPage>

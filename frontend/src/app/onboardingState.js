@@ -1,3 +1,4 @@
+import { createServerQueue } from './serverQueue'
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { cancelAiJob, getAiJob } from '../services/api/aiJobs'
 import { getOnboarding, onboardingView } from '../services/api/onboarding'
@@ -189,8 +190,7 @@ export function createOnboardingStore(read = getOnboarding, progressApi = putPro
     // 같은 상품의 상품 정보·사진 쓰기는 상품 version을 함께 쓰므로 한 줄로 직렬화한다.
     productQueue(productId) {
       if (!productQueues.has(productId)) {
-        let chain = Promise.resolve()
-        productQueues.set(productId, (task) => { const run = chain.then(task); chain = run.then(() => {}, () => {}); return run })
+        productQueues.set(productId, createServerQueue())
       }
       return productQueues.get(productId)
     },

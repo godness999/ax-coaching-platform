@@ -5,10 +5,10 @@ import { isPositivePrice } from './onboardingModel'
 
 // 첨부본 task-flows.js focusNewView의 결과물 선택지(값·이름·설명)
 export const workTypes = [
-  { value: '상세페이지', label: '상품 소개 페이지', note: '소재와 제작 이야기를 구매 안내로 연결해요.', caption: 'DETAIL PAGE' },
-  { value: 'SNS 한 장', label: 'SNS 이미지', note: '한 장의 이미지에 핵심 이야기를 담아요.', caption: 'SOCIAL POST' },
-  { value: '웹 시안', label: '웹 시안', note: '브랜드와 상품을 웹 화면으로 정리해요.', caption: 'WEB LAYOUT' },
-  { value: '인쇄물', label: '인쇄물', note: '명함·배너 등 오프라인 자료를 만들어요.', caption: 'PRINT MATERIAL' },
+  { code: 'DETAIL_PAGE', value: '상세페이지', label: '상품 소개 페이지', note: '소재와 제작 이야기를 구매 안내로 연결해요.', caption: 'DETAIL PAGE' },
+  { code: 'SNS_IMAGE', value: 'SNS 한 장', label: 'SNS 이미지', note: '한 장의 이미지에 핵심 이야기를 담아요.', caption: 'SOCIAL POST' },
+  { code: 'WEB_LAYOUT', value: '웹 시안', label: '웹 시안', note: '브랜드와 상품을 웹 화면으로 정리해요.', caption: 'WEB LAYOUT' },
+  { code: 'PRINT', value: '인쇄물', label: '인쇄물', note: '명함·배너 등 오프라인 자료를 만들어요.', caption: 'PRINT MATERIAL' },
 ]
 export const defaultWorkType = workTypes[0].value
 

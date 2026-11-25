@@ -1,7 +1,11 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import ServerEntry from './components/layout/ServerEntry'
-import { StudioPage, ActionLink } from './components/studio/StudioParts'
+import WorkDraftProvider from './app/WorkDraftProvider'
+import WorkLibraryPage from './pages/WorkLibraryPage'
+import WorkNewPage from './pages/work/WorkNewPage'
+import WorkProjectPage from './pages/work/WorkProjectPage'
+import ResultsPage from './pages/management/ResultsPage'
 import QuestionLayout from './components/layout/QuestionLayout'
 import WorkPage from './pages/WorkPage'
 import PublishingPage from './pages/management/PublishingPage'
@@ -40,7 +44,7 @@ function ManagementGuard() {
     const required = resolveQuestionLocation(questionCompletePath, '', data)
     return <Navigate to={required.to} replace state={{ questionNotice: '문답을 모두 마치면 관리 화면으로 이동할 수 있어요. ' + (required.notice || '이어서 진행해 주세요.') }} />
   }
-  return <Outlet />
+  return <WorkDraftProvider><Outlet /></WorkDraftProvider>
 }
 
 // /brand/document: 편집(?edit=1)은 브랜드 기준 다듬기(준비 중), 그 밖은 첨부본처럼 공방 보드의 별칭이다.
@@ -49,11 +53,6 @@ function BrandDocumentRoute() {
   const [params] = useSearchParams()
   if (params.get('edit') === '1') return <StudioPreparationPage page={brandEditPage} />
   return <Navigate to={workshopPath + (params.get('panel') === 'profile' ? '?panel=settings' : '')} replace />
-}
-
-function PendingServerPage({ title }) {
-  return <StudioPage title={title} description="서버 조회와 저장을 연결하고 있어요."
-    actions={<ActionLink to="/work">제작으로</ActionLink>} />
 }
 
 function AppRoutes() {
@@ -80,13 +79,13 @@ function AppRoutes() {
         </Route>
         <Route element={<ManagementGuard />}>
           {/* 집중 작업 화면은 관리 메뉴 없이 연다(첨부본 focusShell). */}
-          <Route path={workNewPath} element={<PendingServerPage title="새 작업 만들기" />} />
-          <Route path={workProjectPattern} element={<PendingServerPage title="제작 작업" />} />
+          <Route path={workNewPath} element={<WorkNewPage />} />
+          <Route path={workProjectPattern} element={<WorkProjectPage />} />
           {managementAliases.map(({ path, to }) => <Route key={path} path={path} element={<Navigate to={to} replace />} />)}
           <Route element={<AppLayout />}>
             <Route path="/work" element={<WorkPage />} />
-            <Route path={workLibraryPath} element={<PendingServerPage title="만들던 자료" />} />
-            <Route path="/work/exports" element={<PendingServerPage title="결과물 내보내기" />} />
+            <Route path={workLibraryPath} element={<WorkLibraryPage />} />
+            <Route path="/work/exports" element={<ResultsPage exportMode />} />
             <Route path="/work/publishing" element={<PublishingPage />} />
             <Route path="/work/calendar" element={<PublishingPage />} />
             <Route path="/work/messages" element={<PublishingPage sms />} />
@@ -98,7 +97,7 @@ function AppRoutes() {
             <Route path={workshopPath} element={<WorkshopPage />} />
             <Route path="/brand/document" element={<BrandDocumentRoute />} />
             <Route path="/assets/products" element={<AssetProductsPage />} />
-            <Route path="/assets/results" element={<PendingServerPage title="확정 결과물" />} />
+            <Route path="/assets/results" element={<ResultsPage />} />
             {preparationPages.map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
             <Route path="*" element={<NotFoundPage />} />
           </Route>

@@ -9,8 +9,8 @@ const string = (value) => typeof value === 'string'
 const nullableString = (value) => value === null || string(value)
 const boolean = (value) => typeof value === 'boolean'
 const decimal = (value) => string(value) && /^(0|[1-9]\d*)$/.test(value)
-const validLong = (value) => decimal(value) && (value.length < 19 || value.length === 19 && value <= '9223372036854775807')
-const id = (value) => validLong(value) && value !== '0'
+export const validLong = (value) => decimal(value) && (value.length < 19 || value.length === 19 && value <= '9223372036854775807')
+export const id = (value) => validLong(value) && value !== '0'
 const nullableId = (value) => value === null || id(value)
 
 const plainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)

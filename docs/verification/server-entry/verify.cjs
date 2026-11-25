@@ -141,7 +141,7 @@ async function main() {
     const done = complete()
     json(done)
     await go('/', '/work', '제작')
-    assert.equal(await page.getByRole('button', { name: '새 작업 만들기' }).isDisabled(), true)
+    assert.equal(await page.getByRole('link', { name: '새 작업 만들기', exact: true }).getAttribute('href'), '/work/new')
     await go('/growth/sales?tab=쿠팡', '/growth/sales?tab=쿠팡', '판매')
     await page.reload()
     await page.getByRole('heading', { name: '판매', exact: true }).waitFor()
@@ -168,9 +168,9 @@ async function main() {
     await page.getByRole('button', { name: '닫기', exact: true }).last().click()
     await page.getByRole('button', { name: '관리 화면으로 이동' }).click()
     await page.waitForURL(BASE + '/work')
-    await go('/work/projects/a', '/work/projects/a', '제작 작업')
-    await go('/work/new', '/work/new', '새 작업 만들기')
-    await go('/work/library', '/work/library', '만들던 자료')
+    await go('/work/projects/a', '/work/projects/a', '작업 주소를 확인해 주세요.')
+    await go('/work/new', '/work/new', '무엇을 만들고 싶나요?')
+    await go('/work/library', '/work/library', '모든 작업')
     await go('/work/unknown', '/work/unknown', '페이지를 찾을 수 없어요')
     const reopened = structuredClone(done)
     stage(reopened, 1, false, 'NEEDS_RECHECK')
@@ -225,7 +225,7 @@ async function main() {
     assert.deepEqual(errors, [])
     assert.deepEqual(touches, [], 'app must never read/write business records')
     // ④: 다시 확인할 정리 화면의 진입은 D-CP-01(ABOUT)을 요청한다. ⑤: 상품 화면·관리 화면은 서버 사진 파일(D-IM-03)만 읽는다. 그 밖의 API는 나가지 않는다.
-    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress' && r !== 'GET /api/products/' + productId + '/images/501/file'),
+    assert.deepEqual([...new Set(requests)].filter(r => r !== 'GET /api/work-projects' && r !== 'PUT /api/onboarding/progress' && r !== 'GET /api/products/' + productId + '/images/501/file'),
       ['GET /api/onboarding', 'POST /api/onboarding/checkpoints/ABOUT/build'])
     assert.deepEqual(await storageSnapshot(page), before)
     assert.equal(await page.evaluate(keys => keys.every(k => localStorage.getItem(k) === 'original:' + k) &&
@@ -262,4 +262,5 @@ async function main() {
     await browser.close()
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { complete }
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })

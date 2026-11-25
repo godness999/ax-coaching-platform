@@ -64,7 +64,7 @@ const harness = (page) => {
 // 앱이 보낸 /api 요청 기록(하네스 호출은 제외). multipart 본문은 필드 이름·파일명만 남긴다.
 function recordApp(page, log) {
   page.on('request', (r) => {
-    if (!r.url().includes('/api/') || r.headers()['x-verify-harness']) return
+    if (!new URL(r.url()).pathname.startsWith('/api/') || r.headers()['x-verify-harness']) return
     const type = r.headers()['content-type'] || ''
     const raw = r.postDataBuffer()?.toString('latin1') ?? null
     const multipart = type.startsWith('multipart/form-data') ? {

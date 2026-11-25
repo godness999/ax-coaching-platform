@@ -5,6 +5,7 @@ import { useOnboarding } from '../../app/onboardingState'
 import { managementDefaultPath } from '../../app/navigation'
 import { brandFriendly, checkpointMeta, designFriendly } from '../../app/questionContent'
 import BrandSample from '../../components/questions/BrandSample'
+import BrandExportDialog from '../../components/questions/BrandExportDialog'
 import Dialog from '../../components/questions/Dialog'
 import Button from '../../components/common/Button'
 import PageHeader from '../../components/common/PageHeader'
@@ -14,6 +15,7 @@ import styles from './CompletePage.module.css'
 // 진입 가드가 완료 조건(작가 정보·첫 방향·브랜드 7영역·상품 필수·디자인 5항목·5개 정리 확인)을 통과한 뒤에만 열린다.
 export default function CompletePage() {
   const { data } = useOnboarding()
+  const [exporting, setExporting] = useState(false)
   const navigate = useNavigate()
   const [sampleOpen, setSampleOpen] = useState(false)
   const product = data.products.find(p => p.productId === data.primaryProductId)
@@ -52,10 +54,10 @@ export default function CompletePage() {
     </ul>
     <div className={styles.actions}>
       <Button variant="secondary" onClick={() => setSampleOpen(true)}>견본 확인</Button>
-      <Button variant="secondary" disabled aria-describedby="export-pending">브랜드 문서 내보내기</Button>
-      <small id="export-pending">결과물 본문 조회를 연결한 뒤 내보낼 수 있어요.</small>
+      <Button variant="secondary" disabled={!brandHead} onClick={() => setExporting(true)}>브랜드 문서 내보내기</Button>
       <Button onClick={toManagement}>관리 화면으로 이동</Button>
     </div>
+    {exporting && brandHead && <BrandExportDialog head={brandHead} onClose={() => setExporting(false)} />}
     {sampleOpen && <Dialog title="확정 스타일 견본" wide onClose={() => setSampleOpen(false)}
       actions={<Button onClick={() => setSampleOpen(false)}>닫기</Button>}>
       <BrandSample data={data} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { choiceText, productPhoto } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
@@ -6,6 +6,7 @@ import { useServerPhoto } from '../../app/serverPhoto'
 import { brandLayerNames } from '../../app/questionContent'
 import { brandLayerText, brandSlogan, brandStatus, confirmedPalette, firstLine, workshopProfile } from '../../app/studioModel'
 import Button from '../../components/common/Button'
+import BrandExportDialog from '../../components/questions/BrandExportDialog'
 import Dialog from '../../components/questions/Dialog'
 import PublishCalendar from '../../components/studio/PublishCalendar'
 import { DesignIcon, NavIcon } from '../../components/studio/StudioIcons'
@@ -58,7 +59,7 @@ function SettingsDialog({ profile, onClose }) {
       <Link to="/questions/about"><span><strong>공방 정보 수정</strong><small>이름·분야·지역은 작가 소개 문답에서 고쳐요.</small></span><b aria-hidden="true">↗</b></Link>
       <Link to="/settings/channels"><span><strong>판매 채널 연결</strong><small>주문과 고객의 말을 가져와요. 연결은 준비 중이에요.</small></span><b aria-hidden="true">↗</b></Link>
       <Link to="/settings/billing"><span><strong>요금제와 문자 잔액</strong><small>결제와 연결하지 않았어요.</small></span><b aria-hidden="true">↗</b></Link>
-      <button type="button" disabled aria-describedby="workshop-backup-note"><span><strong>공방 자료 백업</strong><small id="workshop-backup-note">공방 자료 파일 백업은 아직 준비 중이에요. 결과물 내보내기도 연결 준비 중이에요.</small></span></button>
+      <button type="button" disabled aria-describedby="workshop-backup-note"><span><strong>공방 자료 백업</strong><small id="workshop-backup-note">공방 자료 파일 백업은 아직 준비 중이에요. 확정 결과물은 버전별로 내보낼 수 있어요.</small></span></button>
     </div>
   </Dialog>
 }
@@ -66,8 +67,8 @@ function SettingsDialog({ profile, onClose }) {
 function HelpDialog({ profile, onClose }) {
   return <Dialog title={profile.displayName + ' · 도움'} onClose={onClose} actions={<Button onClick={onClose}>닫기</Button>}>
     <p className={styles.dialogCaption}>작업과 자료를 편하게 이어가세요.</p>
-    <details className={styles.faq}><summary>입력한 내용은 어디에 저장되나요?</summary><p>지금은 서버에 저장된 자료를 조회할 수 있어요. 입력과 저장은 연결 준비 중이에요.</p></details>
-    <details className={styles.faq}><summary>완성한 자료는 어떻게 받나요?</summary><p>결과물 본문 조회와 내보내기는 연결 준비 중이에요.</p></details>
+    <details className={styles.faq}><summary>입력한 내용은 어디에 저장되나요?</summary><p>문답과 제작 작업은 서버에 저장돼요. 저장하기 전의 제작 입력은 이 탭에 임시 보관돼요.</p></details>
+    <details className={styles.faq}><summary>완성한 자료는 어떻게 받나요?</summary><p>확정 결과물에서 버전을 고르고 내보내기를 누르세요.</p></details>
     <details className={styles.faq}><summary>브랜드를 수정하면 기존 자료도 바뀌나요?</summary><p>확정한 결과물은 해당 버전으로 남아요. 기준을 바꾸면 해당 단계의 정리 확인을 다시 받아요.</p></details>
     <div className={styles.dialogLinks}>
       <Link to="/help/inquiries"><span><strong>문의와 답변</strong><small>연결·결제 등 궁금한 내용을 남겨요. 문의 접수는 준비 중이에요.</small></span><b aria-hidden="true">↗</b></Link>
@@ -77,6 +78,8 @@ function HelpDialog({ profile, onClose }) {
 
 export default function WorkshopPage() {
   const { data } = useOnboarding()
+  const [exporting, setExporting] = useState(false)
+  const brandHead = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
   const [params, setParams] = useSearchParams()
   const heading = useRef(null)
   const profile = workshopProfile(data)
@@ -157,14 +160,15 @@ export default function WorkshopPage() {
         </div>
         <div className={styles.noteActions}>
           <Link className={cx(s.btn, s.primary)} to="/questions/brand">일곱 기준 다듬기</Link>
-          <button type="button" className={cx(s.btn, s.quiet)} disabled aria-describedby="ws-export-note">브랜드 문서 받기</button>
+          <button type="button" className={cx(s.btn, s.quiet)} disabled={!brandHead} onClick={() => setExporting(true)}>브랜드 문서 받기</button>
           <Link className={cx(s.btn, s.quiet)} to="/brand/changes">수정과 이력</Link>
         </div>
-        <p className={styles.noteHelp} id="ws-export-note">결과물 본문 조회를 연결한 뒤 내보낼 수 있어요.</p>
+
       </div>
     </details>
     <footer className={styles.footer}><span>서버에 저장된 공방 자료예요.</span></footer>
 
+    {exporting && brandHead && <BrandExportDialog head={brandHead} onClose={() => setExporting(false)} />}
     {panel === 'settings' && <SettingsDialog profile={profile} onClose={closePanel} />}
     {panel === 'help' && <HelpDialog profile={profile} onClose={closePanel} />}
   </div>

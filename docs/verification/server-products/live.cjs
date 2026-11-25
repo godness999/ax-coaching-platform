@@ -336,8 +336,13 @@ async function main() {
     const after = await storageSnapshot(page)
     assert.deepEqual(after, before, 'existing browser onboarding/photo/work data unchanged')
     const paths = [...new Set(app.map((e) => e.method + ' ' + e.path.replace(/\d+/g, ':id')))]
-    assert.ok(!paths.some((p) => /work-projects|\/results|GET \/api\/products$|GET \/api\/products\/:id$/.test(p)), 'no un-connected API calls: ' + paths.join(', '))
+    assert.ok(!paths.some((p) => p !== 'GET /api/work-projects' && /work-projects|\/results|GET \/api\/products$|GET \/api\/products\/:id$/.test(p)), 'no un-connected API calls: ' + paths.join(', '))
     console.log('PASS 7) no page errors; browser demo storages untouched (photo assets ' + Object.keys(before.photos ?? {}).length + ', work drafts, onboarding v2 identical); API calls limited to connected endpoints')
+    if (process.argv.includes('--with-work')) {
+      await require('../server-work/flow.cjs').workFlow(page)
+      assert.deepEqual(await storageSnapshot(page), before)
+      assert.ok(!app.some(e => !/^\/api\/(onboarding|creator-profile|products|ai-jobs|work-projects|results)(\/|$)/.test(e.path)), 'A부 범위 밖 호출')
+    }
     console.log('API paths used: ' + paths.filter((p) => /products|images/.test(p)).join(' | '))
   } catch (error) {
     console.log('FAILURE ' + String(error.stack || error.message).split('\n').slice(0, 40).join('\n'))
