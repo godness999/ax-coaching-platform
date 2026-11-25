@@ -61,23 +61,31 @@ async function main() {
         for (const name of names) {
           const original = proto[name]
           proto[name] = function (...args) {
-            if (name === 'open' || name === 'deleteDatabase' || name === 'clear' || String(args[0]).startsWith('ax-coaching')) window.recordStorageAccess(name)
+            // ② 서버 저장 대기 입력의 탭 임시 보관(ax-coaching-platform:server-draft:*)은 시연 자료가 아니므로 제외한다.
+            if (name === 'open' || name === 'deleteDatabase' || name === 'clear' || String(args[0]).startsWith('ax-coaching-platform:depth')) window.recordStorageAccess(name)
             return original.apply(this, args)
           }
         }
       }
     })
     let respond
+    let served = null
     let calls = 0
     const requests = []
     await page.route(BASE + '/api/**', async route => {
       const { pathname } = new URL(route.request().url())
       requests.push(route.request().method() + ' ' + pathname)
+      // ②부터 문답 위치 저장(D-ON-02)이 이동마다 나간다. 이 스크립트는 진입 판정만 보므로 받은 그대로 돌려준다.
+      if (route.request().method() === 'PUT' && pathname === '/api/onboarding/progress') {
+        const body = JSON.parse(route.request().postData())
+        const progress = served ?? fixture().data.progress
+        return route.fulfill({ json: { data: { ...progress, ...body, positions: { ...progress.positions, ...body.positions } }, meta: fixture().meta } })
+      }
       if (pathname !== '/api/onboarding') return route.abort()
       calls++
       await respond(route)
     })
-    const json = (body, status = 200) => { respond = route => route.fulfill({ json: body, status }) }
+    const json = (body, status = 200) => { served = body?.data?.progress ?? served; respond = route => route.fulfill({ json: body, status }) }
     const go = async (from, to, heading) => {
       const previous = calls
       await page.goto(BASE + from)
@@ -100,8 +108,10 @@ async function main() {
     await page.getByText(/기존 시연용 저장소가 있어요/).waitFor()
     await page.getByRole('link', { name: '작가님 이야기 시작하기' }).click()
     await page.getByRole('heading', { name: /어떤 이름/ }).waitFor()
-    assert.equal(await page.locator('input:read-write, textarea:read-write').count(), 0)
-    console.log('PASS loading, one GET, empty server, read-only welcome and questions')
+    // ②: 작가 소개는 서버 저장으로 연결되었다. 화면을 여는 것만으로는 쓰기 요청을 보내지 않는다.
+    assert.ok(await page.locator('input[name="artistName"]:read-write').count() > 0)
+    assert.ok(!requests.some(r => r.startsWith('PATCH')), 'opening the editor writes nothing')
+    console.log('PASS loading, one GET, empty server, welcome → editable about without writes')
 
     const partial = fixture()
     partial.data.profile.creatorName = '서버 작가'
@@ -199,7 +209,7 @@ async function main() {
     assert.deepEqual(race, [2, '/work', '9007199254740994'])
     assert.deepEqual(errors, [])
     assert.deepEqual(touches, [], 'app must never read/write business records')
-    assert.deepEqual([...new Set(requests)], ['GET /api/onboarding'])
+    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress'), ['GET /api/onboarding'])
     assert.deepEqual(await storageSnapshot(page), before)
     assert.equal(await page.evaluate(keys => keys.every(k => localStorage.getItem(k) === 'original:' + k) &&
       sessionStorage.getItem('ax-coaching-platform:depth:work-draft-recovery:work-test') === 'unsaved', extraKeys), true)

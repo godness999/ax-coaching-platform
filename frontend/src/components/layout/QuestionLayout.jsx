@@ -1,12 +1,41 @@
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { getQuestionStage, questionStages, questionWelcomePath } from '../../app/navigation'
-import { useOnboarding } from '../../app/onboardingState'
+import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { describeQuestionPosition, resolveQuestionLocation } from '../../app/questionRoutes'
+import { storyKeys } from '../../services/api/onboarding'
+import Button from '../common/Button'
 import styles from './QuestionLayout.module.css'
+
+const problems = ['failed', 'conflict', 'invalid']
+
+// 다른 화면에 남은 저장 문제. 그 입력의 화면으로 돌아가 해결하도록 안내한다(현재 화면의 문제는 화면 안에서 보인다).
+function DraftAlert({ draft, pathname, search }) {
+  const { phase } = useExternal(draft)
+  const story = draft.resource.startsWith('story-answer:') ? storyKeys.indexOf(draft.resource.split(':')[1]) : -1
+  const owner = story < 0 ? '/questions/about' : '/questions/start'
+  const here = pathname.toLowerCase().startsWith(owner) && (story < 0 || new URLSearchParams(search).get('q') === String(story) && !new URLSearchParams(search).has('view'))
+  if (!problems.includes(phase) || here) return null
+  const to = story < 0 ? owner + '?step=0' : owner + '?q=' + story
+  return <p className={styles.notice} role="alert">
+    {story < 0 ? '작가 소개' : '처음 이야기 ' + (story + 1)}에 저장하지 못한 입력이 있어요. <Link to={to}>입력 확인하기</Link>
+  </p>
+}
+
+function ProgressAlert({ progress }) {
+  const { phase, message } = useExternal(progress)
+  if (phase !== 'failed') return null
+  return <div className={styles.notice} role="status">
+    <p>{message}</p>
+    <Button variant="secondary" size="small" onClick={progress.retry}>위치 다시 저장하기</Button>
+  </div>
+}
 
 export default function QuestionLayout() {
   const location = useLocation()
-  const { data } = useOnboarding()
+  const navigationType = useNavigationType()
+  const { data, store, stale } = useOnboarding()
+  const [refreshError, setRefreshError] = useState('')
   const { pathname, search } = location
   const path = pathname.toLowerCase().replace(/\/+$/, '')
   const welcome = path === questionWelcomePath
@@ -14,6 +43,22 @@ export default function QuestionLayout() {
   const stage = questionStages[stageIndex]
   const resolved = resolveQuestionLocation(pathname, search, data)
   const redirect = resolved && resolved.to !== pathname + search ? resolved : null
+  // 진입·가드가 옮긴 주소(replace)는 저장된 위치에서 계산한 것이므로 다시 쓰지 않는다. 사용자가 이동한 문답 위치만 보낸다.
+  const remember = !!resolved && !redirect && !resolved.missing && navigationType !== 'REPLACE'
+  const progress = store.progress()
+
+  useEffect(() => {
+    if (remember) progress.remember(pathname, search)
+  }, [remember, pathname, search, progress])
+
+  // 입력을 저장한 뒤 다른 단계로 옮기면 서버 판정(D-ON-01)을 한 번 다시 읽어 가드·표시를 맞춘다(키 입력마다 읽지 않음).
+  useEffect(() => {
+    if (!stale) return
+    let active = true
+    store.refresh().then(() => { if (active) setRefreshError('') }, (error) => { if (active) setRefreshError(error.message) })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 단계(경로)가 바뀔 때만 다시 읽는다.
+  }, [pathname])
 
   if (redirect) return <Navigate to={redirect.to} replace state={redirect.notice ? { questionNotice: redirect.notice } : location.state} />
 
@@ -33,6 +78,12 @@ export default function QuestionLayout() {
     </header>}
     <main id="main-content" tabIndex={-1} className={welcome ? styles.welcome : styles.main}>
       {notice && !welcome && <p className={styles.notice} role="status">{notice}</p>}
+      {refreshError && stale && <div className={styles.notice} role="alert">
+        <p>최신 진행 상태를 확인하지 못했어요. {refreshError}</p>
+        <Button variant="secondary" size="small" onClick={() => store.refresh().then(() => setRefreshError(''), (error) => setRefreshError(error.message))}>다시 확인하기</Button>
+      </div>}
+      {store.drafts().map((draft) => <DraftAlert key={draft.resource} draft={draft} pathname={pathname} search={search} />)}
+      <ProgressAlert progress={progress} />
       <Outlet />
     </main>
   </div>

@@ -1,0 +1,11 @@
+.status { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); font-size: var(--text-small); line-height: var(--leading-small); }
+.quiet { padding: 0; color: var(--text-secondary); font-size: var(--text-caption); text-align: end; min-block-size: 1.25rem; }
+.pending { background: var(--feedback-pending-bg); color: var(--feedback-pending-text); border: var(--border-width) solid var(--feedback-pending-border); }
+.attention { background: var(--feedback-attention-bg); color: var(--feedback-attention-text); border: var(--border-width) solid var(--feedback-attention-border); }
+.danger { background: var(--status-danger-bg); color: var(--status-danger-text); border: var(--border-width) solid var(--status-danger-border); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.compare { display: grid; gap: var(--space-2); margin: 0; }
+.compare div { display: grid; gap: var(--fine-4, 4px); }
+.compare dt { font-weight: var(--weight-semibold); }
+.compare dd { margin: 0; display: grid; gap: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compare dd span:first-child { color: var(--text-secondary); }
