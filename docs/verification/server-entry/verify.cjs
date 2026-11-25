@@ -33,7 +33,11 @@ function complete() {
   state.data.primaryProductId = productId
   state.data.products.push({ productId, name: '서버 검증 상품', material: '금속', description: null, sizeDescription: null, productionMethod: null,
     price: '999999999999', basicReady: true, primaryImageId: '501', images: [
-      { productId, productImageId: '501', originalFilename: 'server.jpg', version: '0' },
+      // ⑤부터 앱은 사진의 전체 필드(API 7.1 ProductImage)를 확인한다. 값은 설명용이며 실제 사진이 아니다.
+      { productId, productImageId: '501', originalFilename: 'server.jpg', contentType: 'image/jpeg', byteSize: '1024', sortOrder: 0, cutCode: 'FRONT',
+        imageUrl: '/api/products/' + productId + '/images/501/file', requestPrompt: null, cutoutRequestedAt: null, cutoutNote: null, compositionRequests: null,
+        selectedRequestNo: null, reviewChecks: { shape: false, pattern: false, color: false, detail: false, lighting: false }, reviewApprovedAt: null,
+        fileReplacedAt: null, altText: null, version: '0', createdAt: time, updatedAt: time },
     ], version: '9007199254740994' })
   return state
 }
@@ -147,9 +151,14 @@ async function main() {
     await page.getByRole('dialog').waitFor()
     await go('/products', '/assets/products', '상품과 사진')
     await page.getByText('999999999999원', { exact: true }).waitFor()
-    await go('/questions/products/' + productId, '/questions/products/' + productId, '서버 검증 상품')
-    await go('/questions/products/' + productId + '/photos/501/review', '/questions/products/' + productId + '/photos/501/review', '제품 사진')
-    await page.getByText('server.jpg', { exact: true }).waitFor()
+    // ⑤부터 상품·사진은 서버 연동 화면이다(읽기 전용 임시 화면 대신). 서버 값이 입력 칸에 그대로 보인다.
+    await go('/questions/products/' + productId, '/questions/products/' + productId, '이 브랜드의 어떤 작품을 소개할까요?')
+    assert.equal(await page.locator('input[name="name"]').inputValue(), '서버 검증 상품')
+    assert.equal(await page.locator('input[name="price"]').inputValue(), '999999999999')
+    await go('/questions/products/' + productId + '/photos/501/review', '/questions/products/' + productId + '/photos/501/review', '원본 사진을 확인해 볼까요?')
+    // 이 fake는 사진 파일(D-IM-03)을 주지 않는다. 깨진 이미지나 이 브라우저의 시연 사진 대신 오류와 다시 불러오기를 보인다.
+    await page.getByText('사진을 불러오지 못했어요.', { exact: false }).first().waitFor()
+    assert.equal(await page.locator('main img').count(), 0)
     // ③ 이후 후보 화면은 서버 연동 원본 화면(시작한 이야기 확인)이다. 서버 편집 문장을 그대로 보여준다.
     await go('/questions/brand?item=2&view=review', '/questions/brand?item=2&view=review', '시작한 이야기를 이렇게 정할까요?')
     await page.getByText('서버 편집 문장', { exact: true }).waitFor()
@@ -215,8 +224,9 @@ async function main() {
     assert.deepEqual(race, [2, '/work', '9007199254740994'])
     assert.deepEqual(errors, [])
     assert.deepEqual(touches, [], 'app must never read/write business records')
-    // ④: 다시 확인할 정리 화면의 진입은 D-CP-01(ABOUT)을 요청한다. 그 밖의 API는 나가지 않는다.
-    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress'), ['GET /api/onboarding', 'POST /api/onboarding/checkpoints/ABOUT/build'])
+    // ④: 다시 확인할 정리 화면의 진입은 D-CP-01(ABOUT)을 요청한다. ⑤: 상품 화면·관리 화면은 서버 사진 파일(D-IM-03)만 읽는다. 그 밖의 API는 나가지 않는다.
+    assert.deepEqual([...new Set(requests)].filter(r => r !== 'PUT /api/onboarding/progress' && r !== 'GET /api/products/' + productId + '/images/501/file'),
+      ['GET /api/onboarding', 'POST /api/onboarding/checkpoints/ABOUT/build'])
     assert.deepEqual(await storageSnapshot(page), before)
     assert.equal(await page.evaluate(keys => keys.every(k => localStorage.getItem(k) === 'original:' + k) &&
       sessionStorage.getItem('ax-coaching-platform:depth:work-draft-recovery:work-test') === 'unsaved', extraKeys), true)

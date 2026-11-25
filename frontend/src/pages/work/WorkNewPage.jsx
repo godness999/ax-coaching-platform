@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { primaryProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
-import { usePhotoUrl } from '../../app/photoAssetStorage'
+import { useServerPhoto } from '../../app/serverPhoto'
 import { workProjectPath } from '../../app/navigation'
 import { createWorkDraft, createWorkId, defaultWorkType, workTypes } from '../../app/workDraftModel'
 import { useWorkDrafts, workStorageMessages } from '../../app/workDraftState'
@@ -46,7 +46,7 @@ export default function WorkNewPage() {
   const pending = useRef(null)
   const creating = useRef(false)
   const product = primaryProduct(data)
-  const { url } = usePhotoUrl(productPhoto(product)?.assetId || null)
+  const { url } = useServerPhoto(productPhoto(product))
   const brand = workshopName(data) || '나의 브랜드'
 
   async function start() {

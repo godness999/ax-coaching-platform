@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { findProduct, latestResult, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
-import { usePhotoUrl } from '../../app/photoAssetStorage'
+import { useServerPhoto } from '../../app/serverPhoto'
 import { formatPrice, formatSavedAt, lastPreparedStep, sameWorkFields, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
 import { useWorkDrafts, workStorageMessages } from '../../app/workDraftState'
@@ -48,7 +48,7 @@ function TextField({ id, label, value, onChange, multiline = false, placeholder,
 
 // 원본 designOptionArt: 상품 사진(검수한 원본 우선)이 있으면 사진, 없으면 작업 아이콘
 function ProductOption({ product, pressed, onSelect }) {
-  const { url } = usePhotoUrl(productPhoto(product)?.assetId || null)
+  const { url } = useServerPhoto(productPhoto(product))
   return <button type="button" className={focus.option} aria-pressed={pressed} onClick={onSelect}>
     <span className={focus.optionMain}>
       {url ? <span className={focus.productPhoto}><img src={url} alt="" /></span> : <span className={focus.optionIcon}><WorkIcon kind="work" /></span>}

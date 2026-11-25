@@ -48,12 +48,32 @@ export function validResultVersion(result) {
     Number.isInteger(result.version) && result.version > 0 && string(result.body) && string(result.confirmedAt)
 }
 
-function validProduct(product) {
-  return id(product?.productId) && validLong(product.version) && boolean(product.basicReady) &&
+export const cutCodes = ['FRONT', 'TOP', 'SIDE', 'ANGLE_45', 'DETAIL']
+export const checkNames = ['shape', 'pattern', 'color', 'detail', 'lighting']
+
+// 사진 한 장(API 7.1 ProductImage). 화면에서 쓰는 필드를 모두 확인한다(imageUrl은 D-IM-03 경로).
+export function validImage(image) {
+  const requests = image?.compositionRequests
+  return id(image?.productImageId) && id(image.productId) && validLong(image.version) && string(image.originalFilename) && string(image.contentType) &&
+    decimal(image.byteSize) && Number.isInteger(image.sortOrder) && cutCodes.includes(image.cutCode) &&
+    string(image.imageUrl) && image.imageUrl === '/api/products/' + image.productId + '/images/' + image.productImageId + '/file' &&
+    [image.requestPrompt, image.cutoutRequestedAt, image.cutoutNote, image.reviewApprovedAt, image.fileReplacedAt, image.altText].every(nullableString) &&
+    (requests === null || Array.isArray(requests) && requests.length === 3 && requests.every(r => string(r?.title) && string(r.text) && string(r.reason))) &&
+    (image.selectedRequestNo === null || requests !== null && Number.isInteger(image.selectedRequestNo) && image.selectedRequestNo >= 0 && image.selectedRequestNo <= 2) &&
+    plainObject(image.reviewChecks) && checkNames.every(name => boolean(image.reviewChecks[name]))
+}
+
+export function validProductHead(head) {
+  return id(head?.productId) && validLong(head.version) && boolean(head.basicReady) && nullableId(head.primaryImageId)
+}
+
+export function validProduct(product) {
+  return id(product?.productId) && validLong(product.version) && boolean(product.basicReady) && nullableId(product.primaryImageId) &&
     [product.name, product.material, product.description, product.sizeDescription, product.productionMethod].every(nullableString) &&
     (product.price === null || decimal(product.price) && product.price.length <= 12) &&
-    Array.isArray(product.images) && product.images.every(image => id(image?.productImageId) &&
-      image.productId === product.productId && validLong(image.version) && string(image.originalFilename))
+    Array.isArray(product.images) && product.images.every(image => validImage(image) && image.productId === product.productId) &&
+    new Set(product.images.map(image => image.productImageId)).size === product.images.length &&
+    (product.primaryImageId === null || product.images.some(image => image.productImageId === product.primaryImageId))
 }
 
 const profileText = ['creatorName', 'workField', 'representativeWorks', 'productionMethod', 'workshopName', 'region', 'regionCode', 'referenceLink',
@@ -117,7 +137,9 @@ export function onboardingView(dto) {
       about: { answers: { artistName: profile.creatorName, workField: profile.workField, brandName: profile.workshopName, region: profile.region } },
       start: { direction: items[0] },
       brand: { items: items.slice(1, 8), introSeen: progress.brandIntroSeen },
-      products: { items: products.map(p => ({ ...p, id: p.productId, photos: p.images })) },
+      // 제작 화면(⑥ 전)이 읽는 목록 형태. 서버의 null 텍스트는 빈 문자열로 보여준다. 상품 문답 화면은 원본 DTO(data.products)를 쓴다.
+      products: { items: products.map(p => ({ ...p, id: p.productId, photos: p.images, name: p.name ?? '', material: p.material ?? '', price: p.price ?? '',
+        size: p.sizeDescription ?? '', method: p.productionMethod ?? '', description: p.description ?? '' })) },
       design: { items: items.slice(8) },
     },
   }

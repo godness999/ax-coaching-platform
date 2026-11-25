@@ -1,4 +1,7 @@
+import { productPhoto } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
+import { useServerPhoto } from '../../app/serverPhoto'
+import { cutLabel } from '../../app/questionContent'
 import { workshopProfile } from '../../app/studioModel'
 import { ActionLink, BrandMark, EmptyState, Panel, PendingButton, PendingNote, StudioPage } from '../../components/studio/StudioParts'
 import { cx } from '../../components/studio/cx'
@@ -8,13 +11,17 @@ import styles from './AssetProductsPage.module.css'
 function ProductCard({ product, index, brand }) {
   const name = product.name?.trim() || '이름 없는 작품'
   const price = product.price === null ? '미입력' : product.price + '원'
+  const photo = productPhoto(product)
+  const { url, status, message, retry } = useServerPhoto(photo)
   return <article className={cx(s.panel, styles.card)} aria-labelledby={'product-' + product.id}>
     <div className={styles.image}>
-      <div className={styles.empty}>
-          <span>PRODUCT {String(index + 1).padStart(2, '0')}</span>
-          <BrandMark className={styles.emptyMark} />
-          <strong>{product.images.length ? '사진 미리보기 연결 준비 중' : '등록한 사진이 없어요.'}</strong>
-        </div>
+      {url ? <img src={url} alt={(name) + ' ' + cutLabel(photo.cutCode) + ' 사진'} /> : <div className={styles.empty}>
+        <span>PRODUCT {String(index + 1).padStart(2, '0')}</span>
+        <BrandMark className={styles.emptyMark} />
+        <strong>{!photo ? '등록한 사진이 없어요.' : status === 'error' ? '사진을 불러오지 못했어요.' : '사진을 불러오고 있어요.'}</strong>
+        {status === 'error' && <small role="alert">{message}</small>}
+        {status === 'error' && <button type="button" className={cx(s.btn, s.quiet)} onClick={retry}>사진 다시 불러오기</button>}
+      </div>}
     </div>
     <div className={styles.copy}>
       <span className={s.eyebrow}>{brand} / PRODUCT</span>

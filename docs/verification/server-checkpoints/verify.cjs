@@ -73,6 +73,11 @@ async function session(browser, fake, width = 1280) {
 }
 const here = (page) => { const u = new URL(page.url()); return u.pathname + u.search }
 const text = async (page) => (await page.locator('main').innerText()).replace(/\s+/g, ' ')
+// React Router v7은 URL을 먼저 바꾸고(pushState) 새 화면은 transition으로 나중에 그린다. URL 변경만 기다리고 본문을 읽으면
+// 떠나기 전 화면을 읽을 수 있다(진단: HEAD 9/30, ⑤ 작업본 8/30회. 안내는 60회 모두 URL 변경 13~20ms 뒤 표시).
+// 그래서 이동 전 화면의 제목(h1)을 기억했다가 그 제목이 사라진 뒤(새 위치가 그려진 뒤)에 읽는다. 단언 내용은 바꾸지 않는다.
+const titleOf = (page) => page.locator('main h1').first().innerText()
+const left = (page, title) => page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor({ state: 'detached' })
 const NEXT = { about: '처음 이야기로', start: '브랜드 정리로' }
 
 const scenarios = {
@@ -84,8 +89,10 @@ const scenarios = {
     assert.equal(fake.calls(CP('ABOUT', 'acceptance')).length, 0, 'no automatic accept')
     assert.match(await text(page), /검증 작가 · 검증 공예/)
     const built = { ...fake.stageRow('ABOUT') }
+    const from = await titleOf(page)
     await page.getByRole('button', { name: NEXT.about }).click()
     await page.waitForURL(/\/questions\/start/)
+    await left(page, from)
     const [accept] = fake.calls(CP('ABOUT', 'acceptance'))
     assert.deepEqual(accept.body, { expectedVersion: built.version, inputHash: built.inputHash }, 'the version and hash of the checkpoint the user saw')
     assert.equal(fake.stageRow('ABOUT').status, 'ACCEPTED')
@@ -253,8 +260,10 @@ const scenarios = {
     await page.getByRole('heading', { name: '이 이야기가 작가님답게 느껴지나요?' }).waitFor()
     await page.getByRole('button', { name: '문장 수정하기' }).click()
     await page.getByLabel('문장 수정').fill('직접 고친 첫 방향 문장')
+    const from = await titleOf(page)
     await page.getByRole('button', { name: '이 방향으로 이어갈게요' }).click()
     await page.waitForURL(/\/questions\/checkpoint\/start/)
+    await left(page, from)
     const log = fake.log.map((e) => e.method + ' ' + e.pathname)
     const approval = log.indexOf(APPROVE('DIRECTION'))
     assert.ok(log.findIndex((n) => n.startsWith('PUT') && n.endsWith('/edit')) < approval, 'edit saved before confirm')
@@ -355,16 +364,21 @@ const scenarios = {
   async 'brand-confirm-flow'({ page, fake }) {
     await page.goto(BASE + '/questions/brand?item=6&view=review')
     await page.getByRole('heading', { name: /이렇게 정할까요/ }).waitFor()
+    const from = await titleOf(page)
     await page.getByRole('button', { name: '브랜드 저장하고 상품으로' }).click()
     await page.waitForURL(/\/questions\/checkpoint\/brand/)
+    await left(page, from)
     assert.match(await text(page), /브랜드 문서’ 버전 1이 기록됐어요/)
     assert.equal(fake.documents.get('BRAND_DOCUMENT').length, 1)
     // 첫 항목부터 다시 확인할 때 다음 항목으로 간다(결과 안내 없음)
     const next = brandReady({ approved: 0 })
     const two = await session(page.context().browser(), next)
     await two.page.goto(BASE + '/questions/brand?item=0&view=review')
+    await two.page.getByRole('heading', { name: /이렇게 정할까요/ }).waitFor()
+    const fromTwo = await titleOf(two.page)
     await two.page.getByRole('button', { name: '확정하고 다음 이야기' }).click()
     await two.page.waitForURL(/\/questions\/brand\?item=1/)
+    await left(two.page, fromTwo)
     assert.doesNotMatch(await text(two.page), /기록됐어요/)
     await two.context.close()
   },
@@ -383,8 +397,10 @@ const scenarios = {
       await page.getByLabel('문장 수정').fill(value)
     }
     await edit('바꾼 문장 B입니다')
+    let from = await titleOf(page)
     await page.getByRole('button', { name: '확정하고 다음 이야기' }).click()
     await page.waitForURL(/\/questions\/checkpoint\/brand/)
+    await left(page, from)
     assert.equal(brand().length, 2, 'B is a new version')
     assert.match(await text(page), /브랜드 문서’ 버전 2가 기록됐어요|버전 2이 기록됐어요/)
     await edit(fake.item('BRAND_STORY').candidates[0].originalText)
@@ -393,8 +409,11 @@ const scenarios = {
     assert.equal(brand().length, 3, 'A after B is a new version')
     // 같은 본문 반복 확정: 항목은 확정 상태 그대로 눌러도 새 버전이 없고 이동은 된다
     await page.goto(BASE + '/questions/brand?item=2&view=review')
+    await page.getByRole('heading', { name: /이렇게 정할까요/ }).waitFor()
+    from = await titleOf(page)
     await page.getByRole('button', { name: '확정하고 다음 이야기' }).click()
     await page.waitForURL(/\/questions\/checkpoint\/brand/)
+    await left(page, from)
     assert.equal(brand().length, 3, 'same body, no new version')
     assert.doesNotMatch(await text(page), /기록됐어요/)
     assert.deepEqual(brand().map((r) => r.version), [1, 2, 3], 'past versions are kept')

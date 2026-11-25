@@ -140,16 +140,20 @@ export function storyEvidence(start) {
 export function isPositivePrice(value) {
   return /^\d+$/.test(String(value ?? '').trim()) && Number(value) > 0
 }
+// 서버가 계산한 값(basicReady)을 쓴다. 서버 자료가 아닌 입력 중인 값만 넘어온 경우에만 직접 판단한다.
 export function productBasicReady(product) {
-  return !!product && !!product.name.trim() && !!product.material.trim() && isPositivePrice(product.price)
+  if (!product) return false
+  if (typeof product.basicReady === 'boolean') return product.basicReady
+  return !!product.name?.trim() && !!product.material?.trim() && isPositivePrice(product.price)
 }
+// 대표 상품은 서버가 정한 primaryProductId를 따른다(API 8.7).
 export function primaryProduct(data) {
   const items = data.stages.products.items
-  return items.find(productBasicReady) || items[0] || null
+  return items.find((item) => item.productId === data.primaryProductId) || items[0] || null
 }
-// 상품을 대표하는 사진: 검수한 원본을 먼저, 없으면 보관된 원본 중 첫 장(첨부본 studioPhoto와 같은 순서)
+// 상품을 대표하는 사진: 서버가 정한 대표 사진(primaryImageId), 없으면 첫 사진. 서버 사진(ProductImage)을 돌려준다.
 export function productPhoto(product) {
-  return product?.photos.find((ph) => ph.assetId && ph.approved) || product?.photos.find((ph) => ph.assetId) || null
+  return product?.images?.find((image) => image.productImageId === product.primaryImageId) || product?.images?.[0] || null
 }
 export function findProduct(data, productId) {
   return data.stages.products.items.find(({ id }) => id === productId) || null

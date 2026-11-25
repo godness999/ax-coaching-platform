@@ -27,8 +27,9 @@ async function requestJson(method, path, body, { accepted = [200], headers = {} 
   try {
     response = await fetch(path, {
       method,
-      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // multipart(FormData)는 Content-Type을 지정하지 않는다. 브라우저가 boundary를 붙여 설정한다.
+      headers: { Accept: 'application/json', ...(body === undefined || body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       cache: 'no-store',
       signal: controller?.signal,
     })
@@ -62,6 +63,34 @@ async function requestJson(method, path, body, { accepted = [200], headers = {} 
     throw apiError
   }
   throw invalidResponse(status)
+}
+
+// 이미지 파일(D-IM-03)처럼 envelope가 없는 바이너리 응답. 성공은 image/* 본문이며, 실패는 JSON 오류 envelope이다.
+// cache: 'no-cache'는 저장된 사본이 있어도 서버에 ETag로 다시 확인한다(교체한 사진이 같은 URL의 옛 사본으로 보이지 않게 함).
+export async function getBinary(path) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), readTimeoutMs * 2)
+  try {
+    let response
+    let blob
+    try {
+      response = await fetch(path, { method: 'GET', headers: { Accept: 'image/*,application/json' }, cache: 'no-cache', signal: controller.signal })
+      blob = await response.blob()
+    } catch {
+      throw new ApiError('network', '서버에 연결할 수 없어요. 연결 상태를 확인해 주세요.')
+    }
+    const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+    if (response.ok && type.startsWith('image/') && blob.size > 0) return { blob, type }
+    if (!response.ok && type === 'application/json') {
+      let envelope
+      try { envelope = JSON.parse(await blob.text()) } catch { throw invalidResponse(response.status) }
+      const error = envelope?.error
+      if (typeof error?.code === 'string' && typeof error.message === 'string') throw new ApiError('http', error.message, { status: response.status, error, meta: envelope.meta })
+    }
+    throw invalidResponse(response.status)
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function getJson(path) {

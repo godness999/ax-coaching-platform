@@ -93,11 +93,13 @@ export const designBenefits = [
 ]
 
 export const productDetailSteps = [
-  { name: 'size', title: '작품의 크기는 어느 정도인가요?', use: '정확한 수치가 없다면 비워두셔도 괜찮아요.', label: '규격·크기', placeholder: '예: 손목 둘레에 맞춰 조절 가능' },
-  { name: 'method', title: '어떤 방식으로 만드시나요?', use: '제작 과정을 짧게 적어주셔도 좋아요.', label: '제작 방식', multiline: true, placeholder: '예: 칠보 유약을 올리고 구워 완성해요.' },
+  { name: 'sizeDescription', title: '작품의 크기는 어느 정도인가요?', use: '정확한 수치가 없다면 비워두셔도 괜찮아요.', label: '규격·크기', placeholder: '예: 손목 둘레에 맞춰 조절 가능' },
+  { name: 'productionMethod', title: '어떤 방식으로 만드시나요?', use: '제작 과정을 짧게 적어주셔도 좋아요.', label: '제작 방식', multiline: true, placeholder: '예: 칠보 유약을 올리고 구워 완성해요.' },
   { name: 'description', title: '작품을 한마디로 소개한다면요?', use: '이 설명은 뒤에서도 다시 바꿀 수 있어요.', label: '상품 설명', multiline: true, placeholder: '작품의 특징이나 쓰임을 적어주세요.' },
 ]
 export const productCuts = ['정면 컷', '위 컷', '옆 컷', '45도 컷', '디테일 컷']
+const cutCodeOrder = ['FRONT', 'TOP', 'SIDE', 'ANGLE_45', 'DETAIL']
+export const cutLabel = (code) => productCuts[cutCodeOrder.indexOf(code)] ?? '제품 컷'
 export const photoChecks = ['형태·비율', '문양', '고유 색상', '디테일', '빛·그림자·경계']
 export const photoLimits = { perSelection: 5, maxBytes: 5 * 1024 * 1024, types: ['image/jpeg', 'image/png', 'image/webp'] }
 

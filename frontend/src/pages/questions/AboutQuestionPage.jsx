@@ -112,7 +112,7 @@ export default function AboutQuestionPage() {
   let body
   if (current.kind === 'career') body = <CareerRange value={draft.value('activityYears')} error={fieldError('activityYears')} onChange={(activityYears) => draft.edit({ activityYears })} />
   else if (current.kind === 'region') body = <>
-    <RegionMap region={text('region')} provinceCode={draft.value('regionCode') ?? ''}
+    <RegionMap region={draft.value('region') ?? ''} provinceCode={draft.value('regionCode') ?? ''}
       onChange={({ provinceCode, region }) => draft.edit({ region, regionCode: provinceCode || null })} />
     {[fieldError('region'), fieldError('regionCode')].filter(Boolean).map((message) => <p key={message} className={styles.error} role="alert">{message}</p>)}
   </>

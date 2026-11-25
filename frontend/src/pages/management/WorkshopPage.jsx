@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { choiceText } from '../../app/onboardingModel'
+import { choiceText, productPhoto } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
+import { useServerPhoto } from '../../app/serverPhoto'
 import { brandLayerNames } from '../../app/questionContent'
 import { brandLayerText, brandSlogan, brandStatus, confirmedPalette, firstLine, workshopProfile } from '../../app/studioModel'
 import Button from '../../components/common/Button'
@@ -25,9 +26,14 @@ function Card({ title, aside, className, children, labelId }) {
 }
 
 function ProductPhoto({ product }) {
+  const photo = productPhoto(product)
+  const { url, status, retry } = useServerPhoto(photo)
   return <figure className={styles.photo}>
     <div>
-      <div className={styles.photoEmpty}><DesignIcon kind="photo" /><small>{product?.images.length ? '등록한 사진 ' + product.images.length + '장 · 미리보기 연결 준비 중' : '등록한 상품 사진이 없어요.'}</small></div>
+      {url ? <img src={url} alt={(product.name || '대표 상품') + ' 대표 사진'} /> : <div className={styles.photoEmpty}><DesignIcon kind="photo" />
+        <small>{!photo ? '등록한 상품 사진이 없어요.' : status === 'error' ? '사진을 불러오지 못했어요.' : '사진을 불러오고 있어요.'}</small>
+        {status === 'error' && <button type="button" className={cx(s.btn, s.quiet)} onClick={retry}>사진 다시 불러오기</button>}
+      </div>}
     </div>
     <figcaption><span>사진의 분위기</span><strong>작품의 색과 질감이<br />먼저 보이도록.</strong></figcaption>
   </figure>
