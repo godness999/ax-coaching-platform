@@ -1,0 +1,238 @@
+// With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify.cjs
+// Add --isolated-empty only after verifying the proxy targets a dedicated empty test DB and isolated photo root.
+const assert = require('node:assert/strict')
+const { BASE, launch, open, seed, storageSnapshot, pathOf } = require('../management-layout/lib.cjs')
+const fixture = require('./fixture.cjs')
+
+const productId = '9007199254740993'
+function stage(state, index, ready, checkpointStatus) {
+  const row = state.data.status.stages[index]
+  Object.assign(row, { ready, checkpointStatus })
+  state.data.checkpoints[index].status = checkpointStatus
+}
+function complete() {
+  const state = fixture()
+  // Server checkpoints carry hashes and status, never the old browser signature.
+  const time = state.data.profile.createdAt
+  Object.assign(state.data.status, { complete: true, firstBlocked: null })
+  state.data.status.stages.forEach((_, i) => stage(state, i, true, 'ACCEPTED'))
+  Object.assign(state.data.profile, { creatorName: '서버 작가', workField: '금속 공예', workshopName: '서버 검증 공방', version: '2' })
+  state.data.progress.brandIntroSeen = true
+  for (const a of state.data.storyAnswers) Object.assign(a, { answerText: a.sortOrder === 4 ? '10' : '검증용 작가 이야기', valid: true, version: '1' })
+  state.data.choiceItems.forEach((item, i) => {
+    const attributes = [{ swatches: ['#000000', '#FFFFFF'] }, { typeFamily: 'sans', typeDetail: '기본' }, { symbol: 'orbit', symbolDetail: '원' },
+      { ratioPreview: '1:1', layout: 0 }, { style: { gap: 16, radius: 12, padding: 32 } }]
+    item.candidates = [0, 1, 2].map(n => ({ choiceCandidateId: String(100 + i * 3 + n), candidateNo: n, title: '검증 방향 ' + n,
+      summary: '후보 설명', originalText: '검증을 위한 선택 문장', editedText: n === 1 ? '서버 편집 문장' : null, reason: '검증용',
+      evidenceText: '검증용 근거', attributes: attributes[i - 8] ?? null, editedAt: null, createdAt: time }))
+    Object.assign(item, { selectedCandidateId: item.candidates[1].choiceCandidateId, approved: true, approvedAt: time, generationNo: 1, text: '서버 편집 문장', version: '3' })
+  })
+  for (const c of state.data.checkpoints) Object.assign(c, { sections: [{ heading: '정리', body: '서버 정리 문단' }],
+    inputHash: c.currentInputHash, builtAt: time, acceptedAt: time, acceptedResultId: '888', version: '2' })
+  state.data.resultHeads.push({ resultSource: 'BRAND_DOCUMENT', documentType: 'BRAND_DOCUMENT', latestResultId: '999', latestVersion: 2, confirmedAt: time })
+  state.data.primaryProductId = productId
+  state.data.products.push({ productId, name: '서버 검증 상품', material: '금속', description: null, sizeDescription: null, productionMethod: null,
+    price: '999999999999', basicReady: true, primaryImageId: '501', images: [
+      { productId, productImageId: '501', originalFilename: 'server.jpg', version: '0' },
+    ], version: '9007199254740994' })
+  return state
+}
+
+async function main() {
+  const browser = await launch()
+  try {
+    const { page, context } = await open(browser)
+    page.setDefaultTimeout(8000)
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await seed(page, { photo: true, drafts: [{ title: '시연 초안' }] })
+    const extraKeys = await page.evaluate(() => {
+      const keys = ['ax-coaching-platform:depth:onboarding:v1-backup', 'ax-coaching-platform:depth:onboarding:unreadable-123',
+        'ax-coaching-platform:depth:work-drafts', 'ax-coaching-platform:depth:work-drafts:unreadable-456']
+      keys.forEach(k => localStorage.setItem(k, 'original:' + k))
+      sessionStorage.setItem('ax-coaching-platform:depth:work-draft-recovery:work-test', 'unsaved')
+      return keys
+    })
+    const before = await storageSnapshot(page)
+    const touches = []
+    await page.exposeFunction('recordStorageAccess', name => touches.push(name))
+    await page.addInitScript(() => {
+      for (const [proto, names] of [[Storage.prototype, ['getItem', 'setItem', 'clear', 'removeItem']], [IDBFactory.prototype, ['open', 'deleteDatabase']]]) {
+        for (const name of names) {
+          const original = proto[name]
+          proto[name] = function (...args) {
+            if (name === 'open' || name === 'deleteDatabase' || name === 'clear' || String(args[0]).startsWith('ax-coaching')) window.recordStorageAccess(name)
+            return original.apply(this, args)
+          }
+        }
+      }
+    })
+    let respond
+    let calls = 0
+    const requests = []
+    await page.route(BASE + '/api/**', async route => {
+      const { pathname } = new URL(route.request().url())
+      requests.push(route.request().method() + ' ' + pathname)
+      if (pathname !== '/api/onboarding') return route.abort()
+      calls++
+      await respond(route)
+    })
+    const json = (body, status = 200) => { respond = route => route.fulfill({ json: body, status }) }
+    const go = async (from, to, heading) => {
+      const previous = calls
+      await page.goto(BASE + from)
+      await page.getByRole('heading', { name: heading, exact: true }).first().waitFor()
+      assert.equal(pathOf(page), to)
+      assert.equal(calls, previous + 1, 'one GET per mount, including StrictMode')
+    }
+
+    let release
+    respond = async route => {
+      await new Promise(resolve => { release = resolve })
+      await route.fulfill({ json: fixture() })
+    }
+    await page.goto(BASE + '/work/library')
+    await page.getByText('문답을 불러오고 있어요.', { exact: true }).waitFor()
+    assert.equal(pathOf(page), '/work/library')
+    assert.equal(calls, 1)
+    release()
+    await page.waitForURL(BASE + '/questions/welcome')
+    await page.getByText(/기존 시연용 저장소가 있어요/).waitFor()
+    await page.getByRole('link', { name: '작가님 이야기 시작하기' }).click()
+    await page.getByRole('heading', { name: /어떤 이름/ }).waitFor()
+    assert.equal(await page.locator('input:read-write, textarea:read-write').count(), 0)
+    console.log('PASS loading, one GET, empty server, read-only welcome and questions')
+
+    const partial = fixture()
+    partial.data.profile.creatorName = '서버 작가'
+    partial.data.profile.version = '2'
+    json(partial)
+    await go('/', '/questions/about?step=0', '어떤 이름으로, 어떤 작업을 하고 계신가요?')
+    assert.equal(await page.locator('input[name="artistName"]').inputValue(), '서버 작가')
+    stage(partial, 0, true, 'NEEDS_RECHECK')
+    partial.data.status.firstBlocked.reason = 'NOT_ACCEPTED'
+    partial.data.progress.lastQuestionPath = '/questions/about?step=999'
+    json(partial)
+    await go('/', '/questions/about?step=6', '작품을 더 볼 수 있는 곳이 있나요?')
+    await go('/questions/design', '/questions/checkpoint/about', '작가님은 이런 작업을 하시네요.')
+    await go('/work', '/questions/checkpoint/about', '작가님은 이런 작업을 하시네요.')
+    await go('/whatever?panel=recovery', '/questions/about?step=6', '작품을 더 볼 수 있는 곳이 있나요?')
+    console.log('PASS saved position, step bounds, firstBlocked and recovery')
+
+    const done = complete()
+    json(done)
+    await go('/', '/work', '제작')
+    assert.equal(await page.getByRole('button', { name: '새 작업 만들기' }).isDisabled(), true)
+    await go('/growth/sales?tab=쿠팡', '/growth/sales?tab=쿠팡', '판매')
+    await page.reload()
+    await page.getByRole('heading', { name: '판매', exact: true }).waitFor()
+    assert.equal(pathOf(page), '/growth/sales?tab=쿠팡')
+    await go('/home', '/work', '제작')
+    await go('/brand/document?panel=profile', '/workshop?panel=settings', '서버 검증 공방 · 설정')
+    await page.getByRole('dialog').waitFor()
+    await go('/products', '/assets/products', '상품과 사진')
+    await page.getByText('999999999999원', { exact: true }).waitFor()
+    await go('/questions/products/' + productId, '/questions/products/' + productId, '서버 검증 상품')
+    await go('/questions/products/' + productId + '/photos/501/review', '/questions/products/' + productId + '/photos/501/review', '제품 사진')
+    await page.getByText('server.jpg', { exact: true }).waitFor()
+    await go('/questions/brand?item=2&view=review', '/questions/brand?item=2&view=review', '브랜드 스토리')
+    await page.getByText('서버 편집 문장', { exact: true }).waitFor()
+    await go('/questions/complete', '/questions/complete', '브랜드를 사용할 준비가 되었어요.')
+    await page.getByRole('button', { name: '견본 확인' }).click()
+    await page.getByRole('dialog').waitFor()
+    await page.getByRole('button', { name: '닫기', exact: true }).last().click()
+    await page.getByRole('button', { name: '관리 화면으로 이동' }).click()
+    await page.waitForURL(BASE + '/work')
+    await go('/work/projects/a', '/work/projects/a', '제작 작업')
+    await go('/work/new', '/work/new', '새 작업 만들기')
+    await go('/work/library', '/work/library', '만들던 자료')
+    await go('/work/unknown', '/work/unknown', '페이지를 찾을 수 없어요')
+    const reopened = structuredClone(done)
+    stage(reopened, 1, false, 'NEEDS_RECHECK')
+    reopened.data.status.complete = false
+    reopened.data.status.firstBlocked = { stageKey: 'START', reason: 'NOT_READY' }
+    reopened.data.progress.lastQuestionPath = '/questions/complete'
+    reopened.data.progress.positions.START = '?q=3&pane=detail'
+    json(reopened)
+    await go('/workshop', '/questions/start?q=3&pane=detail', '좋아하는 브랜드나 분위기가 있나요?')
+    console.log('PASS completion, direct access and reload, aliases, 404, pending work, decimal strings')
+
+    const error = code => ({ error: { code, message: '조회 실패', fieldErrors: [], details: {} }, meta: fixture().meta })
+    for (const [setup, message] of [
+      [() => json(error('INITIALIZATION_REQUIRED'), 503), /기본 자료/],
+      [() => json(error('INTERNAL_ERROR'), 500), /HTTP 500/],
+      [() => { respond = route => route.abort('failed') }, /연결할 수 없어요/],
+      [() => { respond = route => route.fulfill({ body: '<html>', contentType: 'text/html' }) }, /응답의 형식/],
+      [() => json({ data: {}, meta: fixture().meta }), /응답의 형식/],
+      [() => json({ ...fixture(), error: error('INTERNAL_ERROR').error }), /응답의 형식/],
+      [() => { const bad = fixture(); bad.data.status.stages.pop(); json(bad) }, /응답의 형식/],
+    ]) {
+      setup()
+      await go('/growth/sales', '/growth/sales', '서버 문답을 열 수 없어요.')
+      assert.match(await page.getByRole('alert').innerText(), message)
+      const previous = calls
+      json(done)
+      await page.getByRole('button', { name: '다시 시도' }).click()
+      await page.getByRole('heading', { name: '판매', exact: true }).waitFor()
+      assert.equal(pathOf(page), '/growth/sales')
+      assert.equal(calls, previous + 1)
+    }
+    console.log('PASS initialization, HTTP, network, invalid responses, retry at original URL')
+
+    const race = await page.evaluate(async ([old, latest]) => {
+      const { createOnboardingStore } = await import('/src/app/onboardingState.js')
+      const { onboardingView } = await import('/src/services/api/onboarding.js')
+      const waiting = []
+      const store = createOnboardingStore(() => new Promise(resolve => waiting.push(resolve)))
+      const a = store.load()
+      store.load()
+      await Promise.resolve()
+      store.disconnect()
+      const b = store.load()
+      await Promise.resolve()
+      waiting[1](onboardingView(latest.data))
+      await b
+      waiting[0](onboardingView(old.data))
+      await a
+      return [waiting.length, store.getSnapshot().entryPath, store.getSnapshot().data.products[0].version]
+    }, [partial, done])
+    assert.deepEqual(race, [2, '/work', '9007199254740994'])
+    assert.deepEqual(errors, [])
+    assert.deepEqual(touches, [], 'app must never read/write business records')
+    assert.deepEqual([...new Set(requests)], ['GET /api/onboarding'])
+    assert.deepEqual(await storageSnapshot(page), before)
+    assert.equal(await page.evaluate(keys => keys.every(k => localStorage.getItem(k) === 'original:' + k) &&
+      sessionStorage.getItem('ax-coaching-platform:depth:work-draft-recovery:work-test') === 'unsaved', extraKeys), true)
+    console.log('PASS stale response, no data access/migration/changes, no other API')
+    await context.close()
+
+    const fresh = await open(browser)
+    await fresh.page.route(BASE + '/api/onboarding', route => route.fulfill({ json: fixture() }))
+    await fresh.page.goto(BASE)
+    await fresh.page.waitForURL(BASE + '/questions/welcome')
+    assert.deepEqual(await fresh.page.evaluate(() => indexedDB.databases()), [])
+    assert.equal(await fresh.page.evaluate(() => localStorage.length), 0)
+    await fresh.page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new Error('unavailable') } })
+      IDBFactory.prototype.databases = undefined
+    })
+    await fresh.page.reload()
+    await fresh.page.getByText(/유무를 확인할 수 없어요/).waitFor()
+    await fresh.context.close()
+    console.log('PASS fresh storage stays empty, unavailable storage reported as unknown')
+
+    if (process.argv.includes('--isolated-empty')) {
+      const live = await open(browser)
+      const response = live.page.waitForResponse(r => new URL(r.url()).pathname === '/api/onboarding')
+      await live.page.goto(BASE + '/')
+      assert.equal((await response).status(), 200)
+      await live.page.waitForURL(BASE + '/questions/welcome')
+      await live.page.getByRole('link', { name: '작가님 이야기 시작하기' }).waitFor()
+      await live.context.close()
+      console.log('PASS real Vite proxy → isolated Spring/MySQL D-ON-01 → welcome')
+    }
+  } finally {
+    await browser.close()
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1 })

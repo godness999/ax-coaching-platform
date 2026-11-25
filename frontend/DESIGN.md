@@ -1,5 +1,9 @@
 # DEPTH 화면과 동작의 React 구현 기준
 
+## A부 서버 연동 작업 브랜치
+
+`feat/frontend-server-integration`의 첫 단위는 `GET /api/onboarding`으로 진입·재개·완료를 판단한다. 응답을 기다리거나 재시도하는 동안 요청한 주소를 유지한다. 문답 위치가 없고 서버에 입력이 남아 있으면 처음 막힌 단계에서 재개한다. 문답은 조회 전용이며 제작 초안·결과물 본문·사진 파일은 후속 연결 대상이다. 기존 브라우저 자료는 저장소 이름만 확인한다. 아래 시연 구현 기록은 이 연결 작업 전의 기준이다. [진입·자료 보존 브라우저 검증](../docs/verification/server-entry/verify.cjs)
+
 ## 기준 자료
 
 사용자 확정 요구사항 → 2026-11-19 첨부본 → 기존 문서 순으로 적용한다. 원본 파일명은 `DEPTH_latest.zip`, SHA-256은 `156789e462dcc6fb193fd6fa27045ab99db65415d0890bedb4e48f260fc720ed`다. 비교한 React 코드는 `origin/develop`의 `859e20d38d7806076d63f522c00f5ed190193237`이다. 아래 비교는 소스 정적 분석이며 이번 개정에서 앱을 실행하지 않았다. 단, `/work` 제작 첫 화면은 `0976a4e55c1053c8f4358b704545898f5d80fabb` 위의 구현을 원본 `management.html`의 최종 `/work`와 같은 뷰포트에서 실행해 비교했다. 제작 작업 초안(`/work/new`, `/work/projects/:projectId`)은 `271506bd94fa513b26264d45111efc2954c27f8c` 위의 구현을 원본 `management.html`의 `#/work/new`와 작업 0·1단계와 같은 뷰포트(1440·768·390px)에서 실행해 비교했다. 관리 영역 개편(셸·발행·판매·기회·공방·결과물·상품)은 `43cacd28690b71d4751cfda7da95091b91f77338` 위의 구현을, 예시 업무 기록을 비우고 공방·작가 정보를 검증 자료와 맞춘 원본 `management.html`의 최종 화면과 1440·1280·1024·768·390·320px에서 실행해 비교했다([검증 스크립트·결과](../docs/verification/management-layout/README.md)). [원본 디렉터리](../docs/reference/depth-2026-11-19/) · [과거 v3.23 보관본](../docs/reference/depth-v3.23/)

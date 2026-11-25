@@ -22,3 +22,4 @@
   .stage:not(:last-child)::after { inline-size: calc(100% - 2rem); inset-inline-start: calc(50% + 1rem); }
   .topline { padding-inline: var(--space-4); font-size: var(--text-caption); }
 }
+.serverNotice { padding: var(--space-2) var(--space-4); text-align: center; font-size: var(--text-small); color: var(--text-secondary); background: var(--surface-app); }

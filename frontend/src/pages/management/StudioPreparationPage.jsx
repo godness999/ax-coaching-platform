@@ -13,7 +13,7 @@ export default function StudioPreparationPage({ page }) {
   const edit = page.product
     ? product ? { to: '/questions/products/' + encodeURIComponent(product.id), label: '문답에서 이 상품 이어서 준비' } : null
     : page.edit
-  return <StudioPage eyebrow={page.eyebrow} title={page.title} description={page.product && productId ? (product ? product.name.trim() || '이름 없는 작품' : '문답 자료에서 이 상품을 찾을 수 없어요.') : '이 화면은 아직 준비 중이에요.'}
+  return <StudioPage eyebrow={page.eyebrow} title={page.title} description={page.product && productId ? (product ? product.name?.trim() || '이름 없는 작품' : '문답 자료에서 이 상품을 찾을 수 없어요.') : '이 화면은 아직 준비 중이에요.'}
     actions={<ActionLink to={page.parent} kind="quiet">{page.parentLabel}</ActionLink>}>
     <Panel className={styles.panel} title="이 공간을 준비하고 있어요." titleId="preparation-title" action={<Pill>준비 중</Pill>}>
       <p className={styles.body}>{page.body}</p>

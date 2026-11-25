@@ -1,5 +1,4 @@
-import { aboutAnswer, choiceText, primaryProduct, productPhoto, workshopName } from '../../app/onboardingModel'
-import PhotoImage from './PhotoImage'
+import { aboutAnswer, choiceText, workshopName } from '../../app/onboardingModel'
 import styles from './BrandSample.module.css'
 
 const fonts = {
@@ -16,15 +15,14 @@ function luminance(hex) {
 // 문답에서 확정한 색·서체·심벌·판형·규칙과 문장으로 조립한 공방 프로필 견본(플랫폼 DEPTH 테마와 별개)
 export default function BrandSample({ data }) {
   const [color, typeface, logo, layout, rule] = data.stages.design.items.map((item) => item.candidates[item.selected] || {})
-  const swatches = color.swatches || ['#818E88', '#30302C', '#000C00', '#FFFFFF']
+  const swatches = color.attributes?.swatches || ['#818E88', '#30302C', '#000C00', '#FFFFFF']
   // 글자는 가장 어두운 색, 바탕은 가장 밝은 색으로 두어 확정 색 조합 안에서 대비를 지킨다.
   const byLight = [...swatches].sort((a, b) => luminance(a) - luminance(b))
   const [primary, text, accent, surface] = [swatches[0], byLight[0], byLight[1], byLight.at(-1)]
-  const font = fonts[typeface.typeFamily] || fonts.sans
-  const style = rule.style || { radius: 12, gap: 16, padding: 32 }
+  const font = fonts[typeface.attributes?.typeFamily] || fonts.sans
+  const style = rule.attributes?.style || { radius: 12, gap: 16, padding: 32 }
   const name = workshopName(data)
-  const product = primaryProduct(data)
-  const photo = productPhoto(product)
+  const product = data.products.find(p => p.productId === data.primaryProductId)
   const story = choiceText(data.stages.brand.items[2]) || choiceText(data.stages.start.direction)
   const tone = choiceText(data.stages.brand.items[5])
 
@@ -33,8 +31,7 @@ export default function BrandSample({ data }) {
     <div className={styles.chips} role="img" aria-label={'확정한 색 ' + swatches.join(', ')}>{swatches.map((c, i) => <span key={i} style={{ background: c }} />)}</div>
     <div className={styles.profile}>
       <div className={styles.media}>
-        {photo ? <PhotoImage assetId={photo.assetId} alt={(product.name || '상품') + ' 사진 견본'} compact />
-          : <div className={styles.symbolBox}><span className={styles.symbol} data-symbol={logo.symbol || 'orbit'} aria-hidden="true"><i /><i /><i /></span></div>}
+        <div className={styles.symbolBox}><span className={styles.symbol} data-symbol={logo.attributes?.symbol || 'orbit'} aria-hidden="true"><i /><i /><i /></span></div>
       </div>
       <div className={styles.copy}>
         <p className={styles.eyebrow}>{aboutAnswer(data, 'workField') || '작업 분야'}</p>
@@ -42,9 +39,9 @@ export default function BrandSample({ data }) {
         {!name && <p className={styles.note}>공방 이름을 정하지 않아 작가 호칭으로 표시했어요.</p>}
         <p>{story}</p>
         {tone && <p className={styles.tone}>{tone}</p>}
-        {product && <p className={styles.product}>{product.name} · {product.material} · {Number(product.price).toLocaleString('ko-KR')}원</p>}
+        {product && <p className={styles.product}>{product.name} · {product.material} · {product.price}원</p>}
       </div>
     </div>
-    <p className={styles.caption}>{logo.title || '심벌'} · {typeface.title || '서체'} · {layout.title || '판형'} · {rule.title || '규칙'} {photo ? '' : '· 사진을 추가하면 이 자리에 원본 사진이 들어가요.'}</p>
+    <p className={styles.caption}>{logo.title || '심벌'} · {typeface.title || '서체'} · {layout.title || '판형'} · {rule.title || '규칙'}</p>
   </article>
 }

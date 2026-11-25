@@ -1,26 +1,12 @@
 import { Link } from 'react-router-dom'
-import { findProduct, latestResult, primaryProduct, productPhoto, workshopName } from '../app/onboardingModel'
+import { workshopName } from '../app/onboardingModel'
 import { useOnboarding } from '../app/onboardingState'
-import { usePhotoUrl } from '../app/photoAssetStorage'
-import { workLibraryPath, workNewPath, workProjectPath, workshopPath } from '../app/navigation'
+import { workshopPath } from '../app/navigation'
 import { confirmedPalette } from '../app/studioModel'
-import { draftStatusLabel, sortWorkDrafts } from '../app/workDraftModel'
-import { useWorkDrafts } from '../app/workDraftState'
 import Card from '../components/common/Card'
 import LinkButton from '../components/common/LinkButton'
-import { ActionLink, StudioPage } from '../components/studio/StudioParts'
-import WorkDraftList from '../components/work/WorkDraftList'
-import WorkStorageAlert from '../components/work/WorkStorageAlert'
+import { PendingButton, PendingNote, StudioPage } from '../components/studio/StudioParts'
 import styles from './WorkPage.module.css'
-
-// 첨부본의 최종 /work 화면(studio.js studioWorkView). 문답 자료와, 이 브라우저에 시연용으로 저장한 제작 작업 초안을 읽는다.
-// 초안은 작가가 입력한 준비 정보라 '확정 결과물' 수에 넣지 않는다.
-const photoStatus = {
-  loading: '사진을 불러오고 있어요.',
-  missing: '이 브라우저에서 원본 사진을 찾지 못했어요.',
-  error: '이 브라우저의 사진 보관함을 열 수 없어요.',
-}
-const visibleRows = 3
 
 function PhotoIcon() {
   return <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -29,50 +15,33 @@ function PhotoIcon() {
 }
 
 function ProductMedia({ product }) {
-  const photo = productPhoto(product)
-  const { url, status } = usePhotoUrl(photo?.assetId || null)
-  const name = product?.name.trim() || ''
-  if (url) return <figure className={styles.media}>
-    <img src={url} alt={(name || '대표 상품') + ' 사진'} />
-    <figcaption>등록한 상품 사진{name && ' · ' + name}</figcaption>
-  </figure>
+  const name = product?.name?.trim() || ''
   return <figure className={[styles.media, styles.mediaEmpty].join(' ')}>
     <div className={styles.placeholder}>
       <span className={styles.placeholderLabel}>대표 상품</span>
       <PhotoIcon />
       <strong>{product ? name || '이름 없는 작품' : '대표 상품이 아직 없어요.'}</strong>
-      <p role={photo && status === 'loading' ? 'status' : undefined}>
-        {!product ? '상품 이름·소재·가격을 정리하면 이곳에 표시돼요.' : photo ? photoStatus[status] : '등록한 상품 사진이 없어요.'}
-      </p>
+      <p>{product?.images.length ? '등록한 사진 ' + product.images.length + '장 · 미리보기 연결 준비 중' : '등록한 상품 사진이 없어요.'}</p>
     </div>
   </figure>
 }
 
 export default function WorkPage() {
   const { data } = useOnboarding()
-  const { store, status, blocked, source, works } = useWorkDrafts()
-  // 원본 순서: 만든 순서의 역순. 이어갈 작업은 그중 첫 작업(초안은 모두 작성 중)이다.
-  const drafts = sortWorkDrafts(works)
-  const featured = drafts[0] || null
-  const product = (featured?.productId && findProduct(data, featured.productId)) || primaryProduct(data)
-  // 원본처럼 확정한 브랜드 문서 버전만 적는다(결과 기록은 확정할 때만 생긴다).
-  const brandDocument = latestResult(data, 'brand-document')
+  const product = data.products.find(p => p.productId === data.primaryProductId)
+  const brandDocument = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
   const palette = confirmedPalette(data)
-  const basis = '컬러·서체·문장 · ' + (brandDocument ? 'v' + brandDocument.version : '확정본 없음')
-  const storageNote = drafts.length ? '저장한 입력은 이 브라우저에 시연용으로 보관돼요.' : '작업을 시작하면 이 브라우저에 시연용으로 저장돼요.'
+  const basis = '컬러·서체·문장 · ' + (brandDocument ? 'v' + brandDocument.latestVersion : '확정본 없음')
 
   return <StudioPage className={styles.page} eyebrow={workshopName(data) || 'MY STUDIO'} title="제작" description="작품의 이야기를, 쓰임에 맞는 결과물로 만들어요."
-    actions={<ActionLink to={workNewPath} kind="primary">새 작업 만들기</ActionLink>}>
+    actions={<PendingButton kind="primary" noteId="work-pending">새 작업 만들기</PendingButton>}
+    note={<PendingNote id="work-pending">제작 작업 조회와 저장은 연결 준비 중이에요.</PendingNote>}>
 
     <section className={styles.hero} aria-labelledby="work-hero-title">
       <div className={styles.heroCopy}>
-        <p className={styles.eyebrow}>{featured ? '이어서 만들고 있는 작업' : '다음 작업의 시작'}</p>
-        <h2 id="work-hero-title">{featured ? featured.title.trim() || '이름 없는 작업' : '작품을 소개하는\n첫 페이지를 만들어 볼까요?'}</h2>
-        <p>{featured ? featured.type + ' · ' + draftStatusLabel[featured.status] : '한 번 정리한 브랜드와 상품 정보를 그대로 불러와요.'}</p>
-        {featured
-          ? <LinkButton className={styles.action} to={workProjectPath(featured.id)} variant="primary">작업 이어하기</LinkButton>
-          : <LinkButton className={styles.action} to={workNewPath} variant="primary">새 작업 시작하기</LinkButton>}
-        <small>{status === 'loading' ? '저장한 작업을 불러오고 있어요.' : blocked ? '제작 작업 저장 기록을 읽지 못했어요.' : drafts.length + '개 진행 중 · ' + storageNote}</small>
+        <p className={styles.eyebrow}>다음 작업의 시작</p>
+        <h2 id="work-hero-title">작품을 소개하는 첫 페이지를 만들어 볼까요?</h2>
+        <p>한 번 정리한 브랜드와 상품 정보를 그대로 불러와요.</p>
       </div>
       <ProductMedia product={product} />
     </section>
@@ -81,21 +50,8 @@ export default function WorkPage() {
       <Card className={styles.panel} aria-labelledby="work-board-title">
         <header className={styles.panelHeading}>
           <h2 id="work-board-title">만들던 자료</h2>
-          <LinkButton className={styles.panelButton} to={workNewPath} variant="quiet" size="small">새 작업</LinkButton>
         </header>
-        {status === 'loading'
-          ? <p className={styles.loading} role="status">저장한 작업을 불러오고 있어요.</p>
-          : blocked
-          ? <WorkStorageAlert blocked={blocked} source={source} store={store} />
-          : drafts.length
-            ? <>
-              <WorkDraftList works={drafts.slice(0, visibleRows)} />
-              {drafts.length > visibleRows && <LinkButton className={styles.footerLink} to={workLibraryPath} variant="quiet" size="small">전체 {drafts.length}개 작업</LinkButton>}
-            </>
-            : <div className={styles.empty}>
-              <p className={styles.emptyTitle}>첫 결과물을 만들어 보세요.</p>
-              <p>소개 페이지·SNS·웹·인쇄물을 준비할 수 있어요.</p>
-            </div>}
+        <p className={styles.loading}>제작 작업 목록은 서버 조회를 연결한 뒤 표시돼요.</p>
       </Card>
 
       <Card className={styles.panel} aria-labelledby="work-basis-title">
@@ -115,7 +71,7 @@ export default function WorkPage() {
           </Link>
         </div>
         <footer className={styles.panelFooter}>
-          <LinkButton className={styles.footerLink} to="/work/exports" variant="quiet" size="small">확정 결과물 {data.results.length}개 보기</LinkButton>
+          <LinkButton className={styles.footerLink} to="/work/exports" variant="quiet" size="small">확정 결과물 보기</LinkButton>
         </footer>
       </Card>
     </div>

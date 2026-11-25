@@ -1,43 +1,32 @@
-import { productPhoto } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
-import { usePhotoUrl } from '../../app/photoAssetStorage'
 import { workshopProfile } from '../../app/studioModel'
 import { ActionLink, BrandMark, EmptyState, Panel, PendingButton, PendingNote, StudioPage } from '../../components/studio/StudioParts'
 import { cx } from '../../components/studio/cx'
 import s from '../../components/studio/studio.module.css'
 import styles from './AssetProductsPage.module.css'
 
-// 첨부본 productsView(studio.js 최종): 문답에서 정리한 상품과 이 브라우저의 사진 원본(IndexedDB)을 읽기만 한다.
-// 관리 화면의 상품 편집은 아직 없어 '이어서 준비'는 문답의 상품·사진 단계를 연다. 원본의 AI 촬영 콘셉트 사진은 옮기지 않았다.
-const photoStatus = { loading: '사진을 불러오고 있어요.', missing: '이 브라우저에서 원본 사진을 찾지 못했어요.', error: '이 브라우저의 사진 보관함을 열 수 없어요.' }
-
 function ProductCard({ product, index, brand }) {
-  const photo = productPhoto(product)
-  const { url, status } = usePhotoUrl(photo?.assetId || null)
-  const name = product.name.trim() || '이름 없는 작품'
-  const price = /^\d+$/.test(product.price) ? Number(product.price).toLocaleString('ko-KR') + '원' : '미입력'
+  const name = product.name?.trim() || '이름 없는 작품'
+  const price = product.price === null ? '미입력' : product.price + '원'
   return <article className={cx(s.panel, styles.card)} aria-labelledby={'product-' + product.id}>
     <div className={styles.image}>
-      {url
-        ? <img src={url} alt={name + ' 사진'} />
-        : <div className={styles.empty}>
+      <div className={styles.empty}>
           <span>PRODUCT {String(index + 1).padStart(2, '0')}</span>
           <BrandMark className={styles.emptyMark} />
-          <strong>{photo ? photoStatus[status] : '작품 사진을 더해주세요.'}</strong>
-          <small>정면 사진 한 장부터 시작해요.</small>
-        </div>}
+          <strong>{product.images.length ? '사진 미리보기 연결 준비 중' : '등록한 사진이 없어요.'}</strong>
+        </div>
     </div>
     <div className={styles.copy}>
       <span className={s.eyebrow}>{brand} / PRODUCT</span>
       <h2 id={'product-' + product.id}>{name}</h2>
-      <p>{product.description.trim() || '작품의 특징과 쓰임을 차근차근 적어주세요.'}</p>
+      <p>{product.description?.trim() || '작품의 특징과 쓰임을 차근차근 적어주세요.'}</p>
       <dl>
-        <div><dt>소재</dt><dd>{product.material.trim() || '미입력'}</dd></div>
+        <div><dt>소재</dt><dd>{product.material?.trim() || '미입력'}</dd></div>
         <div><dt>판매 가격</dt><dd>{price}</dd></div>
-        <div><dt>등록한 사진</dt><dd>{product.photos.filter((ph) => ph.assetId).length}장</dd></div>
+        <div><dt>등록한 사진</dt><dd>{product.images.length}장</dd></div>
       </dl>
-      <ActionLink to={'/questions/products/' + encodeURIComponent(product.id)} kind="primary" aria-describedby={'product-edit-note-' + product.id}>상품·사진 이어서 준비</ActionLink>
-      <p id={'product-edit-note-' + product.id} className={styles.editNote}>문답의 상품·사진 단계를 열어요. 답을 바꾸면 해당 정리 확인을 다시 받아요.</p>
+      <ActionLink to={'/questions/products/' + encodeURIComponent(product.id)} kind="primary" aria-describedby={'product-edit-note-' + product.id}>상품·사진 문답 보기</ActionLink>
+      <p id={'product-edit-note-' + product.id} className={styles.editNote}>서버에 저장된 상품·사진 정보를 확인해요.</p>
     </div>
   </article>
 }

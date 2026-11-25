@@ -1,5 +1,5 @@
 import { getQuestionCheckpointPath, managementDefaultPath, questionCompletePath, questionStages, questionWelcomePath } from './navigation'
-import { checkpointAccepted, checkpointKeys, findProduct, flowComplete, productBasicReady, stageReady, storyFirstOpen, isStoryAnswerValid } from './onboardingModel'
+import { checkpointKeys, findProduct } from './onboardingModel'
 import { checkpointMeta, stageBlockedNotice } from './questionContent'
 
 const stagePaths = Object.fromEntries(questionStages.map(({ id, path }) => [id, path]))
@@ -45,19 +45,20 @@ export function canonicalStageSearch(stageId, search, data, useStored = true) {
   if (stageId === 'about') {
     const step = clamp(int(params.get('step'), 0), 0, 6)
     // 첫 화면도 ?step=0으로 명시해 '위치 미지정(저장 위치로 재개)'과 구분한다.
-    return '?step=' + (stageReady('about', data) ? step : 0)
+    return '?step=' + (data.stageStatus.about.ready ? step : 0)
   }
   if (stageId === 'start') {
     const start = data.stages.start
     const direction = start.direction
     const view = params.get('view')
-    const reachable = Math.min(storyFirstOpen(start), 4)
+    const open = data.storyAnswers.findIndex(a => !a.valid && !a.skipped)
+    const reachable = open < 0 ? 4 : open
     if (view === 'review' && direction.selected !== null) return '?view=review'
     if ((view === 'choose' || view === 'review') && direction.candidates.length) return '?view=choose'
     if (params.has('q')) {
       const q = Math.min(clamp(int(params.get('q'), 0), 0, 4), reachable)
       const pane = params.get('pane')
-      return '?q=' + q + (['detail', 'summary'].includes(pane) && isStoryAnswerValid(q, start.answers[q]) ? '&pane=' + pane : '')
+      return '?q=' + q + (['detail', 'summary'].includes(pane) && data.storyAnswers[q].valid ? '&pane=' + pane : '')
     }
     if (direction.selected !== null) return '?view=review'
     if (direction.candidates.length) return '?view=choose'
@@ -76,11 +77,13 @@ function stageEntry(stageId, data) {
 }
 
 function findBlock(data, upto) {
-  for (const key of checkpointKeys.slice(0, upto)) {
-    if (!stageReady(key, data)) return { to: stageEntry(key, data), notice: stageBlockedNotice[key] }
-    if (!checkpointAccepted(key, data)) return { to: getQuestionCheckpointPath(key), notice: checkpointMeta[key].label + ' 정리를 먼저 확인해 주세요.' }
-  }
-  return null
+  const block = data.status.firstBlocked
+  if (!block) return null
+  const key = block.stageKey.toLowerCase()
+  if (checkpointKeys.indexOf(key) >= upto) return null
+  return block.reason === 'NOT_READY'
+    ? { to: stageEntry(key, data), notice: stageBlockedNotice[key] }
+    : { to: getQuestionCheckpointPath(key), notice: checkpointMeta[key].label + ' 정리를 먼저 확인해 주세요.' }
 }
 
 function resolveProductPath(location, data) {
@@ -90,14 +93,14 @@ function resolveProductPath(location, data) {
   const own = base + '/' + location.productId
   if (!product) return { to: own + (location.section === 'basic' ? '' : '/' + location.section + (location.part ? '/' + location.part : '') + (location.view ? '/' + location.view : '')), missing: 'product' }
   if (location.section === 'basic') return { to: own }
-  if (!productBasicReady(product)) return { to: own, notice: stageBlockedNotice.products }
+  if (!product.basicReady) return { to: own, notice: stageBlockedNotice.products }
   if (location.section === 'details') return { to: own + '/details/' + clamp(int(location.part, 0), 0, 2) }
   if (!location.part) return { to: own + '/photos' }
-  const photo = product.photos.find(({ id }) => id === location.part)
+  const photo = product.images.find(({ productImageId }) => productImageId === location.part)
   const photoPath = own + '/photos/' + location.part
   if (!photo) return { to: photoPath + (location.view ? '/' + location.view : ''), missing: 'photo' }
   if (!location.view) return { to: photoPath }
-  if (!photoViews.includes(location.view.toLowerCase()) || !photo.assetId) return { to: photoPath }
+  if (!photoViews.includes(location.view.toLowerCase())) return { to: photoPath }
   return { to: photoPath + '/' + location.view.toLowerCase() }
 }
 
@@ -111,7 +114,7 @@ export function resolveQuestionLocation(pathname, search, data) {
   if (block) return block
   if (location.kind === 'complete') return { to: questionCompletePath }
   if (location.kind === 'checkpoint') {
-    return stageReady(location.stageId, data)
+    return data.stageStatus[location.stageId].ready
       ? { to: getQuestionCheckpointPath(location.stageId) }
       : { to: stageEntry(location.stageId, data), notice: stageBlockedNotice[location.stageId] }
   }
@@ -125,10 +128,19 @@ function splitPath(value) {
 }
 
 export function getResumePath(data) {
-  if (!data.lastPath) return questionWelcomePath
-  const [pathname, search] = splitPath(data.lastPath)
-  const resolved = resolveQuestionLocation(pathname, search, data)
-  return resolved && !resolved.missing ? resolved.to : questionWelcomePath
+  if (data.lastPath) {
+    const [pathname, search] = splitPath(data.lastPath)
+    const resolved = resolveQuestionLocation(pathname, search, data)
+    if (resolved && !resolved.missing) return resolved.to
+  }
+  // 위치 저장 전에 업무 입력만 저장된 경우도 처음 막힌 단계에서 이어간다.
+  const profile = data.profile
+  const hasInput = data.lastPath || Object.values(data.positions).some(Boolean) || data.progress.brandIntroSeen ||
+    [profile.creatorName, profile.workField, profile.workshopName, profile.representativeWorks, profile.productionMethod,
+      profile.activityYears, profile.region, profile.referenceLink, profile.careerDescription, profile.introduction].some(v => v != null && v !== '') ||
+    data.products.length || data.resultHeads.length || data.storyAnswers.some(a => a.answerText || a.detailText || a.skipped || a.followupText) ||
+    data.choiceItems.some(c => c.candidates.length || c.pendingAiJobId) || data.status.stages.some(s => s.ready || s.checkpointStatus !== 'NOT_BUILT')
+  return (hasInput && findBlock(data, checkpointKeys.length)?.to) || questionWelcomePath
 }
 
 // 복구용 query가 있는 주소는 진입 판단으로 되돌린다(App의 RecoveryBoundary).
@@ -138,10 +150,10 @@ export function isRecoverySearch(search) {
 }
 
 // 루트(/) 진입 목적지. 완료 조건을 실제로 모두 갖추었으면 저장된 mode·managementPath와 관계없이 항상 제작(/work)을 연다.
-// 완료 전(완료 뒤 답을 바꿔 조건이 풀린 경우 포함)에는 저장된 문답 위치를 선행 조건에 맞춰 재개하고, 없으면 소개를 연다.
+// 완료 전(완료 뒤 답을 바꿔 조건이 풀린 경우 포함)에는 저장된 위치를 재개한다. 위치만 없으면 처음 막힌 단계, 초기 행만 있으면 소개를 연다.
 // 이전 단계가 남긴 managementPath 필드는 지우거나 바꾸지 않고 읽지도 않는다.
 export function getEntryPath(data) {
-  return flowComplete(data) ? managementDefaultPath : getResumePath(data)
+  return data.status.complete ? managementDefaultPath : getResumePath(data)
 }
 
 // 문답 상단의 현재 세부 위치 표시
