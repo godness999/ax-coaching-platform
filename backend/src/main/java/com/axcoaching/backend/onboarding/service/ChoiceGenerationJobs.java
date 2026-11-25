@@ -5,9 +5,8 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.service.AiJobApplyOutcome;
-import com.axcoaching.backend.ai.service.AiJobFailure;
 import com.axcoaching.backend.ai.service.AiJobTarget;
-import com.axcoaching.backend.ai.service.AiProperties;
+import com.axcoaching.backend.ai.service.AiJobUsage;
 import com.axcoaching.backend.global.json.CanonicalJson;
 import com.axcoaching.backend.onboarding.entity.ChoiceCandidate;
 import com.axcoaching.backend.onboarding.entity.ChoiceItem;
@@ -35,21 +34,21 @@ import org.springframework.transaction.annotation.Transactional;
  * becomes current with no selection and no approval; earlier bundles and their edits remain in the DB.
  */
 @Component
-public class ChoiceGenerationJobs implements AiJobTarget<List<GeneratedCandidate>> {
+public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     private final OnboardingProgressRepository progress;
     private final ChoiceItemRepository items;
     private final ChoiceCandidateRepository candidates;
     private final ChoiceInputReader reader;
-    private final AiProperties properties;
+    private final ChoiceCandidateProviders providers;
 
-    public ChoiceGenerationJobs(OnboardingProgressRepository progress, ChoiceItemRepository items,
-                                ChoiceCandidateRepository candidates, ChoiceInputReader reader,
-                                AiProperties properties) {
+    ChoiceGenerationJobs(OnboardingProgressRepository progress, ChoiceItemRepository items,
+                         ChoiceCandidateRepository candidates, ChoiceInputReader reader,
+                         ChoiceCandidateProviders providers) {
         this.progress = progress;
         this.items = items;
         this.candidates = candidates;
         this.reader = reader;
-        this.properties = properties;
+        this.providers = providers;
     }
 
     @Override
@@ -58,24 +57,28 @@ public class ChoiceGenerationJobs implements AiJobTarget<List<GeneratedCandidate
     }
 
     /**
-     * The mock provider (no external call, no billing): templates over the snapshot's inputs, then
-     * validation. A job accepted for another provider fails instead of silently using mock.
+     * The provider recorded in the job (mock templates or the BAZE call, with the job's model and prompt
+     * version, whatever is configured now) over the snapshot's inputs, then validation. An unknown provider or
+     * prompt version fails PROVIDER_UNAVAILABLE; nothing falls back to mock.
      */
     @Override
-    public List<GeneratedCandidate> execute(AiJob job) {
-        if (!job.isSimulated()) {
-            throw new AiJobFailure(AiJobErrorCode.PROVIDER_UNAVAILABLE, "후보 생성 기능이 설정되지 않았어요.");
-        }
+    public GeneratedCandidates execute(AiJob job) {
+        ChoiceCandidateProvider provider = providers.forJob(job);
         ChoiceSnapshot snapshot = ChoiceSnapshot.parse(job.getInputSnapshot());
-        simulateLatency();
-        List<GeneratedCandidate> result = MockChoiceCandidates.generate(snapshot.itemKey(), snapshot.inputs());
-        ChoiceCandidateValidator.validate(snapshot.itemKey(), result);
+        GeneratedCandidates result = provider.generate(snapshot, job.getModelName());
+        ChoiceCandidateValidator.validate(snapshot.itemKey(), result.candidates());
         return result;
     }
 
     @Override
+    public AiJobUsage usage(GeneratedCandidates result) {
+        return result.usage();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public AiJobApplyOutcome apply(AiJob job, List<GeneratedCandidate> result, Instant now) {
+    public AiJobApplyOutcome apply(AiJob job, GeneratedCandidates generated, Instant now) {
+        List<GeneratedCandidate> result = generated.candidates();
         OnboardingRoot.lock(progress);
         Optional<ChoiceItem> pending = items.findByPendingAiJobIdForUpdate(job.getAiJobId());
         if (pending.isEmpty()) {
@@ -129,16 +132,5 @@ public class ChoiceGenerationJobs implements AiJobTarget<List<GeneratedCandidate
     public boolean sourceChanged(AiJob job) {
         ChoiceSnapshot snapshot = ChoiceSnapshot.parse(job.getInputSnapshot());
         return !reader.read().inputs().inputHash(snapshot.itemKey()).equals(snapshot.inputHash());
-    }
-
-    private void simulateLatency() {
-        long millis = properties.getMockDelay().toMillis();
-        if (millis <= 0) return;
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new AiJobFailure(AiJobErrorCode.WORKER_INTERRUPTED, "준비가 중단되었어요. 다시 시도해 주세요.");
-        }
     }
 }

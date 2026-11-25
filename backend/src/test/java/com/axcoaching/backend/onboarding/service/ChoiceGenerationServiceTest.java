@@ -64,6 +64,7 @@ class ChoiceGenerationServiceTest {
         when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         service = new ChoiceGenerationService(progress, items, jobs, reader, products, properties,
+                new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties)), properties),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -255,5 +256,62 @@ class ChoiceGenerationServiceTest {
         assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.INPUT_TOO_LARGE);
         verify(jobs, never()).save(any());
         verify(items, never()).flush();
+    }
+
+    private void useBazeAndMockProviders() {
+        service = new ChoiceGenerationService(progress, items, jobs, reader, products, properties,
+                new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties),
+                        new BazeChoiceProvider(mock(com.axcoaching.backend.ai.service.BazeChatClient.class), properties)),
+                        properties),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test void bazeAcceptanceFixesProviderModelAndPromptVersion() {
+        useBazeAndMockProviders();
+        properties.setProvider("baze");
+        properties.getBaze().setApiKey("key-value");
+        properties.getBaze().setModel("model-a");
+        stored(ChoiceItemKey.DIRECTION, 0L);
+
+        service.accept(command(ChoiceItemKey.DIRECTION, 0));
+        properties.getBaze().setModel("model-b");   // a later settings change
+        properties.setProvider("mock");
+
+        var captor = ArgumentCaptor.forClass(AiJob.class);
+        verify(jobs).save(captor.capture());
+        AiJob job = captor.getValue();
+        assertThat(job.getProvider()).isEqualTo("baze");
+        assertThat(job.getModelName()).isEqualTo("model-a");
+        assertThat(job.getPromptVersion()).isEqualTo(BazeChoicePrompts.PROMPT_VERSION);
+        assertThat(job.isSimulated()).isFalse();
+    }
+
+    @Test void unconfiguredBazeIsNotConfiguredAndNeverMock() {
+        useBazeAndMockProviders();
+        stored(ChoiceItemKey.DIRECTION, 0L);
+        properties.setProvider("baze");
+        properties.getBaze().setModel("model-a");
+        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code())
+                .as("no key").isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        properties.getBaze().setApiKey("key-value");
+        properties.getBaze().setModel(" ");
+        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code())
+                .as("no model").isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        verify(jobs, never()).save(any());
+    }
+
+    @Test void bazeReplayReturnsTheStoredJobWithoutANewOne() {
+        useBazeAndMockProviders();
+        AiJob existing = AiJob.accept(AiJobPurpose.ONBOARDING_DIRECTION, null, KEY,
+                ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, 0), "{}", 1,
+                BazeChoicePrompts.PROMPT_VERSION, "baze", "model-a", NOW);
+        ReflectionTestUtils.setField(existing, "aiJobId", 700L);
+        ReflectionTestUtils.setField(existing, "version", 0L);
+        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(existing));
+        properties.setProvider(null);   // even with no provider configured now
+        var response = service.accept(command(ChoiceItemKey.DIRECTION, 0));
+        assertThat(response.replayed()).isTrue();
+        assertThat(response.aiJobId()).isEqualTo("700");
+        verify(jobs, never()).save(any());
     }
 }

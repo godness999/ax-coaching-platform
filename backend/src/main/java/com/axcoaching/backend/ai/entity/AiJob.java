@@ -39,6 +39,8 @@ public class AiJob {
     public static final int MAX_ERROR_MESSAGE_LENGTH = 500;
     /** API 4.1: the in-server template provider (no external call, no billing); explicitly configured. */
     public static final String MOCK_PROVIDER = "mock";
+    /** BAZE Gateway Chat Completions (external call, billed); {@code model_name} is the gateway model ID. */
+    public static final String BAZE_PROVIDER = "baze";
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9_-]{16,64}");
     private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
 

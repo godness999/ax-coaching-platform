@@ -394,8 +394,8 @@ AI 생성·진단·검토의 요청 입력, 상태, 실패·취소 정보를 공
 | input_snapshot | JSON | N | 없음 | — | 실제 전달한 입력·출처 ID·버전·확인 상태의 고정 스냅샷 |
 | snapshot_schema_version | INT | N | 1 | — | 스냅샷 구조 버전 |
 | prompt_version | VARCHAR(50) | N | 없음 | — | 적용한 프롬프트 템플릿 버전 |
-| provider | VARCHAR(50) | N | 없음 | — | AI 제공자 식별자. 현재 단계는 서버 내부 `mock`(외부 호출 없음) |
-| model_name | VARCHAR(100) | N | 없음 | — | 실제 호출 모델명; 특정 모델명 하드코딩 금지 |
+| provider | VARCHAR(50) | N | 없음 | — | AI 제공자 식별자: 서버 내부 `mock`(외부 호출 없음) 또는 `baze`(BAZE Gateway). 접수 때 설정값으로 고정하고 실행은 이 값을 따른다(API 4.1) |
+| model_name | VARCHAR(100) | N | 없음 | — | 실제 호출 모델명(`baze`는 접수 때의 `BAZE_MODEL`, 실행 때 이 값으로 호출); 특정 모델명 하드코딩 금지 |
 | status | VARCHAR(20) | N | ‘PENDING’ | — | PENDING / RUNNING / SUCCEEDED / FAILED / CANCELLED |
 | error_code | VARCHAR(100) | Y | NULL | — | 내부에서 정제한 실패 코드 |
 | error_message | VARCHAR(500) | Y | NULL | — | 비밀키·외부 원문을 제거한 실패 설명 |
@@ -967,7 +967,7 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 | profile | creator_profile, brand_guideline(후속) | 없음 |
 | onboarding | onboarding_progress, story_answer, choice_item, choice_candidate, onboarding_checkpoint | profile, product(상품 단계 판정 읽기), ai(후보 생성), writing(결과 버전 기록) |
 | product | product, product_image, product_image_original, product_evidence(후속) | profile |
-| ai | ai_job | product(선택); 외부 호출·mock 제공자 공통부 |
+| ai | ai_job | product(선택); 외부 호출(BAZE Gateway 클라이언트)·작업 실행 공통부. 후보 프롬프트·mock 템플릿은 onboarding |
 | writing | content_document, content_revision | profile(문서 소유), product(상품 글), ai; 펀딩글은 funding_plan |
 | work | work_project | profile, product |
 | coaching | diagnosis_report, diagnosis_item, content_review, content_review_suggestion | profile, product, writing, ai |
