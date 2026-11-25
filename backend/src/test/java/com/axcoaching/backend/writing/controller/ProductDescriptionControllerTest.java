@@ -210,6 +210,17 @@ class ProductDescriptionControllerTest {
 
     // ---- common --------------------------------------------------------------------------------------
 
+    /**
+     * API 3.2: a request body over 1 MiB is 413 REQUEST_TOO_LARGE, also on this body-less route (the size limit
+     * of {@link RequestBodyLimitFilter} applies before the "no body" rule), never 500.
+     */
+    @Test void bodyOverTheLimitIs413NotAServerError() throws Exception {
+        String big = "a".repeat((int) RequestBodyLimitFilter.MAX_BODY_BYTES + 1);
+        error(mvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(big)), 413, "REQUEST_TOO_LARGE");
+        error(mvc.perform(post(path()).contentType(MediaType.APPLICATION_OCTET_STREAM).content(big)), 413, "REQUEST_TOO_LARGE");
+        verifyNoInteractions(service);
+    }
+
     @Test void malformedPathIdsAre400BeforeTheServiceAndTheBody() throws Exception {
         for (String id : new String[] {"0", "01", "-1", "abc", "1.0", "9223372036854775808", "%201"}) {
             error(mvc.perform(post("/api/work-projects/" + id + "/document")), 400, "INVALID_REQUEST");

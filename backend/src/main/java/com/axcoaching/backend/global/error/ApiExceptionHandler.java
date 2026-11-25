@@ -53,6 +53,16 @@ public class ApiExceptionHandler {
     }
 
     /**
+     * API 3.2 413 also when a controller reads the body itself: the body-less routes (D-AI-02, D-CP-01,
+     * EP-WR-12) check for any body byte, and that read fails with this exception before any message
+     * converter is involved. Without this mapping it fell through to 500.
+     */
+    @ExceptionHandler(RequestBodyTooLargeException.class)
+    public ResponseEntity<ApiError> tooLarge(RequestBodyTooLargeException exception) {
+        return response(ErrorCode.REQUEST_TOO_LARGE, List.of(), Map.of());
+    }
+
+    /**
      * 400: wrong path/query type, and an Accept header that excludes JSON (the API only produces JSON,
      * API 3.1; 406 is not in the contract table).
      */

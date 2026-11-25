@@ -17,6 +17,8 @@ import com.axcoaching.backend.writing.service.ResultRecorder;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +54,7 @@ class ProductDescriptionDocumentMysqlTest {
     @Autowired ResultRecorder recorder;
     @Autowired ContentDocumentRepository documents;
     @Autowired ContentRevisionRepository revisions;
+    @Autowired Flyway flyway;
 
     @BeforeEach @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
@@ -73,6 +76,24 @@ class ProductDescriptionDocumentMysqlTest {
                 + "AND CONSTRAINT_NAME = 'fk_content_document_work_project'"))
                 .containsEntry("REFERENCED_TABLE_NAME", "work_project")
                 .containsEntry("UPDATE_RULE", "RESTRICT").containsEntry("DELETE_RULE", "RESTRICT");
+    }
+
+    /**
+     * W1-1-6, read-only: the applied history of the isolated schema is exactly V1~V8, all successful, nothing
+     * pending, and every stored checksum matches the migration file now on the classpath (Flyway validate).
+     * Applying V1~V8 to an empty schema is not done here: the isolated profile forbids clean/drop/schema
+     * creation and tests may only reset rows.
+     */
+    @Test void appliedHistoryIsV1ToV8WithMatchingChecksums() {
+        var validation = flyway.validateWithResult();
+        assertThat(validation.validationSuccessful).as(String.valueOf(validation.invalidMigrations)).isTrue();
+        assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion())
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(flyway.info().applied()).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
+        assertThat(flyway.info().pending()).isEmpty();
+        for (MigrationInfo info : flyway.info().applied()) {
+            assertThat(info.getChecksum()).as("V" + info.getVersion()).isNotNull();
+        }
     }
 
     /** V8 keeps every V7 constraint and index of content_document and adds no CHECK (service invariants). */
