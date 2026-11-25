@@ -32,8 +32,9 @@ async function main() {
     // 앱이 보낸 요청만 기록한다(검증 하네스의 직접 호출은 제외).
     const app = []
     const recordApp = (p) => p.on('request', (r) => {
-      if (!r.url().includes('/api/') || r.headers()['x-verify-harness']) return
-      app.push({ method: r.method(), path: new URL(r.url()).pathname, body: r.postData() })
+      // 경로가 /api/로 시작하는 요청만 API 호출이다(Vite가 내려주는 /src/services/api/*.js 모듈 요청은 제외).
+      if (!new URL(r.url()).pathname.startsWith('/api/') || r.headers()['x-verify-harness']) return
+      app.push({ method: r.method(), path: new URL(r.url()).pathname, body: r.postData(), page: (() => { try { return new URL(r.frame().url()).pathname } catch { return '' } })() })
     })
     recordApp(page)
     const appCalls = (method, pattern) => app.filter((e) => e.method === method && pattern.test(e.path))
@@ -277,7 +278,8 @@ async function main() {
     assert.deepEqual(errors, [], 'no page errors')
     const writes = app.filter((e) => e.method !== 'GET').map((e) => e.method + ' ' + e.path.replace(/\d+/g, ':id'))
     assert.ok(!writes.some((w) => /products|work-projects|results|brand-documents/.test(w)), 'no out-of-scope writes: ' + [...new Set(writes)].join(','))
-    assert.ok(!app.some((e) => /\/api\/(results|products|work-projects)/.test(e.path)), 'no out-of-scope API calls')
+    const outside = app.filter((e) => /\/api\/(results|products|work-projects)/.test(e.path)).map((e) => e.method + ' ' + e.path + (e.page ? ' @' + e.page : ''))
+    assert.ok(!outside.length, 'no out-of-scope API calls: ' + [...new Set(outside)].join(','))
     console.log('PASS no page errors, no product/photo/work/result API calls from the app')
   } catch (error) {
     console.log('FAILURE ' + String(error.message).split('\n').slice(0, 8).join('\n'))

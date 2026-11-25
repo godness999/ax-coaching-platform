@@ -494,7 +494,8 @@ async function main() {
     assert.deepEqual(touches, [], 'the app never touches the browser demo storages')
     assert.deepEqual(await storageSnapshot(page), stored, 'existing browser onboarding/photo/work data unchanged')
     const paths = [...new Set(app.map((e) => e.method + ' ' + e.path.replace(/\d+/g, ':id')))]
-    assert.ok(!paths.some((p) => /work-projects|\/results|GET \/api\/products$|GET \/api\/products\/:id$/.test(p)), 'no un-connected API calls')
+    // ⑥부터 F절의 /work 진입은 제작 목록(D-WK-01)을 읽는다(live.cjs 7)과 같은 예외). 그 밖의 제작·결과물 호출과 상품 단건 조회는 없어야 한다.
+    assert.ok(!paths.some((p) => p !== 'GET /api/work-projects' && /work-projects|\/results|GET \/api\/products$|GET \/api\/products\/:id$/.test(p)), 'no un-connected API calls: ' + paths.join(', '))
     console.log('PASS H) no page errors; browser demo storages unchanged; no un-connected API calls')
   } catch (error) {
     console.log('FAILURE ' + String(error.stack || error.message).split('\n').slice(0, 30).join('\n'))

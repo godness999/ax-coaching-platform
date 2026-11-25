@@ -61,7 +61,12 @@ async function main() {
     await page.locator('input[name="workField"]').fill('칠보 공예')
     await page.getByRole('button', { name: '작품 이야기로' }).click()
     await page.waitForURL(/step=1/)
-    for (let step = 1; step <= 6; step++) await page.getByRole('button', { name: '이건 나중에 적을게요' }).click()
+    // React Router는 URL을 먼저 바꾸고 새 화면을 transition으로 그린다. 앞 화면 버튼을 두 번 누르지 않도록 새 단계가 그려진 뒤 다음을 누른다.
+    for (let step = 1; step <= 6; step++) {
+      const title = await page.locator('main h1').first().innerText()
+      await page.getByRole('button', { name: '이건 나중에 적을게요' }).click()
+      if (step < 6) await page.getByRole('heading', { level: 1, name: title, exact: true }).waitFor({ state: 'detached' })
+    }
     await page.waitForURL(BASE + '/questions/checkpoint/about')
     await page.getByRole('button', { name: '처음 이야기로' }).click()
     await page.waitForURL(/\/questions\/start/)

@@ -164,7 +164,11 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
       return true
     }
     if (latest.version === expected) {
-      set({ phase: 'failed', message: (error.kind === 'http' ? `저장하지 못했어요 (HTTP ${error.status}). ` : '저장하지 못했어요. ') + '입력은 그대로 두었어요.' })
+      // 시간 제한으로 기다리기를 멈춘 요청은 서버가 늦게 반영할 수 있으므로 실패로 단정하지 않는다.
+      // 다시 저장하면 같은 version으로 보내므로, 그 사이 늦게 반영됐다면 409로 드러나 최신 저장본과 비교된다(중복 반영 없음).
+      set({ phase: 'failed', message: error.timedOut
+        ? '서버 응답이 오지 않아 저장됐는지 아직 확인하지 못했어요. 지금 서버 저장본에는 반영되지 않았고, 입력은 그대로 두었어요.'
+        : (error.kind === 'http' ? `저장하지 못했어요 (HTTP ${error.status}). ` : '저장하지 못했어요. ') + '입력은 그대로 두었어요.' })
       return false
     }
     adopt(dto)
