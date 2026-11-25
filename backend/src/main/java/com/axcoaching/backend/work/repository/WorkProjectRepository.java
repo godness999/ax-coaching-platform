@@ -57,6 +57,23 @@ public interface WorkProjectRepository extends Repository<WorkProject, Long> {
     Optional<WorkProject> findByIdAndCreatorProfileIdForUpdate(
             @Param("workProjectId") Long workProjectId, @Param("creatorProfileId") Long creatorProfileId);
 
+    /**
+     * W1 EP-WR-12 first step (API B13.4, B13.8): locks only the owned work row with a shared lock (MySQL
+     * {@code FOR SHARE}) before the document is looked up or created. Other shared holders and plain reads
+     * proceed; {@code FOR UPDATE} (D-WK-04) and updates of the row wait for this transaction, so the
+     * stored work fields cannot change while the document conditions are checked. The shared lock does
+     * <b>not</b> serialize two requests of the same work draft (both may hold it); the document's UNIQUE
+     * {@code work_project_id} does. The product is not joined (the service reads it afterwards with
+     * {@code ProductRepository#findByIdAndCreatorProfileIdForShare}, lock order work_project → product).
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            select w from WorkProject w
+            where w.workProjectId = :workProjectId and w.creatorProfile.creatorProfileId = :creatorProfileId
+            """)
+    Optional<WorkProject> findByIdAndCreatorProfileIdForShare(
+            @Param("workProjectId") Long workProjectId, @Param("creatorProfileId") Long creatorProfileId);
+
     /** D-WK-02 insert in the caller's creation transaction; a duplicate key fails on the UNIQUE constraint. */
     <S extends WorkProject> S saveAndFlush(S draft);
 

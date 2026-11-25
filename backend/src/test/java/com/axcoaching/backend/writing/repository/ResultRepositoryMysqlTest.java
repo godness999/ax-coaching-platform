@@ -100,9 +100,10 @@ class ResultRepositoryMysqlTest {
     }
 
     @Test void migrationV7IsAppliedAndValidated() {
-        // The context started with ddl-auto=validate, so the V7 entities match the applied tables.
-        assertThat(jdbc.queryForObject("SELECT version FROM flyway_schema_history WHERE success = 1 "
-                + "ORDER BY installed_rank DESC LIMIT 1", String.class)).isEqualTo("7");
+        // The context started with ddl-auto=validate, so the V7 entities match the applied tables. Later
+        // migrations (V8: content_document.work_project_id) build on V7, so V7 is checked, not "the latest".
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1 "
+                + "AND version = '7'", Integer.class)).isOne();
     }
 
     /** ERD-32/39: same body → no new version; A → B → A → v1/v2/v3; earlier rows unchanged. */

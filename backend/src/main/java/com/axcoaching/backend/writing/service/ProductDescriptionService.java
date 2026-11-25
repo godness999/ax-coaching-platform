@@ -1,0 +1,247 @@
+package com.axcoaching.backend.writing.service;
+
+import com.axcoaching.backend.global.error.ApiError;
+import com.axcoaching.backend.global.error.ApiException;
+import com.axcoaching.backend.global.error.ErrorCode;
+import com.axcoaching.backend.global.json.DecimalStrings;
+import com.axcoaching.backend.product.entity.Product;
+import com.axcoaching.backend.product.repository.ProductRepository;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.work.entity.WorkProject;
+import com.axcoaching.backend.work.repository.WorkProjectRepository;
+import com.axcoaching.backend.work.service.WorkStepRules;
+import com.axcoaching.backend.writing.dto.ContentDocumentResponse;
+import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
+import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
+import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
+import com.axcoaching.backend.writing.entity.ContentDocument;
+import com.axcoaching.backend.writing.entity.ContentRevision;
+import com.axcoaching.backend.writing.entity.RevisionSourceType;
+import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
+import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
+import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * W1-1 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the empty
+ * document once), EP-WR-13 reads it by work draft, EP-WR-03 by document ID. Versions, edits, confirmation
+ * and AI generation are later units (W1-2, W1-3); nothing here writes {@code content_revision}, the work
+ * draft, the product, {@code ai_job} or onboarding rows, and the onboarding root is never locked.
+ *
+ * <p>Transactions are explicit {@link TransactionTemplate}s with {@code REQUIRES_NEW}, like
+ * {@code WorkProjectService}: each attempt is its own transaction with its own persistence context and
+ * (REPEATABLE READ) snapshot, there is no self-invocation of proxied {@code @Transactional} methods, and a
+ * caller's transaction is never joined, so a rolled-back attempt can be followed by a fresh one. Responses
+ * are mapped inside the transaction (IDs, final version and pointer versions from the same snapshot) but
+ * only returned after {@code execute} committed; a failed commit throws instead of returning.
+ */
+@Service
+public class ProductDescriptionService {
+    /** V8 {@code (work_project_id)} UNIQUE: one product description per work draft. */
+    static final String WORK_DOCUMENT_UNIQUE = "uq_content_document_work_project";
+    /** MySQL {@code ER_DUP_ENTRY}: a UNIQUE/PRIMARY KEY duplicate (FK errors are 1451/1452). */
+    static final int MYSQL_DUPLICATE_ENTRY = 1062;
+    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
+
+    private final ContentDocumentRepository documents;
+    private final ContentRevisionRepository revisions;
+    private final WorkProjectRepository works;
+    private final ProductRepository products;
+    private final Clock clock;
+    private final TransactionTemplate write;
+    private final TransactionTemplate read;
+
+    public ProductDescriptionService(ContentDocumentRepository documents, ContentRevisionRepository revisions,
+            WorkProjectRepository works, ProductRepository products, Clock clock,
+            PlatformTransactionManager transactionManager) {
+        this.documents = documents;
+        this.revisions = revisions;
+        this.works = works;
+        this.products = products;
+        this.clock = clock;
+        write = new TransactionTemplate(transactionManager);
+        write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        read = new TransactionTemplate(transactionManager);
+        read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        read.setReadOnly(true);
+    }
+
+    /**
+     * EP-WR-12 result: {@code created} true means this call inserted the document (201 + Location), false
+     * that the work draft already had it (200). Not an idempotent replay: {@code meta.replayed} stays false.
+     */
+    public record PreparedDocument(DocumentDetailResponse document, boolean created) {}
+
+    /**
+     * EP-WR-12 (API B13.4). One transaction: work draft {@code FOR SHARE} (404) → its document (plain read)
+     * → existing: same product (409 WORK_PRODUCT_CHANGED) → 200; missing: the stored draft is checked without
+     * merging (work type 422 VALIDATION_FAILED → product {@code FOR SHARE}, 422 PRODUCT_NOT_READY → step and
+     * required values, 422 WORK_STEP_INCOMPLETE) → INSERT (pointers NULL, version 0) → 201. Lock order
+     * work_project → product → content_document (B13.8), the same prefix as D-WK-04.
+     *
+     * <p>Concurrent preparations of one work draft both hold the shared work lock, so it does not serialize
+     * them; the document's UNIQUE {@code work_project_id} does. The later INSERT waits on the first one's
+     * uncommitted key and, once that commits, fails with exactly {@link #WORK_DOCUMENT_UNIQUE} (MySQL 1062).
+     * Only that failure is handled: the losing transaction has already rolled back (its persistence context is
+     * closed), and the committed document is read in one new transaction with a new snapshot, which also
+     * re-checks the product like any existing document (200, or 409). Every other error, including other
+     * constraint violations, lock wait timeouts (503 via the global handler) and a missing document after the
+     * violation, is rethrown, never reported as success. There is no further retry.
+     */
+    public PreparedDocument prepare(long workProjectId) {
+        try {
+            return write.execute(status -> attempt(workProjectId, null));
+        } catch (RuntimeException exception) {
+            if (!isWorkDocumentDuplicate(exception)) {
+                throw exception;
+            }
+            return write.execute(status -> attempt(workProjectId, exception));
+        }
+    }
+
+    /**
+     * EP-WR-13 (API B13.4): the work draft's document, read-only without locks; a missing work draft is 404,
+     * a work draft without a document answers {@code document: null} (nothing is created). Allowed when the
+     * work's product changed since; {@code productMatchesWork} then reports false.
+     */
+    public WorkDocumentResponse workDocument(long workProjectId) {
+        return read.execute(status -> {
+            WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, PROFILE)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            DocumentDetailResponse detail = documents.findProductDescriptionByWorkProjectId(PROFILE, workProjectId)
+                    .map(document -> detail(document, work.getProductId()))
+                    .orElse(null);
+            return new WorkDocumentResponse(DecimalStrings.id(workProjectId), detail);
+        });
+    }
+
+    /**
+     * EP-WR-03 (API B13.4): a W1 document by ID, read-only without locks. Onboarding result documents,
+     * documents of no work draft and unknown IDs are all 404. The work draft is read in the same snapshot for
+     * {@code productMatchesWork}.
+     */
+    public DocumentDetailResponse document(long documentId) {
+        return read.execute(status -> {
+            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(
+                    document.getWorkProjectId(), PROFILE)
+                    .orElseThrow(() -> new IllegalStateException("work draft of document " + documentId + " is missing"));
+            return detail(document, work.getProductId());
+        });
+    }
+
+    /**
+     * One EP-WR-12 transaction. {@code lostInsert} is set for the single re-read after a lost INSERT race: the
+     * document must exist then, and nothing is created.
+     */
+    private PreparedDocument attempt(long workProjectId, RuntimeException lostInsert) {
+        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, PROFILE)
+                .orElseThrow(ProductDescriptionService::notFound);
+        Optional<ContentDocument> existing = documents.findProductDescriptionByWorkProjectId(PROFILE, workProjectId);
+        if (existing.isPresent()) {
+            ContentDocument document = existing.get();
+            requireSameProduct(document, work);
+            return new PreparedDocument(detail(document, work.getProductId()), false);
+        }
+        if (lostInsert != null) {
+            throw new IllegalStateException("work draft " + workProjectId
+                    + " lost the document INSERT race but has no committed document", lostInsert);
+        }
+        if (work.getWorkType() != WorkProject.WorkType.DETAIL_PAGE) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, List.of(new ApiError.FieldError("workType",
+                    ErrorCode.VALIDATION_FAILED.name(), "상세페이지 작업에서만 상품 소개글을 쓸 수 있어요.")), Map.of());
+        }
+        Long productId = work.getProductId();
+        Product product = productId == null ? null
+                : products.findByIdAndCreatorProfileIdForShare(productId, PROFILE).orElse(null);
+        WorkStepRules.requireReadyForProductDescription(work.draft(), product);
+        ContentDocument created = documents.saveAndFlush(
+                ContentDocument.forProductDescription(work, product, clock.instant()));
+        return new PreparedDocument(detail(created, productId), true);
+    }
+
+    /**
+     * WU-02 default (API B13.3): writes and EP-WR-12's existing-document answer need the work's current product
+     * to be the document's product; a work draft without a product never matches.
+     */
+    private static void requireSameProduct(ContentDocument document, WorkProject work) {
+        Long workProductId = work.getProductId();
+        if (document.getProductId().equals(workProductId)) {
+            return;
+        }
+        Map<String, String> details = new LinkedHashMap<>();
+        details.put("documentProductId", DecimalStrings.id(document.getProductId()));
+        details.put("workProductId", workProductId == null ? null : DecimalStrings.id(workProductId));
+        throw new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(), details);
+    }
+
+    /**
+     * {@code DocumentDetail} from the document's own pointers (never "the highest revision number"). Each
+     * pointer target is read with the document in the predicate; a pointer whose version cannot be read is a
+     * data inconsistency and fails (500) instead of answering an empty or partial document. Equal pointers
+     * read the version once and return it twice.
+     */
+    private DocumentDetailResponse detail(ContentDocument document, Long workProductId) {
+        ContentDocumentResponse mapped = ContentDocumentResponse.from(document, workProductId);
+        Long currentId = document.getCurrentRevisionId();
+        Long confirmedId = document.getConfirmedRevisionId();
+        ContentRevisionResponse current = revision(document, currentId);
+        ContentRevisionResponse confirmed = Objects.equals(currentId, confirmedId) ? current
+                : revision(document, confirmedId);
+        return new DocumentDetailResponse(mapped, current, confirmed);
+    }
+
+    private ContentRevisionResponse revision(ContentDocument document, Long revisionId) {
+        if (revisionId == null) {
+            return null;
+        }
+        ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
+                .orElseThrow(() -> new IllegalStateException("version " + revisionId + " of document "
+                        + document.getContentDocumentId() + " is missing"));
+        return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
+    }
+
+    /**
+     * {@code ContentRevision.sourceChanged} (API B8.1, B13.6): null for the author's edits. For an AI draft it
+     * compares the job's snapshot {@code inputHash} with the current input, which needs the W1-3 snapshot;
+     * W1-1 creates no versions at all, so an AI draft here is unexpected and fails instead of guessing false.
+     * W1-3 replaces this branch with the hash comparison.
+     */
+    private static Boolean sourceChanged(ContentRevision revision) {
+        if (revision.getSourceType() != RevisionSourceType.AI_GENERATED) {
+            return null;
+        }
+        throw new IllegalStateException("sourceChanged of AI draft " + revision.getContentRevisionId()
+                + " needs the W1-3 input snapshot comparison");
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    /**
+     * Exactly the V8 work-draft UNIQUE as a MySQL duplicate entry (1062). Hibernate reports the key as
+     * {@code content_document.uq_content_document_work_project} or the bare name. FK violations (1451/1452),
+     * other UNIQUE keys and violations without a constraint name are not this.
+     */
+    static boolean isWorkDocumentDuplicate(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                String name = violation.getConstraintName();
+                return violation.getErrorCode() == MYSQL_DUPLICATE_ENTRY && name != null
+                        && (name.equals(WORK_DOCUMENT_UNIQUE) || name.endsWith("." + WORK_DOCUMENT_UNIQUE));
+            }
+        }
+        return false;
+    }
+}

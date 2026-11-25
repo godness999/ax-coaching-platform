@@ -13,7 +13,8 @@ import org.springframework.test.context.ContextConfiguration;
 import static org.assertj.core.api.Assertions.*;
 
 /**
- * {@link IsolatedRows#deleteAll} against populated rows of every current table (Flyway V1~V5) in the
+ * {@link IsolatedRows#deleteAll} against populated rows of the current tables (Flyway V1~V6, plus a V8
+ * work draft product description in content_document) in the
  * isolated {@code ax_coaching_isolated_test} schema only. Database rows only: no image files are written,
  * so the storage root is not involved. FK checks stay on; the RESTRICT FKs decide the delete order.
  */
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 class IsolatedRowsMysqlTest {
     private static final String STAMP = "2026-11-23 04:00:00.000000";
     private static final String[] TABLES = {
-            "work_project", "product_image_original", "product_image", "ai_job", "product",
+            "content_document", "work_project", "product_image_original", "product_image", "ai_job", "product",
             "choice_candidate", "choice_item", "story_answer", "onboarding_progress", "creator_profile"};
 
     @Autowired JdbcTemplate jdbc;
@@ -55,6 +56,13 @@ class IsolatedRowsMysqlTest {
         jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, creation_idempotency_key, "
                 + "creation_request_hash, created_at, updated_at) VALUES (1, 'PRINT', 'rows-work-key-000002', "
                 + "REPEAT('d', 64), ?, ?)", STAMP, STAMP);
+        long workId = id("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = 'rows-work-key-000001'");
+        // V8: a work draft's product description references both the work draft and the product.
+        jdbc.update("INSERT INTO content_document (creator_profile_id, product_id, work_project_id, document_type, "
+                + "created_at, updated_at) VALUES (1, ?, ?, 'PRODUCT_DESCRIPTION', ?, ?)", productId, workId, STAMP, STAMP);
+        assertThat(count("content_document WHERE work_project_id = " + workId)).as("work draft document").isOne();
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM work_project"))
+                .as("the document's RESTRICT FK protects the work draft").isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(count("work_project WHERE product_id = " + productId)).as("work draft with a product").isOne();
         assertThat(count("work_project WHERE product_id IS NULL")).as("work draft without a product").isOne();

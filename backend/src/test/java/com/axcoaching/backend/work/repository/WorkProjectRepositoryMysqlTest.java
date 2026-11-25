@@ -189,6 +189,43 @@ class WorkProjectRepositoryMysqlTest {
                 assertThat(products.findByIdAndCreatorProfileIdForShare(product, 2L)).as("owner scope").isEmpty());
     }
 
+    /**
+     * W1 EP-WR-12 (API B13.8): the work share lock lets other shared holders and plain reads through, makes
+     * writers (D-WK-04 {@code FOR UPDATE}, plain UPDATE) wait until commit, and is released then. A work
+     * writer in turn holds the shared lock request back.
+     */
+    @Test void workShareLockAllowsReadersButBlocksWritersUntilCommit() throws Exception {
+        long id = create(null, "work-repo-wshare-001", T);
+        long other = create(null, "work-repo-wshare-002", T);
+        Runnable share = () -> works.findByIdAndCreatorProfileIdForShare(id, PROFILE).orElseThrow();
+
+        LockAssertions.assertDoesNotBlock(tx, jdbc, share, share);
+        LockAssertions.assertDoesNotBlock(tx, jdbc, share,
+                () -> works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(id, PROFILE).orElseThrow());
+        LockAssertions.assertBlocks(tx, jdbc, share,
+                () -> works.findByIdAndCreatorProfileIdForUpdate(id, PROFILE).orElseThrow());
+        LockAssertions.assertBlocks(tx, jdbc, share,
+                () -> jdbc.update("UPDATE work_project SET updated_at = updated_at WHERE work_project_id = ?", id));
+        LockAssertions.assertBlocks(tx, jdbc,
+                () -> works.findByIdAndCreatorProfileIdForUpdate(id, PROFILE).orElseThrow(), share);
+        LockAssertions.assertDoesNotBlock(tx, jdbc, share,
+                () -> works.findByIdAndCreatorProfileIdForUpdate(other, PROFILE).orElseThrow());
+    }
+
+    @Test void workShareLockIsOwnerScopedAndLocksNeitherTheProductNorTheDocument() throws Exception {
+        long product = product("work-repo-product-0006");
+        long id = create(product, "work-repo-wshare-003", T);
+        tx.executeWithoutResult(status -> {
+            assertThat(works.findByIdAndCreatorProfileIdForShare(id + 1000, PROFILE)).as("missing").isEmpty();
+            assertThat(works.findByIdAndCreatorProfileIdForShare(id, 2L)).as("foreign owner").isEmpty();
+        });
+        Runnable share = () -> works.findByIdAndCreatorProfileIdForShare(id, PROFILE).orElseThrow();
+        LockAssertions.assertDoesNotBlock(tx, jdbc, share,
+                () -> products.findByIdAndCreatorProfileIdForUpdate(product, PROFILE).orElseThrow());
+        tx.executeWithoutResult(status -> assertThat(works.findByIdAndCreatorProfileIdForShare(id, PROFILE)
+                .orElseThrow().getWorkProjectId()).isEqualTo(id));
+    }
+
     private static void assertFetched(WorkProject work, boolean archived) {
         assertThat(Hibernate.isInitialized(work.getProduct())).as("fetched with the work row").isTrue();
         assertThat(work.getProduct().getArchivedAt() != null).isEqualTo(archived);
