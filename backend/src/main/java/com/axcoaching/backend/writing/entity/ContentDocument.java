@@ -2,6 +2,7 @@ package com.axcoaching.backend.writing.entity;
 
 import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.work.entity.WorkProject;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,9 +25,17 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * ERD 4.9, Flyway V7: a text document and its current/confirmed version pointers. This unit uses only
- * <b>onboarding result documents</b> ({@code result_source} not null, no product, no funding plan), one per
- * {@code (creator_profile_id, result_source)}; product texts (later) keep {@code result_source} NULL.
+ * ERD 4.9, Flyway V7 + V8: a text document and its current/confirmed version pointers. Two kinds exist,
+ * each with its own factory and never converted into the other:
+ * <ul>
+ *   <li><b>onboarding result documents</b> ({@link #forResult}): {@code result_source} not null, no product,
+ *   no funding plan, no work draft, one per {@code (creator_profile_id, result_source)};</li>
+ *   <li><b>work draft product descriptions</b> (W1, API B13.3, {@link #forProductDescription}):
+ *   {@code PRODUCT_DESCRIPTION}, {@code result_source} NULL, the work draft's product, one per work draft
+ *   ({@code work_project_id} UNIQUE, V8). Created empty; versions come later (W1-2).</li>
+ * </ul>
+ * The rules that involve FK columns (type ⇔ product / work draft / source) are service invariants, not DB
+ * CHECKs (ERD 2.2, 4.9); the factories are the entity-level guard.
  *
  * <p>Pointers are plain revision IDs (ERD 6.2 allows ID mapping so {@code content_document_id} is not
  * written twice); the physical composite FKs {@code (content_document_id, current_revision_id)} /
@@ -42,7 +51,8 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "content_document", uniqueConstraints = {
-        @UniqueConstraint(name = "uq_content_document_profile_source", columnNames = {"creator_profile_id", "result_source"})
+        @UniqueConstraint(name = "uq_content_document_profile_source", columnNames = {"creator_profile_id", "result_source"}),
+        @UniqueConstraint(name = "uq_content_document_work_project", columnNames = "work_project_id")
 })
 public class ContentDocument {
     @Id
@@ -71,6 +81,12 @@ public class ContentDocument {
 
     @Column(name = "funding_plan_id", updatable = false)
     private Long fundingPlanId;
+
+    /** V8: the work draft a product description belongs to; NULL for result documents. Never changed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "work_project_id", updatable = false,
+            foreignKey = @ForeignKey(name = "fk_content_document_work_project"))
+    private WorkProject workProject;
 
     @Column(name = "current_revision_id")
     private Long currentRevisionId;
@@ -116,6 +132,46 @@ public class ContentDocument {
     }
 
     /**
+     * W1 (API B13.3, EP-WR-12): the empty product description of a work draft. {@code PRODUCT_DESCRIPTION}
+     * with no result source, no funding plan and no pointers (EMPTY); the owning profile is the work
+     * draft's, the product is fixed to the work draft's product and neither link changes later.
+     *
+     * <p>Entity-level guards only: both rows must already exist (IDs assigned), {@code product} must be the
+     * product the work draft points to, and both must belong to the same creator profile. Whether the
+     * product is ready (not archived, material, positive price), the work draft's type and step, and the
+     * "one document per work draft" lookup are service rules (EP-WR-12); the UNIQUE index is the last
+     * defence against a second document.
+     *
+     * @throws IllegalStateException    when the work draft or product has no ID yet
+     * @throws IllegalArgumentException when the product is not the work draft's product or the profiles differ
+     */
+    public static ContentDocument forProductDescription(WorkProject workProject, Product product, Instant createdAt) {
+        Objects.requireNonNull(workProject, "workProject");
+        Objects.requireNonNull(product, "product");
+        if (workProject.getWorkProjectId() == null) throw new IllegalStateException("work draft must be persisted first");
+        Long productId = product.getProductId();
+        if (productId == null) throw new IllegalStateException("product must be persisted first");
+        if (!productId.equals(workProject.getProductId())) {
+            throw new IllegalArgumentException("product " + productId + " is not the work draft's product");
+        }
+        CreatorProfile profile = Objects.requireNonNull(workProject.getCreatorProfile(), "work draft profile");
+        CreatorProfile productProfile = product.getCreatorProfile();
+        Long profileId = profile.getCreatorProfileId();
+        if (profileId == null || productProfile == null || !profileId.equals(productProfile.getCreatorProfileId())) {
+            throw new IllegalArgumentException("work draft and product belong to different creator profiles");
+        }
+        ContentDocument document = new ContentDocument();
+        document.creatorProfile = profile;
+        document.product = product;
+        document.workProject = workProject;
+        document.documentType = DocumentType.PRODUCT_DESCRIPTION;
+        Instant at = stamp(createdAt);
+        document.createdAt = at;
+        document.updatedAt = at;
+        return document;
+    }
+
+    /**
      * Records a new confirmed version (ERD 8.9): moves the current and confirmed pointers together to
      * {@code revision}, which must be a persisted (ID assigned) COMPOSED version of this document. Earlier
      * versions are not touched. Reusing an existing version for an equal body is the caller's decision and
@@ -143,6 +199,11 @@ public class ContentDocument {
         return resultSource != null;
     }
 
+    /** A work draft's product description (W1, API B13.3): linked to a work draft, never a result document. */
+    public boolean isWorkProductDescription() {
+        return workProject != null;
+    }
+
     /** Same instance, or (for a loaded LAZY proxy) the same assigned document ID. */
     private boolean belongsHere(ContentRevision revision) {
         ContentDocument owner = revision.getContentDocument();
@@ -160,6 +221,12 @@ public class ContentDocument {
     public DocumentType getDocumentType() { return documentType; }
     public ResultSource getResultSource() { return resultSource; }
     public Long getFundingPlanId() { return fundingPlanId; }
+    /** Lazy work draft reference (null for result documents). */
+    public WorkProject getWorkProject() { return workProject; }
+    /** Work draft ID without loading the work draft (identifier getter on the lazy proxy). */
+    public Long getWorkProjectId() { return workProject == null ? null : workProject.getWorkProjectId(); }
+    /** Product ID without loading the product (identifier getter on the lazy proxy). */
+    public Long getProductId() { return product == null ? null : product.getProductId(); }
     public Long getCurrentRevisionId() { return currentRevisionId; }
     public Long getConfirmedRevisionId() { return confirmedRevisionId; }
     public Instant getArchivedAt() { return archivedAt; }

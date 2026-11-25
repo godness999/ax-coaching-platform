@@ -1,6 +1,6 @@
 # AX Coaching Platform — ERD
 
-개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **1차 연결 구현 완료**(A부 29개 API, 2026-11-26 `origin/develop` `1427a5a` 확인). B부 Writing 1차(W1, 상품 소개글)를 위한 `content_document.work_project_id`(4.9절, V8)는 **계약만 정했고 마이그레이션은 아직 없다**(API.md B13장). DEPTH 1차 테이블은 Flyway V1~V7로 만들었다: 4.1 `creator_profile`(V1), 4.22·4.23 문답 루트·답(V2), 4.3 `product`(V3), 4.6 `ai_job`·4.24·4.25 후보(V4), 4.4·4.28 사진(V5), 4.27 `work_project`(V6), 4.9·4.10 결과 문서·버전과 4.26 단계 정리(V7). 로컬 격리 MySQL 8.0.44에서 Flyway·validate를 검증했고 개발 DB 적용 여부는 각 절의 구현 상태를 따른다. 후속 테이블은 마이그레이션이 없다. 구현 API 현황은 API.md 머리말이다. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
+개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **1차 연결 구현 완료**(A부 29개 API, 2026-11-26 `origin/develop` `1427a5a` 확인). B부 Writing 1차(W1, 상품 소개글)를 위한 `content_document.work_project_id`(4.9절)는 `feat/api-writing-document`에서 Flyway V8과 Entity로 만들었다(develop 병합 전, Repository·Service·API는 아직 없음, API.md B13장). DEPTH 1차 테이블은 Flyway V1~V7로 만들었다: 4.1 `creator_profile`(V1), 4.22·4.23 문답 루트·답(V2), 4.3 `product`(V3), 4.6 `ai_job`·4.24·4.25 후보(V4), 4.4·4.28 사진(V5), 4.27 `work_project`(V6), 4.9·4.10 결과 문서·버전과 4.26 단계 정리(V7). 로컬 격리 MySQL 8.0.44에서 Flyway·validate를 검증했고 개발 DB 적용 여부는 각 절의 구현 상태를 따른다. 후속 테이블은 마이그레이션이 없다. 구현 API 현황은 API.md 머리말이다. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
 
 ## 1. 사용 전제와 설계 범위
 
@@ -96,7 +96,7 @@
 
 | 저장 대상 | 기존 테이블 | 결정 필요 |
 | --- | --- | --- |
-| 제작 4~7단계(본문·확인·활용) | `content_document`, `content_revision`, `ai_job` | **W1에서 결정**(API B13장): 상품 소개글은 `content_document.work_project_id`(4.9절, V8 예정)로 작업당 1문서, 스냅샷은 API B13.5절. 상세페이지 외 유형·결과물 화면 표시는 미결정(API B13.11절) |
+| 제작 4~7단계(본문·확인·활용) | `content_document`, `content_revision`, `ai_job` | **W1에서 결정**(API B13장): 상품 소개글은 `content_document.work_project_id`(4.9절, V8)로 작업당 1문서, 스냅샷은 API B13.5절. 상세페이지 외 유형·결과물 화면 표시는 미결정(API B13.11절) |
 | 공고·제안 서류 | `funding_plan` 등은 펀딩 준비용 | 외부 공고·지원 자격·신청 상태는 별도 의미 |
 | 발행·승인·문자·캘린더 | `marketing_plan`, `marketing_topic`, `sns_post` | 수신 동의·예약·승인 버전·실행 이력 |
 | 판매·고객 반응·채널·도움 | `customer_reaction`, `customer_feedback` | 주문·채널 수집·문의 원천과 보관 기간 |
@@ -159,7 +159,7 @@ erDiagram
     work_project |o--o| content_document : product_description_W1
 ```
 
-`work_project`↔`content_document`는 W1 계약(4.9절 `work_project_id`, V8 예정)이며 아직 스키마에 없다. 그림에 없는 선택 관계: `choice_item.selected_candidate_id`(같은 항목의 후보만, 6.4절 복합 FK), `choice_item.pending_ai_job_id`(진행 중 생성 작업 0..1), `onboarding_checkpoint.accepted_revision_id`(확인한 정리 문서 버전 0..1). 문답 결과 문서(`result_source IS NOT NULL`)는 프로필·출처마다 하나다.
+`work_project`↔`content_document`는 W1(4.9절 `work_project_id`, V8)이다. 그림에 없는 선택 관계: `choice_item.selected_candidate_id`(같은 항목의 후보만, 6.4절 복합 FK), `choice_item.pending_ai_job_id`(진행 중 생성 작업 0..1), `onboarding_checkpoint.accepted_revision_id`(확인한 정리 문서 버전 0..1). 문답 결과 문서(`result_source IS NOT NULL`)는 프로필·출처마다 하나다.
 
 ### 3.1 공방·상품
 
@@ -475,14 +475,14 @@ FD-01. 준비안별 리워드 구성과 가격.
 | document_type | VARCHAR(30) | N | 없음 | — | **목록 분류**(문서를 식별하지 않음). 7장 코드: PRODUCT_DESCRIPTION, FUNDING_STORY(상품 글), BRAND_DOCUMENT, DESIGN_ASSET, STAGE_SUMMARY(문답 결과) |
 | result_source | VARCHAR(40) | Y | NULL | UQ(복합) | **문답 결과 출처**(문서 식별, ASCII bin). 7장 코드 8종. 상품 글은 NULL |
 | funding_plan_id | BIGINT | Y | NULL | FK funding_plan.funding_plan_id | 후속: 펀딩글만 연결하는 준비안. FK는 funding_plan 생성 단계에서 추가 |
-| work_project_id | BIGINT | Y | NULL | FK work_project.work_project_id; UQ | **W1(V8 예정, 아직 없음)**: 상품 소개글이 속한 제작 작업. 작업당 1문서. 문답 결과 문서와 작업 없는 글은 NULL |
+| work_project_id | BIGINT | Y | NULL | FK work_project.work_project_id; UQ | **W1(V8)**: 상품 소개글이 속한 제작 작업. 작업당 1문서. 문답 결과 문서와 작업 없는 글은 NULL |
 | current_revision_id | BIGINT | Y | NULL | FK content_revision.content_revision_id | 현재 편집 기준 버전; 복합 FK 적용 |
 | confirmed_revision_id | BIGINT | Y | NULL | FK content_revision.content_revision_id | 사용자가 마지막으로 확정한 버전; 복합 FK 적용 |
 | archived_at | DATETIME(6) | Y | NULL | — | 숨김 처리 시각. 문답 결과 문서는 숨기지 않음 |
 | version | BIGINT | N | 0 | — | 문서 수정·확정 시 낙관적 잠금 |
 | created_at | DATETIME(6) | N | 없음 | — | UTC 생성 시각 |
 | updated_at | DATETIME(6) | N | 없음 | — | UTC 수정 시각 |
-- UNIQUE: `(creator_profile_id, result_source)`(상품 글의 NULL은 여러 개 허용). 문답 결과 문서를 공방·출처마다 하나로 제한한다. W1(V8 예정): `(work_project_id)`(NULL 여러 개 허용, FK 인덱스 겸용).
+- UNIQUE: `(creator_profile_id, result_source)`(상품 글의 NULL은 여러 개 허용). 문답 결과 문서를 공방·출처마다 하나로 제한한다. W1(V8): `(work_project_id)`(NULL 여러 개 허용, FK 인덱스 겸용).
 - 조회 인덱스: `(product_id, document_type, archived_at, updated_at, content_document_id)`. 문답 결과 조회는 위 UNIQUE 인덱스를 쓴다.
 - 행 내부 CHECK: `document_type IN (...)`; `result_source IS NULL OR result_source IN (...)`(7장); 출처와 분류의 고정 대응 `(result_source IS NULL AND document_type IN ('PRODUCT_DESCRIPTION','FUNDING_STORY')) OR (result_source IS NOT NULL AND result_source IN ('BRAND_FIRST_DOCUMENT','BRAND_DOCUMENT') AND document_type = 'BRAND_DOCUMENT') OR (result_source IS NOT NULL AND result_source = 'DESIGN_SYSTEM' AND document_type = 'DESIGN_ASSET') OR (result_source IS NOT NULL AND result_source IN ('CHECKPOINT_ABOUT','CHECKPOINT_START','CHECKPOINT_BRAND','CHECKPOINT_PRODUCTS','CHECKPOINT_DESIGN') AND document_type = 'STAGE_SUMMARY')`. 두 컬럼 모두 FK가 아니다. 출처 조건마다 `result_source IS NOT NULL`을 둔다: MySQL은 결과가 NULL인 CHECK를 통과시키므로 이 조건이 없으면 출처 NULL·분류 BRAND_DOCUMENT 같은 행이 들어간다(V7 `ck_content_document_source_type`).
 - 서비스 불변조건(DB CHECK 아님): `(document_type = 'PRODUCT_DESCRIPTION' AND product_id IS NOT NULL AND funding_plan_id IS NULL) OR (document_type = 'FUNDING_STORY' AND product_id IS NOT NULL AND funding_plan_id IS NOT NULL) OR (result_source IS NOT NULL AND product_id IS NULL AND funding_plan_id IS NULL)`; 상품 글의 `creator_profile_id`는 상품의 값과 같다. W1: `work_project_id IS NOT NULL` ⇒ `document_type = 'PRODUCT_DESCRIPTION' AND result_source IS NULL AND product_id IS NOT NULL AND funding_plan_id IS NULL`이고 `product_id`는 만들 때의 작업 상품이다; `result_source IS NOT NULL` ⇒ `work_project_id IS NULL`. FK 컬럼을 포함하는 조건이라 이전 판처럼 서비스에서 검사한다.
@@ -490,6 +490,8 @@ FD-01. 준비안별 리워드 구성과 가격.
 문서 식별은 `(creator_profile_id, result_source)`이고 `document_type`은 목록 필터용 분류다. 첫 브랜드 문서와 브랜드 문서는 같은 분류(BRAND_DOCUMENT)지만 다른 문서이며, 다섯 단계 정리도 각각 다른 문서다. 문답 결과 문서는 출처의 첫 기록 때 문서 INSERT(포인터 NULL) → `COMPOSED` revision INSERT → current·confirmed 포인터를 같은 revision으로 갱신하는 순서로 한 트랜잭션에서 만든다. 따라서 문답 결과 문서는 커밋된 상태에서 EMPTY가 아니며, 이후 기록마다 두 포인터를 새 revision으로 함께 옮겨 confirmed 포인터가 항상 그 출처의 직전 확정본이다(8.9절). 상품 글(후속)은 이전 판 규칙(빈 문서 허용, 상품당 여러 개, 복합 FK)을 따르되 `creator_profile_id`를 채우고 `result_source`는 NULL이다(API B1절).
 
 W1 상품 소개글(API B13장, 미구현): 제작 작업 경로(EP-WR-12)에서 포인터 NULL·version 0의 빈 문서로 만들고 `product_id`(작업 상품)·`work_project_id`는 이후 바꾸지 않는다. 같은 상품에 작업이 여럿이면 문서도 작업마다 따로다. current·confirmed 포인터가 바뀔 때만 version이 오른다. 작업의 상품이 나중에 바뀌면 문서 쓰기는 거절되고 읽기는 허용된다(API B13.3절). V8은 기존 테이블에 nullable 컬럼·UNIQUE·FK를 더하는 ALTER뿐이며 기존 행(문답 결과 문서)은 NULL로 남아 값·버전이 바뀌지 않는다. 이미 적용된 V7은 고치지 않는다. 대안 비교(상품 경로만, `work_project.content_document_id`, 스냅샷 JSON)는 API B13.3절이다.
+
+구현 상태(2026-11-26, `feat/api-writing-document`, W1-1 첫 단위): `db/migration/V8__add_work_project_to_content_document.sql`(ALTER 한 문장: nullable 컬럼, `uq_content_document_work_project`, `fk_content_document_work_project` RESTRICT/RESTRICT, CHECK 없음)과 `writing/entity/ContentDocument`의 `work_project_id` 매핑·`forProductDescription` 팩터리(작업·상품 ID 존재, 작업의 상품과 같은 상품, 같은 프로필 확인; `forResult`·`recordComposed`는 그대로)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 V7 결과 문서·버전·작업·상품 행이 있는 상태로 V8을 적용해 기존 행이 그대로이고 `work_project_id`가 NULL임을 확인했고, `integrationTest`로 V8 형태·V7 제약 보존·`validate`·UNIQUE(ERD-50)·FK 거절·작업 삭제 거절(ERD-52)·문답 결과 기록과 결과 조회 회귀(ERD-51)를 검증했다. 개발 DB `ax_coaching`에는 적용하지 않았다. 남은 검증(Service 구현 뒤): 문답 결과 기록(`ResultRecorder`, 루트 잠금 안)과 상품 소개글 INSERT가 같은 UNIQUE 인덱스 `(creator_profile_id, result_source)`에서 간격 잠금으로 기다릴 때 순환 대기가 없는지(API B13.8절), EP-WR-12 동시 요청의 UNIQUE 대기 뒤 재조회.
 
 ### 4.10. `content_revision` — ContentRevision
 
@@ -937,7 +939,7 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 - 조회 인덱스: `(creator_profile_id, created_at, work_project_id)`; `(product_id)`.
 - 행 내부 CHECK: `work_type IN (...)`; `status IN ('DRAFT')`; `step BETWEEN 0 AND 7`(원본 8단계 수용, API가 0~3으로 제한).
 
-상품은 ID만 참조한다. 상품 정보가 바뀌어도 작업 입력은 그대로이며 조회 때 `productAvailable`로 상품 존재·숨김을 알린다. 상품 삭제 기능이 없으므로 FK는 RESTRICT다. 목록은 `created_at DESC, work_project_id DESC`. 삭제·숨김 기능은 없다. 4단계 이후 본문(상품 소개글)은 이 테이블이 아니라 `content_document.work_project_id`(4.9절, W1·V8 예정)가 작업을 참조해 연결한다. 이 테이블의 컬럼·`step` 범위(API 0~3)·version 의미는 바꾸지 않으며, 문서를 만들어도 작업 행을 쓰지 않는다(API B13.3절).
+상품은 ID만 참조한다. 상품 정보가 바뀌어도 작업 입력은 그대로이며 조회 때 `productAvailable`로 상품 존재·숨김을 알린다. 상품 삭제 기능이 없으므로 FK는 RESTRICT다. 목록은 `created_at DESC, work_project_id DESC`. 삭제·숨김 기능은 없다. 4단계 이후 본문(상품 소개글)은 이 테이블이 아니라 `content_document.work_project_id`(4.9절, W1·V8)가 작업을 참조해 연결한다. 이 테이블의 컬럼·`step` 범위(API 0~3)·version 의미는 바꾸지 않으며, 문서를 만들어도 작업 행을 쓰지 않는다(API B13.3절).
 
 구현 상태(2026-11-24, `feat/api-work-projects`): `db/migration/V6__create_work_project.sql`(이 표의 컬럼·FK 2개·UNIQUE·조회 인덱스 2개·CHECK 4개, 코드·키·해시는 ASCII bin), `work/entity/WorkProject`, `work/repository/WorkProjectRepository`(키 조회, 상품을 같은 쿼리로 읽는 단건·목록, 상품을 조인하지 않는 `FOR UPDATE`), `ProductRepository`의 `FOR SHARE` 조회, `work/dto`, `work/service`, `work/controller`(D-WK-01~04)를 작성했다. 로컬 격리 DB `ax_coaching_isolated_test`(MySQL 8.0.44)에서 V6 적용·`ddl-auto=validate`·제약 거절·잠금 순서·멱등 경쟁·같은 version 경쟁·롤백을 `integrationTest`로 검증했다. 개발 DB `ax_coaching`에는 아직 적용하지 않았다.
 
@@ -1047,7 +1049,7 @@ FOREIGN KEY (choice_item_id, selected_candidate_id)
   ON DELETE RESTRICT ON UPDATE RESTRICT;
 ```
 
-`choice_candidate`에 `UNIQUE(choice_item_id, choice_candidate_id)`를 두고, `choice_item`을 먼저 만든 뒤 `choice_candidate` 생성 후 ALTER로 추가한다. `selected_candidate_id`가 NULL이면 검사하지 않는다. 선택 후보가 **현재 묶음**인지는 서비스가 검사한다. `choice_item.pending_ai_job_id`·`choice_candidate.ai_job_id`·`work_project.product_id`·`onboarding_checkpoint.accepted_revision_id`·`product_image_original.product_image_id`·`content_document.creator_profile_id`는 일반 FK(RESTRICT)다. W1의 `content_document.work_project_id`(V8 예정)도 일반 FK(RESTRICT)+UNIQUE다.
+`choice_candidate`에 `UNIQUE(choice_item_id, choice_candidate_id)`를 두고, `choice_item`을 먼저 만든 뒤 `choice_candidate` 생성 후 ALTER로 추가한다. `selected_candidate_id`가 NULL이면 검사하지 않는다. 선택 후보가 **현재 묶음**인지는 서비스가 검사한다. `choice_item.pending_ai_job_id`·`choice_candidate.ai_job_id`·`work_project.product_id`·`onboarding_checkpoint.accepted_revision_id`·`product_image_original.product_image_id`·`content_document.creator_profile_id`는 일반 FK(RESTRICT)다. W1의 `content_document.work_project_id`(V8)도 일반 FK(RESTRICT)+UNIQUE다.
 
 ## 7. 상태 코드와 행 내부 제약
 
