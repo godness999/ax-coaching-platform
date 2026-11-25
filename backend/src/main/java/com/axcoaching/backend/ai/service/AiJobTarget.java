@@ -21,7 +21,7 @@ public interface AiJobTarget<R> {
     boolean supports(AiJobPurpose purpose);
 
     /**
-     * Produces the result from the job's fixed input snapshot (the provider call; mock now). Never reads
+     * Produces the result from the job's fixed input snapshot (the provider call: mock or external). Never reads
      * current data and never writes. Throws {@link AiJobFailure} for provider errors and results that fail
      * validation (INVALID_AI_OUTPUT); nothing is stored then.
      */
@@ -41,6 +41,11 @@ public interface AiJobTarget<R> {
      * Results, earlier output and user edits are never touched.
      */
     void release(AiJob job, Instant now);
+
+    /** Provider token counts carried by {@code result}, stored when the job succeeds. */
+    default AiJobUsage usage(R result) {
+        return AiJobUsage.NONE;
+    }
 
     /** API 4.4 {@code result} of a SUCCEEDED job (read transaction). */
     AiJobResultResponse resultOf(AiJob job);

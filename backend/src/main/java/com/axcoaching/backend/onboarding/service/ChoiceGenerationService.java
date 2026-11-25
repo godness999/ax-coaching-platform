@@ -36,8 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>prerequisites 422 PREREQUISITE_NOT_READY (DIRECTION: ABOUT; BRAND: START and earlier BRAND items
  *   approved; DESIGN: BRAND, PRODUCTS and earlier DESIGN items approved);</li>
  *   <li>provider 503 AI_NOT_CONFIGURED → unfinished jobs 503 AI_QUEUE_FULL → rate 429 AI_RATE_LIMITED;</li>
- *   <li>snapshot (≤ 256 KiB, else 422 INPUT_TOO_LARGE) → INSERT PENDING ai_job → set the item's pending
- *   pointer (item version +1 = the snapshot's expectedItemVersion).</li>
+ *   <li>snapshot (≤ 256 KiB, else 422 INPUT_TOO_LARGE) → INSERT PENDING ai_job with the configured provider,
+ *   its current model and prompt version (fixed: execution uses these, not later settings) → set the item's
+ *   pending pointer (item version +1 = the snapshot's expectedItemVersion).</li>
  * </ol>
  * The current bundle, selection, edits and approval are not touched. No external call happens here; the
  * worker runs the job after commit. Any exception rolls everything back (no job, no pointer).
@@ -50,18 +51,20 @@ public class ChoiceGenerationService {
     private final ChoiceInputReader reader;
     private final ObjectProvider<OnboardingProductReadiness> products;
     private final AiProperties properties;
+    private final ChoiceCandidateProviders providers;
     private final Clock clock;
 
-    public ChoiceGenerationService(OnboardingProgressRepository progress, ChoiceItemRepository items,
-                                   AiJobRepository jobs, ChoiceInputReader reader,
-                                   ObjectProvider<OnboardingProductReadiness> products, AiProperties properties,
-                                   Clock clock) {
+    ChoiceGenerationService(OnboardingProgressRepository progress, ChoiceItemRepository items,
+                            AiJobRepository jobs, ChoiceInputReader reader,
+                            ObjectProvider<OnboardingProductReadiness> products, AiProperties properties,
+                            ChoiceCandidateProviders providers, Clock clock) {
         this.progress = progress;
         this.items = items;
         this.jobs = jobs;
         this.reader = reader;
         this.products = products;
         this.properties = properties;
+        this.providers = providers;
         this.clock = clock;
     }
 
@@ -88,7 +91,7 @@ public class ChoiceGenerationService {
         requirePrerequisites(command.itemKey(), current);
 
         Instant now = clock.instant();
-        requireCapacity(now);
+        ChoiceCandidateProvider provider = requireCapacity(now);
 
         long expectedItemVersion = item.getVersion() + 1;
         AiJobPurpose purpose = purpose(command.itemKey().getGroup());
@@ -98,8 +101,8 @@ public class ChoiceGenerationService {
         if (ChoiceSnapshot.utf8Length(json) > ChoiceSnapshot.MAX_BYTES) throw new ApiException(ErrorCode.INPUT_TOO_LARGE);
 
         AiJob job = jobs.save(AiJob.accept(purpose, null, command.idempotencyKey(), command.requestHash(), json,
-                ChoiceSnapshot.SCHEMA_VERSION, MockChoiceCandidates.PROMPT_VERSION, properties.getProvider(),
-                MockChoiceCandidates.MODEL_NAME, now));
+                ChoiceSnapshot.SCHEMA_VERSION, provider.promptVersion(), provider.provider(),
+                provider.currentModelName(), now));
         jobs.flush();
         item.acceptGeneration(job.getAiJobId(), now);
         items.flush();
@@ -118,8 +121,10 @@ public class ChoiceGenerationService {
         ChoicePrerequisites.require(key, current, items, products.getIfAvailable());
     }
 
-    private void requireCapacity(Instant now) {
-        if (!properties.providerConfigured()) throw new ApiException(ErrorCode.AI_NOT_CONFIGURED);
+    /** Provider (503 AI_NOT_CONFIGURED, no fallback) → queue → rate; returns the provider fixed into the job. */
+    private ChoiceCandidateProvider requireCapacity(Instant now) {
+        ChoiceCandidateProvider provider = providers.current()
+                .orElseThrow(() -> new ApiException(ErrorCode.AI_NOT_CONFIGURED));
         if (jobs.countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING)) >= properties.getMaxUnfinished()) {
             throw new ApiException(ErrorCode.AI_QUEUE_FULL);
         }
@@ -130,5 +135,6 @@ public class ChoiceGenerationService {
                     : Math.max(1, (Duration.between(now, earliest.plus(properties.getRateWindow())).toMillis() + 999) / 1000);
             throw new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(), Map.of("retryAfterSeconds", Long.toString(wait)));
         }
+        return provider;
     }
 }

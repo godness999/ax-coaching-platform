@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-22 · 상태: **A부 서버 29개 구현, 프론트 연결 검증 중**(계약 내용은 아래 그대로). `origin/develop` `7723e07` 기준 A부 API 29개의 라우트가 모두 등록돼 있다: D-ON-01·02, D-PF-01·02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21, D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 PR #22, D-ON-01(9.1절 6단위)은 PR #23으로 develop 병합). 프론트 화면 연결(29개 전부)은 `feat/frontend-server-integration`에 있으며 develop 병합 전이다(2026-11-25 격리 MySQL·서버 mock 제공자로 최종 검증). 새 테이블·컬럼 없이 기존 V1~V7을 읽기 전용 REPEATABLE READ 한 스냅샷으로 읽고 잠그지 않는다. 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
+개정: 2026-11-26 · 상태: **A부 서버 29개 구현, 프론트 연결 develop 병합(PR #25)**(계약 내용은 아래 그대로). `origin/develop` `7723e07` 기준 A부 API 29개의 라우트가 모두 등록돼 있다: D-ON-01·02, D-PF-01·02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21, D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 PR #22, D-ON-01(9.1절 6단위)은 PR #23으로 develop 병합). 프론트 화면 연결(29개 전부)은 `feat/frontend-server-integration`에서 구현해 PR #25로 develop에 병합했다(병합 커밋 `15047c5`, 2026-11-25; 병합 전 격리 MySQL·서버 mock 제공자로 최종 검증). 실제 AI 제공자(BAZE Gateway, 4.1절)는 `feat/ai-provider-foundation`에서 추가했다(develop 병합 전, 기본 설정은 mock; 2026-11-26 격리 MySQL·합성 자료로 실호출 3회 검증: `claude-sonnet-5-5`, `https://api.baze.co/v1/gateway`, ONBOARDING_DIRECTION·BRAND_LAYER(BRAND_MISSION)·DESIGN_ITEM(DESIGN_PALETTE) 모두 SUCCEEDED, 엄격 JSON Schema 구조화 출력 사용. 나머지 BRAND 6영역·DESIGN 4항목은 자동 테스트로만 검증). 새 테이블·컬럼 없이 기존 V1~V7을 읽기 전용 REPEATABLE READ 한 스냅샷으로 읽고 잠그지 않는다. 스키마는 `db/migration`의 Flyway V1~V7이다. 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다
 
 ## 0. 문서 구성과 기준
 
@@ -41,7 +41,7 @@
 | 처음 이야기 5문답의 답·추가 설명·건너뛰기 | 동작 | `pages/questions/StoryQuestionPage.jsx`, `onboardingState.js`(`updateAnswers`: 답이 바뀌면 첫 방향 확정 해제) | D-ST-01 | `story_answer`, `choice_item`(DIRECTION 확정 해제) |
 | 답변 정리(‘내용 정리하기’) | 모의 생성 → 결정적 조합 | `services/mock/onboardingMockService.js`(`storySummary`) | D-ST-02 | `story_answer.summary_text` |
 | 생각을 꺼내는 질문(‘무엇부터 적을지 모르겠어요’, 1~3번) | 모의 생성 → 고정 문구 | `onboardingMockService.js`(`storyFollowup`) | D-ST-03 | `story_answer.followup_text` |
-| 첫 방향 3안·브랜드 7영역 3안·디자인 5항목 3안 생성, 다시 준비 | 모의 생성 → AI 작업(현재 mock 제공자) | `onboardingMockService.js`(`firstDirections`, `brandCandidates`, `designCandidates`), `app/MockJobProvider.jsx`, `services/mock/mockJobRunner.js`, `components/questions/JobDialog.jsx` | D-CH-02, D-AI-01, D-AI-02 | `ai_job`, `choice_candidate`, `choice_item` |
+| 첫 방향 3안·브랜드 7영역 3안·디자인 5항목 3안 생성, 다시 준비 | 모의 생성 → AI 작업(서버 mock 또는 BAZE 제공자, 4.1절) | `onboardingMockService.js`(`firstDirections`, `brandCandidates`, `designCandidates`), `app/MockJobProvider.jsx`, `services/mock/mockJobRunner.js`, `components/questions/JobDialog.jsx` | D-CH-02, D-AI-01, D-AI-02 | `ai_job`, `choice_candidate`, `choice_item` |
 | 후보 선택·후보별 편집·확정 | 동작 | `components/questions/ChoiceStep.jsx`, `onboardingModel.js`(`selectChoice`, `editChoice`, `choiceText`), `ChoiceItemsPage.jsx`(`confirm`), `StoryQuestionPage.jsx`(`onConfirm`) | D-CH-03, D-CH-04, D-CH-05 | `choice_item`, `choice_candidate`, `content_document`, `content_revision` |
 | 다섯 단계 정리 생성·확인, 답 변경 후 다시 확인 | 모의 생성 → 결정적 조합 + 동작 | `pages/questions/CheckpointPage.jsx`, `onboardingMockService.js`(`buildCheckpointSections`), `onboardingModel.js`(`checkpointSignature`) | D-CP-01, D-CP-02 | `onboarding_checkpoint`, `content_document`, `content_revision` |
 | 완료 화면 요약·견본 | 계산 | `pages/questions/CompletePage.jsx`, `components/questions/BrandSample.jsx` | D-ON-01 | 위 테이블 읽기 |
@@ -236,7 +236,12 @@
 
 - AI 작업은 **후보 3안 생성**에만 쓴다: `ONBOARDING_DIRECTION`(첫 방향), `BRAND_LAYER`(브랜드 영역), `DESIGN_ITEM`(디자인 항목). 범용 `/ai/generate`·임의 프롬프트·모델 지정 API는 만들지 않는다.
 - 다음은 AI를 호출하지 않는 **결정적 조합**이다: 답변 정리(D-ST-02), 생각을 꺼내는 질문(D-ST-03), 단계 정리(D-CP-01), 확정 결과 본문(8.5절), 사진 배경 분리·합성 요청안(D-IM-06·07). 동기 처리하며 `ai_job`을 만들지 않는다.
-- 현재 단계의 제공자는 서버 안의 **mock 제공자**(`provider='mock'`, `modelName='depth-template-v1'`)다. `onboardingMockService.js`의 템플릿과 같은 규칙으로 사용자 입력만 엮고 외부 호출·과금이 없다. 응답 `AiJob.simulated=true`이며 화면은 ‘모의 생성’으로 표시한다. 실제 제공자 연결은 후속이며 같은 계약을 쓴다. 키·제공자 미설정은 503 `AI_NOT_CONFIGURED`이고 mock으로 몰래 대체하지 않는다(mock은 설정으로 명시 선택).
+- 제공자는 서버 설정 `AI_PROVIDER`(`ai.provider`)로 **명시 선택**한다. 두 제공자 모두 같은 접수·상태·결과 적용·취소 계약(4.2~4.4절)을 쓴다.
+  - `mock`(설정이 없을 때 `application.properties` 기본값): 서버 안의 템플릿(`provider='mock'`, `modelName='depth-template-v1'`, `promptVersion='depth-template-v1'`). `onboardingMockService.js`와 같은 규칙으로 사용자 입력만 엮고 외부 호출·과금이 없다. 응답 `AiJob.simulated=true`, 화면 ‘모의 생성’.
+  - `baze`: BAZE Gateway Chat Completions(`POST {BAZE_BASE_URL}/chat/completions/`, `Authorization: Bearer`)를 작업당 1회 호출한다(`provider='baze'`, `modelName`=`BAZE_MODEL`, `promptVersion='depth-choice-baze-v1'`). 외부 호출·과금이 있다. `simulated=false`, 화면 ‘AI 생성’. 키(`BAZE_API_KEY`)는 서버 설정에만 두고 응답·로그·프론트에 내보내지 않는다. 키는 발급한 환경의 게이트웨이에서만 인증되므로 `BAZE_BASE_URL`을 그 환경 주소로 둔다(다른 환경 주소면 401). 예: `https://api.baze.co/v1/gateway`(미설정 시 기본값, 이 프로젝트 키로 모델 목록 조회 확인), `https://factchat-cloud.mindlogic.ai/v1/gateway`(Mindlogic 문서의 주소). https만 허용하며 리다이렉트는 따르지 않는다. 모델은 기본값이 없으며 같은 키로 `GET {BAZE_BASE_URL}/models/` 목록의 ID를 쓴다. 가능하면 엄격 JSON Schema 구조화 출력(`response_format: json_schema`, `BAZE_STRUCTURED_OUTPUT=true`)을 요청하고, 응답은 형식 검사 → 결과 검증(4.2절) → 제목 중복·근거 원문 대조(근거 `evidence`는 보낸 입력에 글자 그대로 있어야 함)를 통과해야 한다.
+- 제공자 미설정·알 수 없는 값, `baze`의 키·모델 누락·잘못된 URL·`BAZE_REQUEST_TIMEOUT ≥ ai.running-timeout`은 503 `AI_NOT_CONFIGURED`이며 mock으로 몰래 대체하지 않는다.
+- 접수 때 `provider`·`modelName`·`promptVersion`을 `ai_job`에 고정한다. 실행은 현재 설정이 아니라 **작업에 기록된 제공자·모델**을 쓴다(대기 중 설정을 바꿔도 접수한 작업의 제공자·모델은 그대로). 실행 시점에 그 제공자를 쓸 수 없거나(키 제거 등) 프롬프트 버전이 서버의 현재 템플릿과 다르면 `FAILED`/`PROVIDER_UNAVAILABLE`이다.
+- BAZE 입력은 작업 스냅샷의 생성 입력(8.3절 `inputHash` 대상: 이야기 답·공방 이름, BRAND의 대표 작품·제작 방식, DESIGN의 확정 브랜드 문장)뿐이며 건너뛴 답은 보내지 않는다. 작가 글은 데이터 블록 안의 JSON 문자열로 보내고 그 안의 지시문은 따르지 않도록 지시한다. 성공한 호출의 `usage`(입력·출력 토큰)는 `inputTokens`·`outputTokens`에 저장한다(실패 작업은 기록하지 않음).
 - 사진의 배경 제거·합성은 **요청안 미리보기**다. 실제 이미지 생성·합성 결과 파일을 만들지 않으며 이 계약을 이미지 생성으로 확대하지 않는다.
 - 명장 타이틀·수상·경력·역사·효능·소재 비율을 만들지 않는다. 건너뛴 답과 5자 미만 답은 근거에서 뺀다(8.3절). 근거가 없으면 사실 없는 표현 방향만 만든다.
 
@@ -260,7 +265,7 @@ PENDING → RUNNING → SUCCEEDED
 - 접수(항목 version 증가)·취소·종료 뒤 프론트는 D-ON-01로 다시 읽어 항목 version과 후보를 맞춘다(`AiJobAccepted`에는 항목 version이 없다).
 - `ChoiceItem.candidatesStale`(8.3절)은 **적용된 뒤** 근거가 바뀐 경우의 안내다(현재 화면의 ‘이전 답변으로 준비한 후보’와 같음). 후보를 지우거나 자동으로 다시 만들지 않는다.
 - 결과 검증: 후보는 정확히 3개, `title` 1~100자, `originalText` 1~2,000자, 디자인 `attributes`는 항목별 스키마(ERD 4.25)를 만족해야 한다. 실패는 `FAILED`/`INVALID_AI_OUTPUT`이며 기존 자료를 보존한다.
-- 운영 기본값(환경변수): RUNNING 동시 2개, 미완료 10개, 신규 60초 5개, 외부 호출 제한 90초, RUNNING 180초·PENDING 300초 경과 시 복구 작업이 `FAILED`(`WORKER_INTERRUPTED`·`QUEUE_EXPIRED`). 외부 호출 자동 재시도 0회.
+- 운영 기본값(환경변수): RUNNING 동시 2개, 미완료 10개, 신규 60초 5개, 외부 호출 제한 90초(`BAZE_REQUEST_TIMEOUT`: 연결부터 응답 본문까지 전체, 연결 `BAZE_CONNECT_TIMEOUT` 10초, 응답 본문 1 MiB), RUNNING 180초·PENDING 300초 경과 시 복구 작업이 `FAILED`(`WORKER_INTERRUPTED`·`QUEUE_EXPIRED`). 외부 호출 자동 재시도 0회.
 
 ### 4.3 취소의 의미
 
@@ -275,8 +280,8 @@ PENDING → RUNNING → SUCCEEDED
 
 | job.errorCode | 의미 |
 | --- | --- |
-| PROVIDER_TIMEOUT, PROVIDER_RATE_LIMITED, PROVIDER_UNAVAILABLE | 외부 호출 시간 초과·제한·장애 |
-| INVALID_AI_OUTPUT | 개수·길이·속성 스키마 검증 실패 |
+| PROVIDER_TIMEOUT, PROVIDER_RATE_LIMITED, PROVIDER_UNAVAILABLE | 외부 호출 시간 초과(제한 시간 경과·408·504)·제한(429)·장애(연결 실패·401·402·403·그 밖의 4xx·5xx, 실행 시 제공자 설정 없음·프롬프트 버전 불일치) |
+| INVALID_AI_OUTPUT | JSON 형식·개수·길이·속성 스키마·제목 중복·근거 원문 대조 실패, 응답 잘림(`finish_reason=length`)·거절·빈 응답·1 MiB 초과 |
 | SOURCE_CHANGED | 접수 뒤 대상 항목·생성 입력이 바뀌었거나 다른 요청으로 대체됨 |
 | WORKER_INTERRUPTED, QUEUE_EXPIRED | 서버 중단 복구·미실행 만료 |
 | RESULT_SAVE_FAILED | 결과 저장 실패를 정리함 |
@@ -981,7 +986,7 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 | 사진 | 요청당 1장, 상품당 10장, 검수 없음 | 요청당 1장 유지·선택 1회 5장은 프론트가 반복 전송, 상품당 현재 사진 10장(교체 전 보관 원본 제외), 컷·검수·교체·요청안 추가, 사진 version 추가, 교체 전 원본 기록(`product_image_original`) |
 | 생성 POST 재전송 | 일반 POST는 멱등 키 없음 | 상품·사진·제작 작업 생성에 멱등 키(자원별 컬럼, 3.6절) |
 | 쓰기 응답 | — | 문답 완료 판정(`status`)을 쓰기 응답에 넣지 않음. 개별 프로필 조회 D-PF-01 추가 |
-| AI | 상품 글 목적, 취소 없음 | 문답 후보 목적 3개, CANCELLED와 결과 적용 중단, mock 제공자 명시, 정리류는 AI 미사용 |
+| AI | 상품 글 목적, 취소 없음 | 문답 후보 목적 3개, CANCELLED와 결과 적용 중단, mock·BAZE 제공자 명시 선택(접수 때 제공자·모델 고정), 정리류는 AI 미사용 |
 | 문서 | 상품에 속한 글만 | 상품과 무관한 문답 결과 문서, `(프로필, 출처)`로 식별·유형은 목록 분류, `COMPOSED` revision |
 | 브랜드 기준 | `brand_guideline`만 | 7영역·5항목 원본은 `choice_item`이 소유. `brand_guideline`은 후속 전용 필드(명장 타이틀·피할 표현·확인된 역사)만 두고 7영역을 복제하지 않음 |
 
@@ -996,7 +1001,7 @@ U-01~U-05와 U-08은 결정되어 위 계약에 반영했다. U-06·U-07은 확�
 | U-03 | 교체 전 사진 원본 | **결정**(사용자) | 1차 자동 삭제 없음, `product_image_original`로 추적, 목록·대표 사진 제외, 실패 시 기존 연결·검수 보존, 미참조 실패 파일만 정리, 영구 보관 약속 없음, 정리 정책은 후속(6.7절) |
 | U-04 | 서버 입력 상한(일반 TEXT 5,000자, 월 목표 999,999, 활동 기간 1~99년 등)과 프론트 입력 제한 적용 시점 | **결정**(기술 판단) | 3.2절·7.2절 값을 서버 검증에 쓰고 초과는 422(잘라 저장하지 않음). 프론트는 서버 연결 작업에서 같은 상한을 입력 필드에 적용한다. 이유: 값은 ERD 컬럼 크기·CHECK와 같고, U-01로 기존 브라우저 자료를 반입하지 않아 상한을 넘는 기존 값이 서버로 들어올 경로가 없다. 기능 범위·사용자 데이터에 영향이 없다 |
 | U-05 | 브랜드 문서·디자인 자산 결과 버전 기록 시점 | **결정**(사용자) | 그룹 전체가 확정 상태가 되는 모든 확정에서 직전 확정본과 본문이 다르면 새 버전(A→B→A는 v3). 같은 본문은 새 버전 없음. 현재 프론트와 다른 점은 DESIGN.md에 반영(8.5절, D-CH-05) |
-| U-06 | 실제 AI 제공자·모델·호출 비용 상한과 실호출 검증 범위 | 미결정(유료 외부 실행) | mock 제공자만. 실제 호출 없음. 실제 제공자 연결 작업 전에 결정 |
+| U-06 | 실제 AI 제공자·모델·호출 비용 상한과 실호출 검증 범위 | 일부 결정(사용자, 2026-11-25: 제공자 BAZE Gateway) | `AI_PROVIDER=baze`로 선택하는 BAZE 제공자 구현(4.1절). 모델은 `BAZE_MODEL`로 지정하며 기본값·임의 가정 없음. 호출 비용 상한(작업당 `BAZE_MAX_TOKENS` 4,096 외)은 미결정이며 실호출은 사용자 승인 뒤에만 한다. 2026-11-26 사용자 승인 범위(최대 3회)에서 세 목적 각 1회 실호출 성공(입력 1,637~2,368·출력 746~1,769 토큰). 기본 설정은 mock |
 | U-07 | 로그인 없는 쓰기 API의 배포 접근 범위(전용 기기·허용 네트워크) | 미결정(배포는 검토 대상) | 로컬 127.0.0.1 실행만. 배포를 정할 때 결정 |
 | U-08 | 단계 정리 문단 상한과 D-CP-02 판정 | **결정**(사용자, 2026-11-24) | 정리 문단 본문 0~60,000자(ERD 4.26, 이전 5,000자는 유효 입력으로도 초과). D-CP-02는 이미 확인됐고 세 해시가 같으면 버전 검사 전에 200 반복 응답, 해시가 같아도 단계가 준비되지 않았으면 422 `STAGE_NOT_READY`(6.5절) |
 

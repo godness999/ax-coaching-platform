@@ -43,7 +43,8 @@ class ChoiceGenerationJobsTest {
         properties.setProvider("mock");
         when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
         currentInputs(ChoiceTestFixtures.inputs());
-        jobs = new ChoiceGenerationJobs(progress, items, candidates, reader, properties);
+        jobs = new ChoiceGenerationJobs(progress, items, candidates, reader, new ChoiceCandidateProviders(
+                List.of(new MockChoiceProvider(properties)), properties));
     }
 
     private void currentInputs(ChoiceInputs inputs) {
@@ -71,7 +72,7 @@ class ChoiceGenerationJobsTest {
 
     @Test void executeUsesTheSnapshotAndValidates() {
         AiJob job = job(ChoiceItemKey.BRAND_STORY, "mock");
-        var result = jobs.execute(job);
+        var result = jobs.execute(job).candidates();
         assertThat(result).hasSize(3);
         assertThat(result.get(0).text()).endsWith("처음 배운 날의 기억이에요");
         verifyNoInteractions(reader, items, candidates);

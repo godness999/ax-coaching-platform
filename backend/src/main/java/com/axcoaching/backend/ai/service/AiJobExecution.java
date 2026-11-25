@@ -17,7 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * call ({@link AiJobTarget#execute}) runs between them, outside any transaction:
  * <ol>
  *   <li>claim: lock ai_job, PENDING → RUNNING (a job that is no longer PENDING is skipped);</li>
- *   <li>execute without a transaction (mock now; provider error or invalid output → FAILED);</li>
+ *   <li>execute without a transaction (mock templates or the BAZE call; provider error or invalid output →
+ *   FAILED);</li>
  *   <li>complete: lock ai_job; if no longer RUNNING (recovered meanwhile) do nothing; if cancellation was
  *   requested → CANCELLED + release; otherwise {@link AiJobTarget#apply} and SUCCEEDED, or the rejection
  *   (SOURCE_CHANGED …) → FAILED + release — result rows and state change commit together;</li>
@@ -108,7 +109,9 @@ public class AiJobExecution {
         } else {
             AiJobApplyOutcome outcome = target.apply(job, result, now);
             if (outcome.applied()) {
-                job.succeed(now, null, null);
+                AiJobUsage usage = target.usage(result);
+                if (usage == null) usage = AiJobUsage.NONE;
+                job.succeed(now, usage.inputTokens(), usage.outputTokens());
             } else {
                 job.finishWithoutResult(outcome.errorCode(), outcome.message(), now);
                 target.release(job, now);
