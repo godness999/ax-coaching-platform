@@ -19,3 +19,8 @@
 .checks legend { padding-inline: var(--space-2); font-weight: var(--weight-semibold); }
 .check { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--touch-target); }
 .check input { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--brand-charcoal); }
+.uploads { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.uploadRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--border-default); border-radius: var(--radius-inner); }
+.uploadRow > div { display: grid; gap: var(--space-1); min-inline-size: 0; overflow-wrap: anywhere; }
+.uploadRow span { color: var(--text-secondary); font-size: var(--text-small); }
+.uploadRow[data-phase=failed], .uploadRow[data-phase=unknown] { border-color: var(--border-selected); }

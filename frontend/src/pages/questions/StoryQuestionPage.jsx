@@ -1,27 +1,27 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useMockJob } from '../../app/mockJobContext'
-import { aboutAnswer, choiceText, editChoice, isStoryAnswerValid, recordResult, replaceCandidates, selectChoice, storyEvidence, workshopName } from '../../app/onboardingModel'
-import { useOnboardingStage } from '../../app/onboardingState'
 import { getQuestionCheckpointPath } from '../../app/navigation'
+import { useExternal, useOnboarding } from '../../app/onboardingState'
+import { followup, goalPattern, summarize } from '../../app/onboardingWrites'
 import { moodDirections, storyQuestions } from '../../app/questionContent'
-import { firstDirectionBasis, firstDirections, storyFollowup, storySummary } from '../../services/mock/onboardingMockService'
+import { storyKeys } from '../../services/api/onboarding'
 import Button from '../../components/common/Button'
 import FormField from '../../components/common/FormField'
-import ChoiceStep from '../../components/questions/ChoiceStep'
+import ChoiceJob from '../../components/questions/ChoiceJob'
+import SaveStatus from '../../components/questions/SaveStatus'
 import { Notice, QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
 import styles from './StoryQuestionPage.module.css'
 
 const base = '/questions/start'
 
 function GoalControl({ value, onChange, error }) {
-  const current = /^\d+$/.test(value || '') ? Number(value) : 0
-  const max = Math.max(500, Math.ceil((current || 500) / 100) * 100)
+  const current = goalPattern.test(value || '') ? Number(value) : 0
+  const max = Math.min(999999, Math.max(500, Math.ceil((current || 500) / 100) * 100))
   return <div className={styles.goal}>
     <label className={styles.goalLabel} htmlFor="story-goal">이번 달 목표 <output htmlFor="story-goal" aria-live="polite">{current ? current + '점' : '아직 정하지 않았어요'}</output></label>
     <input id="story-goal" className={styles.range} type="range" min="0" max={max} step="1" value={current}
       aria-describedby="story-goal-hint" aria-invalid={error ? true : undefined} onChange={(event) => onChange(event.target.value === '0' ? '' : event.target.value)} />
-    <div className={styles.scale} aria-hidden="true"><span>0점</span><span>{max / 2}점</span><span>{max}점+</span></div>
+    <div className={styles.scale} aria-hidden="true"><span>0점</span><span>{Math.round(max / 2)}점</span><span>{max}점+</span></div>
     <p id="story-goal-hint" className={styles.hint}>정확하지 않아도 괜찮아요. 방향키로 한 점씩 조절할 수 있어요.</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
   </div>
@@ -41,134 +41,166 @@ function MoodControl({ value, onChange, error }) {
   </div>
 }
 
+function requestMessage(result) {
+  if (result.reason === 'save') return '입력을 먼저 저장하지 못해 요청하지 않았어요. 아래 안내를 확인해 주세요.'
+  if (result.reason === 'conflict') return '다른 곳에서 먼저 저장해 요청하지 않았어요. 최신 저장본을 확인한 뒤 다시 요청해 주세요.'
+  if (result.reason === 'rejected') return [result.error.message, ...result.error.error.fieldErrors.map((f) => f.message)].filter(Boolean).join(' ')
+  if (result.reason === 'unknown') return '요청 결과를 확인하지 못했어요. 연결을 확인한 뒤 다시 요청해 주세요.'
+  return '요청을 처리하지 못했어요. 다시 요청해 주세요.'
+}
+
+function formatStoryValue(field, value) {
+  if (field === 'skipped') return value ? '나중에 답하기' : '답하기'
+  return value
+}
+
+const validLocally = (q, value) => q === 4 ? goalPattern.test(value) : value.trim().length >= 5
+
 export default function StoryQuestionPage() {
-  const stage = useOnboardingStage('start')
-  const { start: startJob } = useMockJob()
+  const { store, data } = useOnboarding()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const [error, setError] = useState('')
-  const { answers, details, skipped, summaries, followups, direction, data, store, update } = stage
-  const view = params.get('view')
-  const q = Number(params.get('q') || 0)
+  const q = Math.min(4, Math.max(0, Number(params.get('q') || 0)))
   const pane = params.get('pane') || 'answer'
+  const questionKey = storyKeys[q]
+  const draft = store.storyDraft(questionKey)
+  const saveState = useExternal(draft)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const directionSync = store.choice('DIRECTION')
+  const directionState = useExternal(directionSync)
+  const toChoose = useCallback(() => navigate(base + '?view=choose'), [navigate])
   const question = storyQuestions[q]
-  const snapshot = () => store.getSnapshot().data
-  const go = (search, options) => { setError(''); navigate(base + search, options) }
+  const saved = data.storyAnswers[q]
+  const direction = data.stages.start.direction
+  const answer = draft.value('answerText') ?? ''
+  const detail = draft.value('detailText') ?? ''
+  const skipped = draft.value('skipped') === true
 
-  function setSkipped(index, value) {
-    update((s) => ({ ...s, skipped: { ...s.skipped, [index]: value }, direction: { ...s.direction, approved: false } }))
+  async function act(task) {
+    setBusy(true)
+    setActionError('')
+    try { await task() } finally { setBusy(false) }
   }
-
-  function prepareDirections() {
-    startJob({
-      kind: 'brand-drafts', label: '브랜드 초안 3안',
-      produce: () => ({ candidates: firstDirections(snapshot()), basis: firstDirectionBasis(snapshot()) }),
-      inputKey: () => firstDirectionBasis(snapshot()),
-      apply: ({ candidates, basis }) => {
-        update((s) => ({ ...s, direction: replaceCandidates(candidates, basis) }))
-        navigate(base + '?view=choose')
-      },
-    })
+  // 이동 전에 이 질문의 입력을 저장한다. 저장하지 못하면 이동하지 않는다.
+  const saveThen = (target) => act(async () => {
+    if (await draft.flush()) navigate(target)
+    else setActionError('입력을 저장하지 못해 이동하지 않았어요. 아래 안내를 확인해 주세요.')
+  })
+  // 후보가 있으면 보여주고(편집 보존), 없으면 서버에 세 방향 생성을 요청한다(D-CH-02). 결과는 작업이 끝난 뒤 D-ON-01로 받는다.
+  const toDirections = () => {
+    if (direction.candidates.length) navigate(base + (direction.selected !== null ? '?view=review' : '?view=choose'))
+    else directionSync.generate()
   }
-
-  // 이미 준비한 후보가 있으면 다시 만들지 않고 보여준다(편집 보존). 답이 바뀐 경우 화면에서 다시 준비를 고를 수 있다.
-  function toDirections() {
-    if (direction.candidates.length) go(direction.selected !== null ? '?view=review' : '?view=choose')
-    else prepareDirections()
-  }
-
-  if (view === 'choose' || view === 'review') {
-    const evidence = storyEvidence(stage)
-    const evidenceText = storyQuestions.map(({ summaryLabel }, i) => `${summaryLabel}: ${skipped[i] ? '나중에 답하기로 남겨뒀어요.' : evidence[i] || '아직 적지 않으셨어요.'}`).join('\n')
-    const stale = direction.basis !== null && direction.basis !== firstDirectionBasis(data)
-      ? '앞의 답변이 바뀌었어요. 지금 후보는 이전 답변으로 준비한 것이에요. 고친 문장은 그대로 두었으니 필요하면 다시 준비해 주세요.' : ''
-    return <ChoiceStep
-      key={view}
-      item={direction} phase={view}
-      copy={{ choose: '작가님의 이야기를 세 방향으로 정리했어요.', review: '이 이야기가 작가님답게 느껴지나요?', use: view === 'choose' ? '한 방향을 골라 뒤의 브랜드 기준으로 이어갈게요.' : '고른 방향을 브랜드의 첫 기준으로 쓸게요.', regenerate: '세 방향 다시 준비' }}
-      evidence={evidenceText} evidenceSummary="앞에서 적은 이야기 보기" stale={stale}
-      chooseHint={evidence.every((v) => !v) ? '앞의 답을 모두 건너뛰어 사실을 담지 않은 표현 방향만 준비했어요.' : '한 방향을 골라주세요.'}
-      onSelect={(i) => { update((s) => ({ ...s, direction: selectChoice(s.direction, i) })); go('?view=review') }}
-      onEdit={(value) => update((s) => ({ ...s, direction: editChoice(s.direction, value) }))}
-      onRegenerate={prepareDirections}
-      onChoose={() => go('?view=choose')}
-      onPrevious={() => go(view === 'review' ? '?view=choose' : '?q=4&pane=summary')}
-      confirmLabel="이 방향으로 이어갈게요"
-      onConfirm={() => {
-        store.update((d) => {
-          const start = { ...d.stages.start, direction: { ...d.stages.start.direction, approved: true } }
-          const next = { ...d, stages: { ...d.stages, start } }
-          return recordResult(next, { source: 'brand-first-document', title: (workshopName(d) || '우리 공방') + ' 첫 브랜드 문서', type: '브랜드 문서', text: choiceText(start.direction) })
-        })
-        navigate(getQuestionCheckpointPath('start'))
-      }}
-    />
-  }
-
-  const answer = answers[q] || ''
-  const title = question.title(aboutAnswer(data, 'workField').trim())
-  const use = <><strong>이 이야기는 이렇게 쓰여요</strong><span>{question.effect}</span></>
+  const status = <>
+    <SaveStatus draft={draft} format={formatStoryValue} />
+    {actionError && <p className={styles.error} role="alert">{actionError}</p>}
+    {q === 4 && directionState.notice && <Notice tone="status" role="status">{directionState.notice}</Notice>}
+    {q === 4 && directionState.message && <Notice tone="error" role="alert">{directionState.message}</Notice>}
+  </>
+  // 마지막 질문의 모든 화면(답·보충·정리)에서 첫 방향 준비 작업을 보여준다(건너뛰기도 여기서 요청함).
+  const job = q === 4 ? <ChoiceJob sync={directionSync} label="브랜드 초안 3안" kind="brand-drafts" onApplied={toChoose} /> : null
 
   if (pane === 'detail') return <QuestionSurface title={question.more} use="떠오르지 않으면 비우고 계속해도 돼요." label={'처음 이야기 ' + (q + 1) + ' 보충'}>
-    <FormField label="편하게 들려주세요" multiline placeholder="기억나는 장면이나 작은 에피소드를 적어주세요." value={details[q] || ''}
-      onChange={(event) => update((s) => ({ ...s, details: { ...s.details, [q]: event.target.value }, direction: { ...s.direction, approved: false } }))} help="선택 사항이에요. 적은 내용은 정리에 함께 담겨요." />
+    <FormField label="편하게 들려주세요" multiline placeholder="기억나는 장면이나 작은 에피소드를 적어주세요." value={detail} error={saveState.fieldErrors.detailText}
+      onChange={(event) => draft.edit({ detailText: event.target.value })} help="선택 사항이에요. 5,000자까지 적을 수 있고, 적은 내용은 정리에 함께 담겨요." />
+    {status}
     <QuestionNav label="이야기 이동">
-      <Button variant="secondary" onClick={() => go('?q=' + q)}>이전으로</Button>
-      <Button onClick={() => startJob({
-        kind: 'summary', label: '답변 정리',
-        produce: () => storySummary(snapshot().stages.start, q),
-        inputKey: () => storySummary(snapshot().stages.start, q),
-        apply: (summary) => { update((s) => ({ ...s, summaries: { ...s.summaries, [q]: summary } })); navigate(base + '?q=' + q + '&pane=summary') },
+      <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q)}>이전으로</Button>
+      <Button disabled={busy} onClick={() => act(async () => {
+        const result = await summarize(draft, questionKey)
+        if (result.ok) navigate(base + '?q=' + q + '&pane=summary')
+        else setActionError(requestMessage(result))
       })}>내용 정리하기</Button>
     </QuestionNav>
+    {job}
   </QuestionSurface>
 
   if (pane === 'summary') {
-    const current = storySummary(stage, q)
+    const written = q === 4 ? [saved.answerText && saved.answerText + '점', saved.detailText].filter(Boolean).join('\n') : saved.summaryText
     return <QuestionSurface title="들려주신 이야기를 정리했어요." use={question.effect} label={'처음 이야기 ' + (q + 1) + ' 정리'}>
       <div className={styles.review}>
         <p className={styles.hint}>작가님이 적어주신 내용</p>
-        <p>{q === 4 ? [answer + '점', details[q]].filter(Boolean).join('\n') : current}</p>
+        <p>{saved.summaryText === null ? '아직 정리하지 않았어요.' : written}</p>
       </div>
-      {summaries[q] === current
+      {saved.summaryText !== null && saved.summaryCurrent
         ? <Notice tone="status" role="status">다음 브랜드 방향에 이 이야기를 활용할게요.</Notice>
-        : <Notice>정리한 뒤 답이 바뀌었어요. 지금 적힌 내용으로 이어가요.</Notice>}
+        : <Notice>{saved.summaryText === null ? '‘다시 정리하기’를 누르면 지금 저장된 답으로 정리해요.' : '정리한 뒤 답이 바뀌었어요. 지금 적힌 내용으로 다시 정리할 수 있어요.'}</Notice>}
+      {(saved.summaryText === null || !saved.summaryCurrent) && <div className={styles.help}>
+        <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
+          const result = await summarize(draft, questionKey)
+          if (!result.ok) setActionError(requestMessage(result))
+        })}>다시 정리하기</Button>
+      </div>}
+      {status}
       <QuestionNav label="이야기 이동">
-        <Button variant="secondary" onClick={() => go('?q=' + q + '&pane=detail')}>이전으로</Button>
-        <Button onClick={() => q < 4 ? go('?q=' + (q + 1)) : toDirections()}>{q < 4 ? '다음 이야기로' : '브랜드 방향 보기'}</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q + '&pane=detail')}>이전으로</Button>
+        <Button disabled={busy} onClick={() => q < 4 ? saveThen(base + '?q=' + (q + 1)) : act(async () => {
+          if (await draft.flush()) toDirections()
+          else setActionError('입력을 저장하지 못해 요청하지 않았어요. 아래 안내를 확인해 주세요.')
+        })}>{q < 4 ? '다음 이야기로' : '브랜드 방향 보기'}</Button>
       </QuestionNav>
+      {job}
     </QuestionSurface>
   }
 
   function next() {
-    if (!isStoryAnswerValid(q, answer)) {
+    if (!validLocally(q, answer)) {
       setError(q === 4 ? '슬라이더에서 이번 달 목표 수량을 골라주세요.' : '작가님의 생각을 짧은 문장으로 들려주세요. (5자 이상)')
       return
     }
-    if (skipped[q]) setSkipped(q, false)
-    go('?q=' + q + '&pane=detail')
+    if (skipped) draft.edit({ skipped: false })
+    act(async () => {
+      if (!await draft.flush()) {
+        setActionError('입력을 저장하지 못해 이동하지 않았어요. 아래 안내를 확인해 주세요.')
+        return
+      }
+      // 유효 답 판정은 서버 응답(valid)을 따른다.
+      if (!store.getSnapshot().data.storyAnswers[q].valid) {
+        setError('서버에서 유효한 답으로 확인하지 못했어요. 답을 다시 확인해 주세요.')
+        return
+      }
+      navigate(base + '?q=' + q + '&pane=detail')
+    })
   }
   function skip() {
-    setSkipped(q, true)
-    if (q < 4) go('?q=' + (q + 1))
-    else toDirections()
+    setError('')
+    draft.edit({ skipped: true })
+    act(async () => {
+      if (!await draft.flush()) {
+        setActionError('건너뛰기를 저장하지 못해 이동하지 않았어요. 아래 안내를 확인해 주세요.')
+        return
+      }
+      if (q < 4) navigate(base + '?q=' + (q + 1))
+      else toDirections()
+    })
   }
-  const change = (value) => { setError(''); stage.updateAnswers({ [q]: value }) }
+  const change = (value) => { setError(''); draft.edit({ answerText: value }) }
+  const answerError = error || saveState.fieldErrors.answerText
+  const title = question.title((data.profile.workField ?? '').trim())
 
   return <QuestionSurface title={title} label={'처음 이야기 ' + (q + 1) + ' / 5'}
-    top={<Button variant="quiet" size="small" onClick={skip}>이 질문은 나중에 답할게요</Button>}>
-    <p className={styles.use}>{use}</p>
-    {skipped[q] && <Notice>이 질문은 나중에 답하기로 남겨뒀어요. 적어둔 초안은 보관하지만 제안 근거에는 쓰지 않아요.</Notice>}
-    {q === 4 ? <GoalControl value={answer} onChange={change} error={error} />
-      : q === 3 ? <MoodControl value={answer} onChange={change} error={error} />
-        : <FormField label={question.label} multiline placeholder={question.hint} value={answer} error={error || undefined} onChange={(event) => change(event.target.value)} />}
+    top={<Button variant="quiet" size="small" disabled={busy} onClick={skip}>이 질문은 나중에 답할게요</Button>}>
+    <p className={styles.use}><strong>이 이야기는 이렇게 쓰여요</strong><span>{question.effect}</span></p>
+    {skipped && <Notice>이 질문은 나중에 답하기로 남겨뒀어요. 적어둔 초안은 보관하지만 제안 근거에는 쓰지 않아요.</Notice>}
+    {q === 4 ? <GoalControl value={answer} onChange={change} error={answerError} />
+      : q === 3 ? <MoodControl value={answer} onChange={change} error={answerError} />
+        : <FormField label={question.label} multiline placeholder={question.hint} value={answer} error={answerError || undefined} onChange={(event) => change(event.target.value)} />}
     {q < 3 && <div className={styles.help}>
-      <Button variant="secondary" size="small" onClick={() => startJob({ kind: 'followup', label: '생각을 꺼내는 질문 준비', produce: () => storyFollowup(q), apply: (text) => update((s) => ({ ...s, followups: { ...s.followups, [q]: text } })) })}>무엇부터 적을지 모르겠어요</Button>
-      {followups[q] && <Notice role="status">{followups[q]}</Notice>}
+      <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
+        const result = await followup(draft, questionKey)
+        if (!result.ok) setActionError(requestMessage(result))
+      })}>무엇부터 적을지 모르겠어요</Button>
+      {saved.followupText && <Notice role="status">{saved.followupText}</Notice>}
     </div>}
+    {status}
     <QuestionNav label="이야기 이동">
-      <Button variant="secondary" onClick={() => q > 0 ? go('?q=' + (q - 1) + (isStoryAnswerValid(q - 1, answers[q - 1]) ? '&pane=summary' : '')) : navigate(getQuestionCheckpointPath('about'))}>이전으로</Button>
-      <Button onClick={next}>다음으로</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => saveThen(q > 0
+        ? base + '?q=' + (q - 1) + (data.storyAnswers[q - 1].valid ? '&pane=summary' : '')
+        : getQuestionCheckpointPath('about'))}>이전으로</Button>
+      <Button disabled={busy} onClick={next}>다음으로</Button>
     </QuestionNav>
+    {job}
   </QuestionSurface>
 }

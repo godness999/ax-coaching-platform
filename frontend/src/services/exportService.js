@@ -7,7 +7,7 @@ export function documentHtml(result, options = {}) {
   const body = escapeHtml(result.text).replace(/\n/g, '<br>')
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(result.title)}</title>
 <style>@page{size:${options.paper === 'A4' ? 'A4' : 'A5'};margin:16mm}body{font-family:SUITE,system-ui,sans-serif;color:#30302C;line-height:1.7;max-width:42rem;margin:2rem auto;padding:0 1rem}h1{font-size:1.5rem}footer{margin-top:2rem;color:#5d5d57;font-size:.8rem}</style></head>
-<body><h1>${escapeHtml(result.title)}</h1><p>${body}</p><footer>확정 v${result.version} · ${escapeHtml(result.type)} · 이 브라우저의 시연용 기록에서 내보냄</footer></body></html>`
+<body><h1>${escapeHtml(result.title)}</h1><p>${body}</p><footer>확정 v${result.version} · ${escapeHtml(result.type)} · 서버 확정본에서 내보냄</footer></body></html>`
 }
 
 export function downloadBlob(filename, blob) {
@@ -59,8 +59,9 @@ export function makeZip(files) {
 function wrap(text, width) {
   return text.split('\n').flatMap((line) => {
     if (!line) return ['']
+    const characters = Array.from(line)
     const lines = []
-    for (let i = 0; i < line.length; i += width) lines.push(line.slice(i, i + width))
+    for (let i = 0; i < characters.length; i += width) lines.push(characters.slice(i, i + width).join(''))
     return lines
   })
 }
@@ -70,19 +71,22 @@ function ratioSize(ratio) {
   return [1080, Math.round(1080 * b / a)]
 }
 
-export function svgDocument(result, ratio) {
-  const [w, h] = ratioSize(ratio)
-  const lines = wrap(result.text, 30).slice(0, Math.max(1, Math.floor((h - 240) / 44)))
+function imagePages(result, height) {
+  const lines = wrap(result.text, 30)
+  const per = Math.max(1, Math.floor((height - 240) / 44))
+  return Array.from({ length: Math.ceil(lines.length / per) }, (_, i) => lines.slice(i * per, (i + 1) * per))
+}
+
+function svgPage(result, w, h, lines) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#F2F5F3"/><text x="72" y="100" font-family="SUITE, sans-serif" font-size="36" font-weight="600" fill="#30302C">${escapeHtml(result.title)}</text>${lines.map((line, i) => `<text x="72" y="${180 + i * 44}" font-family="SUITE, sans-serif" font-size="28" fill="#30302C">${escapeHtml(line)}</text>`).join('')}<text x="72" y="${h - 36}" font-family="SUITE, sans-serif" font-size="18" fill="#5d5d57">v${result.version}</text></svg>`
 }
 
 async function pngPages(result, ratio) {
   if (document.fonts?.ready) await document.fonts.ready.catch(() => {})
   const [w, h] = ratioSize(ratio)
-  const lines = wrap(result.text, 30)
-  const per = Math.max(1, Math.floor((h - 240) / 44))
+  const sheets = imagePages(result, h)
   const pages = []
-  for (let page = 0; page === 0 || page * per < lines.length; page++) {
+  for (const [page, lines] of sheets.entries()) {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
@@ -91,7 +95,7 @@ async function pngPages(result, ratio) {
     c.fillStyle = '#F2F5F3'; c.fillRect(0, 0, w, h)
     c.fillStyle = '#30302C'; c.font = '600 36px SUITE, sans-serif'; c.fillText(result.title, 72, 100)
     c.font = '400 28px SUITE, sans-serif'
-    lines.slice(page * per, (page + 1) * per).forEach((line, i) => c.fillText(line, 72, 180 + i * 44))
+    lines.forEach((line, i) => c.fillText(line, 72, 180 + i * 44))
     c.font = '400 18px SUITE, sans-serif'; c.fillText('v' + result.version + ' · ' + (page + 1), 72, h - 36)
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('이미지 파일을 만들지 못했어요. 입력은 유지됩니다.')
@@ -103,11 +107,17 @@ async function pngPages(result, ratio) {
 // 반환: 사용자에게 보여줄 결과 문구. 실패는 Error로 던진다.
 export async function exportResult(result, options) {
   const name = safeName(result.title + '_v' + result.version)
-  const evidence = options.evidence ? [['evidence.txt', `결과물: ${result.title}\n유형: ${result.type}\n확정 버전: v${result.version}\n확정 시각: ${result.at}\n채널 규격: ${options.channel}\n이미지 비율: ${options.ratio}\n인쇄 용지: ${options.paper}\n이 파일은 이 브라우저의 시연용 기록에서 만들었어요. 실제 실적·판매 자료가 아니에요.`]] : []
+  const evidence = options.evidence ? [['evidence.txt', `결과물: ${result.title}\n유형: ${result.type}\n확정 버전: v${result.version}\n확정 시각: ${result.at}\n채널 규격: ${options.channel}\n이미지 비율: ${options.ratio}\n인쇄 용지: ${options.paper}\n서버에서 조회한 확정 결과 본문으로 만들었어요.`]] : []
   switch (options.format) {
     case 'TXT': downloadBlob(name + '.txt', new Blob([result.text], { type: 'text/plain;charset=utf-8' })); break
     case 'HTML': downloadBlob(name + '.html', new Blob([documentHtml(result, options)], { type: 'text/html;charset=utf-8' })); break
-    case 'SVG': downloadBlob(name + '.svg', new Blob([svgDocument(result, options.ratio)], { type: 'image/svg+xml' })); break
+    case 'SVG': {
+      const [width, height] = ratioSize(options.ratio)
+      const pages = imagePages(result, height).map(lines => svgPage(result, width, height, lines))
+      if (pages.length === 1) downloadBlob(name + '.svg', new Blob(pages, { type: 'image/svg+xml' }))
+      else downloadBlob(name + '_SVG.zip', makeZip(pages.map((page, i) => [name + '_' + (i + 1) + '.svg', page])))
+      break
+    }
     case 'PNG': {
       const pages = await pngPages(result, options.ratio)
       if (pages.length === 1) downloadBlob(name + '.png', new Blob([pages[0]], { type: 'image/png' }))
@@ -134,7 +144,7 @@ export async function exportResult(result, options) {
         ...evidence,
         ['export-spec.json', JSON.stringify(options, null, 2)],
         ['index.html', documentHtml(result, options)],
-        ['README.txt', '확정된 글과 버전 원본입니다.\nPDF는 index.html을 열어 인쇄 → PDF 저장으로 내보낼 수 있습니다.\n이 파일은 DEPTH 시연용 브라우저 기록에서 만들었습니다.'],
+        ['README.txt', '확정된 글과 버전 원본입니다.\nPDF는 index.html을 열어 인쇄 → PDF 저장으로 내보낼 수 있습니다.\n이 파일은 서버에서 조회한 확정 결과 본문으로 만들었습니다.'],
       ]))
   }
   return options.format + ' 파일 다운로드를 브라우저에 요청했어요. 저장 여부는 브라우저 다운로드 목록에서 확인해 주세요.'

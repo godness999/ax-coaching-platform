@@ -20,9 +20,9 @@ function Select({ label, value, options, onChange, help, render = (v) => v }) {
 }
 
 // 확정된 결과(결과함 기록)만 내보낸다. 내보내기에서 새 문구를 만들지 않는다.
-export default function ExportDialog({ results, initialSource, initialResultId, onClose }) {
+export default function ExportDialog({ results, heads, initialSource, initialResultId, onClose }) {
   const sources = [...new Set(results.map((r) => r.source))]
-  const latest = (source) => results.filter((r) => r.source === source).at(-1)
+  const latest = (source) => results.find(r => r.source === source && heads.some(h => h.resultSource === source && h.latestResultId === r.id))
   const [source, setSource] = useState(initialSource && sources.includes(initialSource) ? initialSource : sources[0])
   const versions = results.filter((r) => r.source === source)
   // 결과물 카드에서 특정 확정 버전을 고르고 열면 그 버전을 먼저 선택한다.
@@ -30,7 +30,7 @@ export default function ExportDialog({ results, initialSource, initialResultId, 
   const [options, setOptions] = useState({ format: 'ZIP', channel: '스마트스토어', ratio: '4:3', paper: 'A5', evidence: true })
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
-  const result = versions.find((r) => r.id === resultId) || latest(source)
+  const result = versions.find((r) => r.id === resultId)
   const set = (patch) => setOptions((current) => ({ ...current, ...patch }))
 
   async function run() {
@@ -50,7 +50,7 @@ export default function ExportDialog({ results, initialSource, initialResultId, 
     {!result ? <Notice>아직 확정한 결과물이 없어요.</Notice> : <>
       <div className={styles.status}><StatusBadge>{result.type}</StatusBadge><StatusBadge tone="pending">확정 v{result.version}</StatusBadge></div>
       <div className={styles.grid}>
-        <Select label="결과물" value={source} options={sources} render={(s) => latest(s).title} onChange={(value) => { setSource(value); setResultId(latest(value)?.id); setMessage(null) }} />
+        <Select label="결과물" value={source} options={sources} render={(s) => (latest(s) ?? results.find(r => r.source === s)).title} onChange={(value) => { setSource(value); setResultId((latest(value) ?? results.find(r => r.source === value)).id); setMessage(null) }} />
         <Select label="확정 버전" value={result.id} options={versions.map((r) => r.id)} render={(id) => 'v' + versions.find((r) => r.id === id).version + ' · ' + new Date(versions.find((r) => r.id === id).at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
           help="다른 버전도 원본 그대로 내보내요." onChange={setResultId} />
         <Select label="파일 형식" value={options.format} options={formats} help="PDF는 브라우저의 인쇄 창에서 저장해요." onChange={(format) => set({ format })} />

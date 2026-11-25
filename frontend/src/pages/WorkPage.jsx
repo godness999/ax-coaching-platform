@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
-import { findProduct, latestResult, primaryProduct, productPhoto, workshopName } from '../app/onboardingModel'
+import { findProduct, primaryProduct, productPhoto, workshopName } from '../app/onboardingModel'
 import { useOnboarding } from '../app/onboardingState'
-import { usePhotoUrl } from '../app/photoAssetStorage'
+import { useServerPhoto } from '../app/serverPhoto'
 import { workLibraryPath, workNewPath, workProjectPath, workshopPath } from '../app/navigation'
 import { confirmedPalette } from '../app/studioModel'
-import { draftStatusLabel, sortWorkDrafts } from '../app/workDraftModel'
-import { useWorkDrafts } from '../app/workDraftState'
+import { draftStatusLabel } from '../app/workDraftModel'
+import { useWorkQuery } from '../app/workDraftState'
 import Card from '../components/common/Card'
 import LinkButton from '../components/common/LinkButton'
 import { ActionLink, StudioPage } from '../components/studio/StudioParts'
@@ -13,12 +13,12 @@ import WorkDraftList from '../components/work/WorkDraftList'
 import WorkStorageAlert from '../components/work/WorkStorageAlert'
 import styles from './WorkPage.module.css'
 
-// 첨부본의 최종 /work 화면(studio.js studioWorkView). 문답 자료와, 이 브라우저에 시연용으로 저장한 제작 작업 초안을 읽는다.
+// 첨부본의 최종 /work 화면(studio.js studioWorkView). 문답 자료와, 서버에 저장한 제작 작업 초안을 읽는다.
 // 초안은 작가가 입력한 준비 정보라 '확정 결과물' 수에 넣지 않는다.
 const photoStatus = {
   loading: '사진을 불러오고 있어요.',
   missing: '이 브라우저에서 원본 사진을 찾지 못했어요.',
-  error: '이 브라우저의 사진 보관함을 열 수 없어요.',
+  error: '상품 사진을 불러오지 못했어요.',
 }
 const visibleRows = 3
 
@@ -30,7 +30,7 @@ function PhotoIcon() {
 
 function ProductMedia({ product }) {
   const photo = productPhoto(product)
-  const { url, status } = usePhotoUrl(photo?.assetId || null)
+  const { url, status } = useServerPhoto(photo)
   const name = product?.name.trim() || ''
   if (url) return <figure className={styles.media}>
     <img src={url} alt={(name || '대표 상품') + ' 사진'} />
@@ -50,16 +50,13 @@ function ProductMedia({ product }) {
 
 export default function WorkPage() {
   const { data } = useOnboarding()
-  const { store, status, blocked, source, works } = useWorkDrafts()
-  // 원본 순서: 만든 순서의 역순. 이어갈 작업은 그중 첫 작업(초안은 모두 작성 중)이다.
-  const drafts = sortWorkDrafts(works)
+  const { value: drafts = [], loading, error, retry } = useWorkQuery()
   const featured = drafts[0] || null
-  const product = (featured?.productId && findProduct(data, featured.productId)) || primaryProduct(data)
+  const product = featured?.productId ? featured.productAvailable && findProduct(data, featured.productId) : primaryProduct(data)
   // 원본처럼 확정한 브랜드 문서 버전만 적는다(결과 기록은 확정할 때만 생긴다).
-  const brandDocument = latestResult(data, 'brand-document')
+  const brandDocument = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
   const palette = confirmedPalette(data)
-  const basis = '컬러·서체·문장 · ' + (brandDocument ? 'v' + brandDocument.version : '확정본 없음')
-  const storageNote = drafts.length ? '저장한 입력은 이 브라우저에 시연용으로 보관돼요.' : '작업을 시작하면 이 브라우저에 시연용으로 저장돼요.'
+  const basis = '컬러·서체·문장 · ' + (brandDocument ? 'v' + brandDocument.latestVersion : '확정본 없음')
 
   return <StudioPage className={styles.page} eyebrow={workshopName(data) || 'MY STUDIO'} title="제작" description="작품의 이야기를, 쓰임에 맞는 결과물로 만들어요."
     actions={<ActionLink to={workNewPath} kind="primary">새 작업 만들기</ActionLink>}>
@@ -72,7 +69,7 @@ export default function WorkPage() {
         {featured
           ? <LinkButton className={styles.action} to={workProjectPath(featured.id)} variant="primary">작업 이어하기</LinkButton>
           : <LinkButton className={styles.action} to={workNewPath} variant="primary">새 작업 시작하기</LinkButton>}
-        <small>{status === 'loading' ? '저장한 작업을 불러오고 있어요.' : blocked ? '제작 작업 저장 기록을 읽지 못했어요.' : drafts.length + '개 진행 중 · ' + storageNote}</small>
+        <small>{loading ? '저장한 작업을 불러오고 있어요.' : error ? '제작 작업 저장 기록을 읽지 못했어요.' : drafts.length + '개 진행 중 · 서버에 저장한 작업'}</small>
       </div>
       <ProductMedia product={product} />
     </section>
@@ -83,14 +80,14 @@ export default function WorkPage() {
           <h2 id="work-board-title">만들던 자료</h2>
           <LinkButton className={styles.panelButton} to={workNewPath} variant="quiet" size="small">새 작업</LinkButton>
         </header>
-        {status === 'loading'
+        {loading
           ? <p className={styles.loading} role="status">저장한 작업을 불러오고 있어요.</p>
-          : blocked
-          ? <WorkStorageAlert blocked={blocked} source={source} store={store} />
+          : error
+          ? <WorkStorageAlert error={error} retry={retry} />
           : drafts.length
             ? <>
               <WorkDraftList works={drafts.slice(0, visibleRows)} />
-              {drafts.length > visibleRows && <LinkButton className={styles.footerLink} to={workLibraryPath} variant="quiet" size="small">전체 {drafts.length}개 작업</LinkButton>}
+              <LinkButton className={styles.footerLink} to={workLibraryPath} variant="quiet" size="small">전체 {drafts.length}개 작업</LinkButton>
             </>
             : <div className={styles.empty}>
               <p className={styles.emptyTitle}>첫 결과물을 만들어 보세요.</p>
@@ -115,7 +112,7 @@ export default function WorkPage() {
           </Link>
         </div>
         <footer className={styles.panelFooter}>
-          <LinkButton className={styles.footerLink} to="/work/exports" variant="quiet" size="small">확정 결과물 {data.results.length}개 보기</LinkButton>
+          <LinkButton className={styles.footerLink} to="/work/exports" variant="quiet" size="small">확정 결과물 보기</LinkButton>
         </footer>
       </Card>
     </div>

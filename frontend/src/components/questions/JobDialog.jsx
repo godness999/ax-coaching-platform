@@ -5,7 +5,10 @@ import styles from './JobDialog.module.css'
 
 const defaultCopy = ['입력한 자료와 선택을 확인하고 있어요.', '맥락에 맞는 결과를 준비하고 있어요.', '직접 검토할 내용을 정리하고 있어요.']
 
-export default function JobDialog({ job, onCancel, onRetry, onDismiss }) {
+// job: { kind, label, phase, status('running'|'failed'), message } — 서버 작업 화면은 다음을 더 줄 수 있다.
+//   tag(예: '모의 생성'), title, detail, note(진행 중 보조 안내, 읽기 도우미에 알림), mode(초점을 다시 옮길 상태 이름)
+// actions: [{ label, onClick, variant, disabled }]를 주면 기본 버튼(멈추기·다시 준비·돌아가기) 대신 쓴다. onEscape: Esc 동작.
+export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, onEscape }) {
   const dialog = useRef(null)
   const origin = useRef(null)
   const failed = job.status === 'failed'
@@ -27,11 +30,15 @@ export default function JobDialog({ job, onCancel, onRetry, onDismiss }) {
   }, [])
 
   useEffect(() => {
-    dialog.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [failed])
+    dialog.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true })
+  }, [failed, job.mode])
+
+  const buttons = actions ?? (failed
+    ? [{ label: '다시 준비해볼게요', onClick: onRetry }, { label: '돌아가기', variant: 'quiet', onClick: onDismiss }]
+    : [{ label: '잠깐 멈추기', variant: 'quiet', onClick: onCancel }])
 
   return <dialog ref={dialog} className={styles.dialog} data-state={failed ? 'error' : 'working'} aria-labelledby="job-title" aria-describedby="job-detail"
-    onCancel={(event) => { event.preventDefault(); if (failed) onDismiss(); else onCancel() }}>
+    onCancel={(event) => { event.preventDefault(); if (onEscape) onEscape(); else if (failed) onDismiss(); else onCancel() }}>
     <div className={styles.motion} aria-hidden="true">
       <svg viewBox="0 0 128 128" focusable="false">
         <polygon className={styles.outer} points="38,26 90,26 102,38 102,90 90,102 38,102 26,90 26,38" />
@@ -45,15 +52,14 @@ export default function JobDialog({ job, onCancel, onRetry, onDismiss }) {
       </li>)}
     </ol>}
     <div className={styles.copy}>
-      <p className={styles.label}>{job.label} · 모의 정리</p>
-      <h2 id="job-title">{failed ? '잠시 멈췄어요. 다시 준비해 볼까요?' : '조금만 기다려주세요.'}</h2>
-      <p id="job-detail">{failed ? job.message : '지금 검토할 내용을 정리하고 있어요.'}</p>
+      <p className={styles.label}>{job.label} · {job.tag ?? '모의 정리'}</p>
+      <h2 id="job-title">{job.title ?? (failed ? '잠시 멈췄어요. 다시 준비해 볼까요?' : '조금만 기다려주세요.')}</h2>
+      <p id="job-detail">{job.detail ?? (failed ? job.message : '지금 검토할 내용을 정리하고 있어요.')}</p>
+      {job.note && <p className={styles.note} role="status">{job.note}</p>}
       <p className="sr-only" aria-live="polite">{failed ? '' : steps[job.phase]}</p>
     </div>
     <div className={styles.actions}>
-      {failed
-        ? <><Button onClick={onRetry}>다시 준비해볼게요</Button><Button variant="quiet" onClick={onDismiss}>돌아가기</Button></>
-        : <Button variant="quiet" onClick={onCancel}>잠깐 멈추기</Button>}
+      {buttons.map(({ label, onClick, variant, disabled }) => <Button key={label} variant={variant} disabled={disabled} onClick={onClick}>{label}</Button>)}
     </div>
   </dialog>
 }

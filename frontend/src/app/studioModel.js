@@ -1,4 +1,4 @@
-import { aboutAnswer, choiceText, latestResult, workshopName } from './onboardingModel'
+import { aboutAnswer, choiceText, workshopName } from './onboardingModel'
 import { brandLayerNames } from './questionContent'
 
 // 관리 화면(첨부본 studio.js·workshop.js)이 읽는 문답 자료. 모두 읽기 전용이며 저장소를 바꾸지 않는다.
@@ -43,10 +43,10 @@ export function brandSlogan(data) {
 }
 
 export function brandStatus(data) {
-  const document = latestResult(data, 'brand-document')
+  const document = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
   return {
     document,
-    version: document ? 'v' + document.version : '확정본 없음',
+    version: document ? 'v' + document.latestVersion : '확정본 없음',
     approved: data.stages.brand.items.filter((item) => item.approved).length,
     total: brandLayerNames.length,
     designApproved: data.stages.design.items.filter((item) => item.approved).length,

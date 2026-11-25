@@ -1,15 +1,16 @@
-import { usePhotoUrl } from '../../app/photoAssetStorage'
+import { useServerPhoto } from '../../app/serverPhoto'
+import Button from '../common/Button'
 import styles from './PhotoImage.module.css'
 
-const statusText = {
-  loading: '사진을 불러오고 있어요.',
-  missing: '이 브라우저에서 원본 사진을 찾지 못했어요. 사진을 다시 올려주세요.',
-  error: '이 브라우저의 사진 보관함을 열 수 없어요. 사진 정보는 남아 있어요.',
-}
-
-export default function PhotoImage({ assetId, alt, compact = false }) {
-  const { url, status } = usePhotoUrl(assetId)
+// 서버에 저장된 사진 한 장(ProductImage). 불러오지 못하면 깨진 이미지 대신 이유와 다시 불러오기를 보여준다.
+export default function PhotoImage({ image, alt, compact = false }) {
+  const { url, status, message, retry } = useServerPhoto(image)
   return <div className={[styles.box, compact && styles.compact].filter(Boolean).join(' ')}>
-    {url ? <img src={url} alt={alt} /> : <p className={styles.status} role={status === 'loading' ? 'status' : undefined}>{statusText[status]}</p>}
+    {url ? <img src={url} alt={alt} /> : status === 'error'
+      ? <div className={styles.status} role="alert">
+        <p>사진을 불러오지 못했어요. {message}</p>
+        <Button variant="secondary" size="small" onClick={retry}>사진 다시 불러오기</Button>
+      </div>
+      : <p className={styles.status} role="status">사진을 불러오고 있어요.</p>}
   </div>
 }

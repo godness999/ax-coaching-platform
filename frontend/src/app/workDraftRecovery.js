@@ -1,15 +1,15 @@
 // 저장하지 않은 입력을 이 탭(sessionStorage)에 작업별로 임시 보관한다. 브라우저 뒤로·앞으로, 다른 작업 열기,
-// 새로고침 뒤 다시 들어왔을 때 복구하기 위한 것으로, 마지막 성공 저장본(IndexedDB)과 다르며 저장 완료가 아니다.
+// 새로고침 뒤 다시 들어왔을 때 복구하기 위한 것으로, 마지막 서버 저장본과 다르며 저장 완료가 아니다.
 // 탭마다 따로 보관하므로 다른 탭의 입력과 섞이지 않고, 키에 작업 ID를 넣어 다른 작업과도 섞이지 않는다.
 // 탭을 닫으면 함께 사라진다(닫기 전 미저장 확인은 beforeunload로 띄운다).
-const keyPrefix = 'ax-coaching-platform:depth:work-draft-recovery:'
+const keyPrefix = 'ax-coaching-platform:server-work:recovery:'
 const recoveryVersion = 1
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-// { baseRevision: 입력을 시작한 저장본 revision, fields: { title, productId, context, concept }, at: 보관 시각 }
+// { baseVersion: 입력을 시작한 저장본 version, fields: { title, productId, context, concept }, at: 보관 시각 }
 function isInput(value) {
-  return isRecord(value) && Number.isInteger(value.baseRevision) && typeof value.at === 'string' && isRecord(value.fields)
+  return isRecord(value) && typeof value.baseVersion === 'string' && /^(0|[1-9]\d*)$/.test(value.baseVersion) && typeof value.at === 'string' && isRecord(value.fields)
     && ['title', 'context', 'concept'].every((key) => typeof value.fields[key] === 'string')
     && (value.fields.productId === null || typeof value.fields.productId === 'string')
 }

@@ -1,29 +1,29 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
-import QuestionLayout from './components/layout/QuestionLayout'
-import WorkPage from './pages/WorkPage'
+import ServerEntry from './components/layout/ServerEntry'
+import WorkDraftProvider from './app/WorkDraftProvider'
 import WorkLibraryPage from './pages/WorkLibraryPage'
 import WorkNewPage from './pages/work/WorkNewPage'
 import WorkProjectPage from './pages/work/WorkProjectPage'
+import ResultsPage from './pages/management/ResultsPage'
+import QuestionLayout from './components/layout/QuestionLayout'
+import WorkPage from './pages/WorkPage'
 import PublishingPage from './pages/management/PublishingPage'
 import ApprovalsPage from './pages/management/ApprovalsPage'
 import SalesPage, { ChannelsPage } from './pages/management/SalesPage'
 import OpportunitiesPage, { DocumentsPage } from './pages/management/OpportunitiesPage'
 import WorkshopPage from './pages/management/WorkshopPage'
-import ResultsPage from './pages/management/ResultsPage'
 import AssetProductsPage from './pages/management/AssetProductsPage'
 import StudioPreparationPage from './pages/management/StudioPreparationPage'
 import NotFoundPage from './pages/NotFoundPage'
 import WelcomePage from './pages/questions/WelcomePage'
 import QuestionPage from './pages/questions/QuestionPage'
 import OnboardingProvider from './app/OnboardingProvider'
-import MockJobProvider from './app/MockJobProvider'
-import WorkDraftProvider from './app/WorkDraftProvider'
 import { useOnboarding } from './app/onboardingState'
 import { isRecoverySearch, resolveQuestionLocation } from './app/questionRoutes'
 import { brandEditPage, getQuestionCheckpointPath, managementAliases, preparationPages, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath, workLibraryPath, workNewPath, workProjectPattern, workshopPath } from './app/navigation'
 
-// 루트 진입: 완료(flowComplete)면 항상 제작(/work), 아니면 저장된 문답 위치(없으면 소개). 저장된 managementPath는 쓰지 않는다.
+// 루트 진입: 서버 판정이 완료면 항상 제작(/work), 아니면 저장된 문답 위치(없으면 소개). 저장된 managementPath는 쓰지 않는다.
 function EntryRoute() {
   const { entryPath } = useOnboarding()
   return <Navigate to={entryPath} replace />
@@ -44,7 +44,7 @@ function ManagementGuard() {
     const required = resolveQuestionLocation(questionCompletePath, '', data)
     return <Navigate to={required.to} replace state={{ questionNotice: '문답을 모두 마치면 관리 화면으로 이동할 수 있어요. ' + (required.notice || '이어서 진행해 주세요.') }} />
   }
-  return <Outlet />
+  return <WorkDraftProvider><Outlet /></WorkDraftProvider>
 }
 
 // /brand/document: 편집(?edit=1)은 브랜드 기준 다듬기(준비 중), 그 밖은 첨부본처럼 공방 보드의 별칭이다.
@@ -110,11 +110,7 @@ function AppRoutes() {
 export default function App() {
   return <BrowserRouter>
     <OnboardingProvider>
-      <WorkDraftProvider>
-        <MockJobProvider>
-          <AppRoutes />
-        </MockJobProvider>
-      </WorkDraftProvider>
+      <ServerEntry><AppRoutes /></ServerEntry>
     </OnboardingProvider>
   </BrowserRouter>
 }
