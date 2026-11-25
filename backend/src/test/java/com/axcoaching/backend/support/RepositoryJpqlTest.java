@@ -19,6 +19,7 @@ import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.work.entity.WorkProject;
+import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
@@ -48,7 +49,7 @@ class RepositoryJpqlTest {
             OnboardingProgressRepository.class, StoryAnswerRepository.class, ChoiceItemRepository.class,
             ChoiceCandidateRepository.class, AiJobRepository.class, ProductRepository.class,
             ProductImageRepository.class, OnboardingCheckpointRepository.class, ContentDocumentRepository.class,
-            ContentRevisionRepository.class);
+            ContentRevisionRepository.class, WorkProjectRepository.class);
 
     @Test void everyJpqlQueryParsesAgainstTheEntityModel() {
         Configuration configuration = new Configuration();
@@ -92,6 +93,13 @@ class RepositoryJpqlTest {
                 "ChoiceCandidateRepository.findCurrentBundlesByProfile",
                 "OnboardingCheckpointRepository.findAllByProfileInStageOrder",
                 "ProductImageRepository.findCurrentPhotosByCreatorProfileId",
-                "ContentDocumentRepository.findResultHeads");
+                "ContentDocumentRepository.findResultHeads",
+                // W1-1-2 product descriptions and the work share lock
+                "ContentDocumentRepository.findProductDescriptionByWorkProjectId",
+                "ContentDocumentRepository.findProductDescriptionById",
+                "ContentDocumentRepository.findProductDescriptionByIdForUpdate",
+                "WorkProjectRepository.findByIdAndCreatorProfileIdForShare",
+                "WorkProjectRepository.findPageByCreatorProfileId", "WorkProjectRepository.findPageByCreatorProfileId count",
+                "WorkProjectRepository.findByIdAndCreatorProfileIdForUpdate");
     }
 }
