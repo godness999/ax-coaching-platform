@@ -95,7 +95,7 @@ public class BazeChatClient {
         AiProperties.Baze baze = properties.getBaze();
         if (baze.getApiKey() == null || baze.getApiKey().isBlank() || !AiProperties.Baze.validBaseUrl(baze.getBaseUrl())) {
             // Settings were removed after this job was accepted: fail, never fall back to mock.
-            throw new AiJobFailure(AiJobErrorCode.PROVIDER_UNAVAILABLE, "AI 서비스 설정이 없어 후보를 만들지 못했어요.");
+            throw new AiJobFailure(AiJobErrorCode.PROVIDER_UNAVAILABLE, "AI 서비스 설정이 없어 만들지 못했어요.");
         }
         Duration timeout = baze.getRequestTimeout();
         HttpRequest httpRequest = HttpRequest.newBuilder(endpoint(baze.getBaseUrl()))

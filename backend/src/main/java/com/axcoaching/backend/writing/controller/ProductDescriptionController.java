@@ -1,17 +1,22 @@
 package com.axcoaching.backend.writing.controller;
 
+import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.DecimalStrings;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.global.response.PageResponse;
+import com.axcoaching.backend.global.web.IdempotencyKeys;
 import com.axcoaching.backend.writing.dto.ConfirmRevisionRequest;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
 import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
+import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationRequest;
 import com.axcoaching.backend.writing.dto.RevisionCreateRequest;
 import com.axcoaching.backend.writing.dto.RevisionListQuery;
+import com.axcoaching.backend.writing.dto.SelectGeneratedRevisionRequest;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationService;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -23,10 +28,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * W1-1/W1-2 (API B13.4) EP-WR-12, EP-WR-13, EP-WR-03 and EP-WR-06/07/08/10. Path IDs are decimal strings ({@link DecimalStrings#id}:
+ * W1-1/W1-2/W1-3 (API B13.4) EP-WR-12, EP-WR-13, EP-WR-03, EP-WR-05 and EP-WR-06/07/08/09/10. Path IDs are decimal strings ({@link DecimalStrings#id}:
  * malformed → 400, unknown → 404), parsed here rather than by Spring's number conversion. One service call
  * per request; every response is built after the service's transaction committed, and errors go to the
  * global handler. Other methods on these paths are not registered (404, API 1).
@@ -38,11 +44,15 @@ public class ProductDescriptionController {
     static final String REVISIONS_PATH = DOCUMENT_PATH + "/revisions";
     static final String REVISION_PATH = REVISIONS_PATH + "/{revisionId}";
     static final String CONFIRMATION_PATH = DOCUMENT_PATH + "/confirmation";
+    static final String GENERATIONS_PATH = DOCUMENT_PATH + "/generations";
+    static final String CURRENT_REVISION_PATH = DOCUMENT_PATH + "/current-revision";
 
     private final ProductDescriptionService service;
+    private final ProductDescriptionGenerationService generation;
 
-    public ProductDescriptionController(ProductDescriptionService service) {
+    public ProductDescriptionController(ProductDescriptionService service, ProductDescriptionGenerationService generation) {
         this.service = service;
+        this.generation = generation;
     }
 
     /**
@@ -132,5 +142,39 @@ public class ProductDescriptionController {
                                                       @RequestBody ConfirmRevisionRequest request) {
         long id = DecimalStrings.id(documentId);
         return ApiSuccess.of(service.confirm(id, request.toCommand()).document());
+    }
+
+    // ---- W1-3 (API B13.4): AI drafts --------------------------------------------------------------------
+
+    /**
+     * EP-WR-05: <b>202</b> {@code AiJobAccepted} with {@code Location: /api/ai-jobs/{id}} for a new acceptance and for
+     * a same-key replay alike; only {@code data.replayed}/{@code meta.replayed} tell them apart. Acceptance is not
+     * generation: the worker runs the job after commit, and the client polls D-AI-01. Order: JSON parsing 400
+     * (converter, strict: unknown fields such as {@code provider}/{@code modelName}/{@code promptVersion} are 400) →
+     * path ID 400 → {@code Idempotency-Key} 400 → {@code expectedVersion} 400/422 → service (404, 409, 422, 429 with
+     * {@code Retry-After}, 503).
+     */
+    @PostMapping(path = GENERATIONS_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiSuccess<AiJobAcceptedResponse>> generate(
+            @PathVariable("documentId") String documentId,
+            @RequestHeader(value = IdempotencyKeys.HEADER, required = false) String idempotencyKey,
+            @RequestBody ProductDescriptionGenerationRequest request) {
+        long id = DecimalStrings.id(documentId);
+        AiJobAcceptedResponse accepted = generation.accept(request.toCommand(id, idempotencyKey));
+        return ResponseEntity.accepted().location(URI.create(accepted.statusUrl()))
+                .body(ApiSuccess.of(accepted, accepted.replayed()));
+    }
+
+    /**
+     * EP-WR-09: 200 DocumentDetail, both when the AI draft became current and when it already was (no-op);
+     * {@code meta.replayed} stays false. Path ID (400) before the body (400/422).
+     */
+    @PutMapping(path = CURRENT_REVISION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ApiSuccess<DocumentDetailResponse> selectGenerated(@PathVariable("documentId") String documentId,
+                                                              @RequestBody SelectGeneratedRevisionRequest request) {
+        long id = DecimalStrings.id(documentId);
+        return ApiSuccess.of(service.selectGenerated(id, request.toCommand()));
     }
 }

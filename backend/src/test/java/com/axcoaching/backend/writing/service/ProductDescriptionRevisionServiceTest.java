@@ -10,11 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.work.entity.WorkProject;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.dto.ConfirmRevisionCommand;
@@ -66,8 +68,12 @@ class ProductDescriptionRevisionServiceTest {
     private final TransactionStatus transaction = mock(TransactionStatus.class);
     private final CreatorProfile profile = instanceWithId(CreatorProfile.class, "creatorProfileId", PROFILE);
     private final Product product = product(PRODUCT);
+    private final CreatorProfileRepository profiles = mock(CreatorProfileRepository.class);
+    private final AiJobRepository jobs = mock(AiJobRepository.class);
     private final ProductDescriptionService service = new ProductDescriptionService(documents, revisions, works,
-            products, Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+            products, new ProductDescriptionSourceChanges(
+                    new ProductDescriptionInputReader(profiles, products, works, revisions), jobs),
+            Clock.fixed(NOW, ZoneOffset.UTC), transactions);
 
     @BeforeEach void setUp() {
         when(transactions.getTransaction(any())).thenReturn(transaction);

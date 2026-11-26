@@ -18,6 +18,7 @@ import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
 import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
 import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
 import com.axcoaching.backend.writing.dto.RevisionListQuery;
+import com.axcoaching.backend.writing.dto.SelectGeneratedRevisionCommand;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
@@ -26,6 +27,7 @@ import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +41,14 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * W1-1/W1-2 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the
+ * W1-1/W1-2/W1-3 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the
  * empty document once), EP-WR-13 reads it by work draft, EP-WR-03 by document ID; EP-WR-06/07 list and read its
- * versions, EP-WR-08 saves the author's text as a new {@code MANUAL_EDIT} version, EP-WR-10 confirms the current
- * text. AI generation and selecting an AI draft are W1-3. Nothing here writes the work draft, the product,
+ * versions, EP-WR-08 saves the author's text as a new {@code MANUAL_EDIT} version, EP-WR-09 makes an AI draft of
+ * the history current, EP-WR-10 confirms the current text. Accepting an AI generation (EP-WR-05) is
+ * {@link ProductDescriptionGenerationService}, which shares this class's lookup and lock steps
+ * ({@link #writeTarget}, {@link #lockForWrite}) and checks; since W1-3-2 every mapped AI version carries its
+ * derived {@code sourceChanged} ({@link ProductDescriptionSourceChanges}, computed in the same transaction and
+ * snapshot as the rest of the response, never stored). Nothing here writes the work draft, the product,
  * {@code ai_job} or onboarding rows, and the onboarding root is never locked.
  *
  * <p>Transactions are explicit {@link TransactionTemplate}s with {@code REQUIRES_NEW}, like
@@ -64,17 +70,19 @@ public class ProductDescriptionService {
     private final ContentRevisionRepository revisions;
     private final WorkProjectRepository works;
     private final ProductRepository products;
+    private final ProductDescriptionSourceChanges sourceChanges;
     private final Clock clock;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
     public ProductDescriptionService(ContentDocumentRepository documents, ContentRevisionRepository revisions,
-            WorkProjectRepository works, ProductRepository products, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            WorkProjectRepository works, ProductRepository products, ProductDescriptionSourceChanges sourceChanges,
+            Clock clock, PlatformTransactionManager transactionManager) {
         this.documents = documents;
         this.revisions = revisions;
         this.works = works;
         this.products = products;
+        this.sourceChanges = sourceChanges;
         this.clock = clock;
         write = new TransactionTemplate(transactionManager);
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -177,8 +185,9 @@ public class ProductDescriptionService {
             Page<ContentRevision> page = query.confirmedOnly()
                     ? revisions.findConfirmedPageByDocumentId(documentId, query.pageable())
                     : revisions.findPageByDocumentId(documentId, query.pageable());
+            ProductDescriptionSourceChanges.Changes changes = sourceChanges.of(document, page.getContent());
             return PageResponse.from(page, revision -> ContentRevisionResponse.from(revision, document,
-                    sourceChanged(revision)));
+                    changes.of(revision)));
         });
     }
 
@@ -193,7 +202,7 @@ public class ProductDescriptionService {
                     .orElseThrow(ProductDescriptionService::notFound);
             ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
-            return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
+            return ContentRevisionResponse.from(revision, document, sourceChanges.of(document, revision));
         });
     }
 
@@ -274,8 +283,38 @@ public class ProductDescriptionService {
         });
     }
 
+    /**
+     * EP-WR-09 (API B13.4): makes an AI draft of the history the current text. Order after the same plain read and
+     * locks as {@link #saveRevision}: the version belongs to the document (404) → {@code expectedVersion} (409
+     * VERSION_CONFLICT) → same product (409 WORK_PRODUCT_CHANGED) → {@code AI_GENERATED} (422
+     * REVISION_NOT_AI_GENERATED; a {@code MANUAL_EDIT} is never "selected", even when it is current) → already
+     * current: no-op (200, nothing written, version and {@code updated_at} kept) → current pointer moves, the
+     * confirmed pointer and every version (title, body, {@code confirmedAt}) stay → flush (version +1) → 200
+     * DocumentDetail. No body is copied and no version is created. A draft whose inputs changed since its job was
+     * accepted ({@code sourceChanged=true}) may be chosen too: that is the author's explicit decision.
+     */
+    public DocumentDetailResponse selectGenerated(long documentId, SelectGeneratedRevisionCommand command) {
+        Objects.requireNonNull(command, "command");
+        long workProjectId = writeTarget(documentId);
+        return write.execute(status -> {
+            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            ContentDocument document = locked.document();
+            ContentRevision target = revisions.findByIdAndDocumentId(command.contentRevisionId(), documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            requireVersion(document, command.expectedVersion());
+            requireSameProduct(document, locked.work());
+            if (target.getSourceType() != RevisionSourceType.AI_GENERATED) {
+                throw new ApiException(ErrorCode.REVISION_NOT_AI_GENERATED);
+            }
+            if (document.moveCurrent(target, clock.instant())) {
+                documents.flush();
+            }
+            return detail(document, locked.work().getProductId());
+        });
+    }
+
     /** The locked document and its work draft, both read by locking reads in the current write transaction. */
-    private record LockedDocument(ContentDocument document, WorkProject work) {}
+    record LockedDocument(ContentDocument document, WorkProject work) {}
 
     /**
      * Step 1 of every W1-2 write, in its own read-only transaction that ends before any lock is taken: the plain
@@ -284,6 +323,11 @@ public class ProductDescriptionService {
      * document's work draft ID is carried over; it never changes, so it cannot go stale.
      */
     private long writeTarget(long documentId) {
+        return writeTarget(read, documents, documentId);
+    }
+
+    /** {@link #writeTarget(long)} for another write path of the same documents (EP-WR-05). */
+    static long writeTarget(TransactionTemplate read, ContentDocumentRepository documents, long documentId) {
         Long workProjectId = read.execute(status -> documents.findProductDescriptionById(PROFILE, documentId)
                 .map(ContentDocument::getWorkProjectId)
                 .orElseThrow(ProductDescriptionService::notFound));
@@ -308,6 +352,12 @@ public class ProductDescriptionService {
      * </ul>
      */
     private LockedDocument lockForWrite(long documentId, long workProjectId) {
+        return lockForWrite(works, documents, documentId, workProjectId);
+    }
+
+    /** {@link #lockForWrite(long, long)} for another write path of the same documents (EP-WR-05). */
+    static LockedDocument lockForWrite(WorkProjectRepository works, ContentDocumentRepository documents,
+                                       long documentId, long workProjectId) {
         WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, PROFILE)
                 .orElseThrow(() -> new IllegalStateException("work draft " + workProjectId + " of document "
                         + documentId + " is missing"));
@@ -320,7 +370,7 @@ public class ProductDescriptionService {
     }
 
     /** API B13.7: the document's {@code expectedVersion} mismatch, with the committed version for re-reading. */
-    private static void requireVersion(ContentDocument document, long expectedVersion) {
+    static void requireVersion(ContentDocument document, long expectedVersion) {
         long currentVersion = document.getVersion();
         if (currentVersion == expectedVersion) {
             return;
@@ -338,10 +388,10 @@ public class ProductDescriptionService {
                         + document.getContentDocumentId() + " is missing"));
     }
 
-    private static DocumentRevisionMutationResponse mutation(ContentDocument document, ContentRevision revision,
-                                                             WorkProject work) {
+    private DocumentRevisionMutationResponse mutation(ContentDocument document, ContentRevision revision,
+                                                      WorkProject work) {
         return new DocumentRevisionMutationResponse(ContentDocumentResponse.from(document, work.getProductId()),
-                ContentRevisionResponse.from(revision, document, sourceChanged(revision)));
+                ContentRevisionResponse.from(revision, document, sourceChanges.of(document, revision)));
     }
 
     /**
@@ -378,7 +428,7 @@ public class ProductDescriptionService {
      * WU-02 default (API B13.3): writes and EP-WR-12's existing-document answer need the work's current product
      * to be the document's product; a work draft without a product never matches.
      */
-    private static void requireSameProduct(ContentDocument document, WorkProject work) {
+    static void requireSameProduct(ContentDocument document, WorkProject work) {
         Long workProductId = work.getProductId();
         if (document.getProductId().equals(workProductId)) {
             return;
@@ -393,40 +443,34 @@ public class ProductDescriptionService {
      * {@code DocumentDetail} from the document's own pointers (never "the highest revision number"). Each
      * pointer target is read with the document in the predicate; a pointer whose version cannot be read is a
      * data inconsistency and fails (500) instead of answering an empty or partial document. Equal pointers
-     * read the version once and return it twice.
+     * read the version once and return it twice. Both versions' {@code sourceChanged} are evaluated together, so
+     * the current inputs are read at most once.
      */
     private DocumentDetailResponse detail(ContentDocument document, Long workProductId) {
         ContentDocumentResponse mapped = ContentDocumentResponse.from(document, workProductId);
         Long currentId = document.getCurrentRevisionId();
         Long confirmedId = document.getConfirmedRevisionId();
-        ContentRevisionResponse current = revision(document, currentId);
-        ContentRevisionResponse confirmed = Objects.equals(currentId, confirmedId) ? current
-                : revision(document, confirmedId);
-        return new DocumentDetailResponse(mapped, current, confirmed);
+        ContentRevision current = revision(document, currentId);
+        ContentRevision confirmed = Objects.equals(currentId, confirmedId) ? current : revision(document, confirmedId);
+        List<ContentRevision> mappedVersions = new ArrayList<>(2);
+        if (current != null) mappedVersions.add(current);
+        if (confirmed != null && confirmed != current) mappedVersions.add(confirmed);
+        ProductDescriptionSourceChanges.Changes changes = sourceChanges.of(document, mappedVersions);
+        ContentRevisionResponse currentResponse = current == null ? null
+                : ContentRevisionResponse.from(current, document, changes.of(current));
+        ContentRevisionResponse confirmedResponse = confirmed == null ? null
+                : confirmed == current ? currentResponse
+                : ContentRevisionResponse.from(confirmed, document, changes.of(confirmed));
+        return new DocumentDetailResponse(mapped, currentResponse, confirmedResponse);
     }
 
-    private ContentRevisionResponse revision(ContentDocument document, Long revisionId) {
+    private ContentRevision revision(ContentDocument document, Long revisionId) {
         if (revisionId == null) {
             return null;
         }
-        ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
+        return revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
                 .orElseThrow(() -> new IllegalStateException("version " + revisionId + " of document "
                         + document.getContentDocumentId() + " is missing"));
-        return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
-    }
-
-    /**
-     * {@code ContentRevision.sourceChanged} (API B8.1, B13.6): null for the author's edits. For an AI draft it
-     * compares the job's snapshot {@code inputHash} with the current input, which needs the W1-3 snapshot;
-     * W1-1 creates no versions at all, so an AI draft here is unexpected and fails instead of guessing false.
-     * W1-3 replaces this branch with the hash comparison.
-     */
-    private static Boolean sourceChanged(ContentRevision revision) {
-        if (revision.getSourceType() != RevisionSourceType.AI_GENERATED) {
-            return null;
-        }
-        throw new IllegalStateException("sourceChanged of AI draft " + revision.getContentRevisionId()
-                + " needs the W1-3 input snapshot comparison");
     }
 
     private static ApiException notFound() {
@@ -439,11 +483,20 @@ public class ProductDescriptionService {
      * other UNIQUE keys and violations without a constraint name are not this.
      */
     static boolean isWorkDocumentDuplicate(Throwable error) {
+        return isDuplicate(error, WORK_DOCUMENT_UNIQUE);
+    }
+
+    /**
+     * {@code error} (or its first Hibernate constraint violation cause) is a MySQL duplicate entry (1062) of exactly
+     * the UNIQUE {@code constraint}, reported as {@code table.constraint} or the bare name. FK violations
+     * (1451/1452), other keys and violations without a constraint name are not.
+     */
+    static boolean isDuplicate(Throwable error, String constraint) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException violation) {
                 String name = violation.getConstraintName();
                 return violation.getErrorCode() == MYSQL_DUPLICATE_ENTRY && name != null
-                        && (name.equals(WORK_DOCUMENT_UNIQUE) || name.endsWith("." + WORK_DOCUMENT_UNIQUE));
+                        && (name.equals(constraint) || name.endsWith("." + constraint));
             }
         }
         return false;

@@ -31,8 +31,8 @@ import org.hibernate.type.SqlTypes;
  * {@code revision_no} is {@code MAX(revision_no)+1} computed by the service under the document row lock;
  * {@code (content_document_id, revision_no)} UNIQUE is the last line of defence. {@code ai_job_id} is a
  * plain ID (the ai domain owns the job). Onboarding results use {@link #composed} (confirmed when
- * inserted); W1 product descriptions (API B13.3) use {@link #manualEdit} (unconfirmed when inserted).
- * AI drafts ({@code AI_GENERATED}, W1-3) and {@code REVIEW_APPLIED} have no factory yet.
+ * inserted); W1 product descriptions (API B13.3) use {@link #manualEdit} and {@link #aiGenerated} (W1-3, one
+ * version per AI job; both unconfirmed when inserted). {@code REVIEW_APPLIED} has no factory yet.
  *
  * <p>The single exception to "insert-only" is {@code confirmed_at} of a product-description version: it is
  * written once, when the author first confirms the version ({@link #confirmOnce}, called only by
@@ -147,9 +147,42 @@ public class ContentRevision {
      */
     public static ContentRevision manualEdit(ContentDocument document, int revisionNo, String title, String body,
                                              Instant createdAt) {
+        return productText(document, RevisionSourceType.MANUAL_EDIT, revisionNo, title, body, null, createdAt);
+    }
+
+    /**
+     * W1-3 (API B13.6): the validated result of one {@code PRODUCT_DESCRIPTION} AI job as a new version of a
+     * work draft's product description: {@code AI_GENERATED} with that job's ID, no composition version, not
+     * confirmed ({@code confirmed_at} NULL until {@link ContentDocument#confirmCurrent}). Whether it becomes the
+     * current text or stays in the history only is decided afterwards by the result-apply transaction
+     * ({@link ContentDocument#moveCurrent}); this factory moves no pointer.
+     *
+     * <p>Entity-level guards only, like {@link #manualEdit}: a work draft product description, a revision number
+     * of at least 1, non-null title/body within the column capacities (stored exactly as given: no trim, line
+     * breaks kept; the 1~100 / 1~3,000 result rules are the AI output validation) and a positive job ID. That the
+     * job exists is the {@code fk_content_revision_ai_job} FK, that it has at most one version is the
+     * {@code uq_content_revision_ai_job} UNIQUE; that it is RUNNING, has the {@code PRODUCT_DESCRIPTION} purpose
+     * and targets this document are checked by the caller under the {@code ai_job} → {@code content_document}
+     * locks. {@code revisionNo} is {@code MAX(revision_no)+1} computed by the caller under the document row lock.
+     *
+     * @throws IllegalArgumentException when the document is not a work draft's product description, or for a
+     *                                  revision number below 1, text over the column capacity or a job ID
+     *                                  below 1
+     * @throws NullPointerException     for a null document, title, body, job ID (an unsaved job) or time
+     */
+    public static ContentRevision aiGenerated(ContentDocument document, int revisionNo, String title, String body,
+                                              Long aiJobId, Instant createdAt) {
+        Objects.requireNonNull(aiJobId, "aiJobId");
+        if (aiJobId < 1) throw new IllegalArgumentException("AI job ID must be >= 1");
+        return productText(document, RevisionSourceType.AI_GENERATED, revisionNo, title, body, aiJobId, createdAt);
+    }
+
+    /** Shared W1 product-description version: document kind, number and column-capacity checks. */
+    private static ContentRevision productText(ContentDocument document, RevisionSourceType type, int revisionNo,
+                                               String title, String body, Long aiJobId, Instant createdAt) {
         Objects.requireNonNull(document, "document");
         if (!document.isWorkProductDescription() || document.isResultDocument()) {
-            throw new IllegalArgumentException("MANUAL_EDIT versions belong to work draft product descriptions only");
+            throw new IllegalArgumentException(type + " versions belong to work draft product descriptions only");
         }
         if (revisionNo < 1) throw new IllegalArgumentException("revision number must be >= 1");
         Objects.requireNonNull(title, "title");
@@ -163,7 +196,8 @@ public class ContentRevision {
         revision.revisionNo = revisionNo;
         revision.title = title;
         revision.body = body;
-        revision.sourceType = RevisionSourceType.MANUAL_EDIT;
+        revision.sourceType = type;
+        revision.aiJobId = aiJobId;
         revision.createdAt = stamp(createdAt);
         return revision;
     }

@@ -4,6 +4,7 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
+import com.axcoaching.backend.ai.service.AiJobAcceptance;
 import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -15,6 +16,7 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceSelection;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -27,6 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -42,6 +46,8 @@ class ChoiceGenerationServiceTest {
     private ChoiceInputReader reader;
     private ObjectProvider<OnboardingProductReadiness> products;
     private AiProperties properties;
+    private CreatorProfileRepository profiles;
+    private AiJobAcceptance acceptance;
     private ChoiceGenerationService service;
 
     @SuppressWarnings("unchecked")
@@ -53,6 +59,11 @@ class ChoiceGenerationServiceTest {
         products = mock(ObjectProvider.class);
         properties = new AiProperties();
         properties.setProvider("mock");
+        profiles = mock(CreatorProfileRepository.class);
+        when(profiles.lockRowById(1L)).thenReturn(Optional.of(1L));
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        acceptance = new AiJobAcceptance(jobs, properties, profiles, transactions);
         when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
         when(jobs.findByIdempotencyKey(any())).thenReturn(Optional.empty());
         when(jobs.save(any(AiJob.class))).thenAnswer(call -> {
@@ -63,7 +74,7 @@ class ChoiceGenerationServiceTest {
         });
         when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
-        service = new ChoiceGenerationService(progress, items, jobs, reader, products, properties,
+        service = new ChoiceGenerationService(progress, items, jobs, reader, products, acceptance,
                 new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties)), properties),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -109,8 +120,9 @@ class ChoiceGenerationServiceTest {
         assertThat(response.status()).isEqualTo("PENDING");
         assertThat(response.replayed()).isFalse();
         assertThat(response.pollAfterMs()).isEqualTo(2000);
-        var order = inOrder(progress, jobs, items);
+        var order = inOrder(progress, profiles, jobs, items);
         order.verify(progress).findSingletonForUpdate();
+        order.verify(profiles).lockRowById(1L);               // the shared AI acceptance gate, before any plain read
         order.verify(jobs).findByIdempotencyKey(KEY);
         order.verify(items).findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.DIRECTION);
         order.verify(jobs).save(any(AiJob.class));
@@ -259,7 +271,7 @@ class ChoiceGenerationServiceTest {
     }
 
     private void useBazeAndMockProviders() {
-        service = new ChoiceGenerationService(progress, items, jobs, reader, products, properties,
+        service = new ChoiceGenerationService(progress, items, jobs, reader, products, acceptance,
                 new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties),
                         new BazeChoiceProvider(mock(com.axcoaching.backend.ai.service.BazeChatClient.class), properties)),
                         properties),

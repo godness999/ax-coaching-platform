@@ -28,10 +28,12 @@ public interface AiJobTarget<R> {
     R execute(AiJob job);
 
     /**
-     * Stores the result only when it still belongs to the current state (API 4.2 conditions), in the
-     * caller's transaction. The job is locked, RUNNING and has no cancellation request. Returns a rejection
-     * (e.g. SOURCE_CHANGED) without writing anything when a condition fails; the caller then ends the job
-     * and calls {@link #release} in the same transaction.
+     * Stores the result according to the purpose's rules, in the caller's transaction. The job is locked, RUNNING
+     * and has no cancellation request. Onboarding candidates are stored only when they still belong to the
+     * current state (API 4.2) and otherwise return a rejection (e.g. SOURCE_CHANGED) without writing anything;
+     * the caller then ends the job and calls {@link #release} in the same transaction. A product description
+     * draft (API B13.6) is always stored and only its move to the current text depends on the state. A thrown
+     * exception rolls the whole transaction back (RESULT_SAVE_FAILED).
      */
     AiJobApplyOutcome apply(AiJob job, R result, Instant now);
 

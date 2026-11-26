@@ -32,8 +32,13 @@ public enum ErrorCode {
     CANDIDATE_NOT_SELECTED(422, "선택한 후보만 고칠 수 있어요."),
     CHOICE_NOT_SELECTED(422, "확정할 후보를 먼저 골라 주세요."),
     INPUT_TOO_LARGE(422, "생성에 쓸 입력이 너무 길어요."),
+    /** W1 EP-WR-05 (API B13.4, B2.3): the stored product lacks its name or every descriptive field. */
+    INSUFFICIENT_INPUT(422, "소개글을 만들 상품 정보가 부족해요. 상품 정보를 먼저 보완해 주세요."),
+    /** W1 EP-WR-09 (API B13.7): only an AI draft from the history can be selected as the current text. */
+    REVISION_NOT_AI_GENERATED(422, "AI 초안만 현재 글로 고를 수 있어요."),
     AI_RATE_LIMITED(429, "요청이 많아요. 잠시 후 다시 시도해 주세요."),
-    AI_NOT_CONFIGURED(503, "후보 생성 기능이 설정되지 않았어요."),
+    /** Purpose-neutral (onboarding candidates and W1 product descriptions share it). */
+    AI_NOT_CONFIGURED(503, "AI 생성 기능이 설정되지 않았어요."),
     AI_QUEUE_FULL(503, "준비 중인 작업이 많아요. 잠시 후 다시 시도해 주세요."),
     INITIALIZATION_REQUIRED(503, "초기 자료 준비가 필요해요."),
     SERVICE_UNAVAILABLE(503, "잠시 후 다시 시도해 주세요."),

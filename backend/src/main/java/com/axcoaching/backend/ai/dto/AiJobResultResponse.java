@@ -16,4 +16,17 @@ public record AiJobResultResponse(String type, Object resourceIds, String url) {
         return new AiJobResultResponse("CHOICE_CANDIDATES",
                 new ChoiceCandidateIds(DecimalStrings.id(choiceItemId), generationNo), "/api/onboarding");
     }
+
+    /**
+     * W1 product description draft {@code {contentDocumentId, contentRevisionId}} (API B13.6). Whether the draft
+     * became the current text is not part of the link: the client compares EP-WR-03's {@code currentRevisionId}.
+     */
+    public record ContentRevisionIds(String contentDocumentId, String contentRevisionId) {}
+
+    public static AiJobResultResponse contentRevision(long contentDocumentId, long contentRevisionId) {
+        String documentId = DecimalStrings.id(contentDocumentId);
+        String revisionId = DecimalStrings.id(contentRevisionId);
+        return new AiJobResultResponse("CONTENT_REVISION", new ContentRevisionIds(documentId, revisionId),
+                "/api/documents/" + documentId + "/revisions/" + revisionId);
+    }
 }

@@ -34,6 +34,7 @@ import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
 import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
 import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
 import com.axcoaching.backend.writing.dto.RevisionListQuery;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationService;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import com.axcoaching.backend.writing.service.ProductDescriptionService.Confirmation;
 import com.axcoaching.backend.writing.service.ProductDescriptionService.SavedRevision;
@@ -66,12 +67,13 @@ class ProductDescriptionRevisionControllerTest {
     private static final String CONFIRMED_AT = "2026-11-27T04:00:00.000000Z";
 
     private final ProductDescriptionService service = mock(ProductDescriptionService.class);
+    private final ProductDescriptionGenerationService generation = mock(ProductDescriptionGenerationService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
-        mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service, generation))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -352,7 +354,9 @@ class ProductDescriptionRevisionControllerTest {
         for (MockHttpServletRequestBuilder request : List.of(put(revisions()), delete(revisions()), patch(revisions()),
                 put(revisions() + "/7"), post(revisions() + "/7"), delete(revisions() + "/7"),
                 get(confirmation()), post(confirmation()), delete(confirmation()),
-                put("/api/documents/" + DOC + "/current-revision"), post("/api/documents/" + DOC + "/generations"))) {
+                // EP-WR-05/09 (W1-3) register only POST generations and PUT current-revision
+                get("/api/documents/" + DOC + "/current-revision"), post("/api/documents/" + DOC + "/current-revision"),
+                get("/api/documents/" + DOC + "/generations"), put("/api/documents/" + DOC + "/generations"))) {
             error(mvc.perform(request), 404, "RESOURCE_NOT_FOUND");
         }
         mvc.perform(get(revisions()).accept(MediaType.TEXT_PLAIN)).andExpect(status().isBadRequest());
