@@ -1,4 +1,5 @@
 import { getJson, sendJson } from './client'
+import { cancelAiJob, descriptionPurposes, getAiJob, validAccepted } from './aiJobs'
 import { id, requireField, validLong } from './onboarding'
 
 // API.md B13장(W1): 제작 작업 하나에 속한 상품 소개글 문서(documentType=PRODUCT_DESCRIPTION).
@@ -99,4 +100,31 @@ export async function saveDocumentRevision(documentId, expectedVersion, { title,
     document.version === (status === 201 ? String(BigInt(expectedVersion) + 1n) : expectedVersion) &&
     (status === 200 || revision.sourceType === 'MANUAL_EDIT' && revision.confirmedAt === null))
   return { document, revision, created: status === 201 }
+}
+
+// EP-WR-05. AI 초안 생성 접수. 요청은 GenerationRequest {expectedVersion}(문서 version)뿐이다(그 밖의 필드는 서버가 400).
+// 202는 접수일 뿐 생성 완료가 아니다. 같은 사용자 행동의 재전송은 같은 키·같은 expectedVersion을 보낸다(3.6절). 응답에 문서 version이 없고
+// 접수는 문서를 바꾸지 않는다(B13.4). 같은 키로 이미 접수된 작업은 그 작업의 현재 상태(종료 상태 포함)로 202 replayed=true다.
+export async function requestDescriptionGeneration(documentId, expectedVersion, idempotencyKey) {
+  requireField(id(documentId) && validLong(expectedVersion))
+  const { data } = await sendJson('POST', '/api/documents/' + documentId + '/generations', { expectedVersion },
+    { accepted: [202], headers: { 'Idempotency-Key': idempotencyKey } })
+  requireField(validAccepted(data, descriptionPurposes))
+  return data
+}
+
+// D-AI-01·02를 상품 소개글 작업으로만 읽는다. 목적이 다르거나, 다른 상품의 작업이거나, 성공 결과가 이 문서의 버전이 아니면 응답 형식 오류로 보고 반영하지 않는다.
+// expected: { documentId, productId } — 이 작업을 접수한 문서와 그 문서의 상품(문서의 상품은 바뀌지 않는다).
+function descriptionJob(job, expected) {
+  requireField(!!expected && job.productId === expected.productId &&
+    (job.status !== 'SUCCEEDED' || job.result.resourceIds.contentDocumentId === expected.documentId))
+  return job
+}
+
+export async function getDescriptionJob(jobId, expected) {
+  return descriptionJob(await getAiJob(jobId, descriptionPurposes), expected)
+}
+
+export async function cancelDescriptionJob(jobId, expected) {
+  return descriptionJob(await cancelAiJob(jobId, descriptionPurposes), expected)
 }

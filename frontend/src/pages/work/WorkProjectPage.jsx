@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { findProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
@@ -7,9 +7,11 @@ import { bodyStep, doneStep, formatPrice, formatSavedAt, lastPreparedStep, needs
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
 import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
 import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocumentEditor'
+import { generationActive, useDocumentGeneration } from '../../app/workDocumentGeneration'
 import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
+import DocumentGenerationDialog from '../../components/work/DocumentGenerationDialog'
 import { DocumentAlerts, DocumentStep } from '../../components/work/WorkDocumentEditor'
 import { More, Summary } from '../../components/work/WorkFocusParts'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
@@ -114,6 +116,14 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   // 이 작업의 상품 소개글 문서(DocumentDetail, 서버 응답)와 본문 편집 상태. 4단계 이후에만 쓴다. 제작 준비 정보(form)와 따로 저장·복구한다.
   const doc = useWorkDocumentEditor(initialDocument, initial.title)
   const descriptionDoc = doc.detail
+  // 이 문서의 AI 초안 받기(EP-WR-05, D-AI-01·02). 진행 상태는 이 탭에서 문서별로 이어지며 화면을 떠나도 서버 작업은 계속된다.
+  const generation = useDocumentGeneration(descriptionDoc?.document.contentDocumentId ?? null, descriptionDoc?.document.productId ?? null)
+  const generationState = generation.state
+  // 미저장 입력이 있을 때 초안 받기 전 확인 대화상자, 그 안의 ‘저장 후 초안 받기’ 진행 중
+  const [draftPrompt, setDraftPrompt] = useState(false)
+  const [draftPromptError, setDraftPromptError] = useState('')
+  const [drafting, setDrafting] = useState(false)
+  const draftingRef = useRef(false)
   const [leaveError, setLeaveError] = useState('')
   const [entering, setEntering] = useState(false)
   const [entryError, setEntryError] = useState(null)
@@ -158,13 +168,21 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const copy = stepCopy[step]
   const saving = inflight !== null || doc.saving !== null
   const canOpenDocument = opensDocument(saved)
-  const busy = () => savingRef.current || enteringRef.current || doc.isSaving()
+  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || doc.isSaving()
   // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품, 본문 저장의 409 WORK_PRODUCT_CHANGED를 함께 본다(WU-02).
   const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId ||
     doc.error?.kind === 'productChanged')
   // 본문을 저장할 수 있는지. 상품이 바뀐 문서는 편집도 막는다. 충돌·문서 없음·반영 여부 미확인은 저장만 막고 입력은 그대로 둔다.
   const documentSavable = !!descriptionDoc && !productMismatch && !documentStopKinds.includes(doc.error?.kind)
   const anyDirty = dirty || doc.dirty
+  const generating = generationActive(generationState)
+  // 초안을 새로 요청할 수 있는지. 본문을 저장할 수 없는 멈춤(충돌·상품 변경 등)이나 생성 진행 중·응답을 모르는 접수가 있으면 막는다.
+  const draftReady = step === bodyStep && documentSavable && !saving && !entering && !drafting
+  const canDraft = draftReady && !generating && !generationState.acceptance
+
+  // 성공한 작업 뒤 다시 읽은 문서가 화면 기준보다 새로우면 오래된 version으로 저장하지 않도록 본문 저장을 멈춘다(편집 칸은 그대로).
+  const onGenerated = useEffectEvent((outcome) => doc.holdIfAhead(outcome))
+  useEffect(() => generation.controller.watch((outcome) => onGenerated(outcome)), [generation.controller])
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -249,6 +267,72 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     const result = await doc.save()
     if (!result.ok && result.field && mounted.current && step === bodyStep) (result.field === 'title' ? documentTitleRef : documentBodyRef).current?.focus()
     return result.ok
+  }
+
+  // 초안 받기 접수가 거절됐을 때, 본문 저장도 같은 이유로 막아야 하는 경우(문서 충돌·없음·상품 변경)는 편집 상태에 알린다.
+  function applyGenerationResult(result) {
+    const rejection = result?.rejection
+    if (!mounted.current || !rejection) return
+    if (rejection.kind === 'conflict') doc.hold({ kind: 'conflict' })
+    else if (rejection.kind === 'missing') doc.hold({ kind: 'missing' })
+    else if (rejection.kind === 'productChanged') doc.hold({ kind: 'productChanged', documentProductId: rejection.documentProductId ?? descriptionDoc?.document.productId })
+  }
+
+  // 화면이 기준으로 삼는 서버 문서 version으로 접수한다(작업 version이 아님). 새 키는 생성 상태가 만든다.
+  async function startDraft() {
+    const detail = doc.currentDetail()
+    if (!detail || doc.stopped()) return
+    setNotice(null)
+    applyGenerationResult(await generation.controller.start(detail.document.version))
+  }
+
+  // ‘초안 받기’·‘다시 받기’. 저장하지 않은 입력이 있으면 먼저 저장할지 묻는다.
+  function requestDraft() {
+    if (busy() || !canDraft) return
+    if (dirty || doc.isDirty()) {
+      setDraftPromptError('')
+      setDraftPrompt(true)
+      return
+    }
+    startDraft()
+  }
+
+  // 저장 후 초안 받기: 바뀐 쪽을 저장하고, 둘 다 저장됐을 때만 저장 응답의 최신 문서 version으로 접수한다. 저장 실패·충돌이면 요청하지 않는다.
+  async function saveThenDraft() {
+    if (busy()) return
+    draftingRef.current = true
+    setDrafting(true)
+    try {
+      if (dirty || saveError) {
+        if (!(await persist({ ...formRef.current, step }))) {
+          if (mounted.current) setDraftPrompt(false)
+          return
+        }
+      }
+      if (doc.isDirty()) {
+        const result = await doc.save()
+        if (!mounted.current) return
+        if (!result.ok) {
+          if (result.field) setDraftPromptError('상품 소개글 ' + (result.field === 'title' ? '제목' : '본문') + '을 저장할 수 없어 초안을 요청하지 않았어요. ' + (result.message ?? '본문 단계에서 입력을 확인해 주세요.'))
+          else setDraftPrompt(false)
+          return
+        }
+      }
+      if (!mounted.current) return
+      setDraftPrompt(false)
+      if (doc.isDirty() || doc.stopped()) return
+      await startDraft()
+    } finally {
+      draftingRef.current = false
+      if (mounted.current) setDrafting(false)
+    }
+  }
+
+  // 저장하지 않고 초안 받기: 입력과 이 탭의 임시 보관은 그대로 두고, 서버에 저장된 현재 문서 version으로 접수한다.
+  function draftWithoutSave() {
+    if (busy()) return
+    setDraftPrompt(false)
+    startDraft()
   }
 
   // 지금 저장하기: 제작 준비 정보(D-WK-04)와 본문(EP-WR-08) 중 바뀐 쪽을 저장한다. 본문만 바뀌었으면 작업 요청은 보내지 않는다.
@@ -531,6 +615,19 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     {stepError && <p id="work-step-error" className={focus.alert} role="alert">{stepError}</p>}
   </>
 
+  // 4단계 ‘초안 받기’ 버튼과 곁의 안내. 진행 중인 작업의 대화상자를 닫았으면 다시 볼 수 있게 한다.
+  const jobTag = generationState.entry?.job ? (generationState.entry.job.simulated ? '모의 생성' : 'AI 생성') : '접수됨'
+  const draftButton = {
+    disabled: !canDraft,
+    onClick: requestDraft,
+    note: productMismatch ? '상품이 바뀐 작업이라 초안을 받을 수 없어요. 상품 단계를 확인해 주세요.'
+      : documentError && documentStopKinds.includes(documentError) ? '본문 저장을 멈춘 상태라 초안을 받을 수 없어요. 위 안내를 먼저 확인해 주세요.'
+        : generating || generationState.acceptance ? '초안을 만드는 중이라 새로 받을 수 없어요.'
+          : '서버가 저장된 상품 정보·작업 내용으로 초안을 만들어 새 버전으로 저장해요. 편집 칸의 입력과 확정본은 바꾸지 않아요.',
+    active: generating && generationState.dismissed ? '초안을 만드는 중이에요(' + jobTag + '). 화면을 떠나도 서버에서 계속돼요.' : '',
+    onShow: generation.controller.show,
+  }
+
   let body
   if (step === 0) {
     body = <>
@@ -592,7 +689,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
         <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving}>상품 단계로 돌아가기</button></div>
       </div>}
       {descriptionDoc
-        ? <DocumentStep doc={doc} locked={productMismatch} onField={setDocumentField} titleRef={documentTitleRef} bodyRef={documentBodyRef} />
+        ? <DocumentStep doc={doc} locked={productMismatch} onField={setDocumentField} titleRef={documentTitleRef} bodyRef={documentBodyRef} draft={draftButton} />
         : <p className={focus.notice}>이 작업의 상품 소개글 문서를 불러오지 못했어요. 이전 단계에서 ‘본문 작성하기’를 다시 눌러 주세요.</p>}
     </>
   }
@@ -611,6 +708,26 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       status={status} statusAction={statusAction}>
       {body}
     </WorkFocusShell>
+    {descriptionDoc && <DocumentGenerationDialog state={generationState} handlers={{
+      onRetrySame: () => generation.controller.retrySame().then(applyGenerationResult),
+      onDrop: generation.controller.dropAcceptance,
+      onAgain: () => { generation.controller.dismiss(); requestDraft() },
+      onCancel: () => generation.controller.cancel(),
+      onHide: generation.controller.dismiss,
+      onRetryRefresh: () => generation.controller.retryRefresh(),
+      againDisabled: !draftReady,
+    }} />}
+    {draftPrompt && <Dialog title="초안을 받기 전에 확인해 주세요" onClose={() => { if (!drafting) setDraftPrompt(false) }}
+      actions={<>
+        <Button variant="quiet" disabled={drafting} onClick={() => setDraftPrompt(false)}>돌아가기</Button>
+        <Button variant="secondary" disabled={drafting} onClick={draftWithoutSave}>저장하지 않고 초안 받기</Button>
+        <Button disabled={drafting} onClick={saveThenDraft} aria-busy={drafting || undefined}>저장 후 초안 받기</Button>
+      </>}>
+      <p>저장하지 않은 변경이 있어요. 초안은 서버에 저장된 상품 정보와 작업 내용으로 만들고, 서버에 새 버전으로 저장해요. 편집 칸의 입력은 초안으로 바꾸지 않아요.</p>
+      {doc.dirty && <p>고친 상품 소개글 제목·본문을 먼저 저장하면 그 글이 버전 기록에 남아요. 저장하지 않고 받으면 고친 내용은 지우지 않고 이 탭에 임시 보관한 미저장 입력으로 남아요.</p>}
+      {dirty && <p>고친 작업 준비 정보(작업 이름·이야기·구성 방향 등)는 저장해야 초안에 쓰여요. 저장하지 않으면 마지막 저장본({savedAt})으로 만들어요.</p>}
+      {draftPromptError && <p className={focus.alert} role="alert">{draftPromptError}</p>}
+    </Dialog>}
     {leaving && <Dialog title="저장하지 않은 변경이 있어요" onClose={() => setLeaving(false)}
       actions={<>
         <Button variant="quiet" onClick={() => setLeaving(false)}>계속 작성하기</Button>

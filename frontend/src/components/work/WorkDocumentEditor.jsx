@@ -33,7 +33,8 @@ function CountedField({ id, label, value, max, multiline = false, readOnly, erro
 }
 
 // 4단계 본문. 현재 글과 확정본을 구분해 보이고, 확정본은 편집 칸과 별도로 읽기 전용으로 보인다.
-export function DocumentStep({ doc, locked, onField, titleRef, bodyRef }) {
+// draft: 초안 받기 버튼 { disabled, note(버튼 곁 안내), onClick, active(진행 중 안내 문장 또는 ''), onShow(진행 상황 다시 보기) }
+export function DocumentStep({ doc, locked, onField, titleRef, bodyRef, draft }) {
   const { detail, form, fieldErrors } = doc
   const current = detail.currentRevision
   const confirmed = detail.confirmedRevision
@@ -58,8 +59,9 @@ export function DocumentStep({ doc, locked, onField, titleRef, bodyRef }) {
       onChange={(value) => onField('title', value)} inputRef={titleRef} />
     <CountedField id="work-document-body" label="본문" multiline value={form.body} max={documentBodyMax} readOnly={locked} error={fieldErrors.body}
       onChange={(value) => onField('body', value)} inputRef={bodyRef} placeholder="상품의 소재·만드는 과정·쓰임을 직접 적어 주세요." />
-    <button type="button" className={focus.inlineButton} disabled aria-describedby="work-draft-note">{current ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
-    <p id="work-draft-note" className={focus.actionNote}>AI 초안 받기는 아직 연결하지 않았어요. 직접 작성한 본문은 저장할 수 있어요.</p>
+    <button type="button" className={focus.inlineButton} disabled={draft.disabled} onClick={draft.onClick} aria-describedby="work-draft-note">{current ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
+    <p id="work-draft-note" className={focus.actionNote}>{draft.note}</p>
+    {draft.active && <p className={focus.notice} role="status">{draft.active} <button type="button" className={focus.saveAction} onClick={draft.onShow}>진행 상황 보기</button></p>}
     <p id="work-body-note" className={focus.notice}>내용 확인·확정 단계는 아직 연결하지 않았어요. 본문은 ‘지금 저장하기’나 ‘나중에 이어하기’에서 서버에 저장해 두세요.</p>
   </>
 }
@@ -72,6 +74,11 @@ export function DocumentAlerts({ doc, showFieldSummary, onReload, onRecheck, onR
   return <>
     {kind === 'conflict' && <div className={focus.alert} role="alert">
       <p>다른 탭이나 기기에서 이 상품 소개글이 먼저 저장됐어요. 그 글을 덮어쓰지 않도록 본문 저장을 멈췄어요.{dirty && ' 최신 본문을 불러와도 이 화면에서 고친 본문은 ‘이전 본문’으로 남아 다시 적용하거나 버릴 수 있어요.'}</p>
+      <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onReload} disabled={!!saving}>최신 본문 불러오기</button></div>
+    </div>}
+    {kind === 'generated' && <div className={focus.alert} role="alert">
+      <p>{error.current === true ? 'AI 초안이 이 상품 소개글의 현재 글로 서버에 저장됐어요.' : error.current === false ? '초안을 만드는 동안 서버의 상품 소개글이 바뀌었어요.'
+        : '초안 생성이 끝나 서버의 상품 소개글이 바뀌었을 수 있어요.'} 편집 칸은 아직 바꾸지 않았고, 오래된 기준으로 덮어쓰지 않도록 본문 저장을 멈췄어요.{dirty ? ' 최신 본문을 불러와도 이 화면에서 고친 본문은 ‘이전 본문’으로 남아 다시 적용하거나 버릴 수 있어요.' : ''}</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onReload} disabled={!!saving}>최신 본문 불러오기</button></div>
     </div>}
     {kind === 'missing' && <div className={focus.alert} role="alert">

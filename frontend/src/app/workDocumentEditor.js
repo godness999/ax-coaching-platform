@@ -8,8 +8,9 @@ import { readDocumentRecovery, writeDocumentRecovery } from './workDocumentRecov
 // base: 화면이 기준으로 삼는 서버 저장본 { detail: DocumentDetail, fields: { title, body } }. form: 화면의 입력(저장 전일 수 있음).
 // 제작 준비 정보(작업 0~3단계)의 편집 상태와 따로 두며, 저장 완료는 서버 응답(또는 재조회)으로만 표시한다.
 
-// 다시 저장하기로 풀리지 않는 멈춤: 충돌(최신 본문 불러오기), 문서 없음, 반영 여부 미확인(다시 확인하기), 상품 변경
-export const documentStopKinds = ['conflict', 'missing', 'unverified', 'productChanged']
+// 다시 저장하기로 풀리지 않는 멈춤: 충돌(최신 본문 불러오기), 문서 없음, 반영 여부 미확인(다시 확인하기), 상품 변경,
+// AI 초안 생성 뒤 서버 글이 화면 기준보다 새로움(generated: 최신 본문 불러오기. 편집 칸에 자동으로 넣지 않는다)
+export const documentStopKinds = ['conflict', 'missing', 'unverified', 'productChanged', 'generated']
 
 const blank = { base: null, form: null, recovered: null, stale: null, issue: null }
 const pick = (fields) => ({ title: fields.title, body: fields.body })
@@ -273,6 +274,21 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     keepRecovery()
   }
 
+  // 초안 받기 접수가 서버 거절로 알려준 멈춤(충돌·문서 없음·상품 변경). 입력은 그대로 둔다.
+  function hold(next) {
+    if (baseRef.current) applyError(next)
+  }
+
+  // AI 초안 작업이 성공한 뒤 EP-WR-03으로 다시 읽은 문서(latest, 재조회 실패면 null). 서버 글이 화면 기준보다 새로우면(또는 알 수 없으면)
+  // 오래된 version으로 저장하지 않도록 본문 저장을 멈춘다. 편집 칸·기준 저장본은 바꾸지 않으며 ‘최신 본문 불러오기’(reload)가 풀어 준다.
+  // current: 새 초안이 서버의 현재 글이 됐는지(알 수 없으면 null). 이미 다른 이유로 멈춰 있으면 그 안내를 그대로 둔다.
+  function holdIfAhead({ latest, revisionId }) {
+    const b = baseRef.current
+    if (!b || documentStopKinds.includes(errorRef.current?.kind)) return
+    if (latest && (latest.document.contentDocumentId !== b.detail.document.contentDocumentId || BigInt(latest.document.version) <= BigInt(b.detail.document.version))) return
+    applyError({ kind: 'generated', current: latest ? latest.document.currentRevisionId === revisionId : null })
+  }
+
   function clearUnreadable() {
     const b = baseRef.current
     if (!b) return
@@ -290,6 +306,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
 
   return {
     detail: base?.detail ?? null, form, dirty: !!base && !sameDocumentFields(form, base.fields), saving, error, readError, fieldErrors, recovered, stale, issue,
-    isDirty, isSaving: () => savingRef.current, adopt, setField, save, recheck, reload, discardRecovered, applyStaleInput, discardStale, clearUnreadable, discardInput,
+    isDirty, isSaving: () => savingRef.current, currentDetail: () => baseRef.current?.detail ?? null, stopped: () => documentStopKinds.includes(errorRef.current?.kind),
+    hold, holdIfAhead, adopt, setField, save, recheck, reload, discardRecovered, applyStaleInput, discardStale, clearUnreadable, discardInput,
   }
 }
