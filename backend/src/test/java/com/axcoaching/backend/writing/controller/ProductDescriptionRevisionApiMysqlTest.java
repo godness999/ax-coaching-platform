@@ -169,6 +169,20 @@ class ProductDescriptionRevisionApiMysqlTest {
         JsonNode beyond = data(mvc.perform(get(revisions(doc)).param("page", "9").param("size", "2")).andReturn());
         assertThat(beyond.get("items")).isEmpty();
         assertThat(beyond.get("totalElements").asString()).isEqualTo("5");
+        for (String confirmedOnly : new String[] {"false", "true"}) {
+            JsonNode boundary = data(mvc.perform(get(revisions(doc)).param("page", "21474836").param("size", "100")
+                    .param("confirmedOnly", confirmedOnly)).andExpect(status().isOk()).andReturn());
+            assertThat(boundary.get("items")).as("largest supported offset, confirmedOnly=" + confirmedOnly).isEmpty();
+            assertThat(boundary.get("totalElements").asString()).isEqualTo("true".equals(confirmedOnly) ? "2" : "5");
+            assertThat(boundary.get("hasNext").asBoolean()).isFalse();
+            error(mvc.perform(get(revisions(doc)).param("page", "21474837").param("size", "100")
+                    .param("confirmedOnly", confirmedOnly)), 422, "VALIDATION_FAILED")
+                    .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                    .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                    .andExpect(jsonPath("$.error.details").isEmpty());
+        }
+        error(mvc.perform(get(revisions(doc)).param("page", "107374183")), 422, "VALIDATION_FAILED")   // default size 20
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"));
 
         JsonNode history = data(mvc.perform(get(revisions(doc)).param("confirmedOnly", "true")).andExpect(status().isOk())
                 .andReturn());

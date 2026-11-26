@@ -60,7 +60,10 @@ class ProductDescriptionRevisionDtoTest {
         assertThat(query(Map.of("page", "3", "size", "1", "confirmedOnly", "true")))
                 .isEqualTo(new RevisionListQuery(3, 1, true));
         assertThat(query(Map.of("size", "100", "confirmedOnly", "false"))).isEqualTo(new RevisionListQuery(0, 100, false));
-        assertThat(query(Map.of("page", "2147483647"))).extracting(RevisionListQuery::page).isEqualTo(Integer.MAX_VALUE);
+        assertThat(query(Map.of("page", "2147483647", "size", "1"))).extracting(RevisionListQuery::page)
+                .isEqualTo(Integer.MAX_VALUE);
+        assertThat(query(Map.of("page", "107374182"))).as("default size 20: offset 2147483640")
+                .isEqualTo(new RevisionListQuery(107374182, 20, false));
         var pageable = query(Map.of("page", "2", "size", "5")).pageable();
         assertThat(pageable.getPageNumber()).isEqualTo(2);
         assertThat(pageable.getPageSize()).isEqualTo(5);
@@ -86,6 +89,8 @@ class ProductDescriptionRevisionDtoTest {
         assertFieldErrors(() -> query(Map.of("size", "101")), "size");
         assertFieldErrors(() -> query(Map.of("page", "-1")), "page");
         assertFieldErrors(() -> query(Map.of("page", "2147483648")), "page");
+        assertFieldErrors(() -> query(Map.of("page", "2147483647")), "page"); // default size 20: offset > int
+        assertFieldErrors(() -> query(Map.of("page", "21474837", "size", "100", "confirmedOnly", "true")), "page");
         assertFieldErrors(() -> query(Map.of("page", "99999999999999999999", "size", "-5")), "page", "size");
     }
 
