@@ -105,7 +105,7 @@ class ProductDescriptionRevisionDtoTest {
 
     @Test void revisionCreateKeepsTitleAndBodyExactlyAsSent() {
         String title = "  유기 그릇 🍚 상세 ";
-        String body = "\n  첫 문단, 놋쇠 방짜.\n\n\t둘째 문단 😀​  \r\n";
+        String body = "\n  첫 문단, 놋쇠 방짜.\n\n\t둘째 문단 😀\u200B  \r\n";
         RevisionCreateCommand command = create(json("3", title, body));
 
         assertThat(command.expectedVersion()).isEqualTo(3);
@@ -113,14 +113,14 @@ class ProductDescriptionRevisionDtoTest {
         assertThat(command.body()).isEqualTo(body);
         assertThat(create(json("0", "제", "본")).expectedVersion()).as("version 0 is a valid first version").isZero();
         assertThat(create(json("9223372036854775807", "제", "본")).expectedVersion()).isEqualTo(Long.MAX_VALUE);
-        assertThat(create(json("1", "​", "​")).title()).as("zero-width space is content").isEqualTo("​");
+        assertThat(create(json("1", "\u200B", "\u200B")).title()).as("zero-width space is content").isEqualTo("\u200B");
     }
 
     @Test void revisionCreateRequiresNonBlankTitleAndBody() {
         assertFieldErrors(() -> create("{}"), "expectedVersion", "title", "body");
         assertFieldErrors(() -> create("{\"expectedVersion\":null,\"title\":null,\"body\":null}"),
                 "expectedVersion", "title", "body");
-        for (String blank : new String[] {"", " ", "\n\n", "\t\r\n", "　", " ", "﻿", " "}) {
+        for (String blank : new String[] {"", " ", "\n\n", "\t\r\n", "\u3000", "\u00A0", "\uFEFF", "\u2028"}) {
             assertFieldErrors(() -> create(json("1", blank, "본문")), "title");
             assertFieldErrors(() -> create(json("1", "제목", blank)), "body");
         }
