@@ -40,6 +40,38 @@ public interface ContentRevisionRepository extends Repository<ContentRevision, L
     <S extends ContentRevision> S saveAndFlush(S revision);
 
     /**
+     * W1 EP-WR-06 with {@code confirmedOnly=false} (API B13.4): every version of one document, past and
+     * confirmed versions included, in the fixed order {@code revisionNo DESC, contentRevisionId DESC}. Whether
+     * the document exists and is a W1 product description is the caller's check
+     * ({@link ContentDocumentRepository#findProductDescriptionById}, 404 before this query), so this filters by
+     * the version's own FK column only (no join, no lock). The highest number is not assumed to be the current
+     * text; the caller compares with the document pointers. The document stays a lazy reference (its ID is
+     * readable without a query). Spring Data derives the count query from this one (same predicate, without
+     * the order). Pass an unsorted {@link Pageable}: the order is part of the contract and a Pageable sort
+     * would be appended after it. Offset paging: a version added between two page requests shifts later pages.
+     */
+    @Query("""
+            select r from ContentRevision r
+            where r.contentDocument.contentDocumentId = :documentId
+            order by r.revisionNo desc, r.contentRevisionId desc
+            """)
+    Page<ContentRevision> findPageByDocumentId(@Param("documentId") Long documentId, Pageable pageable);
+
+    /**
+     * W1 EP-WR-06 with {@code confirmedOnly=true}: the document's confirmation history, i.e. every version
+     * with {@code confirmed_at} set, not only the one the document's confirmed pointer names (a version keeps
+     * its {@code confirmedAt} after the pointer moves on; the latest one is marked by the caller as
+     * {@code isLatestConfirmed}). Same order, scope, caller checks and derived count as
+     * {@link #findPageByDocumentId}.
+     */
+    @Query("""
+            select r from ContentRevision r
+            where r.contentDocument.contentDocumentId = :documentId and r.confirmedAt is not null
+            order by r.revisionNo desc, r.contentRevisionId desc
+            """)
+    Page<ContentRevision> findConfirmedPageByDocumentId(@Param("documentId") Long documentId, Pageable pageable);
+
+    /**
      * D-RS-01 (API 6.9, ERD 8.9): every confirmed version of the profile's onboarding result documents,
      * all past versions included, ordered {@code confirmed_at ASC, content_revision_id ASC}. Optional
      * filters: list category and source (null = no filter). The document is fetched in the same query (no
