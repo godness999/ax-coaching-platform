@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -170,6 +171,27 @@ class WorkProjectControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
+        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "0", 0, false));
+        mvc.perform(get(PATH).param("page", "21474836").param("size", "100")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(21474836))
+                .andExpect(jsonPath("$.data.size").value(100));
+        verify(service).list(new WorkListQuery(21474836, 100));
+
+        offset422(mvc.perform(get(PATH).param("page", "21474837").param("size", "100")));
+        offset422(mvc.perform(get(PATH).param("page", "21474837")));  // default size 100
+        offset422(mvc.perform(get(PATH).param("page", "2147483647")));
+        mvc.perform(get(PATH).param("page", "2147483648")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fieldErrors[0].message").value("0 이상의 페이지 번호를 입력해 주세요."));
+        mvc.perform(get(PATH).param("page", "21474837").param("size", "101")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("size"));
+        mvc.perform(get(PATH).param("page", "21474837").param("size", "1.0")).andExpect(status().isBadRequest());
+        mvc.perform(get(PATH).param("page", "21474837", "21474837")).andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(service);
+    }
+
     @Test void initializationAndStorageFailuresAreNeverAnEmptyList() throws Exception {
         when(service.list(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED),
                 new CannotCreateTransactionException("database down"));
@@ -282,5 +304,20 @@ class WorkProjectControllerTest {
     private static WorkProjectResponse response(String version, String context) {
         return new WorkProjectResponse(ID, "DETAIL_PAGE", "예시 상품 상세페이지", "12", true, context, null, "DRAFT", 0,
                 version, "2026-11-23T01:02:03.123456Z", "2026-11-23T01:02:03.123456Z");
+    }
+
+    /** API 3.3: a start offset {@code page × size} above Integer.MAX_VALUE is 422 on {@code page}, nothing else. */
+    private static void offset422(ResultActions actions) throws Exception {
+        actions.andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].message")
+                        .value("조회할 수 없는 페이지 번호예요. 더 작은 페이지 번호를 입력해 주세요."))
+                .andExpect(jsonPath("$.error.details").isEmpty())
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
+                .andExpect(jsonPath("$.meta.replayed").value(false));
     }
 }

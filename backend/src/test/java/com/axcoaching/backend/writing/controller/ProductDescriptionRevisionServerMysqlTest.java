@@ -143,6 +143,12 @@ class ProductDescriptionRevisionServerMysqlTest {
         assertError(send(get(revisions(doc.id) + "/9223372036854775808")), 400, "INVALID_REQUEST");
         assertError(send(get(revisions(doc.id) + "?confirmedOnly=TRUE")), 400, "INVALID_REQUEST");
         assertError(send(get(revisions(doc.id) + "?size=101")), 422, "VALIDATION_FAILED");
+        // API 3.3 list offset: the largest supported start offset is an empty 200 page, one page more is 422 (was 500)
+        HttpResponse<String> boundary = send(get(revisions(doc.id) + "?page=21474836&size=100"));
+        assertThat(boundary.statusCode()).isEqualTo(200);
+        assertThat(json(boundary).get("data").get("items")).isEmpty();
+        assertThat(json(boundary).get("data").get("totalElements").asString()).isEqualTo("1");
+        assertError(send(get(revisions(doc.id) + "?page=21474837&size=100")), 422, "VALIDATION_FAILED");
         assertError(send(get(revisions(doc.id) + "/999999999")), 404, "RESOURCE_NOT_FOUND");
         assertError(send(request("DELETE", revisions(doc.id), null, null)), 404, "RESOURCE_NOT_FOUND");
         assertThat(count("content_revision WHERE content_document_id = " + doc.id)).isOne();

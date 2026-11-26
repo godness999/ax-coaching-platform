@@ -232,6 +232,18 @@ class OnboardingResultsApiMysqlTest {
                 .satisfiesExactly(b -> assertThat(b).contains("공방·브랜드: 새벽공방"),
                         b -> assertThat(b).contains("공방·브랜드: 노을공방"));
         assertThat(data(results("?resultSource=CHECKPOINT_START")).get("items")).as("other stages untouched").isEmpty();
+        JsonNode boundary = data(results("?documentType=STAGE_SUMMARY&page=21474836&size=100"));
+        assertThat(boundary.get("items")).as("largest supported offset").isEmpty();
+        assertThat(boundary.get("totalElements").asString()).isEqualTo("2");
+        assertThat(boundary.get("hasNext").asBoolean()).isFalse();
+        mvc.perform(get("/api/results?documentType=STAGE_SUMMARY&page=21474837&size=100"))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.error.details").isEmpty())
+                .andExpect(jsonPath("$.data").doesNotExist());
+        assertThat(data(results("?documentType=STAGE_SUMMARY")).get("totalElements").asString()).isEqualTo("2");
         assertThat(versionRows("CHECKPOINT_ABOUT").getFirst().get("body")).asString().contains("새벽공방");
     }
 

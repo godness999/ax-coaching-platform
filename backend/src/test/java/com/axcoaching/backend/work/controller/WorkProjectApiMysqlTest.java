@@ -202,6 +202,45 @@ class WorkProjectApiMysqlTest {
         assertThat(getData(PATH + "/" + id).get("version").asString()).isEqualTo("2");
     }
 
+    /**
+     * API 3.3 offset rule over the real JPA query: the largest supported start offset is a normal page past the
+     * last one, a larger one is 422 (it used to be 500: Spring Data JPA rejects an offset beyond int before SQL).
+     * The 422 comes from the query parser, before the service: with the profile row gone a request that reaches
+     * the service is 503, while the offset overflow is still 422.
+     */
+    @Test void offsetBoundaryIsAnEmptyPageAndOffsetOverflowIs422BeforeTheDatabase() throws Exception {
+        create("work-api-offset-00001", "{\"workType\":\"PRINT\"}").andExpect(status().isCreated());
+        create("work-api-offset-00002", "{\"workType\":\"DETAIL_PAGE\"}").andExpect(status().isCreated());
+
+        JsonNode boundary = getData(PATH + "?page=21474836&size=100");
+        assertThat(boundary.get("items")).isEmpty();
+        assertThat(boundary.get("page").asInt()).isEqualTo(21474836);
+        assertThat(boundary.get("size").asInt()).isEqualTo(100);
+        assertThat(boundary.get("totalElements").asString()).isEqualTo("2");
+        assertThat(boundary.get("totalPages").asInt()).isEqualTo(1);
+        assertThat(boundary.get("hasNext").asBoolean()).isFalse();
+        assertThat(getData(PATH + "?page=2147483647&size=1").get("totalElements").asString())
+                .as("offset exactly Integer.MAX_VALUE").isEqualTo("2");
+
+        for (String query : new String[] {"?page=21474837&size=100", "?page=21474837", "?page=2147483647&size=100"}) {
+            offset422(mvc.perform(get(PATH + query)));
+        }
+        mvc.perform(get(PATH + "?page=2147483648&size=1")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.fieldErrors[0].message").value("0 이상의 페이지 번호를 입력해 주세요."));
+        mvc.perform(get(PATH + "?page=21474837&size=1.0")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
+
+        JsonNode first = getData(PATH);
+        assertThat(first.get("items")).hasSize(2);
+        assertThat(first.get("totalElements").asString()).as("rejected requests changed nothing").isEqualTo("2");
+        assertThat(rows()).isEqualTo(2);
+
+        IsolatedRows.deleteAll(jdbc);
+        mvc.perform(get(PATH + "?page=21474836&size=100")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
+        offset422(mvc.perform(get(PATH + "?page=21474837&size=100")));
+    }
+
     @Test void readErrorsAndMissingProfile() throws Exception {
         mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
         mvc.perform(get(PATH + "/999999999")).andExpect(status().isNotFound())
@@ -253,6 +292,17 @@ class WorkProjectApiMysqlTest {
                 + "creation_request_hash, created_at, updated_at) VALUES (1, '유기 그릇', ?, ?, ?, REPEAT('a', 64), "
                 + "'2026-11-23 00:00:00.000000', '2026-11-23 00:00:00.000000')", material, price, key);
         return jdbc.queryForObject("SELECT product_id FROM product WHERE creation_idempotency_key = ?", Long.class, key);
+    }
+
+    private static void offset422(ResultActions actions) throws Exception {
+        actions.andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].message").value("조회할 수 없는 페이지 번호예요. 더 작은 페이지 번호를 입력해 주세요."))
+                .andExpect(jsonPath("$.error.details").isEmpty())
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     private int rows() {

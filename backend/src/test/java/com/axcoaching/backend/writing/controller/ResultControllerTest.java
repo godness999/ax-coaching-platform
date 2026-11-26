@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -103,6 +104,26 @@ class ResultControllerTest {
         verifyNoInteractions(service);
     }
 
+    @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
+        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "3", 1, false));
+        mvc.perform(get("/api/results").param("page", "21474836").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(21474836))
+                .andExpect(jsonPath("$.data.totalElements").value("3"));
+        verify(service).list(new ResultListQuery(21474836, 100, null, null));
+
+        offset422(mvc.perform(get("/api/results").param("page", "21474837").param("size", "100")));
+        offset422(mvc.perform(get("/api/results").param("page", "21474837").param("documentType", "BRAND_DOCUMENT")));
+        offset422(mvc.perform(get("/api/results").param("page", "1073741824").param("size", "2")));
+        error(mvc.perform(get("/api/results").param("page", "2147483648").param("size", "1")), 422, "VALIDATION_FAILED");
+        error(mvc.perform(get("/api/results").param("page", "21474837").param("size", "0")), 422, "VALIDATION_FAILED");
+        error(mvc.perform(get("/api/results").param("page", "21474837").param("documentType", "NOPE")), 400,
+                "INVALID_REQUEST");
+        error(mvc.perform(get("/api/results").param("page", "21474837").param("size", "+100")), 400, "INVALID_REQUEST");
+        verifyNoMoreInteractions(service);
+    }
+
     @Test void failuresAreErrorsNotEmptyLists() throws Exception {
         when(service.list(any())).thenThrow(new DataAccessResourceFailureException("db down: secret"));
         var down = mvc.perform(get("/api/results"));
@@ -119,5 +140,20 @@ class ResultControllerTest {
         error(mvc.perform(get("/api/results/71")), 404, "RESOURCE_NOT_FOUND");
         error(mvc.perform(get("/api/results/71/file")), 404, "RESOURCE_NOT_FOUND");
         verifyNoInteractions(service);
+    }
+
+    /** API 3.3: a start offset {@code page × size} above Integer.MAX_VALUE is 422 on {@code page}, nothing else. */
+    private static void offset422(ResultActions actions) throws Exception {
+        actions.andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].message")
+                        .value("조회할 수 없는 페이지 번호예요. 더 작은 페이지 번호를 입력해 주세요."))
+                .andExpect(jsonPath("$.error.details").isEmpty())
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
+                .andExpect(jsonPath("$.meta.replayed").value(false));
     }
 }

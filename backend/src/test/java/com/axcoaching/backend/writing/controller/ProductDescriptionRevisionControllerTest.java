@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -139,6 +140,28 @@ class ProductDescriptionRevisionControllerTest {
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
                 .andExpect(jsonPath("$.error.fieldErrors[1].field").value("size"));
         verifyNoInteractions(service);
+    }
+
+    @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
+        when(service.revisionPage(eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(), 107374182, 20, "2", 1, false));
+        mvc.perform(get(revisions()).param("page", "107374182")).andExpect(status().isOk())  // default size 20
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(107374182))
+                .andExpect(jsonPath("$.data.totalElements").value("2"));
+        verify(service).revisionPage(DOC_ID, new RevisionListQuery(107374182, 20, false));
+
+        offset422(mvc.perform(get(revisions()).param("page", "107374183")));  // default size 20
+        offset422(mvc.perform(get(revisions()).param("page", "21474837").param("size", "100").param("confirmedOnly", "true")));
+        offset422(mvc.perform(get(revisions()).param("page", "2147483647")));
+        error(mvc.perform(get(revisions()).param("page", "2147483648").param("size", "1")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].message").value("0 이상의 페이지 번호를 입력해 주세요."));
+        error(mvc.perform(get(revisions()).param("page", "21474837").param("size", "101")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("size"));
+        error(mvc.perform(get(revisions()).param("page", "21474837").param("size", "100").param("confirmedOnly", "TRUE")),
+                400, "INVALID_REQUEST");
+        error(mvc.perform(get(revisions()).param("page", "21474837").param("size", "100", "100")), 400, "INVALID_REQUEST");
+        verifyNoMoreInteractions(service);
     }
 
     @Test void listOfAnUnknownOrNonW1DocumentIs404() throws Exception {
@@ -379,5 +402,20 @@ class ProductDescriptionRevisionControllerTest {
                 .andExpect(jsonPath("$.error.fieldErrors").isArray())
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
                 .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    /** API 3.3: a start offset {@code page × size} above Integer.MAX_VALUE is 422 on {@code page}, nothing else. */
+    private static void offset422(ResultActions actions) throws Exception {
+        actions.andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("page"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].message")
+                        .value("조회할 수 없는 페이지 번호예요. 더 작은 페이지 번호를 입력해 주세요."))
+                .andExpect(jsonPath("$.error.details").isEmpty())
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
+                .andExpect(jsonPath("$.meta.replayed").value(false));
     }
 }
