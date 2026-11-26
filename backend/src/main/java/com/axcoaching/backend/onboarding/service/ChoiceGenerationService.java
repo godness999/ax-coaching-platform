@@ -3,8 +3,8 @@ package com.axcoaching.backend.onboarding.service;
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
-import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
+import com.axcoaching.backend.ai.service.AiJobLimits;
 import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -17,7 +17,6 @@ import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -121,20 +120,14 @@ public class ChoiceGenerationService {
         ChoicePrerequisites.require(key, current, items, products.getIfAvailable());
     }
 
-    /** Provider (503 AI_NOT_CONFIGURED, no fallback) → queue → rate; returns the provider fixed into the job. */
+    /**
+     * Provider (503 AI_NOT_CONFIGURED, no fallback) → queue → rate (the shared {@link AiJobLimits}, unchanged
+     * behaviour); returns the provider fixed into the job.
+     */
     private ChoiceCandidateProvider requireCapacity(Instant now) {
         ChoiceCandidateProvider provider = providers.current()
                 .orElseThrow(() -> new ApiException(ErrorCode.AI_NOT_CONFIGURED));
-        if (jobs.countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING)) >= properties.getMaxUnfinished()) {
-            throw new ApiException(ErrorCode.AI_QUEUE_FULL);
-        }
-        Instant since = now.minus(properties.getRateWindow());
-        if (jobs.countCreatedSince(since) >= properties.getRateLimit()) {
-            Instant earliest = jobs.findEarliestCreatedSince(since);
-            long wait = earliest == null ? 1
-                    : Math.max(1, (Duration.between(now, earliest.plus(properties.getRateWindow())).toMillis() + 999) / 1000);
-            throw new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(), Map.of("retryAfterSeconds", Long.toString(wait)));
-        }
+        new AiJobLimits(jobs, properties).require(now);
         return provider;
     }
 }

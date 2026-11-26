@@ -17,9 +17,9 @@ import org.springframework.data.repository.query.Param;
  * ai_job persistence (ERD 4.6). Narrow {@link Repository}: insert through {@link #save}; no delete and
  * no unbounded list (jobs are kept as the request record; A-part has no job deletion, API 3.6).
  *
- * <p>Lock order (API 8.9): result apply, non-success end and cancellation lock this row first
- * ({@link #findByIdForUpdate}) → onboarding root → choice_item. Request handling (D-CH-02) never locks
- * an existing job: it reads by key under the root lock and only inserts. The executor's PENDING →
+ * <p>Lock order (API 8.9, B13.8): result apply, non-success end and cancellation lock this row first
+ * ({@link #findByIdForUpdate}) → onboarding root → choice_item (W1: → content_document). Request handling
+ * (D-CH-02, EP-WR-05) never locks an existing job: it reads by key under its own lock and only inserts. The executor's PENDING →
  * RUNNING claim locks only this row in its own short transaction.
  */
 public interface AiJobRepository extends Repository<AiJob, Long> {
@@ -44,9 +44,10 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
     Optional<AiJob> findByIdForUpdate(@Param("aiJobId") Long aiJobId);
 
     /**
-     * D-CH-02 replay lookup through the idempotency-key unique index (ASCII binary: case-sensitive).
-     * Run under the onboarding root lock so a committed job with the same key is always visible here;
-     * the unique key remains the last line of defence on insert.
+     * D-CH-02 / EP-WR-05 replay lookup through the idempotency-key unique index (ASCII binary: case-sensitive).
+     * D-CH-02 runs it under the onboarding root lock, EP-WR-05 under its document lock, so a committed job with
+     * the same key from the same serialized path is always visible here; across paths (another document, another
+     * endpoint) the unique key is the last line of defence on insert (MySQL 1062, then a re-read).
      */
     @Query("select j from AiJob j where j.idempotencyKey = :idempotencyKey")
     Optional<AiJob> findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);

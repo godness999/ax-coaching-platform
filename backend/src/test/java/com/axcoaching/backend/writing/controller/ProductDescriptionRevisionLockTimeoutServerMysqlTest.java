@@ -2,6 +2,7 @@ package com.axcoaching.backend.writing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.ai.service.AiJobExecution;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
@@ -30,11 +31,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * W1-2-6: a real MySQL lock wait timeout (1205) inside EP-WR-08/10 reaches the client as HTTP 503 over the real
+ * W1-2-6 / W1-3-5: a real MySQL lock wait timeout (1205) inside EP-WR-05/08/09/10 reaches the client as HTTP 503 over the real
  * embedded Tomcat (127.0.0.1, random port), writes nothing, leaks nothing, and the request succeeds once the lock is
  * released. Only this context's pool starts its connections with a 2 s {@code innodb_lock_wait_timeout} (Hikari init
  * SQL, as in {@code ProductDescriptionLockTimeoutMysqlTest}); the server's global value is not changed. A test
- * transaction holds the row the request needs: the work draft ({@code FOR UPDATE}, like D-WK-04) or the document.
+ * transaction holds the row the request needs: the work draft ({@code FOR UPDATE}, like D-WK-04) or the document; for
+ * EP-WR-05 also the gap after the last {@code ai_job} row (its INSERT waits) or an uncommitted job with the same key (its
+ * duplicate-key check waits). A timed-out acceptance stored no key, so the same key is then judged anew.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"server.address=127.0.0.1",
         "spring.datasource.hikari.connection-init-sql=SET SESSION innodb_lock_wait_timeout = 2"})
@@ -52,6 +55,7 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
     @Autowired TransactionTemplate tx;
     @Autowired WorkProjectRepository works;
     @Autowired ContentDocumentRepository documents;
+    @Autowired AiJobExecution execution;
     @Autowired OnboardingInitializer initializer;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -104,6 +108,65 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
         assertThat(confirmed.statusCode()).isEqualTo(200);
         assertThat(json(confirmed).get("data").get("document").get("state").asString()).isEqualTo("CONFIRMED");
         assertThat(confirmedAt(v1)).isNotNull();
+    }
+
+    // ---- W1-3-5: EP-WR-05 / EP-WR-09 ------------------------------------------------------------------------
+
+    /** Work row or document row held: acceptance and selection time out at that lock, nothing is written. */
+    @Test void generationAndSelectionTimeOutAtTheWorkAndDocumentLocks() throws Exception {
+        long[] doc = document("lto-gens-0001");
+        String[] drafts = drafts(doc[0]);
+        Map<String, Object> before = documentRow(doc[0]);
+        int jobs = count("ai_job");
+        String key = "lto-gen-key-000000000001";
+
+        LockAssertions.whileHeld(tx, () -> works.findByIdAndCreatorProfileIdForUpdate(doc[1], 1L).orElseThrow(), () -> {
+            assertUnavailable(timed(generate(doc[0], key, "1")));
+            assertUnavailable(timed(select(doc[0], "1", drafts[1])));
+        });
+        LockAssertions.whileHeld(tx, () -> documents.findProductDescriptionByIdForUpdate(1L, doc[0]).orElseThrow(), () -> {
+            assertUnavailable(timed(generate(doc[0], key, "1")));
+            assertUnavailable(timed(select(doc[0], "1", drafts[1])));
+            assertThat(sendUnchecked(get("/api/documents/" + doc[0])).statusCode()).as("reads do not wait").isEqualTo(200);
+        });
+        assertThat(documentRow(doc[0])).isEqualTo(before);
+        assertThat(count("ai_job")).as("no job from the timed-out acceptances").isEqualTo(jobs);
+
+        HttpResponse<String> accepted = send(generate(doc[0], key, "1"));
+        assertThat(accepted.statusCode()).isEqualTo(202);
+        assertThat(json(accepted).get("data").get("replayed").asBoolean()).as("the key was never stored").isFalse();
+        assertThat(send(select(doc[0], "1", drafts[1])).statusCode()).isEqualTo(200);
+    }
+
+    /** The acceptance's own INSERT waits (gap after the last job held) and times out: rolled back, key not stored. */
+    @Test void acceptanceInsertTimeoutRollsBackAndTheSameKeyIsAcceptedLater() throws Exception {
+        long[] doc = document("lto-gins-0001");
+        Map<String, Object> before = documentRow(doc[0]);
+        insertJob("lto-seed-key-0000000001", "PRODUCT_DESCRIPTION", "SUCCEEDED");
+        long last = jdbc.queryForObject("SELECT MAX(ai_job_id) FROM ai_job", Long.class);
+        String key = "lto-gen-key-000000000002";
+
+        LockAssertions.whileHeld(tx, () -> jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE ai_job_id > ? FOR UPDATE", last),
+                () -> assertUnavailable(timed(generate(doc[0], key, "0"))));
+        assertThat(count("ai_job WHERE idempotency_key = '" + key + "'")).isZero();
+        assertThat(documentRow(doc[0])).isEqualTo(before);
+
+        HttpResponse<String> accepted = send(generate(doc[0], key, "0"));
+        assertThat(accepted.statusCode()).isEqualTo(202);
+        assertThat(json(accepted).get("data").get("replayed").asBoolean()).isFalse();
+    }
+
+    /** API 3.6: a same-key request waiting on an uncommitted key times out with 503; sent again it is judged anew. */
+    @Test void sameKeyStillBeingProcessedTimesOutAndTheResendIsJudgedAgain() throws Exception {
+        long[] doc = document("lto-gkey-0001");
+        String key = "lto-gen-key-000000000003";
+        LockAssertions.whileHeld(tx, () -> insertJob(key, "ONBOARDING_DIRECTION", "PENDING"),
+                () -> assertUnavailable(timed(generate(doc[0], key, "0"))));
+        // the holder committed an onboarding job with that key: the resend is another request → 409
+        HttpResponse<String> reused = send(generate(doc[0], key, "0"));
+        assertThat(reused.statusCode()).isEqualTo(409);
+        assertThat(json(reused).get("error").get("code").asString()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(count("ai_job WHERE idempotency_key = '" + key + "'")).isOne();
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------
@@ -202,5 +265,43 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
 
     private JsonNode json(HttpResponse<String> response) {
         return mapper.readTree(response.body());
+    }
+
+    /** Two AI drafts accepted at version 0 and run: [0] is current (version 1), [1] stays in the history. */
+    private String[] drafts(long doc) throws Exception {
+        String[] ids = new String[2];
+        String[] jobs = new String[2];
+        for (int i = 0; i < 2; i++) {
+            HttpResponse<String> accepted = send(generate(doc, "lto-draft-key-00000000" + i + "-" + doc, "0"));
+            assertThat(accepted.statusCode()).as(accepted.body()).isEqualTo(202);
+            jobs[i] = json(accepted).get("data").get("aiJobId").asString();
+        }
+        for (int i = 0; i < 2; i++) {
+            assertThat(execution.run(Long.parseLong(jobs[i]))).isTrue();
+            ids[i] = jdbc.queryForObject("SELECT CAST(content_revision_id AS CHAR) FROM content_revision WHERE ai_job_id = ?",
+                    String.class, Long.parseLong(jobs[i]));
+        }
+        jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR");
+        return ids;
+    }
+
+    private void insertJob(String key, String purpose, String status) {
+        boolean finished = !status.equals("PENDING");
+        jdbc.update("INSERT INTO ai_job (purpose, product_id, idempotency_key, request_hash, input_snapshot, prompt_version, "
+                + "provider, model_name, status, started_at, finished_at, created_at, updated_at) VALUES (?, "
+                + (purpose.equals("PRODUCT_DESCRIPTION") ? "(SELECT MIN(product_id) FROM product)" : "NULL")
+                + ", ?, REPEAT('c', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', ?, ?, ?, ?, ?)",
+                purpose, key, status, finished ? TS : null, finished ? TS : null, TS, TS);
+    }
+
+    private HttpRequest generate(long doc, String key, String version) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/documents/" + doc + "/generations"))
+                .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json").header("Idempotency-Key", key)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"expectedVersion\":\"" + version + "\"}")).build();
+    }
+
+    private HttpRequest select(long doc, String version, String revisionId) {
+        return request("PUT", "/api/documents/" + doc + "/current-revision",
+                "{\"expectedVersion\":\"" + version + "\",\"contentRevisionId\":\"" + revisionId + "\"}");
     }
 }

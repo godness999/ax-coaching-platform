@@ -36,6 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public record ProductDescriptionSnapshot(Target target, ProductDescriptionInputs inputs, String inputHash) {
     public static final int SCHEMA_VERSION = 1;
+    /** API 3.2: the stored snapshot is at most 256 KiB of UTF-8 (larger is 422 INPUT_TOO_LARGE at acceptance). */
+    public static final int MAX_BYTES = 256 * 1024;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
     private static final Set<String> ROOT_KEYS = Set.of("schemaVersion", "purpose", "target", "sources", "inputHash");

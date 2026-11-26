@@ -28,6 +28,7 @@ import com.axcoaching.backend.writing.dto.ContentDocumentResponse;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationService;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,12 +52,13 @@ class ProductDescriptionControllerTest {
     private static final String TS = "2026-11-26T03:00:00.123456Z";
 
     private final ProductDescriptionService service = mock(ProductDescriptionService.class);
+    private final ProductDescriptionGenerationService generation = mock(ProductDescriptionGenerationService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
-        mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service, generation))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
