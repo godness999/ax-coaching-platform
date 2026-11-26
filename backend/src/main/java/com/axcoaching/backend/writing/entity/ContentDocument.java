@@ -32,7 +32,9 @@ import org.hibernate.type.SqlTypes;
  *   no funding plan, no work draft, one per {@code (creator_profile_id, result_source)};</li>
  *   <li><b>work draft product descriptions</b> (W1, API B13.3, {@link #forProductDescription}):
  *   {@code PRODUCT_DESCRIPTION}, {@code result_source} NULL, the work draft's product, one per work draft
- *   ({@code work_project_id} UNIQUE, V8). Created empty; versions come later (W1-2).</li>
+ *   ({@code work_project_id} UNIQUE, V8). Created empty; the author's versions are added with
+ *   {@link ContentRevision#manualEdit} + {@link #moveCurrent}, and the current text is confirmed with
+ *   {@link #confirmCurrent} (W1-2). Here the two pointers move independently.</li>
  * </ul>
  * The rules that involve FK columns (type ⇔ product / work draft / source) are service invariants, not DB
  * CHECKs (ERD 2.2, 4.9); the factories are the entity-level guard.
@@ -192,6 +194,77 @@ public class ContentDocument {
         currentRevisionId = revisionId;
         confirmedRevisionId = revisionId;
         updatedAt = stamp(recordedAt);
+    }
+
+    /**
+     * W1 EP-WR-08 (and EP-WR-09 in W1-3): makes {@code revision}, a persisted version of this work draft's
+     * product description, the current text. The confirmed pointer is not touched, so a confirmed version stays
+     * confirmed while the author edits (state DRAFT_WITH_CONFIRMED_VERSION). Returns false and changes nothing
+     * when it already is the current version (the caller's no-op); otherwise the pointer and {@code updatedAt}
+     * change and the next flush increments {@code version} (the row's optimistic lock). Version checks, the
+     * "same product" rule and the row lock are the caller's (API B13.4).
+     *
+     * @throws IllegalStateException    on an onboarding result document (those move both pointers through
+     *                                  {@link #recordComposed}) or for a version without an ID
+     * @throws IllegalArgumentException for a version of another document or a source type W1 does not use as
+     *                                  text ({@code COMPOSED}, {@code REVIEW_APPLIED})
+     */
+    public boolean moveCurrent(ContentRevision revision, Instant movedAt) {
+        Long revisionId = requireOwnProductTextVersion(revision);
+        if (revisionId.equals(currentRevisionId)) {
+            return false;
+        }
+        currentRevisionId = revisionId;
+        updatedAt = stamp(movedAt);
+        return true;
+    }
+
+    /**
+     * W1 EP-WR-10: confirms the current text. {@code revision} must be the version the current pointer names.
+     * Its {@code confirmed_at} is set only if it has none yet (an earlier confirmation of the same version is
+     * kept) and the confirmed pointer moves to it; earlier confirmed versions keep their {@code confirmed_at}.
+     * Returns false and changes nothing when this version already is the confirmed one and has its
+     * confirmation time (the repeated confirmation); otherwise the next flush increments {@code version}.
+     * {@code expectedVersion}, error codes and the "repeat first" decision order are the caller's (API B13.4).
+     *
+     * @throws IllegalStateException    on an onboarding result document, an EMPTY document (no current
+     *                                  version), or a version without an ID
+     * @throws IllegalArgumentException for a version of another document, a version that is not the current
+     *                                  one, or a source type W1 does not confirm
+     */
+    public boolean confirmCurrent(ContentRevision revision, Instant confirmedNow) {
+        requireProductDescription();
+        if (currentRevisionId == null) throw new IllegalStateException("document has no current version");
+        Long revisionId = requireOwnProductTextVersion(revision);
+        if (!revisionId.equals(currentRevisionId)) {
+            throw new IllegalArgumentException("revision " + revisionId + " is not the current version " + currentRevisionId);
+        }
+        boolean stamped = revision.confirmOnce(confirmedNow);
+        if (!stamped && revisionId.equals(confirmedRevisionId)) {
+            return false;
+        }
+        confirmedRevisionId = revisionId;
+        updatedAt = stamp(confirmedNow);
+        return true;
+    }
+
+    private void requireProductDescription() {
+        if (!isWorkProductDescription() || isResultDocument()) {
+            throw new IllegalStateException("not a work draft product description");
+        }
+    }
+
+    private Long requireOwnProductTextVersion(ContentRevision revision) {
+        requireProductDescription();
+        Objects.requireNonNull(revision, "revision");
+        if (!belongsHere(revision)) throw new IllegalArgumentException("revision belongs to another document");
+        RevisionSourceType type = revision.getSourceType();
+        if (type != RevisionSourceType.MANUAL_EDIT && type != RevisionSourceType.AI_GENERATED) {
+            throw new IllegalArgumentException(type + " versions are not product description text");
+        }
+        Long revisionId = revision.getContentRevisionId();
+        if (revisionId == null) throw new IllegalStateException("revision must be inserted (flushed) first");
+        return revisionId;
     }
 
     /** An onboarding result document ({@code result_source} not null, API 8.5). */
