@@ -277,6 +277,34 @@ class ProductDescriptionRevisionDtoTest {
         }
     }
 
+    /** W1-2-4: the confirmed pointer must name a version with confirmedAt; the other three combinations are normal. */
+    @Test void confirmedVersionWithoutConfirmedAtIsRejectedOtherCombinationsAreNot() {
+        History h = history();
+        assertThat(ContentRevisionResponse.from(h.v3, h.document, null))
+                .as("latest confirmed, has confirmedAt").satisfies(r -> {
+                    assertThat(r.isLatestConfirmed()).isTrue();
+                    assertThat(r.confirmedAt()).isNotNull();
+                });
+        assertThat(ContentRevisionResponse.from(h.v1, h.document, null))
+                .as("past confirmed, has confirmedAt").satisfies(r -> {
+                    assertThat(r.isLatestConfirmed()).isFalse();
+                    assertThat(r.confirmedAt()).isNotNull();
+                });
+        assertThat(ContentRevisionResponse.from(h.v2, h.document, null))
+                .as("never confirmed").satisfies(r -> {
+                    assertThat(r.isLatestConfirmed()).isFalse();
+                    assertThat(r.confirmedAt()).isNull();
+                });
+
+        ContentDocument document = document(DOCUMENT, 2);
+        ContentRevision unstamped = manual(document, 101, 1, "제목", "본문", T0);
+        document.moveCurrent(unstamped, T0);
+        ReflectionTestUtils.setField(document, "confirmedRevisionId", 101L);   // pointer moved, confirmedAt missing
+        assertThatIllegalStateException().as("isLatestConfirmed=true with confirmedAt=null")
+                .isThrownBy(() -> ContentRevisionResponse.from(unstamped, document, null))
+                .withMessageContaining("without confirmedAt");
+    }
+
     // ---- EP-WR-08 / 10 responses ----------------------------------------------------------------------
 
     @Test void mutationShowsTheNewCurrentVersionAndKeepsTheConfirmedPointer() {

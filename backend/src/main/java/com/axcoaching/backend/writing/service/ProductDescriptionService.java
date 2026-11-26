@@ -10,9 +10,14 @@ import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.work.entity.WorkProject;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.work.service.WorkStepRules;
+import com.axcoaching.backend.global.response.PageResponse;
+import com.axcoaching.backend.writing.dto.ConfirmRevisionCommand;
 import com.axcoaching.backend.writing.dto.ContentDocumentResponse;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
+import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
+import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
+import com.axcoaching.backend.writing.dto.RevisionListQuery;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
@@ -20,22 +25,25 @@ import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * W1-1 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the empty
- * document once), EP-WR-13 reads it by work draft, EP-WR-03 by document ID. Versions, edits, confirmation
- * and AI generation are later units (W1-2, W1-3); nothing here writes {@code content_revision}, the work
- * draft, the product, {@code ai_job} or onboarding rows, and the onboarding root is never locked.
+ * W1-1/W1-2 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the
+ * empty document once), EP-WR-13 reads it by work draft, EP-WR-03 by document ID; EP-WR-06/07 list and read its
+ * versions, EP-WR-08 saves the author's text as a new {@code MANUAL_EDIT} version, EP-WR-10 confirms the current
+ * text. AI generation and selecting an AI draft are W1-3. Nothing here writes the work draft, the product,
+ * {@code ai_job} or onboarding rows, and the onboarding root is never locked.
  *
  * <p>Transactions are explicit {@link TransactionTemplate}s with {@code REQUIRES_NEW}, like
  * {@code WorkProjectService}: each attempt is its own transaction with its own persistence context and
@@ -138,6 +146,202 @@ public class ProductDescriptionService {
                     .orElseThrow(() -> new IllegalStateException("work draft of document " + documentId + " is missing"));
             return detail(document, work.getProductId());
         });
+    }
+
+    // ---- W1-2: versions, the author's edits and the confirmation ------------------------------------------
+
+    /**
+     * EP-WR-08 result: {@code created} true means this call inserted a {@code MANUAL_EDIT} version and made it
+     * current (201), false that the title and body equal the current text and nothing was written (200).
+     */
+    public record SavedRevision(DocumentRevisionMutationResponse result, boolean created) {}
+
+    /**
+     * EP-WR-10 result (always 200): {@code confirmedNow} false is the repeated confirmation, which wrote
+     * nothing; true means the confirmed pointer (and, the first time, {@code confirmedAt}) changed now.
+     */
+    public record Confirmation(DocumentDetailResponse document, boolean confirmedNow) {}
+
+    /**
+     * EP-WR-06 (API B13.4): one read-only transaction without locks. The W1 document (404 otherwise), the page
+     * and its count are read in one REPEATABLE READ snapshot, so the {@code isCurrent}/{@code isLatestConfirmed}
+     * flags, the items and {@code totalElements} describe the same committed state. {@code confirmedOnly=true}
+     * is every version that was ever confirmed ({@code confirmedAt} set), not only the confirmed pointer's.
+     * Allowed when the work's product changed (reads are, B13.3).
+     */
+    public PageResponse<ContentRevisionResponse> revisionPage(long documentId, RevisionListQuery query) {
+        Objects.requireNonNull(query, "query");
+        return read.execute(status -> {
+            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            Page<ContentRevision> page = query.confirmedOnly()
+                    ? revisions.findConfirmedPageByDocumentId(documentId, query.pageable())
+                    : revisions.findPageByDocumentId(documentId, query.pageable());
+            return PageResponse.from(page, revision -> ContentRevisionResponse.from(revision, document,
+                    sourceChanged(revision)));
+        });
+    }
+
+    /**
+     * EP-WR-07 (API B13.4): one version of a W1 document, read-only without locks. An unknown document, a
+     * non-W1 document, an unknown version and another document's version are all 404. Past confirmed versions
+     * are returned as they are; the flags come from the document's pointers.
+     */
+    public ContentRevisionResponse revisionDetail(long documentId, long revisionId) {
+        return read.execute(status -> {
+            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
+        });
+    }
+
+    /**
+     * EP-WR-08 (API B13.4): the author's text as a new current version. Order: W1 document by plain read in its
+     * own read-only transaction (404 without any lock) → write transaction: work draft {@code FOR SHARE} →
+     * document {@code FOR UPDATE} → {@code expectedVersion} (409 VERSION_CONFLICT) → same product (409
+     * WORK_PRODUCT_CHANGED) → title and body both equal to the current version: no-op (200, nothing written)
+     * → {@code MANUAL_EDIT} INSERT with {@code MAX(revision_no)+1} → current pointer moves, the confirmed one
+     * stays → flush (version +1) → 201. An EMPTY document takes its first version (number 1). See
+     * {@link #lockForWrite} for the transaction and lock design.
+     */
+    public SavedRevision saveRevision(long documentId, RevisionCreateCommand command) {
+        Objects.requireNonNull(command, "command");
+        long workProjectId = writeTarget(documentId);
+        return write.execute(status -> {
+            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            ContentDocument document = locked.document();
+            requireVersion(document, command.expectedVersion());
+            requireSameProduct(document, locked.work());
+            Long currentId = document.getCurrentRevisionId();
+            if (currentId != null) {
+                ContentRevision current = requireRevision(document, currentId);
+                if (current.getTitle().equals(command.title()) && current.hasBody(command.body())) {
+                    return new SavedRevision(mutation(document, current, locked.work()), false);
+                }
+            }
+            int next = Math.addExact(revisions.findMaxRevisionNo(documentId), 1);
+            Instant now = clock.instant();
+            ContentRevision created = revisions.saveAndFlush(
+                    ContentRevision.manualEdit(document, next, command.title(), command.body(), now));
+            if (!document.moveCurrent(created, now)) {
+                throw new IllegalStateException("new version " + created.getContentRevisionId() + " was already current");
+            }
+            documents.flush();
+            return new SavedRevision(mutation(document, created, locked.work()), true);
+        });
+    }
+
+    /**
+     * EP-WR-10 (API B13.4): confirms the current text. Order after the same plain read and locks as
+     * {@link #saveRevision}: the version belongs to the document (404) → <b>repeated confirmation</b> (current =
+     * confirmed = {@code contentRevisionId} and that version has {@code confirmedAt}): 200 with nothing written,
+     * regardless of {@code expectedVersion} → {@code expectedVersion} (409) → no current version (409
+     * DOCUMENT_EMPTY) → not the current version (409 CURRENT_REVISION_CHANGED) → same product (409) →
+     * {@link ContentDocument#confirmCurrent}: {@code confirmedAt} only if it is still null, the confirmed pointer
+     * moves to the current version even when that version already has a {@code confirmedAt} from an earlier
+     * confirmation → flush (version +1). The repeat test needs all three conditions; a version that only has
+     * {@code confirmedAt} is not a repeat.
+     */
+    public Confirmation confirm(long documentId, ConfirmRevisionCommand command) {
+        Objects.requireNonNull(command, "command");
+        long workProjectId = writeTarget(documentId);
+        return write.execute(status -> {
+            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            ContentDocument document = locked.document();
+            long requested = command.contentRevisionId();
+            ContentRevision target = revisions.findByIdAndDocumentId(requested, documentId)
+                    .orElseThrow(ProductDescriptionService::notFound);
+            Long currentId = document.getCurrentRevisionId();
+            if (Objects.equals(currentId, requested) && Objects.equals(document.getConfirmedRevisionId(), requested)
+                    && target.getConfirmedAt() != null) {
+                return new Confirmation(detail(document, locked.work().getProductId()), false);
+            }
+            requireVersion(document, command.expectedVersion());
+            if (currentId == null) {
+                throw new ApiException(ErrorCode.DOCUMENT_EMPTY);
+            }
+            if (currentId != requested) {
+                throw new ApiException(ErrorCode.CURRENT_REVISION_CHANGED);
+            }
+            requireSameProduct(document, locked.work());
+            if (!document.confirmCurrent(target, clock.instant())) {
+                throw new IllegalStateException("confirmation of " + requested + " changed nothing after the repeat check");
+            }
+            documents.flush();
+            return new Confirmation(detail(document, locked.work().getProductId()), true);
+        });
+    }
+
+    /** The locked document and its work draft, both read by locking reads in the current write transaction. */
+    private record LockedDocument(ContentDocument document, WorkProject work) {}
+
+    /**
+     * Step 1 of every W1-2 write, in its own read-only transaction that ends before any lock is taken: the plain
+     * W1 lookup (404 for unknown IDs, onboarding result documents and documents of no work draft). A locking
+     * read of such IDs would keep a record or gap lock until commit (B13.8), so they are rejected here. Only the
+     * document's work draft ID is carried over; it never changes, so it cannot go stale.
+     */
+    private long writeTarget(long documentId) {
+        Long workProjectId = read.execute(status -> documents.findProductDescriptionById(PROFILE, documentId)
+                .map(ContentDocument::getWorkProjectId)
+                .orElseThrow(ProductDescriptionService::notFound));
+        return Objects.requireNonNull(workProjectId, "work draft of document " + documentId);
+    }
+
+    /**
+     * Step 2, the first statements of the write transaction: work draft {@code FOR SHARE}, then the document
+     * {@code FOR UPDATE} (lock order work_project → content_document, the EP-WR-12 prefix; D-WK-04 takes
+     * work_project → product and never the document, so no order is reversed).
+     *
+     * <ul>
+     *   <li>The shared work lock keeps D-WK-04 from changing the work's product between the product check and
+     *   the commit (D-WK-04's {@code FOR UPDATE} waits for this commit, or this write waits for D-WK-04's commit
+     *   and then reads the new product); two writes of one document both hold it, the document lock
+     *   serializes them.</li>
+     *   <li>The write transaction is new (REQUIRES_NEW): no entity of step 1 is in its persistence context, so
+     *   the locking reads hydrate the committed values (a managed entity would not be refreshed by a later
+     *   lock query), and no plain read ran before the locks (all associations are lazy), so the InnoDB
+     *   REPEATABLE READ snapshot of the following plain reads ({@code MAX(revision_no)}, the versions) starts
+     *   only after the document lock is held and includes every version committed by an earlier writer.</li>
+     * </ul>
+     */
+    private LockedDocument lockForWrite(long documentId, long workProjectId) {
+        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, PROFILE)
+                .orElseThrow(() -> new IllegalStateException("work draft " + workProjectId + " of document "
+                        + documentId + " is missing"));
+        ContentDocument document = documents.findProductDescriptionByIdForUpdate(PROFILE, documentId)
+                .orElseThrow(ProductDescriptionService::notFound);
+        if (document.getWorkProjectId() == null || document.getWorkProjectId() != workProjectId) {
+            throw new IllegalStateException("document " + documentId + " moved from work draft " + workProjectId);
+        }
+        return new LockedDocument(document, work);
+    }
+
+    /** API B13.7: the document's {@code expectedVersion} mismatch, with the committed version for re-reading. */
+    private static void requireVersion(ContentDocument document, long expectedVersion) {
+        long currentVersion = document.getVersion();
+        if (currentVersion == expectedVersion) {
+            return;
+        }
+        Map<String, String> details = new LinkedHashMap<>();
+        details.put("resourceType", "CONTENT_DOCUMENT");
+        details.put("resourceId", DecimalStrings.id(document.getContentDocumentId()));
+        details.put("currentVersion", DecimalStrings.version(currentVersion));
+        throw new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), details);
+    }
+
+    private ContentRevision requireRevision(ContentDocument document, long revisionId) {
+        return revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
+                .orElseThrow(() -> new IllegalStateException("version " + revisionId + " of document "
+                        + document.getContentDocumentId() + " is missing"));
+    }
+
+    private static DocumentRevisionMutationResponse mutation(ContentDocument document, ContentRevision revision,
+                                                             WorkProject work) {
+        return new DocumentRevisionMutationResponse(ContentDocumentResponse.from(document, work.getProductId()),
+                ContentRevisionResponse.from(revision, document, sourceChanged(revision)));
     }
 
     /**
