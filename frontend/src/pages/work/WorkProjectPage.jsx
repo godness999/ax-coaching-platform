@@ -3,24 +3,40 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { findProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
 import { useServerPhoto } from '../../app/serverPhoto'
-import { formatPrice, formatSavedAt, lastPreparedStep, sameWorkFields, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
+import { bodyStep, doneStep, formatPrice, formatSavedAt, lastPreparedStep, needsWorkDocument, opensDocument, sameWorkFields, serverWorkStep, workEntryStep, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
 import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
+import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
 import WorkIcon from '../../components/work/WorkIcons'
 import { id } from '../../services/api/onboarding'
+import { getWorkDocument, prepareWorkDocument } from '../../services/api/productDescriptions'
 import { getWork } from '../../services/api/workProjects'
 import focus from '../../components/work/WorkFocus.module.css'
 
-// 첨부본 task-flows.js focusProjectView의 단계 문구. 이번에는 작가가 입력하는 준비 정보(0~3단계)까지 연결한다.
+// 첨부본 task-flows.js focusProjectView의 단계 문구. 작가가 입력하는 준비 정보(0~3단계)와 상품 소개글(4~7단계)이다.
+// 7단계 설명은 확정 소개글을 결과물 화면에 넣지 않으므로(API WU-03) 원본 ‘결과물에 모아두었어요’ 대신 이 작업에 저장됐다고 적는다.
 const stepCopy = [
   { title: '어떤 상품을 소개할까요?', description: '상품을 고르면 소재·가격·사진을 다시 입력하지 않아도 돼요.', next: '다음으로' },
   { title: '이 작업을 뭐라고 부를까요?', description: '나중에 작업 목록에서 쉽게 찾을 수 있는 이름이면 돼요.', next: '다음으로' },
   { title: '누구에게, 어떤 점을 전하고 싶나요?', description: '읽는 사람과 가장 알리고 싶은 특징을 짧게 알려주세요.', next: '구성 정하기' },
   { title: '이야기를 어떤 순서로 풀어볼까요?', description: '직접 적거나, 앞에서 알려주신 이야기로 제안을 받아보세요.', next: '본문 작성하기' },
+  { title: '본문을 작성해 볼까요?', description: '확인한 상품 자료와 선택한 구성을 바탕으로 내용을 다듬어요.', next: '내용 확인하기' },
+  { title: '내용이 실제 상품과 맞나요?', description: '소재·가격·제작 기간을 확인해 주세요. 확인한 뒤 이 버전을 저장해요.', next: '확인한 내용으로 저장' },
+  { title: '어떻게 활용할까요?', description: '확정한 결과물은 저장되어 있어요. 필요한 다음 행동을 골라주세요.', next: '계속하기' },
+  { title: '작업을 저장했어요.', description: '확정한 상품 소개글은 이 작업에 저장되어 있어요. 필요할 때 다시 이어가세요.', next: '작업 목록으로' },
 ]
+const documentStateLabels = {
+  EMPTY: '본문 없음',
+  DRAFT: '작성 중인 글 있음(확정 전)',
+  DRAFT_WITH_CONFIRMED_VERSION: '확정본 뒤에 고친 글 있음',
+  CONFIRMED: '확정됨',
+}
+// EP-WR-12 WORK_STEP_INCOMPLETE의 fieldErrors[].field → 채워야 할 단계와 이름
+const incompleteFields = { step: [3, '저장된 진행 단계'], title: [1, '작업 이름'], context: [2, '전하고 싶은 이야기'], concept: [3, '구성 방향'] }
+const stepNames = ['상품', '작업 이름', '이야기', '구성']
 const recoveryIssueMessages = {
   quota: '저장하지 않은 입력을 이 탭에 임시 보관하지 못했어요(브라우저 저장 공간 부족). 지금 저장하지 않으면 뒤로 가기·새로고침 때 입력이 사라질 수 있어요.',
   failed: '저장하지 않은 입력을 이 탭에 임시 보관하지 못했어요. 지금 저장하지 않으면 뒤로 가기·새로고침 때 입력이 사라질 수 있어요.',
@@ -78,14 +94,40 @@ function bootFromRecovery(initial) {
   return { form: input ? input.fields : savedFields, recovered: input ? input.at : null, stale, issue: null }
 }
 
-function WorkEditor({ initial, stored, readError, retryRead, store }) {
+// 3→4단계 문서 준비(EP-WR-12) 실패를 화면 안내로 나눈다. 반영 여부를 모르는 실패(통신·5xx·응답 형식)만 같은 요청의 재시도를 권한다.
+// 서버가 작업당 문서 하나(UNIQUE)를 지키므로 재시도해도 문서가 둘이 되지 않는다.
+function entryErrorOf(err) {
+  if (err?.kind === 'http') {
+    const code = err.error?.code
+    if (err.status === 404) return { kind: 'missing' }
+    if (err.status === 409 && code === 'WORK_PRODUCT_CHANGED') return { kind: 'productChanged', documentProductId: err.error.details?.documentProductId ?? null }
+    if (err.status === 422 && code === 'PRODUCT_NOT_READY') return { kind: 'product', message: err.message, target: 0 }
+    if (err.status === 422 && code === 'WORK_STEP_INCOMPLETE') {
+      const missing = (err.error.fieldErrors ?? []).map(f => incompleteFields[f.field]).filter(Boolean)
+      return { kind: 'incomplete', labels: [...new Set(missing.map(([, label]) => label))], target: missing.length ? Math.min(...missing.map(([step]) => step)) : lastPreparedStep }
+    }
+    if (err.status === 422 && code === 'VALIDATION_FAILED') return { kind: 'type' }
+    if (err.status === 400) return { kind: 'request' }
+    if (err.status >= 500) return { kind: 'unknown', message: '서버 오류로 상품 소개글 문서를 준비했는지 확인하지 못했어요.' }
+    return { kind: 'failed', message: err.message }
+  }
+  if (err?.kind === 'invalid') return { kind: 'unknown', message: '서버 응답의 형식을 확인할 수 없어 상품 소개글 문서를 준비했는지 알 수 없어요.' }
+  return { kind: 'unknown', message: err?.message || '상품 소개글 문서를 준비하지 못했어요.' }
+}
+
+function WorkEditor({ initial, initialDocument, stored, readError, retryRead, store }) {
   const navigate = useNavigate()
   const { data } = useOnboarding()
   const [boot] = useState(() => bootFromRecovery(initial))
   // saved: 이 화면이 기준으로 삼는 마지막 성공 저장본. form: 화면의 입력(저장 전일 수 있음).
   const [saved, setSaved] = useState(initial)
   const [form, setForm] = useState(boot.form)
-  const [step, setStep] = useState(initial.step)
+  // step: 화면 위치(0~7). 서버 작업의 step(saved.step)은 0~3이며 4단계 이후는 화면에만 있다.
+  const [step, setStep] = useState(() => workEntryStep(initial, initialDocument))
+  // 이 작업의 상품 소개글 문서(DocumentDetail, 서버 응답). 4단계 이후에만 쓴다.
+  const [descriptionDoc, setDescriptionDoc] = useState(initialDocument)
+  const [entering, setEntering] = useState(false)
+  const [entryError, setEntryError] = useState(null)
   const [stepError, setStepError] = useState('')
   const [saveError, setSaveError] = useState(null)
   const [notice, setNotice] = useState(null)
@@ -99,6 +141,8 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
   const formRef = useRef(boot.form)
   const staleRef = useRef(boot.stale)
   const savingRef = useRef(false)
+  // 3→4단계 진입(저장 + 문서 준비) 중. 연속 클릭이 요청을 겹쳐 보내지 않게 한다.
+  const enteringRef = useRef(false)
   const recoveryLock = useRef(boot.issue === 'unreadable')
   const fieldRef = useRef(null)
 
@@ -120,6 +164,8 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
   const savedAt = formatSavedAt(saved.updatedAt)
   const copy = stepCopy[step]
   const saving = inflight !== null
+  const canOpenDocument = opensDocument(saved)
+  const busy = () => savingRef.current || enteringRef.current
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -162,7 +208,9 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
         fields[key] = typeof sent[key] === 'string' && !sent[key].trim() ? null : sent[key]
       }
     }
-    if (changes.step !== base.step) fields.step = changes.step
+    // D-WK-04는 0~3만 받는다. 화면이 4단계 이후여도 서버 작업 단계는 3으로 둔다.
+    const serverStep = serverWorkStep(changes.step)
+    if (serverStep !== base.step) fields.step = serverStep
     setInflight(base.version)
     const result = await store.save(base, fields)
     savingRef.current = false
@@ -194,14 +242,19 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
     keepRecovery(next)
     setNotice(null)
     setStepError('')
+    setEntryError(null)
   }
 
   async function saveNow() {
+    if (enteringRef.current) return
     if (await persist({ ...formRef.current, step })) setNotice('saved')
   }
 
   async function goNext() {
-    if (step >= lastPreparedStep || savingRef.current) return
+    if (busy()) return
+    if (step === lastPreparedStep) return enterBody()
+    if (step === doneStep) return requestExit()
+    if (step > lastPreparedStep) return
     const error = workStepError(step, form, product)
     if (error) {
       setStepError(error)
@@ -214,17 +267,70 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
     setNotice('saved')
   }
 
-  async function goBack() {
-    if (savingRef.current) return
-    if (step === 0) return requestExit()
-    if (!(await persist({ ...formRef.current, step: step - 1 }))) return
-    setStep(step - 1)
+  // 3→4단계: 구성 방향 확인 → 바뀐 준비 정보만 D-WK-04(같은 3단계, 바뀐 것이 없으면 보내지 않음) → EP-WR-12 → 둘 다 커밋된 뒤 4단계.
+  async function enterBody() {
+    if (busy() || !canOpenDocument || conflict) return
+    const error = workStepError(lastPreparedStep, formRef.current, product)
+    if (error) {
+      setStepError(error)
+      fieldRef.current?.focus()
+      return
+    }
+    enteringRef.current = true
+    setEntering(true)
+    setEntryError(null)
     setStepError('')
+    try {
+      const base = savedRef.current
+      const needsSave = !!formRef.current.productSelected || !sameWorkFields(formRef.current, base) || base.step !== lastPreparedStep
+      const work = needsSave ? await persist({ ...formRef.current, step: lastPreparedStep }) : base
+      if (!work || !mounted.current) return
+      let prepared
+      try {
+        prepared = await prepareWorkDocument(work.id)
+      } catch (err) {
+        if (!mounted.current) return
+        const next = entryErrorOf(err)
+        if (next.kind === 'missing') setSaveError('missing')
+        else setEntryError(next)
+        setNotice(null)
+        return
+      }
+      if (!mounted.current) return
+      setDescriptionDoc(prepared.detail)
+      setStep(bodyStep)
+      setNotice('prepared')
+    } finally {
+      enteringRef.current = false
+      if (mounted.current) setEntering(false)
+    }
+  }
+
+  // 0~3단계로 옮길 때는 지금처럼 그 단계를 서버에 저장한다. 4단계 이후끼리·4단계에서 3단계로는 화면 위치만 바꾼다(서버 step은 이미 3).
+  async function moveTo(target) {
+    if (busy()) return
+    if (step >= lastPreparedStep && target >= lastPreparedStep) {
+      setStep(target)
+      setStepError('')
+      setEntryError(null)
+      return
+    }
+    if (!(await persist({ ...formRef.current, step: target }))) return
+    setStep(target)
+    setStepError('')
+    setEntryError(null)
     setNotice('saved')
   }
 
+  function goBack() {
+    if (busy()) return
+    if (step === 0) return requestExit()
+    // 5·6단계는 아직 없으므로 7단계의 이전은 4단계다.
+    return moveTo(step === doneStep ? bodyStep : step - 1)
+  }
+
   function requestExit() {
-    if (savingRef.current) return
+    if (busy()) return
     if (dirty) setLeaving(true)
     else navigate('/work')
   }
@@ -242,17 +348,24 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
   }
 
   // 최신 저장본을 다시 읽는다. 화면에서 고친 내용은 버리지 않고 '이전 입력'으로 남겨 다시 적용하거나 버릴 수 있게 한다.
+  // 화면 위치는 처음 열 때와 같은 규칙(작업 step + 문서 상태)으로 다시 정한다. 문서 조회가 실패하면 아무것도 바꾸지 않는다.
   async function reload() {
-    if (savingRef.current) return
+    if (busy()) return
     let latest
-    try { latest = await getWork(saved.id) } catch (err) { setStepError(err.message); return }
+    let detail = null
+    try {
+      latest = await getWork(saved.id)
+      if (needsWorkDocument(latest)) detail = await getWorkDocument(latest.id)
+    } catch (err) { setStepError(err.message); return }
     if (!mounted.current) return
     if (dirty) applyStale({ baseVersion: savedRef.current.version, fields: formRef.current, at: new Date().toISOString() })
     savedRef.current = latest
     setSaved(latest)
     applyForm(workFields(latest))
-    setStep(latest.step)
+    setDescriptionDoc(detail)
+    setStep(workEntryStep(latest, detail))
     setSaveError(null)
+    setEntryError(null)
     setStepError('')
     setRecovered(null)
     keepRecovery(workFields(latest), latest)
@@ -289,9 +402,18 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
 
   const productLabel = (fields) => fields.productId ? findProduct(data, fields.productId)?.name.trim() || '상품 기록 없음' : '선택 안 함'
 
+  const productName = (productId) => productId ? findProduct(data, productId)?.name.trim() || '' : ''
+  const productChangedText = (documentProductId) => {
+    const name = productName(documentProductId)
+    return '이 소개글은 이전에 고른 상품' + (name ? '(‘' + name + '’)' : '') + '으로 작성했어요. 0단계에서 상품을 되돌리거나 새 작업을 만들어 주세요. 기존 소개글은 지우거나 바꾸지 않았어요.'
+  }
+  // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품을 함께 본다(WU-02).
+  const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId)
+
   let status
   let statusAction = null
   if (saving) status = '저장하는 중이에요'
+  else if (entering) status = '상품 소개글 문서를 준비하는 중이에요'
   else if (conflict) status = '저장을 멈췄어요 · 화면의 입력은 그대로예요'
   else if (saveError) {
     status = '저장하지 못했어요 · 마지막 저장본은 ' + savedAt
@@ -301,6 +423,7 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
     statusAction = <button type="button" className={focus.saveAction} onClick={saveNow}>지금 저장하기</button>
   } else if (notice === 'saved') status = '저장했어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reloaded') status = '최신 저장본을 불러왔어요 · ' + savedAt
+  else if (notice === 'prepared') status = '상품 소개글 문서를 준비했어요 · 서버에 저장'
   else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
   const alerts = <>
@@ -331,6 +454,27 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
     {recovered && dirty && <div className={focus.recovery} role="status">
       <p>이 탭에 임시 보관한 미저장 입력({formatSavedAt(recovered)})을 다시 채웠어요. 아직 저장하지 않았어요.</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={discardRecovered}>복구한 입력 버리기</button></div>
+    </div>}
+    {entryError && !conflict && <div className={focus.alert} role="alert">
+      {entryError.kind === 'unknown' && <>
+        <p>{entryError.message} 다시 시도하면 이미 준비된 문서가 있을 때 그 문서를 그대로 받아요. 문서를 여러 개 만들지 않아요.</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={enterBody} disabled={saving || entering}>다시 시도</button></div>
+      </>}
+      {entryError.kind === 'productChanged' && <>
+        <p>{productChangedText(entryError.documentProductId)}</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving || entering}>상품 단계로 돌아가기</button></div>
+      </>}
+      {entryError.kind === 'product' && <>
+        <p>{entryError.message} 상품 단계에서 소개할 상품과 소재·가격을 확인해 주세요.</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving || entering}>상품 단계로 돌아가기</button></div>
+      </>}
+      {entryError.kind === 'incomplete' && <>
+        <p>서버에 저장된 작업에 앞 단계의 필수 항목이 비어 있어요{entryError.labels.length ? '(' + entryError.labels.join(', ') + ')' : ''}. 해당 단계에서 채운 뒤 다시 시도해 주세요.</p>
+        {entryError.target < step && <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(entryError.target)} disabled={saving || entering}>{stepNames[entryError.target]} 단계로 돌아가기</button></div>}
+      </>}
+      {entryError.kind === 'type' && <p>이 결과물 유형은 아직 본문 단계를 열 수 없어요. 상품 소개 페이지 작업에서 본문을 작성할 수 있어요.</p>}
+      {entryError.kind === 'request' && <p>서버가 문서 준비 요청의 형식이 올바르지 않다고 답했어요. 문서는 만들어지지 않았어요. 화면을 새로고침한 뒤 다시 시도해 주세요.</p>}
+      {entryError.kind === 'failed' && <p>{entryError.message} 문서는 만들어지지 않았어요.</p>}
     </div>}
     {stepError && <p id="work-step-error" className={focus.alert} role="alert">{stepError}</p>}
   </>
@@ -364,20 +508,59 @@ function WorkEditor({ initial, stored, readError, retryRead, store }) {
       <TextField id="work-context" label="전하고 싶은 이야기" multiline value={form.context} onChange={(value) => setField('context', value)} placeholder="예: 작은 선물을 찾는 분께 직접 구운 칠보의 색과 제작 과정을 소개하고 싶어요." error={stepError} errorId="work-step-error" inputRef={fieldRef} />
       <More label="입력한 자료 확인"><Summary rows={[['상품', product?.name.trim() || workshop], ['소재', product?.material.trim() || '상품 미연결']]} /></More>
     </>
-  } else {
+  } else if (step === lastPreparedStep) {
     body = <>
       <TextField id="work-concept" label="구성 방향" multiline value={form.concept} onChange={(value) => setField('concept', value)} placeholder="예: 소재의 특징 → 만드는 과정 → 선물로 쓰는 장면" error={stepError} errorId="work-step-error" inputRef={fieldRef} />
       <button type="button" className={focus.inlineButton} disabled aria-describedby="work-suggest-note">구성 제안 받기</button>
       <p id="work-suggest-note" className={focus.actionNote}>AI 구성 제안은 아직 연결하지 않았어요. 직접 적은 구성으로 저장할 수 있어요.</p>
-      <p id="work-next-note" className={focus.notice}>본문 작성·검토·확정은 다음 단계에서 열려요. 지금까지 입력한 준비 정보는 ‘지금 저장하기’나 ‘나중에 이어하기’로 저장해 두세요.</p>
+      {canOpenDocument
+        ? <p id="work-next-note" className={focus.notice}>‘본문 작성하기’를 누르면 지금까지의 준비 정보를 저장하고, 이 작업의 상품 소개글 문서를 서버에 준비한 뒤 본문 단계로 넘어가요.</p>
+        : <p id="work-next-note" className={focus.notice}>본문 작성은 지금은 ‘상품 소개 페이지’ 작업에서만 열려요. 지금까지 입력한 준비 정보는 ‘지금 저장하기’나 ‘나중에 이어하기’로 저장해 두세요.</p>}
+    </>
+  } else if (step === doneStep) {
+    const confirmedRevision = descriptionDoc?.confirmedRevision
+    body = <>
+      {productMismatch && <p className={focus.alert} role="alert">{productChangedText(descriptionDoc.document.productId)}</p>}
+      <Summary rows={[['작업', saved.title], ['결과물', saved.type], ['저장 버전', confirmedRevision ? 'v' + confirmedRevision.revisionNo : '']]} />
+      {confirmedRevision && <article className={focus.copy} aria-label="확정한 상품 소개글">
+        <h2>{confirmedRevision.title}</h2>
+        <p>{confirmedRevision.body}</p>
+      </article>}
+      <More label="다시 수정하거나 활용하기">
+        <Button variant="quiet" onClick={() => moveTo(bodyStep)}>본문 수정하기</Button>
+        <Button variant="quiet" disabled aria-describedby="work-export-note">파일 내보내기</Button>
+        <p id="work-export-note" className={focus.actionNote}>확정한 소개글의 파일 내보내기는 아직 연결하지 않았어요.</p>
+      </More>
+    </>
+  } else {
+    // 4단계(5·6단계는 아직 없어 이 화면을 함께 쓴다). 서버에 준비된 문서의 상태와 현재 글을 읽기 전용으로 보인다.
+    const currentRevision = descriptionDoc?.currentRevision
+    const confirmedRevision = descriptionDoc?.confirmedRevision
+    body = <>
+      {productMismatch && <p className={focus.alert} role="alert">{productChangedText(descriptionDoc.document.productId)}</p>}
+      <Summary rows={[['문서 상태', descriptionDoc ? documentStateLabels[descriptionDoc.document.state] : ''], ['현재 글', currentRevision ? 'v' + currentRevision.revisionNo : ''], ['확정본', confirmedRevision ? 'v' + confirmedRevision.revisionNo : '']]} />
+      {currentRevision
+        ? <article className={focus.copy} aria-label="현재 상품 소개글">
+          <h2>{currentRevision.title}</h2>
+          <p>{currentRevision.body}</p>
+        </article>
+        : <p className={focus.notice}>아직 본문이 없어요.</p>}
+      <button type="button" className={focus.inlineButton} disabled aria-describedby="work-body-note">{currentRevision ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
+      <p id="work-body-note" className={focus.actionNote}>본문 직접 작성·초안 받기·내용 확인·확정은 아직 연결하지 않았어요. 서버에 준비한 이 작업의 문서는 그대로 남아 있어요.</p>
     </>
   }
+
+  let nextState
+  if (step < lastPreparedStep) nextState = { disabled: saving || !!conflict }
+  else if (step === lastPreparedStep) nextState = { disabled: saving || entering || !!conflict || !canOpenDocument, describedBy: 'work-next-note' }
+  else if (step === doneStep) nextState = { disabled: saving }
+  else nextState = { disabled: true, describedBy: 'work-body-note' }
 
   return <>
     <WorkFocusShell name={saved.type + ' 만들기'} step={step} total={workStepTotal} title={copy.title} description={copy.description}
       screen={step === 0 ? 'choices' : 'writing'} focusKey={saved.id + ':' + step} alert={alerts} onExit={requestExit}
       back={{ label: step ? '이전으로' : '목록으로', onClick: goBack, busy: saving }}
-      next={{ label: copy.next, onClick: goNext, busy: saving, disabled: saving || !!conflict || step >= lastPreparedStep, describedBy: step >= lastPreparedStep ? 'work-next-note' : undefined }}
+      next={{ label: copy.next, onClick: goNext, busy: saving || entering, ...nextState }}
       status={status} statusAction={statusAction}>
       {body}
     </WorkFocusShell>
@@ -400,14 +583,32 @@ function MessageScreen({ title, description, children }) {
   </WorkFocusShell>
 }
 
+// 문서 조회가 필요 없는 작업(0~2단계, 상품 소개 페이지가 아닌 유형)은 요청하지 않는다.
+const readOpenedDocument = (workId) => workId ? getWorkDocument(workId) : Promise.resolve(null)
+
+// 작업을 연 뒤 재개 위치를 정하려고 작업의 문서(EP-WR-13)를 한 번 읽는다. 조회 실패는 ‘문서 없음’으로 보지 않고,
+// 작업·문서·임시 보관 입력을 건드리지 않은 채 다시 불러오기를 안내한다(새 문서를 만들지 않는다).
+function OpenedWork({ work, query, store }) {
+  const documentQuery = useServerRead(readOpenedDocument, needsWorkDocument(work) ? work.id : null)
+  const [entry, setEntry] = useState(() => needsWorkDocument(work) ? null : { document: null })
+  const loaded = !documentQuery.loading && !documentQuery.error
+  if (loaded && !entry) setEntry({ document: documentQuery.value })
+  if (entry) return <WorkEditor initial={work} initialDocument={entry.document} stored={query.value} store={store}
+    readError={query.error} retryRead={query.retry} />
+  if (documentQuery.loading) return <MessageScreen title="작업을 불러오고 있어요." description="이 작업의 상품 소개글 문서를 확인하고 있어요." />
+  if (documentQuery.error?.kind === 'http' && documentQuery.error.status === 404) return <MessageScreen title="작업을 찾을 수 없어요." description="작업 목록에서 다시 선택해 주세요." />
+  return <MessageScreen title="상품 소개글 문서를 확인하지 못했어요." description={documentQuery.error?.message + ' 작업과 문서는 그대로예요. 문서가 없다고 보고 새로 만들지 않아요.'}>
+    <Button onClick={documentQuery.retry}>다시 불러오기</Button>
+  </MessageScreen>
+}
+
 // /work/projects/:projectId — 저장한 작업을 같은 ID로 다시 열고 고친다. 없는 ID로 새 작업을 만들지 않는다.
 function ProjectDetail({ projectId }) {
   const store = useWorkStore()
   const query = useWorkQuery(projectId)
   const [opened, setOpened] = useState(null)
   if (query.value && !opened) setOpened(query.value)
-  if (opened) return <WorkEditor initial={opened} stored={query.value} store={store}
-    readError={query.error} retryRead={query.retry} />
+  if (opened) return <OpenedWork work={opened} query={query} store={store} />
   if (query.loading) return <MessageScreen title="작업을 불러오고 있어요." description="서버에서 제작 작업을 확인하고 있어요." />
   if (query.error?.kind === 'http' && query.error.status === 404) return <MessageScreen title="작업을 찾을 수 없어요." description="작업 목록에서 다시 선택해 주세요." />
   return <MessageScreen title="작업을 열 수 없어요." description={query.error?.message}>

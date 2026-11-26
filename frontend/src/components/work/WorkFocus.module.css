@@ -765,9 +765,37 @@
   }
 }
 
+/* 4·7단계에서 서버에 저장된 상품 소개글을 읽기 전용으로 보인다(원본 .focus-copy). 줄바꿈·공백은 저장값 그대로 보인다. */
+.copy {
+  margin: 0;
+  padding: 24px 26px;
+  border: 1px solid #e4ead9;
+  border-radius: 12px;
+  background: #fff;
+  color: #535f48;
+}
+
+.copy h2 {
+  margin: 0 0 12px;
+  color: var(--focus-heading);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.copy p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 600px) {
   .field {
     padding: 26px 25px;
+  }
+
+  .copy {
+    padding: 20px;
   }
 }
 

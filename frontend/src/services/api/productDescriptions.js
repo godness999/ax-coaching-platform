@@ -1,0 +1,84 @@
+import { getJson, sendJson } from './client'
+import { id, requireField, validLong } from './onboarding'
+
+// API.md B13장(W1): 제작 작업 하나에 속한 상품 소개글 문서(documentType=PRODUCT_DESCRIPTION).
+// 문답 결과 문서(D-RS-01·resultHeads, services/api/results.js)와 다른 자원이다. 서버도 서로의 경로에서 404로 거른다.
+
+const string = (value) => typeof value === 'string'
+const time = (value) => string(value) && Number.isFinite(Date.parse(value))
+const nullableId = (value) => value === null || id(value)
+const states = ['EMPTY', 'DRAFT', 'CONFIRMED', 'DRAFT_WITH_CONFIRMED_VERSION']
+
+// B8.1 state는 두 포인터에서 파생된다. 확정 포인터만 있는 문서는 없다.
+function stateOf(current, confirmed) {
+  if (current === null) return confirmed === null ? 'EMPTY' : null
+  if (confirmed === null) return 'DRAFT'
+  return current === confirmed ? 'CONFIRMED' : 'DRAFT_WITH_CONFIRMED_VERSION'
+}
+
+// B13.7 ContentDocument(W1). W1은 펀딩 계획·보관(archivedAt)이 없다.
+function validDocument(d) {
+  return id(d?.contentDocumentId) && id(d.productId) && id(d.workProjectId) && d.documentType === 'PRODUCT_DESCRIPTION' &&
+    d.fundingPlanId === null && d.archivedAt === null && nullableId(d.currentRevisionId) && nullableId(d.confirmedRevisionId) &&
+    states.includes(d.state) && d.state === stateOf(d.currentRevisionId, d.confirmedRevisionId) &&
+    typeof d.productMatchesWork === 'boolean' && validLong(d.version) && time(d.createdAt) && time(d.updatedAt)
+}
+
+// B13.7 ContentRevision(W1). AI 초안만 aiJobId·sourceChanged(boolean)가 있고, 직접 수정본은 둘 다 null이다.
+function validRevision(r, documentId) {
+  const ai = r?.sourceType === 'AI_GENERATED'
+  return id(r?.contentRevisionId) && r.contentDocumentId === documentId && Number.isInteger(r.revisionNo) && r.revisionNo > 0 &&
+    string(r.title) && string(r.body) && (ai || r.sourceType === 'MANUAL_EDIT') &&
+    (ai ? id(r.aiJobId) && typeof r.sourceChanged === 'boolean' : r.aiJobId === null && r.sourceChanged === null) &&
+    (r.confirmedAt === null || time(r.confirmedAt)) && time(r.createdAt) &&
+    typeof r.isCurrent === 'boolean' && typeof r.isLatestConfirmed === 'boolean'
+}
+
+// DocumentDetail: 포인터가 null이면 그 버전도 null이고, 있으면 포인터가 가리키는 그 버전이다(같으면 같은 버전이 두 번 온다).
+function validPointed(revision, pointer, documentId, flag) {
+  if (pointer === null) return revision === null
+  return validRevision(revision, documentId) && revision.contentRevisionId === pointer && revision[flag] === true
+}
+
+function detailView(data) {
+  const document = data?.document
+  requireField(validDocument(document))
+  const documentId = document.contentDocumentId
+  requireField(validPointed(data.currentRevision, document.currentRevisionId, documentId, 'isCurrent') &&
+    validPointed(data.confirmedRevision, document.confirmedRevisionId, documentId, 'isLatestConfirmed') &&
+    (data.confirmedRevision === null || data.confirmedRevision.confirmedAt !== null))
+  return { document, currentRevision: data.currentRevision, confirmedRevision: data.confirmedRevision }
+}
+
+const workPath = (workProjectId) => {
+  requireField(id(workProjectId))
+  return '/api/work-projects/' + workProjectId + '/document'
+}
+
+// EP-WR-12. 본문·Idempotency-Key 없음: 작업당 1문서 UNIQUE가 자연 키라 연속 클릭·응답 유실 재전송이 같은 문서를 돌려받는다.
+// 201(새로 만듦, EMPTY)과 200(기존 문서)이 모두 성공이다. 상품이 바뀐 작업의 기존 문서는 409 WORK_PRODUCT_CHANGED로 온다.
+export async function prepareWorkDocument(workProjectId) {
+  const { data, status } = await sendJson('POST', workPath(workProjectId), undefined, { accepted: [200, 201] })
+  const detail = detailView(data)
+  requireField(detail.document.workProjectId === workProjectId && detail.document.productMatchesWork &&
+    (status === 200 || detail.document.state === 'EMPTY'))
+  return { detail, created: status === 201 }
+}
+
+// EP-WR-13. document: null은 '아직 본문 단계에 들어가지 않음'(정상)이다. 조회 실패는 예외로 올려 문서 없음과 섞지 않는다.
+export async function getWorkDocument(workProjectId) {
+  const { data } = await getJson(workPath(workProjectId))
+  requireField(data?.workProjectId === workProjectId && data.document !== undefined)
+  if (data.document === null) return null
+  const detail = detailView(data.document)
+  requireField(detail.document.workProjectId === workProjectId)
+  return detail
+}
+
+// EP-WR-03. 작업 경로가 아닌 문서 ID로 같은 DocumentDetail을 읽는다(W1 문서가 아니면 404).
+export async function getDocumentDetail(documentId) {
+  requireField(id(documentId))
+  const detail = detailView((await getJson('/api/documents/' + documentId)).data)
+  requireField(detail.document.contentDocumentId === documentId)
+  return detail
+}
