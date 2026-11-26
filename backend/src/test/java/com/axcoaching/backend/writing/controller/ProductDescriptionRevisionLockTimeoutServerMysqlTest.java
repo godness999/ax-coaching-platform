@@ -169,6 +169,42 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
         assertThat(count("ai_job WHERE idempotency_key = '" + key + "'")).isOne();
     }
 
+    /** W1-3-6A: the shared acceptance gate held elsewhere: EP-WR-05 and D-CH-02 time out there (503), nothing stored. */
+    @Test void acceptancesTimeOutAtTheSharedGateAndSucceedAfterIt() throws Exception {
+        long[] doc = document("lto-gate-0001");
+        jdbc.update("UPDATE creator_profile SET creator_name = '작가', work_field = '유기' WHERE creator_profile_id = 1");
+        jdbc.update("UPDATE story_answer SET answer_text = '처음 두드린 날의 기억이에요', version = version + 1 "
+                + "WHERE question_key = 'ORIGIN'");
+        String item = jdbc.queryForObject("SELECT CAST(version AS CHAR) FROM choice_item WHERE item_key = 'DIRECTION'", String.class);
+        long profile = jdbc.queryForObject("SELECT version FROM creator_profile WHERE creator_profile_id = 1", Long.class);
+        String w1Key = "lto-gate-key-0000000001";
+        String aKey = "lto-gate-key-0000000002";
+
+        LockAssertions.whileHeld(tx, () -> jdbc.queryForList(
+                "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE"), () -> {
+            assertUnavailable(timed(generate(doc[0], w1Key, "0")));
+            assertUnavailable(timed(direction(aKey, item)));
+        });
+        assertThat(count("ai_job")).isZero();
+        assertThat(jdbc.queryForObject("SELECT CAST(version AS CHAR) FROM choice_item WHERE item_key = 'DIRECTION'", String.class))
+                .isEqualTo(item);
+        assertThat(jdbc.queryForObject("SELECT version FROM creator_profile WHERE creator_profile_id = 1", Long.class))
+                .isEqualTo(profile);
+
+        HttpResponse<String> w1 = send(generate(doc[0], w1Key, "0"));
+        assertThat(w1.statusCode()).isEqualTo(202);
+        assertThat(json(w1).get("data").get("replayed").asBoolean()).isFalse();
+        HttpResponse<String> onboarding = send(direction(aKey, item));
+        assertThat(onboarding.statusCode()).isEqualTo(202);
+        assertThat(json(onboarding).get("data").get("replayed").asBoolean()).isFalse();
+    }
+
+    private HttpRequest direction(String key, String version) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/onboarding/choice-items/DIRECTION/generations"))
+                .timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json").header("Idempotency-Key", key)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"expectedVersion\":\"" + version + "\"}")).build();
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------
 
     private void assertUnavailable(HttpResponse<String> response) {

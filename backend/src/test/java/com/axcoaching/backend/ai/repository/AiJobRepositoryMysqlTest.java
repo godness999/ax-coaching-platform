@@ -190,6 +190,25 @@ class AiJobRepositoryMysqlTest {
         });
     }
 
+    /**
+     * W1-3-6A: the 60 s rate window at microsecond precision (DATETIME(6), UTC). A job accepted exactly at
+     * {@code now - 60 s} is still inside ({@code created_at >= since}); one microsecond earlier is outside. The
+     * acceptance computes {@code since} from the same {@code now} it stores as the new job's {@code created_at}.
+     */
+    @Test void rateWindowBoundaryIsInclusiveAtMicrosecondPrecision() {
+        tx.executeWithoutResult(status -> {
+            insertJob("test-job-window-before", "PENDING", "2026-11-23 03:59:59.999999", null, null, null);
+            insertJob("test-job-window-exact1", "PENDING", "2026-11-23 04:00:00.000000", null, null, null);
+            insertJob("test-job-window-after1", "PENDING", "2026-11-23 04:00:00.000001", null, null, null);
+            Instant since = Instant.parse("2026-11-23T04:00:00Z");
+            assertThat(jobs.countCreatedSince(since)).isEqualTo(2);
+            assertThat(jobs.countCreatedSince(since.plusNanos(1_000))).isOne();
+            assertThat(jobs.countCreatedSince(since.minusNanos(1_000))).isEqualTo(3);
+            assertThat(jobs.findEarliestCreatedSince(since)).isEqualTo(since);
+            status.setRollbackOnly();
+        });
+    }
+
     @Test void jobLockBlocksCompetingTransaction() throws Exception {
         long id = tx.execute(status -> insertJob(KEY, "PENDING", "2026-11-23 04:00:00", null, null, null));
         LockAssertions.assertBlocksCompetingTransaction(tx, jdbc, () -> jobs.findByIdForUpdate(id).orElseThrow());

@@ -141,7 +141,8 @@ class ProductDescriptionGenerationServerMysqlTest {
      * Deterministic 1062 path: a test transaction holds an uncommitted job with the key. The request passes every
      * check (its plain lookup cannot see that row), waits at its INSERT on the key, and after the holder commits gets
      * MySQL 1062, rolls back and re-reads: the holder's hash decides replay (202) or 409. After a rollback the same
-     * request simply inserts.
+     * request simply inserts. Since W1-3-6A only one of the two requests reaches its INSERT: the other waits at the
+     * shared acceptance gate the first one holds, and after the commit finds the holder's job by its key lookup.
      */
     @Test void insertWaitingOnAnUncommittedSameKeyResolvesAfterTheHolderEnds() throws Exception {
         long a = document("gsrv-uniq-a");
@@ -152,7 +153,8 @@ class ProductDescriptionGenerationServerMysqlTest {
         Holder holder = holdJob(key, ProductDescriptionGenerationRequest.requestHash(a, 0), a);
         CompletableFuture<HttpResponse<String>> sameRequest = async(generate(a, key, "0"));
         CompletableFuture<HttpResponse<String>> otherDocument = async(generate(b, key, "0"));
-        awaitWaiting("insert into ai_job", "", 2);
+        awaitWaiting("insert into ai_job", "", 1);
+        awaitWaiting("from creator_profile", "for update", 1);
         assertThat(sameRequest.isDone() || otherDocument.isDone()).isFalse();
         long held = holder.commit();
         HttpResponse<String> replay = sameRequest.get(WAIT, TimeUnit.SECONDS);

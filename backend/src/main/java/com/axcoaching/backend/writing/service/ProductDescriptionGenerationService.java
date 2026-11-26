@@ -4,7 +4,7 @@ import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
-import com.axcoaching.backend.ai.service.AiJobLimits;
+import com.axcoaching.backend.ai.service.AiJobAcceptance;
 import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -35,15 +35,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ol>
  *   <li>the W1 document by a plain read in its own read-only transaction (404 without any lock; only the
  *   immutable work draft ID is carried over, {@link ProductDescriptionService#writeTarget});</li>
- *   <li>write transaction, first statements: work draft {@code FOR SHARE} → document {@code FOR UPDATE}
- *   ({@link ProductDescriptionService#lockForWrite}, the EP-WR-08/09/10 order);</li>
- *   <li>idempotency key (plain read after the locks): same key and hash → the stored job's <em>current</em> state,
- *   202 {@code replayed=true}, and no further check; same key, other hash → 409 IDEMPOTENCY_KEY_REUSED;</li>
+ *   <li>write transaction (run by the shared {@link AiJobAcceptance}, also D-CH-02's), first statements: work draft
+ *   {@code FOR SHARE} → document {@code FOR UPDATE} ({@link ProductDescriptionService#lockForWrite}, the
+ *   EP-WR-08/09/10 order) → the shared AI acceptance gate ({@code creator_profile} row lock);</li>
+ *   <li>idempotency key (the first plain read, after the gate): same key and hash → the stored job's
+ *   <em>current</em> state, 202 {@code replayed=true}, and no further check; same key, other hash → 409
+ *   IDEMPOTENCY_KEY_REUSED;</li>
  *   <li>{@code expectedVersion} 409 VERSION_CONFLICT → same product 409 WORK_PRODUCT_CHANGED;</li>
  *   <li>stored inputs (product, profile, work draft, latest confirmed brand result, one snapshot) → minimum input
  *   422 INSUFFICIENT_INPUT ({@code productName}, {@code productDetail});</li>
  *   <li>provider 503 AI_NOT_CONFIGURED (no fallback) → queue 503 AI_QUEUE_FULL → rate 429 AI_RATE_LIMITED
- *   ({@link AiJobLimits}, the same global counts as D-CH-02);</li>
+ *   (under the gate, the same global counts as D-CH-02: never exceeded by concurrent acceptances);</li>
  *   <li>snapshot ≤ 256 KiB (422 INPUT_TOO_LARGE) → INSERT PENDING job with the provider, its current model and
  *   prompt version fixed → commit → 202.</li>
  * </ol>
@@ -58,41 +60,33 @@ import org.springframework.transaction.support.TransactionTemplate;
  * other jobs), so the apply may wait for an acceptance's document lock but never the other way round: no cycle.
  * The onboarding root is not locked; product, profile and brand result are plain reads (B13.8).
  *
- * <p><b>Lost INSERT race.</b> The same key for another document (or another endpoint) is not serialized by the
- * document lock: the later INSERT waits on the first one's uncommitted {@code uq_ai_job_idempotency_key} entry and,
- * once that commits, fails with MySQL 1062. That transaction has rolled back; the committed job is read in a new
- * read-only transaction and compared like any stored job (same hash → replay, other hash → 409). Any other error,
- * and a missing job after the violation, is rethrown (never reported as success). If the first transaction rolls
- * back instead, the waiting INSERT simply succeeds.
+ * <p><b>Same key elsewhere.</b> The same key for another document or another endpoint (D-CH-02) is serialized by the
+ * gate, so the key lookup sees the other request's committed job (409, or a replay of the same request). An INSERT
+ * that still meets MySQL 1062 on {@code uq_ai_job_idempotency_key} (a writer outside the gate) is rolled back and
+ * resolved by {@link AiJobAcceptance} in a new read-only transaction the same way; any other error is rethrown.
  */
 @Service
 public class ProductDescriptionGenerationService {
-    /** V4 {@code ai_job.idempotency_key} UNIQUE (API 3.6: the whole table is the key's scope). */
-    static final String IDEMPOTENCY_KEY_UNIQUE = "uq_ai_job_idempotency_key";
-
     private final ContentDocumentRepository documents;
     private final WorkProjectRepository works;
     private final AiJobRepository jobs;
     private final ProductDescriptionInputReader reader;
     private final ProductDescriptionGenerators generators;
-    private final AiJobLimits limits;
+    private final AiJobAcceptance acceptance;
     private final Clock clock;
-    private final TransactionTemplate write;
     private final TransactionTemplate read;
 
     ProductDescriptionGenerationService(ContentDocumentRepository documents, WorkProjectRepository works,
                                         AiJobRepository jobs, ProductDescriptionInputReader reader,
-                                        ProductDescriptionGenerators generators, AiJobLimits limits, Clock clock,
+                                        ProductDescriptionGenerators generators, AiJobAcceptance acceptance, Clock clock,
                                         PlatformTransactionManager transactionManager) {
         this.documents = documents;
         this.works = works;
         this.jobs = jobs;
         this.reader = reader;
         this.generators = generators;
-        this.limits = limits;
+        this.acceptance = acceptance;
         this.clock = clock;
-        write = new TransactionTemplate(transactionManager);
-        write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         read = new TransactionTemplate(transactionManager);
         read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         read.setReadOnly(true);
@@ -103,23 +97,15 @@ public class ProductDescriptionGenerationService {
         Objects.requireNonNull(command, "command");
         long documentId = command.documentId();
         long workProjectId = ProductDescriptionService.writeTarget(read, documents, documentId);
-        try {
-            return write.execute(status -> attempt(command, workProjectId));
-        } catch (RuntimeException exception) {
-            if (!ProductDescriptionService.isDuplicate(exception, IDEMPOTENCY_KEY_UNIQUE)) {
-                throw exception;
-            }
-            return read.execute(status -> stored(command, jobs.findByIdempotencyKey(command.idempotencyKey())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "idempotency key lost the INSERT race but no committed job has it", exception))));
-        }
+        return acceptance.accept(command.idempotencyKey(), command.requestHash(), () -> attempt(command, workProjectId));
     }
 
     private AiJobAcceptedResponse attempt(ProductDescriptionGenerationCommand command, long workProjectId) {
         LockedDocument locked = ProductDescriptionService.lockForWrite(works, documents, command.documentId(), workProjectId);
-        Optional<AiJob> existing = jobs.findByIdempotencyKey(command.idempotencyKey());
-        if (existing.isPresent()) {
-            return stored(command, existing.get());
+        acceptance.lockGate();
+        Optional<AiJobAcceptedResponse> replay = acceptance.replay(command.idempotencyKey(), command.requestHash());
+        if (replay.isPresent()) {
+            return replay.get();
         }
         ContentDocument document = locked.document();
         ProductDescriptionService.requireVersion(document, command.expectedVersion());
@@ -130,7 +116,7 @@ public class ProductDescriptionGenerationService {
         ProductDescriptionGenerator generator = generators.current()
                 .orElseThrow(() -> new ApiException(ErrorCode.AI_NOT_CONFIGURED));
         Instant now = clock.instant();
-        limits.require(now);
+        acceptance.requireCapacity(now);
 
         String snapshot = ProductDescriptionSnapshot.of(document, inputs).write();
         if (ProductDescriptionSnapshot.utf8Length(snapshot) > ProductDescriptionSnapshot.MAX_BYTES) {
@@ -141,14 +127,6 @@ public class ProductDescriptionGenerationService {
                 generator.promptVersion(), generator.provider(), generator.currentModelName(), now));
         jobs.flush();
         return AiJobAcceptedResponse.from(job, false);
-    }
-
-    /** A committed job with the request's key: its current state as a replay, or 409 for another request. */
-    private static AiJobAcceptedResponse stored(ProductDescriptionGenerationCommand command, AiJob job) {
-        if (!job.getRequestHash().equals(command.requestHash())) {
-            throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
-        }
-        return AiJobAcceptedResponse.from(job, true);
     }
 
     /**

@@ -19,8 +19,9 @@ import org.springframework.data.repository.query.Param;
  *
  * <p>Lock order (API 8.9, B13.8): result apply, non-success end and cancellation lock this row first
  * ({@link #findByIdForUpdate}) → onboarding root → choice_item (W1: → content_document). Request handling
- * (D-CH-02, EP-WR-05) never locks an existing job: it reads by key under its own lock and only inserts. The executor's PENDING →
- * RUNNING claim locks only this row in its own short transaction.
+ * (D-CH-02, EP-WR-05) never locks an existing job: it reads by key and counts under the shared acceptance gate
+ * ({@code AiJobAcceptance}) and only inserts. The executor's PENDING → RUNNING claim locks only this row in its own
+ * short transaction.
  */
 public interface AiJobRepository extends Repository<AiJob, Long> {
 
@@ -45,9 +46,9 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
 
     /**
      * D-CH-02 / EP-WR-05 replay lookup through the idempotency-key unique index (ASCII binary: case-sensitive).
-     * D-CH-02 runs it under the onboarding root lock, EP-WR-05 under its document lock, so a committed job with
-     * the same key from the same serialized path is always visible here; across paths (another document, another
-     * endpoint) the unique key is the last line of defence on insert (MySQL 1062, then a re-read).
+     * Both run it as the first plain read after the shared acceptance gate ({@code AiJobAcceptance}), so a committed
+     * job with the same key from any endpoint is always visible here; the unique key stays the last line of defence
+     * on insert (MySQL 1062, then a re-read in a new transaction).
      */
     @Query("select j from AiJob j where j.idempotencyKey = :idempotencyKey")
     Optional<AiJob> findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);

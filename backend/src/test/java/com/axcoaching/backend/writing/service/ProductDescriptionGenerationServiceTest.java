@@ -17,7 +17,7 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
-import com.axcoaching.backend.ai.service.AiJobLimits;
+import com.axcoaching.backend.ai.service.AiJobAcceptance;
 import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.ai.service.BazeChatClient;
 import com.axcoaching.backend.global.error.ApiError;
@@ -25,6 +25,7 @@ import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.work.entity.WorkProject;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationCommand;
@@ -70,6 +71,7 @@ class ProductDescriptionGenerationServiceTest {
     private final AiJobRepository jobs = mock(AiJobRepository.class);
     private final ProductDescriptionInputReader reader = mock(ProductDescriptionInputReader.class);
     private final BazeChatClient baze = mock(BazeChatClient.class);
+    private final CreatorProfileRepository profiles = mock(CreatorProfileRepository.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final TransactionStatus transaction = mock(TransactionStatus.class);
     private final CreatorProfile profile = instanceWithId(CreatorProfile.class, "creatorProfileId", PROFILE);
@@ -82,6 +84,7 @@ class ProductDescriptionGenerationServiceTest {
         properties = new AiProperties();
         properties.setProvider("mock");
         when(transactions.getTransaction(any())).thenReturn(transaction);
+        when(profiles.lockRowById(PROFILE)).thenReturn(Optional.of(PROFILE));
         when(jobs.findByIdempotencyKey(any())).thenReturn(Optional.empty());
         when(jobs.save(any(AiJob.class))).thenAnswer(call -> {
             AiJob job = call.getArgument(0);
@@ -94,7 +97,7 @@ class ProductDescriptionGenerationServiceTest {
         var generators = new ProductDescriptionGenerators(List.of(new MockProductDescriptionGenerator(properties),
                 new BazeProductDescriptionGenerator(baze, properties)), properties);
         service = new ProductDescriptionGenerationService(documents, works, jobs, reader, generators,
-                new AiJobLimits(jobs, properties), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+                new AiJobAcceptance(jobs, properties, profiles, transactions), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
     }
 
     // ---- acceptance ---------------------------------------------------------------------------------
@@ -127,11 +130,12 @@ class ProductDescriptionGenerationServiceTest {
         verify(documents, never()).flush();
         verify(documents, never()).saveAndFlush(any());
         verify(reader).read(locked);
-        var order = inOrder(documents, works, jobs, reader, transactions);
+        var order = inOrder(documents, works, profiles, jobs, reader, transactions);
         order.verify(documents).findProductDescriptionById(PROFILE, DOCUMENT);          // read-only transaction
         order.verify(transactions).commit(transaction);
         order.verify(works).findByIdAndCreatorProfileIdForShare(WORK, PROFILE);        // write transaction
         order.verify(documents).findProductDescriptionByIdForUpdate(PROFILE, DOCUMENT);
+        order.verify(profiles).lockRowById(PROFILE);                                   // gate before any plain read
         order.verify(jobs).findByIdempotencyKey(KEY);
         order.verify(reader).read(locked);
         order.verify(jobs).countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING));

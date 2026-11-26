@@ -17,7 +17,9 @@ import org.springframework.data.repository.query.Param;
  * there are no associations, so there is no list scan or N+1 path.
  *
  * <p>Lock order (API 8.9): the onboarding root ({@code onboarding_progress}) is locked before
- * {@link #findByIdForUpdate} (D-PF-02 through {@code ProfileWriteLock}).
+ * {@link #findByIdForUpdate} (D-PF-02 through {@code ProfileWriteLock}). The AI job acceptance gate
+ * ({@link #lockRowById}) takes the same row lock: D-CH-02 after the root, EP-WR-05 after its work/document locks;
+ * no path locks this row and then waits for the root, a work draft, a document or a job.
  */
 public interface CreatorProfileRepository extends Repository<CreatorProfile, Long> {
 
@@ -33,6 +35,15 @@ public interface CreatorProfileRepository extends Repository<CreatorProfile, Lon
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from CreatorProfile p where p.creatorProfileId = :id")
     Optional<CreatorProfile> findByIdForUpdate(@Param("id") Long creatorProfileId);
+
+    /**
+     * The shared AI job acceptance gate (D-CH-02, EP-WR-05; API 4.2 limits): {@code SELECT ... FOR UPDATE} of the
+     * singleton row's key only. It loads no entity (so nothing can become dirty: version and {@code updated_at} never
+     * change) and, being a locking read, does not start the transaction's REPEATABLE READ snapshot. Callers take it
+     * before their first plain read. Empty means the initial row is missing.
+     */
+    @Query(nativeQuery = true, value = "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = :id FOR UPDATE")
+    Optional<Long> lockRowById(@Param("id") Long creatorProfileId);
 
     /**
      * Writes pending changes so Hibernate applies the {@code @Version} increment before the response

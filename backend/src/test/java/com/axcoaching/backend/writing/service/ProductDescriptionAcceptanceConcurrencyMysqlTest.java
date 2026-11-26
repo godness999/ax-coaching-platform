@@ -10,6 +10,8 @@ import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationCommand;
 import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationRequest;
 import com.axcoaching.backend.writing.dto.SelectGeneratedRevisionCommand;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -43,8 +45,13 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     private ExecutorService pool;
     private int acceptKeys;
 
+    private long profileVersion;
+
     @BeforeEach void startPool() {
-        pool = Executors.newFixedThreadPool(8);
+        pool = Executors.newFixedThreadPool(10);
+        properties.setRateLimit(5);
+        properties.setMaxUnfinished(10);
+        profileVersion = jdbc.queryForObject("SELECT version FROM creator_profile WHERE creator_profile_id = 1", Long.class);
     }
 
     @AfterEach void stopPool() throws InterruptedException {
@@ -114,14 +121,12 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     // ---- shared limits across documents ---------------------------------------------------------------------
 
     /**
-     * Reproduction of a known limitation (reported, not fixed in W1-3-5): the queue and rate counts are plain reads
-     * that no lock serializes across documents, so two acceptances of different documents that both count before
-     * either commits can both insert. A test transaction holds the gap after the last {@code ai_job} row so both
-     * requests stop at their INSERT after counting; released, both succeed and the 60 s window holds 6 jobs (limit 5).
-     * The next acceptance sees the real count and is limited again. If acceptance is made atomic, this test must be
-     * changed to expect one 429.
+     * W1-3-6A: the shared gate makes the counts exact across documents. The gap after the last {@code ai_job} row is
+     * held so the first acceptance stops at its INSERT after counting 4; the second one does not reach its count: it
+     * waits at the gate ({@code creator_profile FOR UPDATE}) until the first commits, then counts 5 and is limited.
+     * (Before the gate both counted 4 and the window held 6 jobs.)
      */
-    @Test void rateLimitIsNotAtomicAcrossDocuments() throws Exception {
+    @Test void rateLimitHoldsAcrossDocuments() throws Exception {
         Draft a = draft("acc-rate-a");
         Draft b = draft("acc-rate-b");
         for (int i = 0; i < 4; i++) recentJob("SUCCEEDED");
@@ -129,19 +134,19 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Holder gap = hold(() -> jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE ai_job_id > ? FOR UPDATE", last));
 
         Future<Object> first = pool.submit(() -> outcome(() -> acceptReal(a, acceptKey(), 0)));
+        awaitWaiting("insert into ai_job", "", 1);
         Future<Object> second = pool.submit(() -> outcome(() -> acceptReal(b, acceptKey(), 0)));
-        awaitWaiting("insert into ai_job", "", 2);
+        awaitWaiting("from creator_profile", "for update", 1);
         gap.release();
 
         assertThat(first.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
-        assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
-        assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND"))
-                .as("both counted 4 < 5 before either committed").isEqualTo(6);
-        assertThat(outcome(() -> acceptReal(a, acceptKey(), 0))).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+        assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+        assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
+        assertThat(count("ai_job WHERE purpose = 'PRODUCT_DESCRIPTION'")).as("the refused request made no job").isOne();
     }
 
-    /** The same for the unfinished-job limit (10): 9 unfinished, two concurrent acceptances, 11 unfinished. */
-    @Test void queueLimitIsNotAtomicAcrossDocuments() throws Exception {
+    /** The same for the unfinished-job limit (10): 9 unfinished, two acceptances of two documents, exactly 10. */
+    @Test void queueLimitHoldsAcrossDocuments() throws Exception {
         Draft a = draft("acc-queue-a");
         Draft b = draft("acc-queue-b");
         for (int i = 0; i < 9; i++) accept(a);   // PENDING, accepted long before the rate window
@@ -149,14 +154,78 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Holder gap = hold(() -> jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE ai_job_id > ? FOR UPDATE", last));
 
         Future<Object> first = pool.submit(() -> outcome(() -> acceptReal(a, acceptKey(), 0)));
+        awaitWaiting("insert into ai_job", "", 1);
         Future<Object> second = pool.submit(() -> outcome(() -> acceptReal(b, acceptKey(), 0)));
-        awaitWaiting("insert into ai_job", "", 2);
+        awaitWaiting("from creator_profile", "for update", 1);
         gap.release();
 
         assertThat(first.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
-        assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
-        assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(11);
-        assertThat(outcome(() -> acceptReal(b, acceptKey(), 0))).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+        assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+        assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(10);
+    }
+
+    /** Eight documents at once on an empty window: exactly five jobs, three 429s, in several rounds. */
+    @Test void manyDocumentsAtOnceNeverExceedTheRateLimit() throws Exception {
+        Draft[] drafts = new Draft[8];
+        for (int i = 0; i < drafts.length; i++) drafts[i] = draft("acc-many-" + i);
+        for (int round = 0; round < 3; round++) {
+            List<Object> outcomes = together(drafts.length, i -> acceptReal(drafts[i], acceptKey(), 0));
+            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).as("round " + round).isEqualTo(5);
+            assertThat(outcomes.stream().filter(ErrorCode.AI_RATE_LIMITED::equals).count()).as("round " + round).isEqualTo(3);
+            assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
+            assertThat(count("ai_job")).isEqualTo(5 * (round + 1));
+            // age the round out of the window and end its jobs
+            jdbc.update("UPDATE ai_job SET status = 'FAILED', error_code = 'QUEUE_EXPIRED', finished_at = updated_at, "
+                    + "created_at = created_at - INTERVAL 1 HOUR WHERE status = 'PENDING'");
+        }
+    }
+
+    /** Seven unfinished jobs and eight documents at once: exactly three more, five 503s, 10 unfinished. */
+    @Test void manyDocumentsAtOnceNeverExceedTheQueueLimit() throws Exception {
+        properties.setRateLimit(100);
+        try {
+            Draft[] drafts = new Draft[8];
+            for (int i = 0; i < drafts.length; i++) drafts[i] = draft("acc-mq-" + i);
+            for (int i = 0; i < 7; i++) accept(drafts[0]);
+            List<Object> outcomes = together(drafts.length, i -> acceptReal(drafts[i], acceptKey(), 0));
+            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).isEqualTo(3);
+            assertThat(outcomes.stream().filter(ErrorCode.AI_QUEUE_FULL::equals).count()).isEqualTo(5);
+            assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(10);
+
+            // one job finishing (RUNNING → SUCCEEDED) frees exactly one place
+            long running = jdbc.queryForObject("SELECT MIN(ai_job_id) FROM ai_job WHERE status = 'PENDING' "
+                    + "AND input_snapshot LIKE '%contentDocumentId%'", Long.class);
+            assertThat(outcome(() -> acceptReal(drafts[1], acceptKey(), 0))).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+            assertThat(run(running, null)).isTrue();
+            Object freed = outcome(() -> acceptReal(drafts[3], acceptKey(), 0));
+            assertThat(freed).isInstanceOf(AiJobAcceptedResponse.class);
+            assertThat(outcome(() -> acceptReal(drafts[4], acceptKey(), 0))).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+            assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(10);
+        } finally {
+            properties.setRateLimit(5);
+        }
+    }
+
+    /**
+     * REPEATABLE READ check: another transaction holds the gate and commits a job while this acceptance waits for it.
+     * The waiting acceptance must count that job (its snapshot starts after the gate), so 4 + 1 = 5 → 429. A plain
+     * read before the gate would have fixed the snapshot at 4 and accepted a sixth job.
+     */
+    @Test void aJobCommittedWhileWaitingForTheGateIsCounted() throws Exception {
+        Draft d = draft("acc-rr-01");
+        for (int i = 0; i < 4; i++) recentJob("SUCCEEDED");
+        Holder gate = hold(() -> {
+            jdbc.queryForList("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE");
+            recentJob("SUCCEEDED");
+        });
+        Future<Object> waiting = pool.submit(() -> outcome(() -> acceptReal(d, acceptKey(), 0)));
+        awaitWaiting("from creator_profile", "for update", 1);
+        assertThat(waiting.isDone()).isFalse();
+        gate.release();
+        assertThat(waiting.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+        assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT version FROM creator_profile WHERE creator_profile_id = 1", Long.class))
+                .as("the gate never writes the profile").isEqualTo(profileVersion);
     }
 
     /** One document: the document lock serializes acceptances, so its own acceptances never overshoot. */
@@ -175,6 +244,27 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------
+
+    private interface Call {
+        Object run(int index) throws Exception;
+    }
+
+    /** {@code n} calls released at once from pool threads; each result or API error code. */
+    private List<Object> together(int n, Call call) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Object>> futures = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            int index = i;
+            futures.add(pool.submit(() -> {
+                await(start);
+                return outcome(() -> call.run(index));
+            }));
+        }
+        start.countDown();
+        List<Object> outcomes = new ArrayList<>();
+        for (Future<Object> future : futures) outcomes.add(future.get(WAIT_SECONDS, TimeUnit.SECONDS));
+        return outcomes;
+    }
 
     private String acceptKey() {
         return "acc-key-" + System.nanoTime() + "-" + (++acceptKeys);
