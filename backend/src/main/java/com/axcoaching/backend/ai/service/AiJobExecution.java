@@ -30,6 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class AiJobExecution {
     private static final Logger log = LoggerFactory.getLogger(AiJobExecution.class);
+    /** {@code error_message} of an execution that failed with an unexpected exception (any purpose). */
+    static final String UNEXPECTED_FAILURE_MESSAGE = "결과를 만들지 못했어요. 다시 시도해 주세요.";
 
     private final AiJobRepository jobs;
     private final AiJobTargets targets;
@@ -63,7 +65,8 @@ public class AiJobExecution {
             return true;
         } catch (RuntimeException e) {
             log.warn("AI job {} execution failed", aiJobId, e);
-            finish(aiJobId, AiJobErrorCode.PROVIDER_UNAVAILABLE, "후보를 만들지 못했어요.", job -> !job.isTerminal());
+            // Purpose-neutral (candidates and product descriptions share this path); never the exception text.
+            finish(aiJobId, AiJobErrorCode.PROVIDER_UNAVAILABLE, UNEXPECTED_FAILURE_MESSAGE, job -> !job.isTerminal());
             return true;
         }
         try {

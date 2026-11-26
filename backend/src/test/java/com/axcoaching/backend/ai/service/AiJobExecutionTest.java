@@ -109,6 +109,8 @@ class AiJobExecutionTest {
         execution.run(1);
         assertThat(job.getErrorCode()).isEqualTo(AiJobErrorCode.PROVIDER_UNAVAILABLE);
         assertThat(job.getErrorMessage()).doesNotContain("secret");
+        assertThat(job.getErrorMessage()).as("purpose-neutral: shared by candidates and product descriptions")
+                .isEqualTo(AiJobExecution.UNEXPECTED_FAILURE_MESSAGE).doesNotContain("후보");
         assertThat(target.calls).containsExactly("execute", "release");
     }
 
