@@ -18,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +44,8 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     @Autowired AiProperties properties;
 
     private ExecutorService pool;
-    private int acceptKeys;
+    /** Keys are made on pool threads (acceptKey() inside the concurrent calls): the counter must be atomic. */
+    private final AtomicInteger acceptKeys = new AtomicInteger();
 
     private long profileVersion;
 
@@ -170,8 +172,8 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         for (int i = 0; i < drafts.length; i++) drafts[i] = draft("acc-many-" + i);
         for (int round = 0; round < 3; round++) {
             List<Object> outcomes = together(drafts.length, i -> acceptReal(drafts[i], acceptKey(), 0));
-            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).as("round " + round).isEqualTo(5);
-            assertThat(outcomes.stream().filter(ErrorCode.AI_RATE_LIMITED::equals).count()).as("round " + round).isEqualTo(3);
+            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).as("round " + round + " " + outcomes).isEqualTo(5);
+            assertThat(outcomes.stream().filter(ErrorCode.AI_RATE_LIMITED::equals).count()).as("round " + round + " " + outcomes).isEqualTo(3);
             assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
             assertThat(count("ai_job")).isEqualTo(5 * (round + 1));
             // age the round out of the window and end its jobs
@@ -188,8 +190,8 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
             for (int i = 0; i < drafts.length; i++) drafts[i] = draft("acc-mq-" + i);
             for (int i = 0; i < 7; i++) accept(drafts[0]);
             List<Object> outcomes = together(drafts.length, i -> acceptReal(drafts[i], acceptKey(), 0));
-            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).isEqualTo(3);
-            assertThat(outcomes.stream().filter(ErrorCode.AI_QUEUE_FULL::equals).count()).isEqualTo(5);
+            assertThat(outcomes.stream().filter(AiJobAcceptedResponse.class::isInstance).count()).as(outcomes.toString()).isEqualTo(3);
+            assertThat(outcomes.stream().filter(ErrorCode.AI_QUEUE_FULL::equals).count()).as(outcomes.toString()).isEqualTo(5);
             assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(10);
 
             // one job finishing (RUNNING → SUCCEEDED) frees exactly one place
@@ -267,7 +269,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     }
 
     private String acceptKey() {
-        return "acc-key-" + System.nanoTime() + "-" + (++acceptKeys);
+        return "acc-key-" + System.nanoTime() + "-" + acceptKeys.incrementAndGet();
     }
 
     /** EP-WR-05 through the real service (configured mock provider, real clock). */

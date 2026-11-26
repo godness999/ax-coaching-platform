@@ -227,7 +227,109 @@ class AiJobAcceptanceTwoServersMysqlTest {
         }
     }
 
+    /**
+     * W1-3-6B: the unfinished limit (PENDING/RUNNING ≤ 10) across processes. Seven old PENDING jobs leave three places;
+     * five acceptances started together on both servers (W1 on A and B, D-CH-02 on B) get exactly three 202 and two
+     * 503 AI_QUEUE_FULL, and the gate's row lock leaves the profile row (version, {@code updated_at}) as it was.
+     */
+    @Test void unfinishedLimitHoldsAcrossTwoServers() throws Exception {
+        long[] docs = {document("two-queue-1"), document("two-queue-2"), document("two-queue-3"), document("two-queue-4")};
+        Map<String, Object> profile = jdbc.queryForMap("SELECT version, updated_at FROM creator_profile WHERE creator_profile_id = 1");
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < 7; i++) {
+                jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                        + "model_name, status, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('e', 64), '{}', "
+                        + "'depth-template-v1', 'mock', 'depth-template-v1', 'PENDING', UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, "
+                        + "UTC_TIMESTAMP(6))", key());
+            }
+            String version = jdbc.queryForObject("SELECT CAST(version AS CHAR) FROM choice_item WHERE item_key = 'DIRECTION'",
+                    String.class);
+            List<HttpRequest> requests = List.of(generate(port, docs[0], key()), generate(secondPort, docs[1], key()),
+                    generate(port, docs[2], key()), generate(secondPort, docs[3], key()), direction(secondPort, key(), version));
+            List<Integer> statuses = together(requests);
+            assertThat(statuses).as("round " + round).containsExactly(202, 202, 202, 503, 503);
+            assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isEqualTo(10);
+            retire();
+        }
+        assertThat(jdbc.queryForMap("SELECT version, updated_at FROM creator_profile WHERE creator_profile_id = 1"))
+                .as("the gate only locks the profile row").isEqualTo(profile);
+    }
+
+    /**
+     * W1-3-6B measurement, not a performance guarantee: client-side latency of acceptances spread over both server
+     * processes (W1 on A and B, D-CH-02 on B), five per round so every one is accepted, plus an overloaded round
+     * (eight at once: five 202, three 429). Printed as one {@code LATENCY} line per scenario.
+     */
+    @Test void acceptanceLatencyAcrossTwoServersIsRecorded() throws Exception {
+        long[] docs = {document("two-lat-1"), document("two-lat-2"), document("two-lat-3"), document("two-lat-4"),
+                document("two-lat-5"), document("two-lat-6"), document("two-lat-7")};
+        List<Long> accepted = new ArrayList<>();
+        Map<Integer, Integer> outcomes = new java.util.TreeMap<>();
+        for (int round = 0; round < 6; round++) {
+            String version = jdbc.queryForObject("SELECT CAST(version AS CHAR) FROM choice_item WHERE item_key = 'DIRECTION'",
+                    String.class);
+            List<HttpRequest> requests = List.of(generate(port, docs[0], key()), generate(secondPort, docs[1], key()),
+                    generate(port, docs[2], key()), generate(secondPort, docs[3], key()), direction(secondPort, key(), version));
+            for (long[] timed : timedTogether(requests)) {
+                outcomes.merge((int) timed[0], 1, Integer::sum);
+                if (round > 0) accepted.add(timed[1]);   // round 0 warms both servers up
+            }
+            retire();
+        }
+        assertThat(outcomes).containsEntry(202, 30).hasSize(1);
+        List<Long> overloaded = new ArrayList<>();
+        Map<Integer, Integer> overloadOutcomes = new java.util.TreeMap<>();
+        for (int round = 0; round < 3; round++) {
+            List<HttpRequest> requests = new ArrayList<>();
+            for (int i = 0; i < 7; i++) requests.add(generate(i % 2 == 0 ? port : secondPort, docs[i], key()));
+            requests.add(generate(secondPort, docs[0], key()));
+            for (long[] timed : timedTogether(requests)) {
+                overloadOutcomes.merge((int) timed[0], 1, Integer::sum);
+                overloaded.add(timed[1]);
+            }
+            assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
+            retire();
+        }
+        assertThat(overloadOutcomes).containsEntry(202, 15).containsEntry(429, 9).hasSize(2);
+        System.out.println("LATENCY two-servers-cross " + summary(accepted) + " outcomes=" + outcomes);
+        System.out.println("LATENCY two-servers-overload " + summary(overloaded) + " outcomes=" + overloadOutcomes);
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------------------
+
+    /** Sends the requests together; per request {status, client latency in microseconds}. No 500. */
+    private List<long[]> timedTogether(List<HttpRequest> requests) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<CompletableFuture<long[]>> responses = new ArrayList<>();
+        for (HttpRequest request : requests) {
+            responses.add(CompletableFuture.supplyAsync(() -> {
+                await(start);
+                long began = System.nanoTime();
+                try {
+                    HttpResponse<String> response = send(request);
+                    return new long[] {response.statusCode(), (System.nanoTime() - began) / 1_000};
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }, pool));
+        }
+        start.countDown();
+        List<long[]> timed = new ArrayList<>();
+        for (var response : responses) timed.add(response.get(WAIT, TimeUnit.SECONDS));
+        assertThat(timed).noneMatch(t -> t[0] == 500);
+        return timed;
+    }
+
+    /** n, min/median/p95/max in milliseconds (from microseconds). */
+    static String summary(List<Long> micros) {
+        List<Long> sorted = new ArrayList<>(micros);
+        sorted.sort(null);
+        if (sorted.isEmpty()) return "n=0";
+        java.util.function.IntFunction<String> ms = i -> String.format(java.util.Locale.ROOT, "%.1f", sorted.get(i) / 1000.0);
+        int n = sorted.size();
+        return "n=" + n + " min=" + ms.apply(0) + "ms median=" + ms.apply(n / 2) + "ms p95="
+                + ms.apply(Math.min(n - 1, (int) Math.ceil(n * 0.95) - 1)) + "ms max=" + ms.apply(n - 1) + "ms";
+    }
 
     private void retire() throws Exception {
         jdbc.update("UPDATE ai_job SET status = 'FAILED', error_code = 'QUEUE_EXPIRED', finished_at = updated_at "
