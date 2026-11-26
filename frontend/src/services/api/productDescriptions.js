@@ -82,3 +82,21 @@ export async function getDocumentDetail(documentId) {
   requireField(detail.document.contentDocumentId === documentId)
   return detail
 }
+
+// EP-WR-08. 직접 수정 저장. 요청은 RevisionCreate {expectedVersion, title, body}뿐이다(expectedCurrentRevisionId 등은 서버가 400).
+// 201: 새 MANUAL_EDIT 버전이 현재 글(version +1), 200: 현재 글과 제목·본문이 같아 아무것도 쓰지 않음(version 그대로).
+// 두 경우 모두 revision은 저장 뒤의 현재 글이며, 보낸 제목·본문과 글자 그대로 같아야 한다(앞뒤 공백·줄바꿈 포함).
+// 확정 포인터는 이 저장으로 바뀌지 않는다. 멱등 키가 없으므로 응답이 유실되면 다시 보내지 않고 EP-WR-03으로 확인한다(B13.4).
+export async function saveDocumentRevision(documentId, expectedVersion, { title, body }) {
+  requireField(id(documentId) && validLong(expectedVersion) && string(title) && string(body))
+  const { data, status } = await sendJson('POST', '/api/documents/' + documentId + '/revisions', { expectedVersion, title, body }, { accepted: [200, 201] })
+  const document = data?.document
+  const revision = data?.revision
+  requireField(validDocument(document) && document.contentDocumentId === documentId && validRevision(revision, documentId) &&
+    revision.contentRevisionId === document.currentRevisionId && revision.isCurrent === true &&
+    revision.isLatestConfirmed === (revision.contentRevisionId === document.confirmedRevisionId) &&
+    revision.title === title && revision.body === body &&
+    document.version === (status === 201 ? String(BigInt(expectedVersion) + 1n) : expectedVersion) &&
+    (status === 200 || revision.sourceType === 'MANUAL_EDIT' && revision.confirmedAt === null))
+  return { document, revision, created: status === 201 }
+}

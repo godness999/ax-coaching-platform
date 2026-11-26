@@ -6,9 +6,12 @@ import { useServerPhoto } from '../../app/serverPhoto'
 import { bodyStep, doneStep, formatPrice, formatSavedAt, lastPreparedStep, needsWorkDocument, opensDocument, sameWorkFields, serverWorkStep, workEntryStep, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
 import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
+import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocumentEditor'
 import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
+import { DocumentAlerts, DocumentStep } from '../../components/work/WorkDocumentEditor'
+import { More, Summary } from '../../components/work/WorkFocusParts'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
 import WorkIcon from '../../components/work/WorkIcons'
 import { id } from '../../services/api/onboarding'
@@ -28,12 +31,6 @@ const stepCopy = [
   { title: '어떻게 활용할까요?', description: '확정한 결과물은 저장되어 있어요. 필요한 다음 행동을 골라주세요.', next: '계속하기' },
   { title: '작업을 저장했어요.', description: '확정한 상품 소개글은 이 작업에 저장되어 있어요. 필요할 때 다시 이어가세요.', next: '작업 목록으로' },
 ]
-const documentStateLabels = {
-  EMPTY: '본문 없음',
-  DRAFT: '작성 중인 글 있음(확정 전)',
-  DRAFT_WITH_CONFIRMED_VERSION: '확정본 뒤에 고친 글 있음',
-  CONFIRMED: '확정됨',
-}
 // EP-WR-12 WORK_STEP_INCOMPLETE의 fieldErrors[].field → 채워야 할 단계와 이름
 const incompleteFields = { step: [3, '저장된 진행 단계'], title: [1, '작업 이름'], context: [2, '전하고 싶은 이야기'], concept: [3, '구성 방향'] }
 const stepNames = ['상품', '작업 이름', '이야기', '구성']
@@ -42,16 +39,6 @@ const recoveryIssueMessages = {
   failed: '저장하지 않은 입력을 이 탭에 임시 보관하지 못했어요. 지금 저장하지 않으면 뒤로 가기·새로고침 때 입력이 사라질 수 있어요.',
   unavailable: '이 탭의 임시 보관 공간을 열 수 없어 저장하지 않은 입력을 보관하지 못해요. 지금 저장하지 않으면 뒤로 가기·새로고침 때 입력이 사라질 수 있어요.',
   unreadable: '이 탭에 임시 보관한 입력을 읽을 수 없어 채우지 않았어요. 지우기 전까지는 새 입력도 임시 보관하지 않아요.',
-}
-
-function Summary({ rows }) {
-  return <dl className={focus.summary}>
-    {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '아직 없어요'}</dd></div>)}
-  </dl>
-}
-
-function More({ label, children }) {
-  return <details className={focus.more}><summary>{label}</summary><div>{children}</div></details>
 }
 
 function TextField({ id, label, value, onChange, multiline = false, placeholder, error, errorId, inputRef }) {
@@ -124,8 +111,10 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const [form, setForm] = useState(boot.form)
   // step: 화면 위치(0~7). 서버 작업의 step(saved.step)은 0~3이며 4단계 이후는 화면에만 있다.
   const [step, setStep] = useState(() => workEntryStep(initial, initialDocument))
-  // 이 작업의 상품 소개글 문서(DocumentDetail, 서버 응답). 4단계 이후에만 쓴다.
-  const [descriptionDoc, setDescriptionDoc] = useState(initialDocument)
+  // 이 작업의 상품 소개글 문서(DocumentDetail, 서버 응답)와 본문 편집 상태. 4단계 이후에만 쓴다. 제작 준비 정보(form)와 따로 저장·복구한다.
+  const doc = useWorkDocumentEditor(initialDocument, initial.title)
+  const descriptionDoc = doc.detail
+  const [leaveError, setLeaveError] = useState('')
   const [entering, setEntering] = useState(false)
   const [entryError, setEntryError] = useState(null)
   const [stepError, setStepError] = useState('')
@@ -145,6 +134,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const enteringRef = useRef(false)
   const recoveryLock = useRef(boot.issue === 'unreadable')
   const fieldRef = useRef(null)
+  const documentTitleRef = useRef(null)
+  const documentBodyRef = useRef(null)
 
   const mounted = useRef(false)
   const productEdits = useRef(0)
@@ -161,22 +152,30 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const product = form.productId && form.productId !== unavailableId ? findProduct(data, form.productId) : null
   const workshop = workshopName(data)
   const brandDocument = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
-  const savedAt = formatSavedAt(saved.updatedAt)
+  // 마지막 저장 시각: 작업과 문서 중 늦게 저장된 쪽(본문 저장은 작업이 아니라 문서의 updatedAt을 바꾼다)
+  const lastSaved = descriptionDoc && Date.parse(descriptionDoc.document.updatedAt) > Date.parse(saved.updatedAt) ? descriptionDoc.document.updatedAt : saved.updatedAt
+  const savedAt = formatSavedAt(lastSaved)
   const copy = stepCopy[step]
-  const saving = inflight !== null
+  const saving = inflight !== null || doc.saving !== null
   const canOpenDocument = opensDocument(saved)
-  const busy = () => savingRef.current || enteringRef.current
+  const busy = () => savingRef.current || enteringRef.current || doc.isSaving()
+  // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품, 본문 저장의 409 WORK_PRODUCT_CHANGED를 함께 본다(WU-02).
+  const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId ||
+    doc.error?.kind === 'productChanged')
+  // 본문을 저장할 수 있는지. 상품이 바뀐 문서는 편집도 막는다. 충돌·문서 없음·반영 여부 미확인은 저장만 막고 입력은 그대로 둔다.
+  const documentSavable = !!descriptionDoc && !productMismatch && !documentStopKinds.includes(doc.error?.kind)
+  const anyDirty = dirty || doc.dirty
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
-    if (!dirty && !saving) return undefined
+    if (!anyDirty && !saving) return undefined
     const warn = (event) => {
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, saving])
+  }, [anyDirty, saving])
 
   function applyForm(next) {
     formRef.current = next
@@ -245,9 +244,22 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     setEntryError(null)
   }
 
+  // 본문(EP-WR-08) 저장. 칸 오류면 4단계에서 그 칸에 초점을 둔다(다른 단계에서는 본문 안내로 알린다).
+  async function saveDocument() {
+    const result = await doc.save()
+    if (!result.ok && result.field && mounted.current && step === bodyStep) (result.field === 'title' ? documentTitleRef : documentBodyRef).current?.focus()
+    return result.ok
+  }
+
+  // 지금 저장하기: 제작 준비 정보(D-WK-04)와 본문(EP-WR-08) 중 바뀐 쪽을 저장한다. 본문만 바뀌었으면 작업 요청은 보내지 않는다.
   async function saveNow() {
-    if (enteringRef.current) return
-    if (await persist({ ...formRef.current, step })) setNotice('saved')
+    if (busy()) return
+    const documentPending = documentSavable && doc.isDirty()
+    if (dirty || saveError || !documentPending) {
+      if (!(await persist({ ...formRef.current, step }))) return
+    }
+    if (documentPending && !(await saveDocument())) return
+    setNotice('saved')
   }
 
   async function goNext() {
@@ -297,7 +309,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
         return
       }
       if (!mounted.current) return
-      setDescriptionDoc(prepared.detail)
+      // 같은 문서·같은 version이면 본문 입력을 그대로 이어 쓰고, 바뀌었으면 입력을 '이전 본문'으로 남긴다.
+      doc.adopt(prepared.detail, work.title)
       setStep(bodyStep)
       setNotice('prepared')
     } finally {
@@ -331,19 +344,36 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
 
   function requestExit() {
     if (busy()) return
-    if (dirty) setLeaving(true)
+    setLeaveError('')
+    if (dirty || doc.isDirty()) setLeaving(true)
     else navigate('/work')
   }
 
+  // 저장하고 나가기: 바뀐 쪽만 저장하고, 둘 다 저장본과 같아졌을 때만 나간다. 본문 칸 오류는 대화상자 안에 알린다.
   async function saveAndExit() {
-    const work = await persist({ step })
-    if (work && !formRef.current.productSelected && sameWorkFields(formRef.current, work)) navigate('/work')
+    if (busy()) return
+    const workPending = dirty || !!saveError
+    if (workPending) {
+      const work = await persist({ step })
+      if (!work) return setLeaving(false)
+    }
+    if (doc.isDirty()) {
+      const result = await doc.save()
+      if (!mounted.current) return
+      if (!result.ok) {
+        if (result.field) setLeaveError('상품 소개글 ' + (result.field === 'title' ? '제목' : '본문') + '을 저장할 수 없어 나가지 않았어요. ' + (result.message ?? '본문 단계에서 입력을 확인해 주세요.'))
+        else setLeaving(false)
+        return
+      }
+    }
+    if (!formRef.current.productSelected && sameWorkFields(formRef.current, savedRef.current) && !doc.isDirty()) navigate('/work')
     else setLeaving(false)
   }
 
-  // 명시적으로 변경을 버리고 나갈 때만 이 작업의 임시 보관 입력을 지운다(보류 중인 이전 입력은 남긴다).
+  // 명시적으로 변경을 버리고 나갈 때만 이 작업·이 문서의 임시 보관 입력을 지운다(보류 중인 이전 입력과 서버 저장본은 남긴다).
   function discardAndExit() {
     if (!recoveryLock.current) writeWorkRecovery(saved.id, { input: null, stale: staleRef.current })
+    doc.discardInput()
     navigate('/work')
   }
 
@@ -362,7 +392,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     savedRef.current = latest
     setSaved(latest)
     applyForm(workFields(latest))
-    setDescriptionDoc(detail)
+    doc.adopt(detail, latest.title)
     setStep(workEntryStep(latest, detail))
     setSaveError(null)
     setEntryError(null)
@@ -370,6 +400,23 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     setRecovered(null)
     keepRecovery(workFields(latest), latest)
     setNotice('reloaded')
+  }
+
+  // 본문 충돌 뒤 '최신 본문 불러오기'(EP-WR-03). 화면에서 고친 본문은 '이전 본문'으로 남는다.
+  async function reloadDocument() {
+    if (busy()) return
+    if (await doc.reload(saved.title)) setNotice('reloaded')
+  }
+
+  // 반영 여부를 모르는 본문 저장을 다시 보내지 않고 재조회로만 확인한다.
+  async function recheckDocument() {
+    if (busy()) return
+    if ((await doc.recheck()).ok) setNotice('saved')
+  }
+
+  function setDocumentField(key, value) {
+    doc.setField(key, value)
+    setNotice(null)
   }
 
   function discardRecovered() {
@@ -407,20 +454,24 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     const name = productName(documentProductId)
     return '이 소개글은 이전에 고른 상품' + (name ? '(‘' + name + '’)' : '') + '으로 작성했어요. 0단계에서 상품을 되돌리거나 새 작업을 만들어 주세요. 기존 소개글은 지우거나 바꾸지 않았어요.'
   }
-  // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품을 함께 본다(WU-02).
-  const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId)
-
+  const documentError = doc.error?.kind
   let status
   let statusAction = null
-  if (saving) status = '저장하는 중이에요'
+  if (doc.saving === 'check') status = '서버의 상품 소개글을 확인하는 중이에요'
+  else if (saving) status = '저장하는 중이에요'
   else if (entering) status = '상품 소개글 문서를 준비하는 중이에요'
   else if (conflict) status = '저장을 멈췄어요 · 화면의 입력은 그대로예요'
+  else if (documentError && documentError !== 'productChanged' && documentStopKinds.includes(documentError)) status = '본문 저장을 멈췄어요 · 화면의 입력은 그대로예요'
   else if (saveError) {
     status = '저장하지 못했어요 · 마지막 저장본은 ' + savedAt
     statusAction = <button type="button" className={focus.saveAction} onClick={saveNow}>다시 저장하기</button>
-  } else if (dirty) {
-    status = '저장하지 않은 변경이 있어요 · ' + (recoveryIssue ? '임시 보관도 하지 못했어요' : '이 탭에만 임시 보관 중이며 저장된 것은 아니에요')
+  } else if (documentError && documentError !== 'productChanged') {
+    status = '본문을 저장하지 못했어요 · 화면의 입력은 그대로예요'
     statusAction = <button type="button" className={focus.saveAction} onClick={saveNow}>지금 저장하기</button>
+  } else if (anyDirty) {
+    status = (dirty ? '저장하지 않은 변경이 있어요' : '저장하지 않은 본문 변경이 있어요') + ' · ' +
+      ((dirty && recoveryIssue) || (doc.dirty && doc.issue) ? '임시 보관도 하지 못했어요' : '이 탭에만 임시 보관 중이며 저장된 것은 아니에요')
+    if (dirty || documentSavable) statusAction = <button type="button" className={focus.saveAction} onClick={saveNow}>지금 저장하기</button>
   } else if (notice === 'saved') status = '저장했어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reloaded') status = '최신 저장본을 불러왔어요 · ' + savedAt
   else if (notice === 'prepared') status = '상품 소개글 문서를 준비했어요 · 서버에 저장'
@@ -455,6 +506,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       <p>이 탭에 임시 보관한 미저장 입력({formatSavedAt(recovered)})을 다시 채웠어요. 아직 저장하지 않았어요.</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={discardRecovered}>복구한 입력 버리기</button></div>
     </div>}
+    {descriptionDoc && <DocumentAlerts doc={doc} showFieldSummary={step !== bodyStep} onReload={reloadDocument} onRecheck={recheckDocument} onRetry={saveNow} />}
     {entryError && !conflict && <div className={focus.alert} role="alert">
       {entryError.kind === 'unknown' && <>
         <p>{entryError.message} 다시 시도하면 이미 준비된 문서가 있을 때 그 문서를 그대로 받아요. 문서를 여러 개 만들지 않아요.</p>
@@ -533,20 +585,15 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       </More>
     </>
   } else {
-    // 4단계(5·6단계는 아직 없어 이 화면을 함께 쓴다). 서버에 준비된 문서의 상태와 현재 글을 읽기 전용으로 보인다.
-    const currentRevision = descriptionDoc?.currentRevision
-    const confirmedRevision = descriptionDoc?.confirmedRevision
+    // 4단계(5·6단계는 아직 없어 이 화면을 함께 쓴다). 서버 문서의 현재 글을 편집하고 EP-WR-08로 저장한다. 확정본은 따로 보인다.
     body = <>
-      {productMismatch && <p className={focus.alert} role="alert">{productChangedText(descriptionDoc.document.productId)}</p>}
-      <Summary rows={[['문서 상태', descriptionDoc ? documentStateLabels[descriptionDoc.document.state] : ''], ['현재 글', currentRevision ? 'v' + currentRevision.revisionNo : ''], ['확정본', confirmedRevision ? 'v' + confirmedRevision.revisionNo : '']]} />
-      {currentRevision
-        ? <article className={focus.copy} aria-label="현재 상품 소개글">
-          <h2>{currentRevision.title}</h2>
-          <p>{currentRevision.body}</p>
-        </article>
-        : <p className={focus.notice}>아직 본문이 없어요.</p>}
-      <button type="button" className={focus.inlineButton} disabled aria-describedby="work-body-note">{currentRevision ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
-      <p id="work-body-note" className={focus.actionNote}>본문 직접 작성·초안 받기·내용 확인·확정은 아직 연결하지 않았어요. 서버에 준비한 이 작업의 문서는 그대로 남아 있어요.</p>
+      {productMismatch && <div className={focus.alert} role="alert">
+        <p>{productChangedText(documentError === 'productChanged' ? doc.error.documentProductId : descriptionDoc.document.productId)} 그동안 본문은 고치거나 저장할 수 없어요.</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving}>상품 단계로 돌아가기</button></div>
+      </div>}
+      {descriptionDoc
+        ? <DocumentStep doc={doc} locked={productMismatch} onField={setDocumentField} titleRef={documentTitleRef} bodyRef={documentBodyRef} />
+        : <p className={focus.notice}>이 작업의 상품 소개글 문서를 불러오지 못했어요. 이전 단계에서 ‘본문 작성하기’를 다시 눌러 주세요.</p>}
     </>
   }
 
@@ -568,9 +615,10 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       actions={<>
         <Button variant="quiet" onClick={() => setLeaving(false)}>계속 작성하기</Button>
         <Button variant="secondary" disabled={saving} onClick={discardAndExit}>저장하지 않고 나가기</Button>
-        {!conflict && <Button disabled={saving} onClick={saveAndExit} aria-busy={saving || undefined}>저장하고 나가기</Button>}
+        {!conflict && !(doc.dirty && !documentSavable) && <Button disabled={saving} onClick={saveAndExit} aria-busy={saving || undefined}>저장하고 나가기</Button>}
       </>}>
-      <p>지금 나가면 이 화면에서 고친 내용은 저장되지 않고, 서버에 저장한 마지막 저장본({savedAt})이 남아요.</p>
+      <p>지금 나가면 이 화면에서 고친 {dirty && doc.dirty ? '작업 준비 정보와 상품 소개글' : doc.dirty ? '상품 소개글 제목·본문' : '내용'}은 저장되지 않고, 서버에 저장한 마지막 저장본({savedAt})이 남아요.</p>
+      {leaveError && <p className={focus.alert} role="alert">{leaveError}</p>}
     </Dialog>}
   </>
 }

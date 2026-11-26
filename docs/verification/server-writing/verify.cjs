@@ -204,8 +204,10 @@ async function main() {
     // 7. DRAFT 문서 → 4단계, 현재 글 표시
     await openWork(draftWork)
     await heading('본문을 작성해 볼까요?')
-    await page.getByText('작성 중 본문').waitFor()
+    // W1-4-2-1부터 4단계는 편집 칸이다. 현재 글은 칸의 값으로 보인다.
     await page.getByText('작성 중인 글 있음(확정 전)').waitFor()
+    assert.equal(await page.getByLabel('본문', { exact: true }).inputValue(), '작성 중 본문')
+    assert.equal(await page.getByLabel('소개글 제목').inputValue(), '작성 중 소개글')
     console.log('PASS other work type blocked with reason, CONFIRMED → step 7 (vN, export disabled), edit → step 4, DRAFT → step 4 with current text')
 
     // 8. 문서 조회 실패: 문서 없음으로 보지 않고, 새 문서를 만들지 않으며 다시 불러오기를 보인다.
@@ -238,11 +240,12 @@ async function main() {
       body: 'A 작업 본문', sourceType: 'MANUAL_EDIT', aiJobId: null, confirmedAt: null, createdAt: time, sourceChanged: null })
     Object.assign(freshEntry.document, { currentRevisionId: freshEntry.revisions[0].contentRevisionId, version: '1' })
     await openWork(fresh)
-    await page.getByText('A 작업 본문').waitFor()
+    await heading('본문을 작성해 볼까요?')
+    assert.equal(await page.getByLabel('본문', { exact: true }).inputValue(), 'A 작업 본문')
     await openWork(ready)
     await heading('본문을 작성해 볼까요?')
     await page.getByText('본문 없음', { exact: true }).waitFor()
-    assert.equal(await page.getByText('A 작업 본문').count(), 0)
+    assert.equal(await page.getByLabel('본문', { exact: true }).inputValue(), '')
     console.log('PASS document read failure (network/500/invalid) keeps work and creates nothing, lost response retry → same document, works A/B separate documents')
 
     // 11. 상품이 바뀐 작업: 읽기는 4단계 + 안내, 다시 준비하면 409 → 기존 문서 보호
@@ -301,7 +304,7 @@ async function main() {
     // 키보드: 4단계 제목 → Tab 이동 시 비활성 버튼은 건너뛰고 이전으로에 닿는다.
     await openWork(draftWork)
     await heading('본문을 작성해 볼까요?')
-    for (let i = 0; i < 6 && await page.evaluate(() => document.activeElement?.textContent) !== '이전으로'; i++) await page.keyboard.press('Tab')
+    for (let i = 0; i < 8 && await page.evaluate(() => document.activeElement?.textContent) !== '이전으로'; i++) await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), '이전으로')
     await page.keyboard.press('Enter')
     await heading('이야기를 어떤 순서로 풀어볼까요?')

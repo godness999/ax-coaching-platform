@@ -789,9 +789,39 @@
   white-space: pre-wrap;
 }
 
+/* 4단계 본문 편집 칸: 긴 글을 쓰는 칸이라 기본 높이를 늘리고, 글자 수·칸별 오류를 칸 안 아래에 둔다. */
+.bodyArea {
+  min-block-size: 320px;
+  line-height: 1.8;
+}
+
+.input[readonly],
+.textarea[readonly] {
+  color: var(--focus-option-small);
+}
+
+.fieldCount {
+  margin: 12px 0 0;
+  color: var(--focus-option-small);
+  font-size: 12px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.fieldError {
+  margin: 8px 0 0;
+  color: #6e4a2f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 @media (max-width: 600px) {
   .field {
     padding: 26px 25px;
+  }
+
+  .bodyArea {
+    min-block-size: 260px;
   }
 
   .copy {
