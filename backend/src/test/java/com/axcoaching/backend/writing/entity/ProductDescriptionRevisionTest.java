@@ -14,8 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * W1-2-1 DB-free entity rules of product description versions (API B13.3/B13.4 EP-WR-08/10, ERD 4.9/4.10):
- * the MANUAL_EDIT factory, the independent current/confirmed pointers, the one-time {@code confirmed_at}, and
+ * W1-2-1 / W1-3-1 DB-free entity rules of product description versions (API B13.3/B13.4 EP-WR-08/10, B13.6,
+ * ERD 4.9/4.10): the MANUAL_EDIT and AI_GENERATED factories, the independent current/confirmed pointers, the
+ * one-time {@code confirmed_at}, and
  * that onboarding result documents keep {@code forResult}/{@code recordComposed}/{@code composed}. Mapping,
  * constraints and persisted values are {@code ProductDescriptionRevisionMysqlTest}.
  */
@@ -63,6 +64,81 @@ class ProductDescriptionRevisionTest {
         assertThatNullPointerException().isThrownBy(() -> ContentRevision.manualEdit(null, 1, "제목", "본문", T0));
     }
 
+    // ---- AI_GENERATED factory (W1-3-1) --------------------------------------------------------------------
+
+    @Test void aiGeneratedVersionRecordsTheJobAndIsUnconfirmedAndKeepsTextExactly() {
+        ContentDocument document = description(41L);
+        String title = "  놋쇠 그릇\t";
+        String body = "\r\n두드려 만든 결\n\n  둘째 문단  \n";
+
+        ContentRevision revision = ContentRevision.aiGenerated(document, 3, title, body, 55L, T0);
+
+        assertThat(revision.getContentDocument()).isSameAs(document);
+        assertThat(revision.getRevisionNo()).as("caller's number, not computed").isEqualTo(3);
+        assertThat(revision.getTitle()).as("stored exactly").isEqualTo(title);
+        assertThat(revision.getBody()).isEqualTo(body);
+        assertThat(revision.getSourceType()).isEqualTo(RevisionSourceType.AI_GENERATED);
+        assertThat(revision.getAiJobId()).isEqualTo(55L);
+        assertThat(revision.getCompositionVersion()).isNull();
+        assertThat(revision.getConfirmedAt()).isNull();
+        assertThat(revision.getCreatedAt()).as("microseconds, UTC").isEqualTo(T0_STORED);
+        assertThat(revision.getContentRevisionId()).isNull();
+        assertThat(document.getCurrentRevisionId()).as("factory does not move pointers").isNull();
+        assertThat(document.getVersion()).isNull();
+    }
+
+    @Test void aiGeneratedRejectsResultDocumentsBadNumbersBadJobIdsAndOversizedText() {
+        ContentDocument result = ContentDocument.forResult(profile(), ResultSource.BRAND_DOCUMENT, T0);
+        assertThatIllegalArgumentException().as("onboarding result document")
+                .isThrownBy(() -> ContentRevision.aiGenerated(result, 1, "제목", "본문", 55L, T0));
+        for (ResultSource source : ResultSource.values()) {
+            ContentDocument each = ContentDocument.forResult(profile(), source, T0);
+            assertThatIllegalArgumentException().as(source.name())
+                    .isThrownBy(() -> ContentRevision.aiGenerated(each, 1, "제목", "본문", 55L, T0));
+        }
+        ContentDocument document = description(41L);
+        assertThatIllegalArgumentException().isThrownBy(() -> ContentRevision.aiGenerated(document, 0, "제목", "본문", 55L, T0));
+        assertThatIllegalArgumentException().isThrownBy(() -> ContentRevision.aiGenerated(document, -1, "제목", "본문", 55L, T0));
+        assertThatIllegalArgumentException().as("job ID 0").isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "제목", "본문", 0L, T0));
+        assertThatIllegalArgumentException().as("negative job ID")
+                .isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "제목", "본문", -5L, T0));
+        assertThatNullPointerException().as("unsaved job (no ID)")
+                .isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "제목", "본문", null, T0));
+        assertThatIllegalArgumentException().as("VARCHAR(300)")
+                .isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "가".repeat(301), "본문", 55L, T0));
+        assertThat(ContentRevision.aiGenerated(document, 1, "가".repeat(300), "본문", 55L, T0).getTitle()).hasSize(300);
+        assertThatNullPointerException().isThrownBy(() -> ContentRevision.aiGenerated(document, 1, null, "본문", 55L, T0));
+        assertThatNullPointerException().isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "제목", null, 55L, T0));
+        assertThatNullPointerException().isThrownBy(() -> ContentRevision.aiGenerated(document, 1, "제목", "본문", 55L, null));
+        assertThatNullPointerException().isThrownBy(() -> ContentRevision.aiGenerated(null, 1, "제목", "본문", 55L, T0));
+        assertThat(ContentRevision.aiGenerated(document, 1, "", "", 55L, T0).getBody())
+                .as("empty text is the AI output validation's rule, not the entity's").isEmpty();
+    }
+
+    @Test void aiDraftCanStayInHistoryOrBecomeCurrentAndBeConfirmedOnce() {
+        ContentDocument document = description(41L);
+        ContentRevision manual = current(document, 1, 7L);
+        ContentRevision historyOnly = persisted(ContentRevision.aiGenerated(document, 2, "초안", "본문 A", 55L, T1), 8L);
+        assertThat(document.getCurrentRevisionId()).as("history only: pointer untouched").isEqualTo(7L);
+
+        ContentRevision chosen = persisted(ContentRevision.aiGenerated(document, 3, "초안", "본문 B", 56L, T2), 9L);
+        assertThat(document.moveCurrent(chosen, T2)).isTrue();
+        assertThat(document.getCurrentRevisionId()).isEqualTo(9L);
+        assertThat(document.confirmCurrent(chosen, T3)).isTrue();
+        assertThat(chosen.getConfirmedAt()).isEqualTo(T3);
+        assertThat(document.confirmCurrent(chosen, T3)).as("repeat").isFalse();
+        assertThat(historyOnly.getConfirmedAt()).isNull();
+        assertThat(manual.getConfirmedAt()).isNull();
+        assertThatIllegalStateException().as("result documents cannot record AI drafts")
+                .isThrownBy(() -> document.recordComposed(chosen, T3));
+    }
+
+    @Test void manualEditStillCarriesNoJob() {
+        ContentRevision revision = ContentRevision.manualEdit(description(41L), 1, "제목", "본문", T0);
+        assertThat(revision.getAiJobId()).isNull();
+        assertThat(revision.getSourceType()).isEqualTo(RevisionSourceType.MANUAL_EDIT);
+    }
+
     @Test void composedStaysForResultDocumentsOnly() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ContentRevision.composed(description(41L), 1, "제목", "본문", "result-v1", T0));
@@ -102,8 +178,7 @@ class ProductDescriptionRevisionTest {
             ReflectionTestUtils.setField(foreignType, "sourceType", type);
             assertThatIllegalArgumentException().as(type.name()).isThrownBy(() -> document.moveCurrent(foreignType, T1));
         }
-        ContentRevision aiDraft = persisted(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 7L);
-        ReflectionTestUtils.setField(aiDraft, "sourceType", RevisionSourceType.AI_GENERATED);
+        ContentRevision aiDraft = persisted(ContentRevision.aiGenerated(document, 1, "제목", "본문", 55L, T0), 7L);
         assertThat(document.moveCurrent(aiDraft, T1)).as("W1-3 AI drafts use the same pointer move").isTrue();
         assertThat(document.getCurrentRevisionId()).isEqualTo(7L);
     }

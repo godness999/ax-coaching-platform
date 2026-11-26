@@ -32,6 +32,17 @@ public interface ContentRevisionRepository extends Repository<ContentRevision, L
     Optional<ContentRevision> findByIdAndDocumentId(
             @Param("revisionId") Long revisionId, @Param("documentId") Long documentId);
 
+    /**
+     * W1-3 (API B13.6): the {@code AI_GENERATED} version an AI job produced, through the
+     * {@code uq_content_revision_ai_job} UNIQUE index (at most one row per job). Used for the job's result link
+     * ({@code contentDocumentId} is readable from the lazy document reference without a query) and to detect a
+     * result that is already stored. Empty when the job produced no version (pending, failed, cancelled, or not
+     * a product-description job). Plain read, no lock and no document-kind filter: the caller checks the job's
+     * purpose, and the UNIQUE index stays the last defence against a second version of the same job.
+     */
+    @Query("select r from ContentRevision r where r.aiJobId = :aiJobId")
+    Optional<ContentRevision> findByAiJobId(@Param("aiJobId") Long aiJobId);
+
     /** Highest version number of the document, 0 without versions; the next version is this + 1. */
     @Query("select coalesce(max(r.revisionNo), 0) from ContentRevision r where r.contentDocument.contentDocumentId = :documentId")
     int findMaxRevisionNo(@Param("documentId") Long documentId);
