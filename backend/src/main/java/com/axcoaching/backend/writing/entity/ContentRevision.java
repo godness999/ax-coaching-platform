@@ -30,9 +30,14 @@ import org.hibernate.type.SqlTypes;
  * earlier confirmed versions stay as they were (A → B → A is three rows). There is no version column.
  * {@code revision_no} is {@code MAX(revision_no)+1} computed by the service under the document row lock;
  * {@code (content_document_id, revision_no)} UNIQUE is the last line of defence. {@code ai_job_id} is a
- * plain ID (the ai domain owns the job). Only {@link #composed} exists in this unit; product texts
- * (AI_GENERATED/MANUAL_EDIT/REVIEW_APPLIED, confirmed later) are a later unit and will need
- * {@code confirmed_at} to become updatable once.
+ * plain ID (the ai domain owns the job). Onboarding results use {@link #composed} (confirmed when
+ * inserted); W1 product descriptions (API B13.3) use {@link #manualEdit} (unconfirmed when inserted).
+ * AI drafts ({@code AI_GENERATED}, W1-3) and {@code REVIEW_APPLIED} have no factory yet.
+ *
+ * <p>The single exception to "insert-only" is {@code confirmed_at} of a product-description version: it is
+ * written once, when the author first confirms the version ({@link #confirmOnce}, called only by
+ * {@link ContentDocument#confirmCurrent}); it is never cleared or overwritten, and the version keeps it after
+ * the document's confirmed pointer moves on. Every other column stays {@code updatable = false}.
  */
 @Entity
 @Table(name = "content_revision", uniqueConstraints = {
@@ -79,8 +84,9 @@ public class ContentRevision {
     @Column(name = "ai_job_id", updatable = false)
     private Long aiJobId;
 
+    /** Set at insert for COMPOSED; set once later for product-description versions ({@link #confirmOnce}). */
     @JdbcTypeCode(SqlTypes.TIMESTAMP)
-    @Column(name = "confirmed_at", updatable = false, columnDefinition = "DATETIME(6)")
+    @Column(name = "confirmed_at", columnDefinition = "DATETIME(6)")
     private Instant confirmedAt;
 
     @JdbcTypeCode(SqlTypes.TIMESTAMP)
@@ -125,6 +131,58 @@ public class ContentRevision {
         revision.confirmedAt = at;
         revision.createdAt = at;
         return revision;
+    }
+
+    /**
+     * W1 EP-WR-08 (API B13.4): the author's own text as a new version of a work draft's product description:
+     * {@code MANUAL_EDIT}, no AI job, no composition version, not confirmed ({@code confirmed_at} NULL until
+     * {@link ContentDocument#confirmCurrent}). Allowed on an EMPTY document (the first version). Title and body
+     * are stored exactly as given; the contract's trimmed-length and blank rules are request validation (DTO),
+     * this checks only non-null and the column capacities, like {@link #composed}. {@code revisionNo} is
+     * {@code MAX(revision_no)+1}, computed by the service under the document row lock; the
+     * {@code (content_document_id, revision_no)} UNIQUE is the last defence.
+     *
+     * @throws IllegalArgumentException when the document is not a work draft's product description, or for a
+     *                                  revision number below 1 or text over the column capacity
+     */
+    public static ContentRevision manualEdit(ContentDocument document, int revisionNo, String title, String body,
+                                             Instant createdAt) {
+        Objects.requireNonNull(document, "document");
+        if (!document.isWorkProductDescription() || document.isResultDocument()) {
+            throw new IllegalArgumentException("MANUAL_EDIT versions belong to work draft product descriptions only");
+        }
+        if (revisionNo < 1) throw new IllegalArgumentException("revision number must be >= 1");
+        Objects.requireNonNull(title, "title");
+        if (title.length() > TITLE_MAX_LENGTH) throw new IllegalArgumentException("title exceeds " + TITLE_MAX_LENGTH);
+        Objects.requireNonNull(body, "body");
+        if (body.getBytes(StandardCharsets.UTF_8).length > BODY_MAX_UTF8_BYTES) {
+            throw new IllegalArgumentException("body exceeds MEDIUMTEXT");
+        }
+        ContentRevision revision = new ContentRevision();
+        revision.contentDocument = document;
+        revision.revisionNo = revisionNo;
+        revision.title = title;
+        revision.body = body;
+        revision.sourceType = RevisionSourceType.MANUAL_EDIT;
+        revision.createdAt = stamp(createdAt);
+        return revision;
+    }
+
+    /**
+     * Records the author's first confirmation of this product-description version (API B13.4 EP-WR-10: set
+     * {@code confirmed_at} to now only if it is null, otherwise keep it). Returns whether it was set now. Only
+     * {@link ContentDocument#confirmCurrent} calls it, after checking that this is the document's current
+     * version; there is no other way to change {@code confirmed_at}.
+     */
+    boolean confirmOnce(Instant confirmedNow) {
+        if (sourceType == RevisionSourceType.COMPOSED) {
+            throw new IllegalStateException("COMPOSED versions are confirmed when they are recorded");
+        }
+        if (confirmedAt != null) {
+            return false;
+        }
+        confirmedAt = stamp(confirmedNow);
+        return true;
     }
 
     /**

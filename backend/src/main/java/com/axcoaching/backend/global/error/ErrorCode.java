@@ -13,6 +13,10 @@ public enum ErrorCode {
     CHECKPOINT_NOT_BUILT(409, "아직 정리가 준비되지 않았어요. 정리를 먼저 만들어 주세요."),
     /** W1 (API B13.3): the work draft's current product is not the product its description was written for. */
     WORK_PRODUCT_CHANGED(409, "작업의 상품이 바뀌어 이 글을 이어 쓸 수 없어요. 작업의 상품을 확인해 주세요."),
+    /** W1 EP-WR-10 (API B13.7): the document has no current text to confirm. */
+    DOCUMENT_EMPTY(409, "확정할 글이 아직 없어요. 본문을 먼저 저장해 주세요."),
+    /** W1 EP-WR-10 (API B13.7): the version on screen is no longer the document's current text. */
+    CURRENT_REVISION_CHANGED(409, "현재 글이 바뀌었어요. 최신 글을 확인한 뒤 다시 확정해 주세요."),
     REQUEST_TOO_LARGE(413, "요청 내용이 너무 커요."),
     FILE_TOO_LARGE(413, "사진 파일이 너무 커요."),
     UNSUPPORTED_MEDIA_TYPE(415, "지원하지 않는 요청 형식이에요."),

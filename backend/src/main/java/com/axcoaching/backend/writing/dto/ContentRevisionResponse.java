@@ -32,8 +32,10 @@ public record ContentRevisionResponse(
      * @param document      the document that owns the version (the service has it; its pointers decide the flags)
      * @param sourceChanged for {@code AI_GENERATED} the computed boolean, for {@code MANUAL_EDIT} null
      * @throws IllegalStateException for a version of another document, a source type W1 does not create
-     *                               ({@code COMPOSED}, {@code REVIEW_APPLIED}), or an {@code aiJobId} /
-     *                               {@code sourceChanged} that does not fit the source type
+     *                               ({@code COMPOSED}, {@code REVIEW_APPLIED}), an {@code aiJobId} /
+     *                               {@code sourceChanged} that does not fit the source type, or the document's
+     *                               confirmed version without {@code confirmedAt} (a version that has
+     *                               {@code confirmedAt} but is no longer the confirmed one is normal)
      */
     public static ContentRevisionResponse from(ContentRevision revision, ContentDocument document,
                                                Boolean sourceChanged) {
@@ -56,6 +58,11 @@ public record ContentRevisionResponse(
         if (ai != (sourceChanged != null)) {
             throw new IllegalStateException("revision " + revisionId + ": sourceChanged does not fit " + type);
         }
+        boolean latestConfirmed = revisionId.equals(document.getConfirmedRevisionId());
+        if (latestConfirmed && revision.getConfirmedAt() == null) {
+            // The confirmed pointer only ever names a version whose confirmation time is set (confirmCurrent).
+            throw new IllegalStateException("revision " + revisionId + " is the confirmed version without confirmedAt");
+        }
         return new ContentRevisionResponse(
                 DecimalStrings.id(revisionId),
                 DecimalStrings.id(owner.getContentDocumentId()),
@@ -67,7 +74,7 @@ public record ContentRevisionResponse(
                 UtcTimestamps.formatNullable(revision.getConfirmedAt()),
                 UtcTimestamps.format(revision.getCreatedAt()),
                 revisionId.equals(document.getCurrentRevisionId()),
-                revisionId.equals(document.getConfirmedRevisionId()),
+                latestConfirmed,
                 sourceChanged);
     }
 }

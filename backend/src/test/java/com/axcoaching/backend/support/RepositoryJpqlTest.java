@@ -100,6 +100,9 @@ class RepositoryJpqlTest {
                 "ContentDocumentRepository.findProductDescriptionByIdForUpdate",
                 "WorkProjectRepository.findByIdAndCreatorProfileIdForShare",
                 "WorkProjectRepository.findPageByCreatorProfileId", "WorkProjectRepository.findPageByCreatorProfileId count",
-                "WorkProjectRepository.findByIdAndCreatorProfileIdForUpdate");
+                "WorkProjectRepository.findByIdAndCreatorProfileIdForUpdate",
+                // W1-2-2 version list (count queries are derived by Spring Data, checked in MySQL)
+                "ContentRevisionRepository.findPageByDocumentId",
+                "ContentRevisionRepository.findConfirmedPageByDocumentId");
     }
 }
