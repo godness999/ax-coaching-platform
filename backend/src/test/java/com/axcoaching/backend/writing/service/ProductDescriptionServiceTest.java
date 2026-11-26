@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -19,6 +20,7 @@ import com.axcoaching.backend.global.json.ApiJsonConfiguration;
 import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.work.entity.WorkProject;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
@@ -65,8 +67,12 @@ class ProductDescriptionServiceTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final TransactionStatus transaction = mock(TransactionStatus.class);
     private final CreatorProfile profile = profile();
+    private final CreatorProfileRepository profiles = mock(CreatorProfileRepository.class);
+    private final AiJobRepository jobs = mock(AiJobRepository.class);
     private final ProductDescriptionService service = new ProductDescriptionService(documents, revisions, works,
-            products, Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+            products, new ProductDescriptionSourceChanges(
+                    new ProductDescriptionInputReader(profiles, products, works, revisions), jobs),
+            Clock.fixed(NOW, ZoneOffset.UTC), transactions);
 
     @BeforeEach void setUp() {
         when(transactions.getTransaction(any())).thenReturn(transaction);
@@ -352,7 +358,25 @@ class ProductDescriptionServiceTest {
         assertThatIllegalStateException().isThrownBy(() -> service.document(DOCUMENT)).withMessageContaining("version 8");
     }
 
-    @Test void aiDraftsFailUntilW1ThreeCanComputeSourceChanged() {
+    /** A draft with a current but no confirmed version answers {@code confirmedRevision: null} (no read of inputs). */
+    @Test void currentWithoutConfirmedVersionMapsOnlyTheCurrentOne() {
+        WorkProject work = readyWork(WORK, product(PRODUCT, "놋쇠", "1000", null));
+        ContentDocument document = document(work, DOCUMENT, 1L, 8L, null);
+        ContentRevision manual = revision(8L, document, 1, RevisionSourceType.MANUAL_EDIT, null);
+        when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.of(document));
+        when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
+        when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.of(manual));
+
+        var detail = service.document(DOCUMENT);
+        assertThat(detail.currentRevision().contentRevisionId()).isEqualTo("8");
+        assertThat(detail.currentRevision().sourceChanged()).isNull();
+        assertThat(detail.confirmedRevision()).isNull();
+        verify(jobs, never()).findAllByAiJobIdIn(any());
+        verify(profiles, never()).findById(anyLong());
+    }
+
+    /** W1-3-2: an AI draft whose job cannot be read is a server error, never a guessed {@code sourceChanged=false}. */
+    @Test void aiDraftWithoutItsJobFailsInsteadOfGuessingSourceChanged() {
         WorkProject work = readyWork(WORK, product(PRODUCT, "놋쇠", "1000", null));
         ContentDocument document = document(work, DOCUMENT, 1L, 8L, null);
         ContentRevision ai = revision(8L, document, 1, RevisionSourceType.AI_GENERATED, null);
@@ -360,9 +384,10 @@ class ProductDescriptionServiceTest {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.of(document));
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.of(ai));
+        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of());
 
         assertThatIllegalStateException().as("no guessed sourceChanged=false")
-                .isThrownBy(() -> service.document(DOCUMENT)).withMessageContaining("W1-3");
+                .isThrownBy(() -> service.document(DOCUMENT)).withMessageContaining("AI job 70");
     }
 
     // ---- constraint classifier ------------------------------------------------------------------------

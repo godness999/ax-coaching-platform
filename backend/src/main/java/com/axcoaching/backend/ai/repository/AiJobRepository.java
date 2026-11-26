@@ -28,6 +28,14 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
     Optional<AiJob> findById(Long aiJobId);
 
     /**
+     * Plain read of several jobs by primary key in one query (no lock, any order; missing IDs are absent). Used
+     * by owners that map many result rows to their jobs at once, e.g. the {@code sourceChanged} of a page of
+     * product description drafts (API B13.7).
+     */
+    @Query("select j from AiJob j where j.aiJobId in :aiJobIds")
+    List<AiJob> findAllByAiJobIdIn(@Param("aiJobIds") Collection<Long> aiJobIds);
+
+    /**
      * {@code SELECT ... FOR UPDATE} by primary key: D-AI-02, executor claim, result apply, failure and
      * recovery. Re-check the status after this returns (another transaction may have finished it).
      */

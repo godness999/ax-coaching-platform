@@ -21,11 +21,11 @@ import com.axcoaching.backend.writing.dto.RevisionListQuery;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
-import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * W1-1/W1-2 (API B13.4, B13.8): the product description of a work draft. EP-WR-12 prepares it (creates the
  * empty document once), EP-WR-13 reads it by work draft, EP-WR-03 by document ID; EP-WR-06/07 list and read its
  * versions, EP-WR-08 saves the author's text as a new {@code MANUAL_EDIT} version, EP-WR-10 confirms the current
- * text. AI generation and selecting an AI draft are W1-3. Nothing here writes the work draft, the product,
+ * text. AI generation and selecting an AI draft are W1-3; since W1-3-2 every mapped AI version carries its
+ * derived {@code sourceChanged} ({@link ProductDescriptionSourceChanges}, computed in the same transaction and
+ * snapshot as the rest of the response, never stored). Nothing here writes the work draft, the product,
  * {@code ai_job} or onboarding rows, and the onboarding root is never locked.
  *
  * <p>Transactions are explicit {@link TransactionTemplate}s with {@code REQUIRES_NEW}, like
@@ -64,17 +66,19 @@ public class ProductDescriptionService {
     private final ContentRevisionRepository revisions;
     private final WorkProjectRepository works;
     private final ProductRepository products;
+    private final ProductDescriptionSourceChanges sourceChanges;
     private final Clock clock;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
     public ProductDescriptionService(ContentDocumentRepository documents, ContentRevisionRepository revisions,
-            WorkProjectRepository works, ProductRepository products, Clock clock,
-            PlatformTransactionManager transactionManager) {
+            WorkProjectRepository works, ProductRepository products, ProductDescriptionSourceChanges sourceChanges,
+            Clock clock, PlatformTransactionManager transactionManager) {
         this.documents = documents;
         this.revisions = revisions;
         this.works = works;
         this.products = products;
+        this.sourceChanges = sourceChanges;
         this.clock = clock;
         write = new TransactionTemplate(transactionManager);
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -177,8 +181,9 @@ public class ProductDescriptionService {
             Page<ContentRevision> page = query.confirmedOnly()
                     ? revisions.findConfirmedPageByDocumentId(documentId, query.pageable())
                     : revisions.findPageByDocumentId(documentId, query.pageable());
+            ProductDescriptionSourceChanges.Changes changes = sourceChanges.of(document, page.getContent());
             return PageResponse.from(page, revision -> ContentRevisionResponse.from(revision, document,
-                    sourceChanged(revision)));
+                    changes.of(revision)));
         });
     }
 
@@ -193,7 +198,7 @@ public class ProductDescriptionService {
                     .orElseThrow(ProductDescriptionService::notFound);
             ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
-            return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
+            return ContentRevisionResponse.from(revision, document, sourceChanges.of(document, revision));
         });
     }
 
@@ -338,10 +343,10 @@ public class ProductDescriptionService {
                         + document.getContentDocumentId() + " is missing"));
     }
 
-    private static DocumentRevisionMutationResponse mutation(ContentDocument document, ContentRevision revision,
-                                                             WorkProject work) {
+    private DocumentRevisionMutationResponse mutation(ContentDocument document, ContentRevision revision,
+                                                      WorkProject work) {
         return new DocumentRevisionMutationResponse(ContentDocumentResponse.from(document, work.getProductId()),
-                ContentRevisionResponse.from(revision, document, sourceChanged(revision)));
+                ContentRevisionResponse.from(revision, document, sourceChanges.of(document, revision)));
     }
 
     /**
@@ -393,40 +398,34 @@ public class ProductDescriptionService {
      * {@code DocumentDetail} from the document's own pointers (never "the highest revision number"). Each
      * pointer target is read with the document in the predicate; a pointer whose version cannot be read is a
      * data inconsistency and fails (500) instead of answering an empty or partial document. Equal pointers
-     * read the version once and return it twice.
+     * read the version once and return it twice. Both versions' {@code sourceChanged} are evaluated together, so
+     * the current inputs are read at most once.
      */
     private DocumentDetailResponse detail(ContentDocument document, Long workProductId) {
         ContentDocumentResponse mapped = ContentDocumentResponse.from(document, workProductId);
         Long currentId = document.getCurrentRevisionId();
         Long confirmedId = document.getConfirmedRevisionId();
-        ContentRevisionResponse current = revision(document, currentId);
-        ContentRevisionResponse confirmed = Objects.equals(currentId, confirmedId) ? current
-                : revision(document, confirmedId);
-        return new DocumentDetailResponse(mapped, current, confirmed);
+        ContentRevision current = revision(document, currentId);
+        ContentRevision confirmed = Objects.equals(currentId, confirmedId) ? current : revision(document, confirmedId);
+        List<ContentRevision> mappedVersions = new ArrayList<>(2);
+        if (current != null) mappedVersions.add(current);
+        if (confirmed != null && confirmed != current) mappedVersions.add(confirmed);
+        ProductDescriptionSourceChanges.Changes changes = sourceChanges.of(document, mappedVersions);
+        ContentRevisionResponse currentResponse = current == null ? null
+                : ContentRevisionResponse.from(current, document, changes.of(current));
+        ContentRevisionResponse confirmedResponse = confirmed == null ? null
+                : confirmed == current ? currentResponse
+                : ContentRevisionResponse.from(confirmed, document, changes.of(confirmed));
+        return new DocumentDetailResponse(mapped, currentResponse, confirmedResponse);
     }
 
-    private ContentRevisionResponse revision(ContentDocument document, Long revisionId) {
+    private ContentRevision revision(ContentDocument document, Long revisionId) {
         if (revisionId == null) {
             return null;
         }
-        ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
+        return revisions.findByIdAndDocumentId(revisionId, document.getContentDocumentId())
                 .orElseThrow(() -> new IllegalStateException("version " + revisionId + " of document "
                         + document.getContentDocumentId() + " is missing"));
-        return ContentRevisionResponse.from(revision, document, sourceChanged(revision));
-    }
-
-    /**
-     * {@code ContentRevision.sourceChanged} (API B8.1, B13.6): null for the author's edits. For an AI draft it
-     * compares the job's snapshot {@code inputHash} with the current input, which needs the W1-3 snapshot;
-     * W1-1 creates no versions at all, so an AI draft here is unexpected and fails instead of guessing false.
-     * W1-3 replaces this branch with the hash comparison.
-     */
-    private static Boolean sourceChanged(ContentRevision revision) {
-        if (revision.getSourceType() != RevisionSourceType.AI_GENERATED) {
-            return null;
-        }
-        throw new IllegalStateException("sourceChanged of AI draft " + revision.getContentRevisionId()
-                + " needs the W1-3 input snapshot comparison");
     }
 
     private static ApiException notFound() {
