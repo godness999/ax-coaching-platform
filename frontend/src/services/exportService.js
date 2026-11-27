@@ -15,10 +15,11 @@ function safeName(value) {
   return Array.from(out.trim()).slice(0, 80).join('').replace(/[. ]+$/, '') || 'DEPTH'
 }
 
+// 제목·본문의 여러 칸 공백·앞 공백을 화면과 인쇄(PDF)에서도 그대로 보이고(pre-wrap), 공백 없는 긴 문자열은 쪽 안에서 줄을 바꾼다.
 export function documentHtml(result, options = {}) {
   const body = escapeHtml(result.text).replace(/\n/g, '<br>')
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(result.title)}</title>
-<style>@page{size:${options.paper === 'A4' ? 'A4' : 'A5'};margin:16mm}body{font-family:SUITE,system-ui,sans-serif;color:#30302C;line-height:1.7;max-width:42rem;margin:2rem auto;padding:0 1rem}h1{font-size:1.5rem}footer{margin-top:2rem;color:#5d5d57;font-size:.8rem}</style></head>
+<style>@page{size:${options.paper === 'A4' ? 'A4' : 'A5'};margin:16mm}body{font-family:SUITE,system-ui,sans-serif;color:#30302C;line-height:1.7;max-width:42rem;margin:2rem auto;padding:0 1rem}h1{font-size:1.5rem}h1,p{white-space:pre-wrap;overflow-wrap:anywhere}footer{margin-top:2rem;color:#5d5d57;font-size:.8rem}</style></head>
 <body><h1>${escapeHtml(result.title)}</h1><p>${body}</p><footer>확정 v${result.version} · ${escapeHtml(result.type)} · 서버 확정본에서 내보냄</footer></body></html>`
 }
 
@@ -83,14 +84,45 @@ function ratioSize(ratio) {
   return [1080, Math.round(1080 * b / a)]
 }
 
+// SVG·PNG 쪽마다 놓을 줄과 기준선: { title: [[글, y]], body: [[글, y]] }. 본문은 30자(28px), 제목은 22자(36px)씩 나눠 이미지 폭(1080) 안에 둔다.
+// 제목이 한 줄이면 이전과 같다(쪽마다 위에 제목, 본문은 쪽마다 같은 줄 수). 제목이 여러 줄이면 첫 쪽에 제목 전체를 싣고 이어서 본문을 채운다
+// (제목이 한 쪽을 넘으면 다음 쪽으로 이어지고, 둘째 쪽부터는 제목을 다시 싣지 않는다). 제목·본문을 줄이거나 빼지 않는다.
 function imagePages(result, height) {
   const lines = wrap(result.text, 30)
-  const per = Math.max(1, Math.floor((height - 240) / 44))
-  return Array.from({ length: Math.ceil(lines.length / per) }, (_, i) => lines.slice(i * per, (i + 1) * per))
+  const titleLines = wrap(result.title, 22)
+  if (titleLines.length <= 1) {
+    const per = Math.max(1, Math.floor((height - 240) / 44))
+    return Array.from({ length: Math.ceil(lines.length / per) }, (_, i) => ({
+      title: [[result.title, 100]],
+      body: lines.slice(i * per, (i + 1) * per).map((line, j) => [line, 180 + j * 44]),
+    }))
+  }
+  const last = height - 104 // 마지막 줄 기준선(한 줄 제목 배치의 본문 마지막 줄과 같음, 아래 버전 표시와 겹치지 않음)
+  const pages = []
+  let sheet
+  let y
+  const open = () => { sheet = { title: [], body: [] }; pages.push(sheet); y = 100 }
+  open()
+  for (const line of titleLines) {
+    if (y > last) open()
+    sheet.title.push([line, y])
+    y += 46
+  }
+  y += 80 - 46
+  for (const line of lines) {
+    if (y > last) open()
+    sheet.body.push([line, y])
+    y += 44
+  }
+  return pages
 }
 
-function svgPage(result, w, h, lines) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#F2F5F3"/><text x="72" y="100" font-family="SUITE, sans-serif" font-size="36" font-weight="600" fill="#30302C">${escapeHtml(result.title)}</text>${lines.map((line, i) => `<text x="72" y="${180 + i * 44}" font-family="SUITE, sans-serif" font-size="28" fill="#30302C">${escapeHtml(line)}</text>`).join('')}<text x="72" y="${h - 36}" font-family="SUITE, sans-serif" font-size="18" fill="#5d5d57">v${result.version}</text></svg>`
+// XML 1.0에 쓸 수 없는 제어 문자(탭·줄바꿈 제외)는 SVG가 열리지 않게 하므로 빼고(화면·HTML에서도 보이지 않는 문자), 나머지는 이스케이프한다.
+const svgText = (value) => escapeHtml(String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')) // eslint-disable-line no-control-regex
+
+function svgPage(result, w, h, sheet) {
+  const text = ([value, y], size, weight = '') => `<text x="72" y="${y}" font-family="SUITE, sans-serif" font-size="${size}"${weight} fill="#30302C">${svgText(value)}</text>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="#F2F5F3"/>${sheet.title.map(line => text(line, 36, ' font-weight="600"')).join('')}${sheet.body.map(line => text(line, 28)).join('')}<text x="72" y="${h - 36}" font-family="SUITE, sans-serif" font-size="18" fill="#5d5d57">v${result.version}</text></svg>`
 }
 
 async function pngPages(result, ratio) {
@@ -98,16 +130,17 @@ async function pngPages(result, ratio) {
   const [w, h] = ratioSize(ratio)
   const sheets = imagePages(result, h)
   const pages = []
-  for (const [page, lines] of sheets.entries()) {
+  for (const [page, sheet] of sheets.entries()) {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
     const c = canvas.getContext('2d')
     if (!c) throw new Error('PNG를 지원하지 않는 브라우저예요. SVG를 선택해 주세요.')
     c.fillStyle = '#F2F5F3'; c.fillRect(0, 0, w, h)
-    c.fillStyle = '#30302C'; c.font = '600 36px SUITE, sans-serif'; c.fillText(result.title, 72, 100)
+    c.fillStyle = '#30302C'; c.font = '600 36px SUITE, sans-serif'
+    sheet.title.forEach(([line, y]) => c.fillText(line, 72, y))
     c.font = '400 28px SUITE, sans-serif'
-    lines.forEach((line, i) => c.fillText(line, 72, 180 + i * 44))
+    sheet.body.forEach(([line, y]) => c.fillText(line, 72, y))
     c.font = '400 18px SUITE, sans-serif'; c.fillText('v' + result.version + ' · ' + (page + 1), 72, h - 36)
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) throw new Error('이미지 파일을 만들지 못했어요. 입력은 유지됩니다.')
@@ -125,7 +158,7 @@ export async function exportResult(result, options) {
     case 'HTML': downloadBlob(name + '.html', new Blob([documentHtml(result, options)], { type: 'text/html;charset=utf-8' })); break
     case 'SVG': {
       const [width, height] = ratioSize(options.ratio)
-      const pages = imagePages(result, height).map(lines => svgPage(result, width, height, lines))
+      const pages = imagePages(result, height).map(sheet => svgPage(result, width, height, sheet))
       if (pages.length === 1) downloadBlob(name + '.svg', new Blob(pages, { type: 'image/svg+xml' }))
       else downloadBlob(name + '_SVG.zip', makeZip(pages.map((page, i) => [name + '_' + (i + 1) + '.svg', page])))
       break

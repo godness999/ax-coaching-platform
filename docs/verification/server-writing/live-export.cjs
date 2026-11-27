@@ -132,7 +132,8 @@ async function main() {
     assert.deepEqual(version, { id: String(rowA1.id), documentId: docA, workProjectId: workA.workProjectId, title: rowA1.title, text: rowA1.body, version: 1, type: '상품 소개글', at: detailA.confirmedRevision.confirmedAt })
     assert.equal(zip.get([...zip.keys()].find(k => k.endsWith('_v1.txt'))).toString('utf8'), rowA1.body)
     file = await download('SVG')
-    const svg = await page.evaluate(s => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); const t = Array.from(d.querySelectorAll('text')).map(x => x.textContent); return { error: !!d.querySelector('parsererror'), title: t[0], body: t.slice(1, -1).join('') } }, file.bytes.toString('utf8'))
+    // W1-4-5-A 변경(의도된 표현 변경): 22자를 넘는 제목은 여러 줄(<text font-size="36"> 여러 개)이므로 글자 크기로 제목(36)·본문(28)을 나눠 읽는다.
+    const svg = await page.evaluate(s => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); const of = size => Array.from(d.querySelectorAll('text[font-size="' + size + '"]')).map(x => x.textContent).join(''); return { error: !!d.querySelector('parsererror'), title: of(36), body: of(28) } }, file.bytes.toString('utf8'))
     assert.deepEqual(svg, { error: false, title: rowA1.title, body: rowA1.body.replaceAll('\n', '') })
     file = await download('PNG')
     assert.equal(file.bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')

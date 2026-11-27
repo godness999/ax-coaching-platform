@@ -187,12 +187,14 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
 
   // 서버가 돌려준 문서를 화면 기준으로 삼는다(3→4 진입의 EP-WR-12, 작업 다시 불러오기의 EP-WR-13). null이면 문서 단계가 아니다.
   // 같은 문서·같은 version이면 입력을 그대로 두고(상품 일치 여부만 새로), version이 바뀌었으면 입력을 '이전 입력'으로 옮긴다.
+  // 같은 문서인데 화면 기준보다 오래된 version이면(요청을 보낸 뒤 AI 초안 반영 등으로 화면 기준이 먼저 새로워짐) 늦게 온 응답이므로 무시한다.
   function adopt(detail, title) {
     const b = baseRef.current
     if (!detail || !b || b.detail.document.contentDocumentId !== detail.document.contentDocumentId) {
       clearOutcome()
       return bootInto(detail, title)
     }
+    if (BigInt(versionOf(detail)) < BigInt(versionOf(b.detail))) return
     const dirty = isDirty()
     clearOutcome()
     if (versionOf(b.detail) !== versionOf(detail)) return replaceBase(detail, title)

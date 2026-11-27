@@ -232,7 +232,29 @@ async function main() {
     }
     const docWrites = () => writes.filter(w => w.path.startsWith('/api/documents/') || w.path.startsWith('/api/ai-jobs'))
     const parseHtml = html => page.evaluate(h => { const d = new DOMParser().parseFromString(h, 'text/html'); return { title: d.title, h1: d.querySelector('h1').textContent, p: d.querySelector('p').textContent, brs: d.querySelectorAll('p br').length, scripts: d.querySelectorAll('script').length, imgs: d.querySelectorAll('img').length, footer: d.querySelector('footer').textContent } }, html)
-    const parseSvgs = svgs => page.evaluate(list => list.map(s => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); const texts = Array.from(d.querySelectorAll('text')).map(t => t.textContent); return { error: !!d.querySelector('parsererror'), scripts: d.querySelectorAll('script').length, title: texts[0], body: texts.slice(1, -1).join(''), last: texts.at(-1) } }), svgs)
+    // W1-4-5-A: 긴 제목은 여러 줄(<text font-size="36"> 여러 개)이 될 수 있어 제목·본문(28)·버전(18)을 글자 크기로 나눠 읽는다(한 줄 제목은 이전 판정과 같음).
+    const parseSvgs = svgs => page.evaluate(list => list.map(s => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); const of = size => Array.from(d.querySelectorAll('text[font-size="' + size + '"]')).map(t => t.textContent); const texts = Array.from(d.querySelectorAll('text')).map(t => t.textContent); return { error: !!d.querySelector('parsererror'), scripts: d.querySelectorAll('script').length, title: of(36).join(''), titleLines: of(36).length, body: of(28).join(''), last: texts.at(-1) } }), svgs)
+    // 실제로 그려 본 글자 상자(getBBox)가 이미지 안에 있고 줄끼리 겹치지 않는지, PNG와 같은 글꼴(canvas measureText)로도 폭 안에 드는지 확인한다.
+    const svgFit = svgs => page.evaluate(async list => {
+      await document.fonts.ready
+      const ctx = document.createElement('canvas').getContext('2d')
+      return list.map(s => {
+        const holder = document.createElement('div')
+        holder.style.cssText = 'position:absolute;left:-20000px;top:0'
+        holder.innerHTML = s
+        document.body.append(holder)
+        const svg = holder.querySelector('svg')
+        const w = Number(svg.getAttribute('width'))
+        const h = Number(svg.getAttribute('height'))
+        const texts = Array.from(svg.querySelectorAll('text')).filter(t => t.textContent !== '')
+        const boxes = texts.map(t => { const b = t.getBBox(); return { y1: b.y, y2: b.y + b.height, x1: b.x, x2: b.x + b.width } })
+        const canvasRight = Math.max(...texts.map(t => { ctx.font = (t.getAttribute('font-weight') ?? '400') + ' ' + t.getAttribute('font-size') + 'px SUITE, sans-serif'; return 72 + ctx.measureText(t.textContent).width }))
+        holder.remove()
+        const sorted = [...boxes].sort((a, b) => a.y1 - b.y1)
+        return { inside: boxes.every(b => b.x1 >= 0 && b.x2 <= w && b.y1 >= 0 && b.y2 <= h), overlap: sorted.some((b, i) => i > 0 && b.y1 < sorted[i - 1].y2 - 1),
+          right: Math.round(Math.max(...boxes.map(b => b.x2))), canvasInside: canvasRight <= w, w }
+      })
+    }, svgs)
     const forbidden = /[\\/:*?"<>|\u0000-\u001f]/ // eslint-disable-line no-control-regex
 
     // ── 자료 ──
@@ -250,6 +272,12 @@ async function main() {
     const entryC = addDocument(workC, { revisions: [{ title: longTitle, body: longBody }], confirm: true })
     const workD = addWork(4, { title: '작업 D 확정 전' })
     addDocument(workD, { revisions: [{ title: 'D 작성 중', body: 'D 작성 중 본문' }] })
+    // W1-4-5-A: 공백 없는 긴 영문·한글·이모지 제목(300 UTF-16 이하, 가운데 두 칸 공백), 들여쓰기·탭·여러 칸 공백·빈 줄·긴 문자열·제어 문자(VT) 본문
+    const titleE = 'Supercalifragilistic'.repeat(5) + '  두 칸  ' + '가나다라마바사아자차'.repeat(9) + '🎁👩‍🎨✨'.repeat(10)
+    const bodyE = '  들여쓰기 두 칸\n\t탭 들여쓰기\n여러   칸    공백\n\n\n빈 줄 둘 뒤\n' + 'x'.repeat(400) + '\n제어\u000B문자\n끝 공백   '
+    assert.ok(titleE.length <= 300, 'titleE ' + titleE.length)
+    const workE = addWork(5, { title: '작업 E 공백·긴 제목' })
+    const entryE = addDocument(workE, { revisions: [{ title: titleE, body: bodyE }], confirm: true })
 
     // ── 19·22·23. A: 4 → 5 → 확정 → 6단계(활용 선택지·판매 채널 비활성·이전 이동) ──
     await openWork(workA, step4)
@@ -333,12 +361,20 @@ async function main() {
     assert.equal(html.scripts + html.imgs, 0, '사용자 입력의 태그가 HTML 요소로 들어가지 않음')
     assert.match(html.footer, /확정 v1 · 상품 소개글/)
     file = await download('SVG')
-    assert.ok(file.name.endsWith('_v1.svg'))
-    let svg = (await parseSvgs([file.bytes.toString('utf8')]))[0]
-    assert.deepEqual([svg.error, svg.scripts, svg.title, svg.body, svg.last], [false, 0, titleA, bodyA.replaceAll('\n', ''), 'v1'], 'SVG: 이스케이프된 제목·본문, 유효한 XML')
+    // W1-4-5-A 변경(의도된 표현 변경): 45자 제목이 3줄이 되어 4:3 한 장에 본문 11줄이 다 들지 않으면 두 장(_SVG.zip)이 된다.
+    assert.ok(file.name.endsWith('_v1.svg') || file.name.endsWith('_v1_SVG.zip'), file.name)
+    const sheetsA = file.name.endsWith('.zip') ? [...unzip(file.bytes).values()].map(b => b.toString('utf8')) : [file.bytes.toString('utf8')]
+    const svgA = await parseSvgs(sheetsA)
+    let svg = { ...svgA[0], body: svgA.map(s => s.body).join(''), title: svgA.map(s => s.title).join('') }
+    assert.deepEqual([svgA.every(s => !s.error && s.scripts === 0 && s.last === 'v1'), svg.title, svg.body], [true, titleA, bodyA.replaceAll('\n', '')], 'SVG: 이스케이프된 제목·본문, 유효한 XML')
+    assert.ok(svg.titleLines > 1, 'W1-4-5-A: 22자를 넘는 제목은 여러 줄')
+    assert.ok((await svgFit(sheetsA)).every(f => f.inside && !f.overlap && f.canvasInside), 'SVG 제목·본문이 이미지 안, 겹침 없음')
     file = await download('PNG')
-    assert.ok(file.name.endsWith('_v1.png'))
-    assert.equal(file.bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    // PNG 쪽 수는 SVG와 같다(같은 배치).
+    const pngA = sheetsA.length === 1 ? [file.bytes] : [...unzip(file.bytes).values()]
+    assert.ok(sheetsA.length === 1 ? file.name.endsWith('_v1.png') : file.name.endsWith('_v1_PNG.zip'), file.name)
+    assert.equal(pngA.length, sheetsA.length)
+    assert.ok(pngA.every(b => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'))
     await exportDialog().getByLabel(/이미지 비율/).selectOption('9:16')
     file = await download('ZIP')
     let zip = unzip(file.bytes)
@@ -595,16 +631,106 @@ async function main() {
     file = await download('SVG')
     assert.ok(file.name.endsWith('_SVG.zip'))
     const svgPages = [...unzip(file.bytes).values()].map(b => b.toString('utf8'))
+    // W1-4-5-A 변경(의도된 표현 변경): 긴 제목을 한 줄로 그려 잘리던 것을 22자 줄 나눔으로 바꿨다. 쪽 수는 첫 쪽의 제목 줄 수에 따라 달라지므로
+    // 고정 공식 대신 제목 전체·본문 전체·줄 배치(이미지 안·겹침 없음)·PNG와 같은 쪽 수를 확인한다.
     const expectedLines = longLines.flatMap(l => { if (!l) return ['']; const c = Array.from(l); const out = []; for (let i = 0; i < c.length; i += 30) out.push(c.slice(i, i + 30).join('')); return out })
-    assert.equal(svgPages.length, Math.ceil(expectedLines.length / Math.floor((810 - 240) / 44)))
     svg = await parseSvgs(svgPages)
-    assert.ok(svg.every(s => !s.error && s.scripts === 0 && s.title === longTitle))
+    assert.ok(svg.every(s => !s.error && s.scripts === 0))
+    assert.equal(svg[0].title, longTitle, '300자 제목 전체를 첫 장에(4:3: 14줄)')
+    assert.equal(svg[0].titleLines, Math.ceil(300 / 22))
+    assert.ok(svg.slice(1).every(s => s.titleLines === 0), '둘째 장부터 제목을 다시 싣지 않음')
     assert.equal(svg.map(s => s.body).join(''), longBody.replaceAll('\n', ''), 'SVG 여러 장에 본문 전체')
+    // 쪽마다 실은 본문 줄 수의 합이 30자 줄 나눔 결과와 같다(빠지거나 겹친 줄 없음).
+    assert.equal(svgPages.reduce((n, s) => n + (s.match(/font-size="28"/g) ?? []).length, 0), expectedLines.length)
+    let fits = await svgFit(svgPages)
+    assert.ok(fits.every(f => f.inside && !f.overlap && f.canvasInside), 'SVG·PNG 줄이 이미지 안, 겹침 없음: ' + JSON.stringify(fits.filter(f => !f.inside || f.overlap || !f.canvasInside).slice(0, 2)))
     file = await download('PNG')
     const pngPages = [...unzip(file.bytes).values()]
     assert.equal(pngPages.length, svgPages.length)
     assert.ok(pngPages.every(b => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'))
-    console.log('PASS 15 300자 제목·긴 본문: TXT·ZIP 원문 그대로, 파일 이름 80자, SVG·PNG ' + svgPages.length + '장 분할(본문 전체, 제목은 한 줄이라 이미지에서 잘릴 수 있음을 창에 안내)')
+    // 가장 낮은 16:9(1080×608): 14줄 제목이 한 쪽을 넘어 둘째 쪽으로 이어진다(잘리지 않음).
+    await exportDialog().getByLabel(/이미지 비율/).selectOption('16:9')
+    file = await download('SVG')
+    const wide = [...unzip(file.bytes).values()].map(b => b.toString('utf8'))
+    svg = await parseSvgs(wide)
+    assert.equal(svg.map(s => s.title).join(''), longTitle, '16:9: 제목이 쪽을 넘어 이어짐')
+    assert.ok(svg[0].titleLines > 0 && svg[1].titleLines > 0 && svg.slice(2).every(s => s.titleLines === 0))
+    assert.equal(svg.map(s => s.body).join(''), longBody.replaceAll('\n', ''))
+    fits = await svgFit(wide)
+    assert.ok(fits.every(f => f.inside && !f.overlap && f.canvasInside), '16:9 배치')
+    console.log('PASS 15 300자 제목·긴 본문: TXT·ZIP 원문 그대로, 파일 이름 80자, SVG·PNG ' + svgPages.length + '장(4:3)·' + wide.length + '장(16:9) 분할, 제목 22자 줄 나눔으로 전체 표시·이미지 안·겹침 없음')
+
+    // ── W1-4-5-A. 공백·긴 문자열·이모지·제어 문자: HTML 실제 렌더링(pre-wrap), SVG·PNG 배치, 실제 PDF 파일(Chromium 인쇄 엔진 page.pdf) ──
+    await closeExport()
+    await openWork(workE, step7)
+    await openExport()
+    const cE = confirmedOf(entryE)
+    file = await download('TXT')
+    assert.equal(file.bytes.toString('utf8'), bodyE, 'TXT: 공백·탭·빈 줄·제어 문자까지 원문 그대로')
+    file = await download('HTML')
+    const htmlE = file.bytes.toString('utf8')
+    const view = await context.newPage()
+    await view.setViewportSize({ width: 390, height: 800 })
+    await view.setContent(htmlE)
+    const rendered = await view.evaluate(() => {
+      const p = document.querySelector('p')
+      const h1 = document.querySelector('h1')
+      return { ws: getComputedStyle(p).whiteSpace, h1ws: getComputedStyle(h1).whiteSpace, p: p.innerText, h1: h1.innerText, scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth }
+    })
+    assert.equal(rendered.ws, 'pre-wrap')
+    assert.equal(rendered.h1ws, 'pre-wrap')
+    assert.equal(rendered.p, bodyE, 'HTML 렌더링(innerText)이 들여쓰기·탭·여러 칸 공백·빈 줄·끝 공백을 그대로 보임')
+    assert.equal(rendered.h1, titleE, '제목의 두 칸 공백 유지')
+    assert.equal(rendered.scroll, true, '390px에서 긴 문자열·긴 제목 가로 넘침 없음')
+    assert.equal((await parseHtml(htmlE)).scripts, 0)
+    // 실제 PDF 파일: 앱의 인쇄 창과 같은 documentHtml(A5)을 Chromium 인쇄 엔진으로 저장해 pdftotext로 글자를 읽는다(사용자의 인쇄 대화상자 ‘PDF로 저장’ 조작은 아님).
+    const pdfText = async (html, name) => {
+      await view.setViewportSize({ width: 800, height: 1000 })
+      await view.setContent(html)
+      await view.emulateMedia({ media: 'print' })
+      const target = path.join(OUT, name)
+      await fs.writeFile(target, await view.pdf({ preferCSSPageSize: true, printBackground: true }))
+      const text = require('node:child_process').execFileSync('pdftotext', ['-enc', 'UTF-8', target, '-'], { encoding: 'utf8' })
+      return { text, pages: text.split('\f').filter(p => p.trim()).length, bytes: (await fs.stat(target)).size }
+    }
+    // 비교는 공백·줄바꿈을 빼고 한다(PDF의 줄 나눔). 이 pdftotext(Xpdf 4.00)는 이모지를 서로게이트 반쪽으로 써서 UTF-8로 읽으면 U+FFFD가 되므로
+    // 이모지는 글자 비교에서 뺀다(이모지 보존은 TXT·ZIP·HTML·SVG에서 확인).
+    const squeeze = s => s.replace(/[\s\u000B]/g, '').replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\u200D\uFE0F\uFFFD]/gu, '') // eslint-disable-line no-control-regex
+    let pdf = await pdfText(htmlE, 'w1-export-E.pdf')
+    assert.ok(squeeze(pdf.text).includes(squeeze(titleE)), 'PDF 제목 전체(한글·긴 영문)')
+    assert.ok(squeeze(pdf.text).includes(squeeze(bodyE)), 'PDF 본문 전체(긴 문자열 포함, 잘림 없음)')
+    assert.match(pdf.text, /여러\s+칸\s+공백/)
+    assert.match(pdf.text, /확정 v1 · 상품 소개글/)
+    const pdfE = pdf
+    file = await download('SVG')
+    const sheetsE = file.name.endsWith('.zip') ? [...unzip(file.bytes).values()].map(b => b.toString('utf8')) : [file.bytes.toString('utf8')]
+    const svgE = await parseSvgs(sheetsE)
+    assert.ok(svgE.every(s => !s.error), 'VT 제어 문자가 있어도 유효한 XML')
+    assert.equal(svgE.map(s => s.title).join(''), titleE)
+    assert.equal(svgE.map(s => s.body).join(''), bodyE.replaceAll('\n', '').replace('\u000B', ''), 'SVG 본문(XML에 쓸 수 없는 제어 문자만 빠짐)')
+    assert.ok(sheetsE.every(s => /xml:space="preserve"/.test(s)))
+    assert.ok((await svgFit(sheetsE)).every(f => f.inside && !f.overlap && f.canvasInside), '공백 없는 영문·이모지 제목·400자 문자열이 이미지 안')
+    file = await download('PNG')
+    const pngE = sheetsE.length === 1 ? [file.bytes] : [...unzip(file.bytes).values()]
+    assert.equal(pngE.length, sheetsE.length)
+    assert.ok(pngE.every(b => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'))
+    file = await download('ZIP')
+    zip = unzip(file.bytes)
+    assert.equal(JSON.parse(zip.get('version.json')).text, bodyE)
+    assert.equal(JSON.parse(zip.get('version.json')).title, titleE)
+    assert.equal(JSON.parse(zip.get('version.json')).at, cE.confirmedAt)
+    // 긴 문서(작업 C: 300자 제목·400줄)의 실제 PDF: 여러 쪽, 본문 누락 없음
+    await closeExport()
+    await openWork(workC, step7)
+    await openExport()
+    file = await download('HTML')
+    pdf = await pdfText(file.bytes.toString('utf8'), 'w1-export-C.pdf')
+    assert.ok(pdf.pages > 5, 'PDF 여러 쪽: ' + pdf.pages)
+    assert.ok(squeeze(pdf.text).includes(squeeze(longTitle)), 'PDF 긴 제목 전체')
+    assert.ok(squeeze(pdf.text).includes(squeeze(longBody)), 'PDF 400줄 본문 누락 없음')
+    assert.match(pdf.text, /400번째 줄/)
+    await view.close()
+    console.log('PASS W1-4-5-A 공백·탭·빈 줄·끝 공백 HTML 렌더링 보존(pre-wrap)·390px 넘침 없음, SVG 제어 문자 제외·xml:space·이미지 안 배치, 실제 PDF 파일 E ' + pdfE.pages + '쪽·C ' + pdf.pages + '쪽(제목·본문 전체·한글, Chromium page.pdf + pdftotext; 사용자 인쇄 대화상자 저장은 별도)')
 
     // ── 50·51·52. 키보드: 펼침 → 파일 내보내기 → 형식 변경(화살표) → Esc → 버튼으로 초점 복원 ──
     await closeExport()

@@ -585,7 +585,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     setSaved(latest)
     applyForm(workFields(latest))
     doc.adopt(detail, latest.title)
-    setStep(workEntryStep(latest, detail))
+    // 화면 위치는 실제로 화면 기준이 된 문서로 정한다(늦게 온 오래된 문서는 adopt가 무시한다).
+    setStep(workEntryStep(latest, doc.currentDetail()))
     setSaveError(null)
     setEntryError(null)
     setStepError('')

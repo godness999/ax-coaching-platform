@@ -132,7 +132,9 @@ async function main() {
     // detail: 다음 EP-WR-03 하나 { hold: Promise } | { stale: 미리 받아 둔 DocumentDetail } | 'network'
     // rev: 다음 EP-WR-08 하나 { holdResponse: Promise }(서버 반영 뒤 응답만 늦춤). select: 다음 EP-WR-09 하나 'commitThenAbort' | 'abort' | '500'
     // revision: 다음 EP-WR-07 하나 'otherJob' | 'network'
-    const faults = { detail: [], rev: null, select: null, revision: null }
+    // (W1-4-5-A) select: { holdRequest: Promise }(서버 반영 전에 요청을 붙잡음). prepare: 다음 EP-WR-12 하나 { hold: Promise }(요청 때 읽은 문서를 늦게 응답)
+    const faults = { detail: [], rev: null, select: null, revision: null, prepare: null }
+    const preparePosts = []
     async function routeApi(route) {
       const req = route.request()
       const path = new URL(req.url()).pathname
@@ -163,6 +165,15 @@ async function main() {
         const existing = documents.get(m[1])
         return reply({ workProjectId: m[1], document: existing ? detail(existing) : null })
       }
+      // EP-WR-12(이 검증의 작업은 모두 문서가 있어 200만 돌려준다). 응답은 요청을 받은 때의 문서다(늦게 도착한 응답 재현).
+      if (m && works.has(m[1]) && method === 'POST' && documents.has(m[1])) {
+        preparePosts.push(m[1])
+        const snapshot = detail(documents.get(m[1]))
+        const fault = faults.prepare
+        faults.prepare = null
+        if (fault?.hold) await fault.hold
+        return reply(snapshot)
+      }
       m = path.match(/^\/api\/documents\/(\d+)$/)
       if (m && method === 'GET') {
         const entry = byDocument(m[1])
@@ -186,12 +197,23 @@ async function main() {
         return reply(fault === 'otherJob' ? { ...dto, aiJobId: '9007199254740001' } : dto)
       }
       m = path.match(/^\/api\/documents\/(\d+)\/revisions$/)
+      // (W1-4-5-A) EP-WR-06: 최근 번호부터, page·size만(confirmedOnly 없음). 형식은 verify-confirm.cjs와 같다.
+      if (m && method === 'GET' && byDocument(m[1])) {
+        const q = new URL(req.url()).searchParams
+        const pageNo = Number(q.get('page') ?? 0)
+        const size = Number(q.get('size') ?? 20)
+        const entry = byDocument(m[1])
+        const rows = [...entry.revisions].sort((a, b) => b.revisionNo - a.revisionNo)
+        const totalPages = Math.ceil(rows.length / size)
+        return reply({ items: rows.slice(pageNo * size, (pageNo + 1) * size).map(r => revisionDto(entry, r)), page: pageNo, size, totalElements: String(rows.length), totalPages, hasNext: pageNo + 1 < totalPages })
+      }
       if (m && method === 'POST') {
         const body = req.postDataJSON()
         revisionPosts.push({ id: m[1], body })
         const entry = byDocument(m[1])
         const fault = faults.rev
         faults.rev = null
+        if (fault?.holdRequest) await fault.holdRequest
         if (body.expectedVersion !== entry.document.version) return fail(409, 'VERSION_CONFLICT', '다른 곳에서 먼저 저장했어요.', [], { resourceType: 'CONTENT_DOCUMENT', resourceId: m[1], currentVersion: entry.document.version })
         const work = works.get(entry.document.workProjectId)
         if (entry.document.productId !== work.productId) return fail(409, 'WORK_PRODUCT_CHANGED', '작업의 상품이 바뀌었어요.', [], { documentProductId: entry.document.productId, workProductId: work.productId })
@@ -211,6 +233,7 @@ async function main() {
         faults.select = null
         if (fault === 'abort') return route.abort('failed')
         if (fault === '500') return fail(500, 'INTERNAL_ERROR', '서버 오류')
+        if (fault?.holdRequest) await fault.holdRequest
         const entry = byDocument(m[1])
         const row = entry?.revisions.find(r => r.contentRevisionId === body.contentRevisionId)
         if (!entry || !row) return fail(404, 'RESOURCE_NOT_FOUND', '요청한 자료를 찾을 수 없어요.')
@@ -684,6 +707,132 @@ async function main() {
     assert.equal(posts(entryO).at(-1).body.expectedVersion, '2', '최신 기준 version으로 저장')
     nextPlan = ['RUNNING', 'SUCCEEDED']
     console.log('PASS E30·31 결과 재조회·직접 저장 경쟁(저장 뒤 판정), 오래된 재조회 응답이 최신 기준을 덮지 않음')
+
+    // ── W1-4-5-A G1. 이력 초안 고르기(EP-WR-09) 처리 중에 다른 작업의 결과 재조회(같은 version)가 도착 ──
+    // 저장·고르기 중 도착한 결과를 고르기 뒤에 판정하지 않으면(deferral 제거 mutation) 재조회가 같은 version의 새 기준 객체로 바꿔,
+    // 서버에서 성공한 고르기가 화면에 반영되지 않는다(대화상자가 그대로, 편집 칸·version이 이전 글 → 다음 저장이 409).
+    const workG = addWork(17, {})
+    const entryG = addDocument(workG, { revisions: [{ title: 'G 소개글', body: 'G 저장 본문' }] })
+    nextPlan = ['WAIT', 'RUNNING', 'HOLD']
+    await openWork(workG)
+    await draft().click()
+    await waitTitle(/초안 요청을 접수했어요/)
+    await inJob('닫고 계속 작성하기').click()
+    await bodyField().fill('G 생성 중 저장')
+    await saveNow()
+    await until(async () => /저장했어요/.test(await status()), 'G saved')
+    const jobG1 = latestJob(entryG)
+    jobG1.plan = ['SUCCEEDED']
+    await waitTitle(/초안을 만들었어요/)
+    await inJob('확인').click()
+    const draftG1 = jobG1.result.resourceIds.contentRevisionId
+    assert.notEqual(entryG.document.currentRevisionId, draftG1, 'G1 초안은 기록에만')
+    assert.equal(entryG.document.version, '2')
+    // 두 번째 작업: 결과가 기록에만 남도록(B13.6 조건 불충족) 모의 서버의 접수 version을 바꾼다. 결과 적용은 문서 version을 바꾸지 않는다.
+    nextPlan = ['WAIT', 'RUNNING', 'HOLD']
+    await draft().click()
+    await waitTitle(/초안 요청을 접수했어요/)
+    await inJob('닫고 계속 작성하기').click()
+    const jobG2 = latestJob(entryG)
+    assert.notEqual(jobG2.aiJobId, jobG1.aiJobId)
+    jobG2.expectedVersion = 'history-only'
+    // 새 초안을 요청하면 앞 작업의 결과 안내는 내려간다. 버전 기록(EP-WR-06)의 AI 초안(G1) ‘내용 보기’로 연다.
+    await page.getByRole('button', { name: '버전 기록 보기' }).click()
+    await page.getByRole('button', { name: 'v3 내용 보기' }).click()
+    const historyDialog = () => page.getByRole('dialog', { name: '저장된 버전 보기' })
+    await until(async () => (await historyDialog().count()) > 0 && (await historyDialog().innerText()).includes(aiBody(jobG1)), 'G1 draft from history')
+    await until(async () => (await button('이 초안 쓰기', historyDialog()).count()) > 0 && !(await button('이 초안 쓰기', historyDialog()).isDisabled()), 'G select ready')
+    faults.select = { holdRequest: gate() }
+    const putsG = puts(entryG).length
+    await button('이 초안 쓰기', historyDialog()).click()
+    await until(async () => puts(entryG).length === putsG + 1, 'G select sent')
+    const gReadsBefore = log.filter(e => e.method === 'GET' && e.path === '/api/documents/' + docId(entryG)).length
+    jobG2.plan = ['SUCCEEDED']
+    await until(async () => jobG2.status === 'SUCCEEDED', 'G2 done')
+    await until(async () => log.filter(e => e.method === 'GET' && e.path === '/api/documents/' + docId(entryG)).length > gReadsBefore, 'G2 refresh read (same version as the screen)')
+    await sleep(500)
+    assert.equal(entryG.document.version, '2', '고르기 반영 전 재조회는 같은 version')
+    release()
+    await until(async () => (await bodyField().inputValue()) === aiBody(jobG1), 'selected draft fills the editor')
+    assert.equal(await historyDialog().count(), 0, '고르기 성공 뒤 미리보기 닫힘')
+    assert.equal(entryG.document.currentRevisionId, draftG1)
+    assert.equal(entryG.document.version, '3')
+    if (await jobDialog().count()) await inJob('확인').click()
+    // 고르기 뒤에 판정한 G2 결과는 기록에만 남은 초안 안내로 바뀐다(G2는 현재 글이 아님). 저장 멈춤 없음.
+    assert.match(await alertsText(), /새 초안은 기록에만 남겼어요/)
+    assert.doesNotMatch(await alertsText(), /본문 저장을 멈췄어요/)
+    await bodyField().fill(aiBody(jobG1) + ' 고른 뒤 고침')
+    await saveNow()
+    await until(async () => /저장했어요/.test(await status()), 'G saved after select')
+    assert.equal(posts(entryG).at(-1).body.expectedVersion, '3', '고른 뒤의 version으로 저장(409 없음)')
+    nextPlan = ['RUNNING', 'SUCCEEDED']
+    console.log('PASS G1 이력 초안 고르기 중 다른 작업 결과 재조회(같은 version) 도착: 고르기 결과 반영·version 3으로 이어 저장(저장·고르기 중 결과는 그 뒤 판정)')
+
+    // ── W1-4-5-A G2. 3→4 다시 진입(EP-WR-12) 응답이 늦게 오는 동안 AI 초안이 현재 글로 반영 → 늦은 진입 응답(오래된 version)이 편집 칸·기준을 되돌리지 않음 ──
+    const workN = addWork(18, {})
+    const entryN = addDocument(workN, { revisions: [{ title: 'N 소개글', body: 'N 저장 본문' }] })
+    nextPlan = ['WAIT', 'RUNNING', 'HOLD']
+    await openWork(workN)
+    await draft().click()
+    await waitTitle(/초안 요청을 접수했어요/)
+    await inJob('닫고 계속 작성하기').click()
+    await button('이전으로').click()
+    await heading('이야기를 어떤 순서로 풀어볼까요?')
+    faults.prepare = { hold: gate() }
+    await button('본문 작성하기').click()
+    await until(async () => preparePosts.includes(workN.workProjectId), 'P prepare sent')
+    const jobN = latestJob(entryN)
+    jobN.plan = ['SUCCEEDED']
+    await waitTitle(/초안을 만들었어요/)
+    await until(async () => /편집 칸에 새 초안을 채웠어요/.test(await jobText()), 'P draft applied while entry pending')
+    assert.equal(entryN.document.version, '2')
+    release()
+    await heading('본문을 작성해 볼까요?')
+    await sleep(300)
+    if (await jobDialog().count()) await inJob('확인').click()
+    assert.equal(await bodyField().inputValue(), aiBody(jobN), '늦게 온 진입 응답(v1)이 반영된 초안(v2)을 되돌리지 않음')
+    assert.equal(await titleField().inputValue(), aiTitle(jobN))
+    assert.match(await page.locator('main').innerText(), /현재 글\s*v2 · AI 초안/)
+    await bodyField().fill(aiBody(jobN) + ' 다듬음')
+    await saveNow()
+    await until(async () => /저장했어요/.test(await status()), 'P saved')
+    assert.equal(posts(entryN).at(-1).body.expectedVersion, '2', '최신 기준 version으로 저장(409 없음)')
+    nextPlan = ['RUNNING', 'SUCCEEDED']
+    console.log('PASS G2 3→4 진입 응답이 늦게 와도(오래된 version) 반영된 AI 초안·기준 version을 되돌리지 않음')
+
+    // ── W1-4-5-A G3. 직접 저장 요청이 서버에 닿기 전에 AI 초안이 현재 글이 됨 → 저장 409 뒤 결과 판정 ──
+    // 저장 중 도착한 결과는 저장이 끝난 뒤 판정한다: 편집 칸에는 사용자가 고친 입력이 그대로 있고(충돌 안내 + 최신 본문을 불러오라는 안내),
+    // ‘최신 본문 불러오기’에서 초안을 채우고 고친 입력은 이전 본문으로 남는다. 판정하지 않고 곧바로 반영하면 초안 반영 안내와 ‘다른 곳에서 먼저 저장’ 충돌이 함께 보인다.
+    const workU = addWork(19, {})
+    const entryU = addDocument(workU, { revisions: [{ title: 'U 소개글', body: 'U 저장 본문' }] })
+    nextPlan = ['WAIT', 'RUNNING', 'HOLD']
+    await openWork(workU)
+    await draft().click()
+    await waitTitle(/초안 요청을 접수했어요/)
+    await inJob('닫고 계속 작성하기').click()
+    await bodyField().fill('U 고친 입력')
+    faults.rev = { holdRequest: gate() }
+    await saveNow()
+    await until(async () => posts(entryU).length === 1, 'Q save sent')
+    const jobU = latestJob(entryU)
+    jobU.plan = ['SUCCEEDED']
+    await until(async () => jobU.status === 'SUCCEEDED' && entryU.document.currentRevisionId === jobU.result.resourceIds.contentRevisionId, 'Q draft current on server first')
+    await waitTitle(/초안을 만들었어요/)
+    await sleep(500)
+    release()
+    await until(async () => /다른 탭이나 기기에서 이 상품 소개글이 먼저 저장됐어요/.test(await alertsText()), 'Q conflict')
+    await sleep(300)
+    if (await jobDialog().count()) await inJob('확인').click()
+    assert.equal(await bodyField().inputValue(), 'U 고친 입력', '저장 뒤 판정: 고친 입력은 편집 칸에 그대로')
+    assert.match(await alertsText(), /새 AI 초안이 서버의 현재 글로 저장됐어요/)
+    assert.doesNotMatch(await alertsText(), /편집 칸에 채웠어요/)
+    assert.equal(entryU.revisions.filter(r => r.sourceType === 'MANUAL_EDIT').length, 1, '409라 새 MANUAL_EDIT 없음')
+    await button('최신 본문 불러오기').click()
+    await until(async () => (await bodyField().inputValue()) === aiBody(jobU), 'Q draft after reload')
+    assert.equal((await recovery(entryU)).stale.fields.body, 'U 고친 입력', '고친 입력은 이전 본문으로')
+    assert.doesNotMatch(await alertsText(), /먼저 저장됐어요/)
+    nextPlan = ['RUNNING', 'SUCCEEDED']
+    console.log('PASS G3 저장 요청 전에 AI 초안이 현재 글이 된 경쟁: 409 뒤 판정(고친 입력 편집 칸 유지·대기 안내), 최신 본문 불러오기로 초안 반영·고친 입력 이전 본문')
 
     // ── E 32·33·34. 재조회 실패 → 다시 불러오기로 반영, 새로고침 뒤 추적 작업 종료 반영(복구 입력은 이전 본문), 같은 결과 반복 처리 안전 ──
     const workT = addWork(13, {})
