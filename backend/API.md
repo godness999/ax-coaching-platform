@@ -1,6 +1,6 @@
 # AX Coaching Platform — API 명세
 
-개정: 2026-11-26 · 상태: **A부 서버 29개 구현, 프론트 연결 develop 병합(PR #25)**(계약 내용은 아래 그대로). `origin/develop` `7723e07` 기준 A부 API 29개의 라우트가 모두 등록돼 있다: D-ON-01·02, D-PF-01·02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21, D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 PR #22, D-ON-01(9.1절 6단위)은 PR #23으로 develop 병합). 프론트 화면 연결(29개 전부)은 `feat/frontend-server-integration`에서 구현해 PR #25로 develop에 병합했다(병합 커밋 `15047c5`, 2026-11-25; 병합 전 격리 MySQL·서버 mock 제공자로 최종 검증). 실제 AI 제공자(BAZE Gateway, 4.1절)는 `feat/ai-provider-foundation`에서 추가해 PR #26으로 develop에 병합했다(병합 커밋 `1427a5a`, 기본 설정은 mock; 2026-11-26 격리 MySQL·합성 자료로 실호출 3회 검증: `claude-sonnet-5-5`, `https://api.baze.co/v1/gateway`, ONBOARDING_DIRECTION·BRAND_LAYER(BRAND_MISSION)·DESIGN_ITEM(DESIGN_PALETTE) 모두 SUCCEEDED, 엄격 JSON Schema 구조화 출력 사용. 나머지 BRAND 6영역·DESIGN 4항목은 자동 테스트로만 검증). 새 테이블·컬럼 없이 기존 V1~V7을 읽기 전용 REPEATABLE READ 한 스냅샷으로 읽고 잠그지 않는다. 스키마는 `db/migration`의 Flyway V1~V8이다(V8은 W1의 `content_document.work_project_id`). 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다. **B부 Writing 1차(W1, 제작 작업의 상품 소개글)** 계약은 2026-11-26 `origin/develop` `1427a5a`의 코드·V1~V7을 읽어 B13장에 정했다. W1-1(V8과 EP-WR-12·13·03 세 라우트)은 `feat/api-writing-document`에서 구현해 PR #28로 develop에 병합했다(병합 커밋 `1d0a8a9`, B13.10절 구현 상태). W1-2(직접 수정·확정)는 `feat/api-writing-revision`에서 Entity·Repository·DTO·Service·Controller 전체를 작성하고 W1-2-6 최종 통합 검증을 마친 뒤 PR #29로 develop에 병합했다(병합 커밋 `fe1c7df`, 2026-11-26, B13.10절). 목록 query의 시작 위치 상한(`page × size` ≤ 2147483647, 넘으면 422; 3.3절 목록 query 공통 규칙)은 `fix/pagination-offset-overflow`에서 D-WK-01·D-RS-01·EP-WR-06 공통으로 보완해 PR #30으로 develop에 병합했다(병합 커밋 `eabafd2`). **W1-3(AI 초안 생성 접수 EP-WR-05·이력 초안 선택 EP-WR-09, `PRODUCT_DESCRIPTION` 작업 실행·결과 적용, mock·BAZE 생성, 입력 스냅샷·`sourceChanged`, 공통 AI 접수 게이트)은 `feat/api-writing-ai-generation`에서 구현하고 W1-3-6B 최종 통합 검증을 마친 뒤 PR #31로 develop에 병합했다(병합 커밋 `a68f3ba`, B13.10절).** develop에 W1 서버 라우트 9개(EP-WR-03·05·06·07·08·09·10·12·13)가 모두 등록돼 있고 작업 상태·중단은 A부 D-AI-01·02를 그대로 쓴다. 새 마이그레이션은 없다(V1~V8 그대로). W1-4(프론트 연결)는 `feat/frontend-writing-api-integration`에서 W1-4-4까지 구현했다(develop 병합 전: 3→4 진입·재개, 4단계 본문 직접 저장, AI 초안 받기·추적·결과 반영, 기록에만 남은 초안 보기·고르기, 전체 버전 기록·과거 버전 보기, 4→5 내용 확인·5단계 확정, 6단계 활용·7단계 완료와 확정본 브라우저 내보내기·복사; 연결한 API는 EP-WR-03·05·06·07·08·09·10·12·13과 D-AI-01·02). W1-4-5-A 최종 통합·회귀 검증(mock 제공자, 실제 AI 호출 0건)은 같은 브랜치에서 마쳤고(프론트 결함 2건 수정), 상품 소개글의 실제 BAZE 생성 검증(W1-4-5-B)은 2026-11-27 같은 브랜치에서 사용자 승인 아래 실제 외부 요청 1회로 마쳤다(`claude-sonnet-5-5`, SUCCEEDED, 생성 글의 수정·확정·내보내기까지 화면으로 확인, 코드 변경 없음; B13.10절). develop 병합은 아직이다.
+개정: 2026-11-27 · 상태: **A부 서버 29개 구현, 프론트 연결 develop 병합(PR #25), B부 W1(상품 소개글) 서버·프론트 develop 병합(PR #28·#29·#31·#32), W2(AI 검토·개선 제안) 계약 작성·미구현(B14장)**(계약 내용은 아래 그대로). `origin/develop` `7723e07` 기준 A부 API 29개의 라우트가 모두 등록돼 있다: D-ON-01·02, D-PF-01·02, D-ST-01~03, D-CH-02~05, D-CP-01·02, D-PD-02·04, D-IM-02~08, D-AI-01·02, D-WK-01~04, D-RS-01(D-CH-05·D-CP-01·02·D-RS-01은 PR #20, D-ST-01의 DIRECTION 확정 해제 통합은 PR #21, D-PF-02의 문답 루트 선행 잠금(6.2절, 8.9절)은 PR #22, D-ON-01(9.1절 6단위)은 PR #23으로 develop 병합). 프론트 화면 연결(29개 전부)은 `feat/frontend-server-integration`에서 구현해 PR #25로 develop에 병합했다(병합 커밋 `15047c5`, 2026-11-25; 병합 전 격리 MySQL·서버 mock 제공자로 최종 검증). 실제 AI 제공자(BAZE Gateway, 4.1절)는 `feat/ai-provider-foundation`에서 추가해 PR #26으로 develop에 병합했다(병합 커밋 `1427a5a`, 기본 설정은 mock; 2026-11-26 격리 MySQL·합성 자료로 실호출 3회 검증: `claude-sonnet-5-5`, `https://api.baze.co/v1/gateway`, ONBOARDING_DIRECTION·BRAND_LAYER(BRAND_MISSION)·DESIGN_ITEM(DESIGN_PALETTE) 모두 SUCCEEDED, 엄격 JSON Schema 구조화 출력 사용. 나머지 BRAND 6영역·DESIGN 4항목은 자동 테스트로만 검증). 새 테이블·컬럼 없이 기존 V1~V7을 읽기 전용 REPEATABLE READ 한 스냅샷으로 읽고 잠그지 않는다. 스키마는 `db/migration`의 Flyway V1~V8이다(V8은 W1의 `content_document.work_project_id`). 공통부(오류·JSON·성공 envelope·시각 형식·공백 정규화·1 MiB 본문 상한)가 있다. **B부 Writing 1차(W1, 제작 작업의 상품 소개글)** 계약은 2026-11-26 `origin/develop` `1427a5a`의 코드·V1~V7을 읽어 B13장에 정했다. W1-1(V8과 EP-WR-12·13·03 세 라우트)은 `feat/api-writing-document`에서 구현해 PR #28로 develop에 병합했다(병합 커밋 `1d0a8a9`, B13.10절 구현 상태). W1-2(직접 수정·확정)는 `feat/api-writing-revision`에서 Entity·Repository·DTO·Service·Controller 전체를 작성하고 W1-2-6 최종 통합 검증을 마친 뒤 PR #29로 develop에 병합했다(병합 커밋 `fe1c7df`, 2026-11-26, B13.10절). 목록 query의 시작 위치 상한(`page × size` ≤ 2147483647, 넘으면 422; 3.3절 목록 query 공통 규칙)은 `fix/pagination-offset-overflow`에서 D-WK-01·D-RS-01·EP-WR-06 공통으로 보완해 PR #30으로 develop에 병합했다(병합 커밋 `eabafd2`). **W1-3(AI 초안 생성 접수 EP-WR-05·이력 초안 선택 EP-WR-09, `PRODUCT_DESCRIPTION` 작업 실행·결과 적용, mock·BAZE 생성, 입력 스냅샷·`sourceChanged`, 공통 AI 접수 게이트)은 `feat/api-writing-ai-generation`에서 구현하고 W1-3-6B 최종 통합 검증을 마친 뒤 PR #31로 develop에 병합했다(병합 커밋 `a68f3ba`, B13.10절).** develop에 W1 서버 라우트 9개(EP-WR-03·05·06·07·08·09·10·12·13)가 모두 등록돼 있고 작업 상태·중단은 A부 D-AI-01·02를 그대로 쓴다. 새 마이그레이션은 없다(V1~V8 그대로). W1-4(프론트 연결)는 `feat/frontend-writing-api-integration`에서 W1-4-4까지 구현했다(develop 병합 전: 3→4 진입·재개, 4단계 본문 직접 저장, AI 초안 받기·추적·결과 반영, 기록에만 남은 초안 보기·고르기, 전체 버전 기록·과거 버전 보기, 4→5 내용 확인·5단계 확정, 6단계 활용·7단계 완료와 확정본 브라우저 내보내기·복사; 연결한 API는 EP-WR-03·05·06·07·08·09·10·12·13과 D-AI-01·02). W1-4-5-A 최종 통합·회귀 검증(mock 제공자, 실제 AI 호출 0건)은 같은 브랜치에서 마쳤고(프론트 결함 2건 수정), 상품 소개글의 실제 BAZE 생성 검증(W1-4-5-B)은 2026-11-27 같은 브랜치에서 사용자 승인 아래 실제 외부 요청 1회로 마쳤다(`claude-sonnet-5-5`, SUCCEEDED, 생성 글의 수정·확정·내보내기까지 화면으로 확인, 코드 변경 없음; B13.10절). (위 W1-4 문장은 작성 시점 기록이다.) **W1-4 전체는 PR #32로 develop에 병합됐다(병합 커밋 `00e17e6`, 2026-11-27 fetch로 확인).** **B부 Writing 2차(W2, 제작 5단계의 상품 소개글 AI 검토·개선 제안: EP-RV-01~05, `CONTENT_REVIEW` 작업, `REVIEW_APPLIED` 버전, coaching의 `content_review`·`content_review_suggestion`, Flyway V9 후보)** 계약은 2026-11-27 `origin/develop` `00e17e6`의 코드·V1~V8을 읽어 B14장에 정했다(W2-0, `docs/align-content-review-contract`). 서버·프론트·마이그레이션은 아직 없다(EP-RV-* 라우트 미등록, V9 미작성).
 
 ## 0. 문서 구성과 기준
 
@@ -9,7 +9,7 @@
 | 기준 코드 | `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a`(2026-11-22 fetch, PR #12 병합). 작업 브랜치 `docs/align-depth-api-erd`의 HEAD와 같다. |
 | 조사 방법 | 위 커밋의 `frontend/src` 소스를 정적으로 추적했다. 앱·백엔드·DB·AI를 실행하지 않았다. 당시 백엔드는 `BackendApplication.java`와 빈 `db/migration`뿐이며 업무 컨트롤러가 없었다(현재 구현 현황은 머리말). |
 | A부(0~10장) | **DEPTH 1차 연결 계약.** 현재 React가 브라우저에 저장하며 실제로 동작하는 기능과 모의 생성 기능을 서버로 옮기기 위한 계약이다. |
-| B부(B1~B13장) | **후속 계약.** 2026-11-03 작성한 상품 소개글·진단·검토·펀딩·SNS·고객 반응 계약을 보존한다. A부와 겹치는 프로필·상품·사진·AI 계약은 A부로 대체했고 해당 위치에 표시했다. A부와 즉시 호환되지 않는 부분은 B1절에 표시했다. 첫 구현 범위인 상품 소개글(W1)은 B13장에서 실제 코드 기준으로 다시 정했고 W1 범위에서는 B13장이 B4~B9장보다 우선한다. |
+| B부(B1~B14장) | **후속 계약.** 2026-11-03 작성한 상품 소개글·진단·검토·펀딩·SNS·고객 반응 계약을 보존한다. A부와 겹치는 프로필·상품·사진·AI 계약은 A부로 대체했고 해당 위치에 표시했다. A부와 즉시 호환되지 않는 부분은 B1절에 표시했다. 첫 구현 범위인 상품 소개글(W1)은 B13장에서 실제 코드 기준으로 다시 정했고 W1 범위에서는 B13장이 B4~B9장보다 우선한다. 두 번째 범위인 상품 소개글 AI 검토·개선 제안(W2)은 B14장에서 정했고 W2 범위에서는 B14장이 B3·B5~B9장의 검토 계약보다 우선한다(W1 계약은 B14.9절의 호환 확장만). |
 | 저장 구조 | [ERD.md](ERD.md). 화면 기준은 [frontend/DESIGN.md](../frontend/DESIGN.md). |
 
 우선순위: 사용자 확정 요구사항 → 현재 develop의 실제 동작 → `docs/reference/depth-2026-11-19/`(화면·흐름 참고) → 기존 문서. 참고 원본에만 있고 React에서 비활성인 기능은 A부에 넣지 않았다(2.3절).
@@ -210,6 +210,7 @@
 | D-WK-02 제작 작업 만들기 | `work_project` 테이블 전체 | `work_project.creation_idempotency_key`·`creation_request_hash` | 위와 같음 |
 | D-CH-02 후보 생성(AI) | `ai_job` 테이블 전체 | 기존 `ai_job.idempotency_key`·`request_hash`, 자원 ID는 `ai_job_id` | `ai_job.status`(PENDING·RUNNING·SUCCEEDED·FAILED·CANCELLED) |
 | EP-WR-05 상품 소개글 AI 초안(B13.4절) | `ai_job` 테이블 전체(D-CH-02와 같은 키 공간) | D-CH-02와 같음 | D-CH-02와 같음 |
+| EP-RV-01 상품 소개글 AI 검토(B14.3절, W2 계약·미구현) | `ai_job` 테이블 전체(같은 키 공간) | D-CH-02와 같음 | D-CH-02와 같음 |
 
 - 헤더 `Idempotency-Key`는 필수다. 16~64자 `[A-Za-z0-9_-]`, 대소문자 구분(ASCII bin 비교), UUID 허용. 범위는 위 표의 테이블 단위다. 같은 키를 다른 상품 경로에 쓰면 경로가 해시에 들어가므로 409다.
 - **요청 해시**(`requestHash`): 아래 정규 JSON(키 사전순, 공백 없음, UTF-8)의 SHA-256 소문자 16진. 헤더·multipart 경계 문자열·파트 순서·`Content-Type`의 경계 매개변수처럼 전송마다 달라질 수 있는 값은 넣지 않는다.
@@ -221,6 +222,7 @@
 | D-IM-02 | `{"method":"POST","path":"/api/products/{productId}/images","body":{expectedProductVersion, cutCode, file:{sha256, byteSize, detectedType, originalFilename}}}`. `sha256`은 파일 바이트 전체의 해시, `detectedType`은 서버가 디코딩해 판정한 형식(선언된 파트 `Content-Type` 아님), `originalFilename`은 파트의 파일명 그대로, `cutCode` 생략은 null(서버가 배정한 값 아님) |
 | D-CH-02 | `{"method":"POST","path":"/api/onboarding/choice-items/{itemKey}/generations","body":{expectedVersion}}` |
 | EP-WR-05 | `{"method":"POST","path":"/api/documents/{documentId}/generations","body":{expectedVersion}}`(경로가 들어가므로 같은 키를 다른 문서·D-CH-02에 쓰면 409) |
+| EP-RV-01(W2) | `{"method":"POST","path":"/api/documents/{documentId}/reviews","body":{contentRevisionId, expectedVersion}}`(B14.3절) |
 
 | 상황 | 응답 |
 | --- | --- |
@@ -247,7 +249,7 @@
 
 ### 4.1 대상과 현재 단계의 제공자
 
-- A부의 AI 작업은 **후보 3안 생성**에만 쓴다: `ONBOARDING_DIRECTION`(첫 방향), `BRAND_LAYER`(브랜드 영역), `DESIGN_ITEM`(디자인 항목). 범용 `/ai/generate`·임의 프롬프트·모델 지정 API는 만들지 않는다. B부 W1의 상품 소개글 초안(`PRODUCT_DESCRIPTION`)은 이 장의 작업 테이블·워커·제공자 선택·상태·취소·폴링을 그대로 쓰고, 결과 적용 규칙만 B13.6절이 따로 정한다(W1-3 구현, B13.10절).
+- A부의 AI 작업은 **후보 3안 생성**에만 쓴다: `ONBOARDING_DIRECTION`(첫 방향), `BRAND_LAYER`(브랜드 영역), `DESIGN_ITEM`(디자인 항목). 범용 `/ai/generate`·임의 프롬프트·모델 지정 API는 만들지 않는다. B부 W1의 상품 소개글 초안(`PRODUCT_DESCRIPTION`)은 이 장의 작업 테이블·워커·제공자 선택·상태·취소·폴링을 그대로 쓰고, 결과 적용 규칙만 B13.6절이 따로 정한다(W1-3 구현, B13.10절). W2의 상품 소개글 검토(`CONTENT_REVIEW`, 계약만·미구현)도 같은 공통부를 쓰고 결과 저장 규칙은 B14.6절이 정한다.
 - 다음은 AI를 호출하지 않는 **결정적 조합**이다: 답변 정리(D-ST-02), 생각을 꺼내는 질문(D-ST-03), 단계 정리(D-CP-01), 확정 결과 본문(8.5절), 사진 배경 분리·합성 요청안(D-IM-06·07). 동기 처리하며 `ai_job`을 만들지 않는다.
 - 제공자는 서버 설정 `AI_PROVIDER`(`ai.provider`)로 **명시 선택**한다. 두 제공자 모두 같은 접수·상태·결과 적용·취소 계약(4.2~4.4절)을 쓴다.
   - `mock`(설정이 없을 때 `application.properties` 기본값): 서버 안의 템플릿(`provider='mock'`, `modelName='depth-template-v1'`, `promptVersion`은 후보 `depth-template-v1`·상품 소개글 `product-description-template-v1`). `onboardingMockService.js`와 같은 규칙으로 사용자 입력만 엮고 외부 호출·과금이 없다. 응답 `AiJob.simulated=true`, 화면 ‘모의 생성’.
@@ -278,7 +280,7 @@ PENDING → RUNNING → SUCCEEDED
 - 접수(항목 version 증가)·취소·종료 뒤 프론트는 D-ON-01로 다시 읽어 항목 version과 후보를 맞춘다(`AiJobAccepted`에는 항목 version이 없다).
 - `ChoiceItem.candidatesStale`(8.3절)은 **적용된 뒤** 근거가 바뀐 경우의 안내다(현재 화면의 ‘이전 답변으로 준비한 후보’와 같음). 후보를 지우거나 자동으로 다시 만들지 않는다.
 - 결과 검증: 후보는 정확히 3개, `title` 1~100자, `originalText` 1~2,000자, 디자인 `attributes`는 항목별 스키마(ERD 4.25)를 만족해야 한다. 실패는 `FAILED`/`INVALID_AI_OUTPUT`이며 기존 자료를 보존한다.
-- **공통 접수 게이트와 한도 원자성(W1-3-6A, 모든 목적)**: 접수(D-CH-02·EP-WR-05)는 공통 `AiJobAcceptance`가 새 쓰기 트랜잭션에서 실행한다. 각 경로는 자기 잠금 조회(D-CH-02: 문답 루트, EP-WR-05: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE`)를 먼저 한 뒤, 일반 읽기 전에 게이트(`creator_profile` ID 1 행의 `SELECT creator_profile_id … FOR UPDATE`, 엔티티를 읽지 않으므로 프로필 version·`updated_at`은 바뀌지 않음)를 잡아 커밋까지 쥔다. 멱등 키 조회가 게이트 뒤 첫 일반 읽기이므로 InnoDB REPEATABLE READ 읽기 시점이 게이트 뒤에 잡혀, 앞서 커밋된 모든 접수(다른 문서·다른 목적·다른 서버 프로세스 포함)가 미완료·60초 건수에 들어간다. 따라서 미완료 10개·60초 5개는 문답 후보와 W1을 **합산**한 전역 한도이며 동시 접수로 넘지 않는다(그 사이 끝나는 작업은 실제 수를 줄일 뿐이므로 과대 집계는 있어도 과소 집계는 없다). DB 행 잠금이라 같은 DB를 쓰는 여러 서버 프로세스에도 같은 제한이 걸린다. 게이트 대기 시간 초과는 503 `SERVICE_UNAVAILABLE`이며 작업 행을 남기지 않는다. 결과 적용·취소·복구는 게이트를 잡지 않는다(8.9절).
+- **공통 접수 게이트와 한도 원자성(W1-3-6A, 모든 목적)**: 접수(D-CH-02·EP-WR-05)는 공통 `AiJobAcceptance`가 새 쓰기 트랜잭션에서 실행한다. 각 경로는 자기 잠금 조회(D-CH-02: 문답 루트, EP-WR-05: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE`)를 먼저 한 뒤, 일반 읽기 전에 게이트(`creator_profile` ID 1 행의 `SELECT creator_profile_id … FOR UPDATE`, 엔티티를 읽지 않으므로 프로필 version·`updated_at`은 바뀌지 않음)를 잡아 커밋까지 쥔다. 멱등 키 조회가 게이트 뒤 첫 일반 읽기이므로 InnoDB REPEATABLE READ 읽기 시점이 게이트 뒤에 잡혀, 앞서 커밋된 모든 접수(다른 문서·다른 목적·다른 서버 프로세스 포함)가 미완료·60초 건수에 들어간다. 따라서 미완료 10개·60초 5개는 문답 후보와 W1을(W2 구현 뒤에는 EP-RV-01 검토도, B14.7절) **합산**한 전역 한도이며 동시 접수로 넘지 않는다(그 사이 끝나는 작업은 실제 수를 줄일 뿐이므로 과대 집계는 있어도 과소 집계는 없다). DB 행 잠금이라 같은 DB를 쓰는 여러 서버 프로세스에도 같은 제한이 걸린다. 게이트 대기 시간 초과는 503 `SERVICE_UNAVAILABLE`이며 작업 행을 남기지 않는다. 결과 적용·취소·복구는 게이트를 잡지 않는다(8.9절).
 - 운영 기본값(환경변수): RUNNING 동시 2개, 미완료 10개, 신규 60초 5개, 외부 호출 제한 90초(`BAZE_REQUEST_TIMEOUT`: 연결부터 응답 본문까지 전체, 연결 `BAZE_CONNECT_TIMEOUT` 10초, 응답 본문 1 MiB), RUNNING 180초·PENDING 300초 경과 시 복구 작업이 `FAILED`(`WORKER_INTERRUPTED`·`QUEUE_EXPIRED`). 외부 호출 자동 재시도 0회.
 
 ### 4.3 취소의 의미
@@ -290,7 +292,7 @@ PENDING → RUNNING → SUCCEEDED
 
 ### 4.4 폴링과 결과 링크
 
-`AiJobAccepted`는 `{aiJobId, purpose, status, statusUrl, pollAfterMs, replayed}`다. PENDING/RUNNING이면 `pollAfterMs=2000`, 종료 상태면 0이다. 프론트는 종료까지 2초 간격으로 D-AI-01을 조회한다. 성공한 후보 생성의 `result`는 `{type: "CHOICE_CANDIDATES", resourceIds: {choiceItemId, generationNo}, url: "/api/onboarding"}`이며 프론트는 D-ON-01로 다시 읽는다. 상품 소개글(W1)의 `result`는 `{type: "CONTENT_REVISION", resourceIds: {contentDocumentId, contentRevisionId}, url: "/api/documents/{documentId}/revisions/{revisionId}"}`(B13.6절)이다. `result.url`은 같은 서버의 `/api/` 경로만 쓴다.
+`AiJobAccepted`는 `{aiJobId, purpose, status, statusUrl, pollAfterMs, replayed}`다. PENDING/RUNNING이면 `pollAfterMs=2000`, 종료 상태면 0이다. 프론트는 종료까지 2초 간격으로 D-AI-01을 조회한다. 성공한 후보 생성의 `result`는 `{type: "CHOICE_CANDIDATES", resourceIds: {choiceItemId, generationNo}, url: "/api/onboarding"}`이며 프론트는 D-ON-01로 다시 읽는다. 상품 소개글(W1)의 `result`는 `{type: "CONTENT_REVISION", resourceIds: {contentDocumentId, contentRevisionId}, url: "/api/documents/{documentId}/revisions/{revisionId}"}`(B13.6절)이다. W2 검토(계약·미구현)의 `result`는 `{type: "CONTENT_REVIEW", resourceIds: {contentReviewId, contentDocumentId, contentRevisionId}, url: "/api/reviews/{reviewId}"}`(B14.6절)이다. `result.url`은 같은 서버의 `/api/` 경로만 쓴다.
 
 | job.errorCode | 의미 |
 | --- | --- |
@@ -1053,7 +1055,7 @@ U-01~U-05와 U-08은 결정되어 위 계약에 반영했다. U-06·U-07은 확�
 | 글 버전 출처 | `content_revision.source_type`에 COMPOSED 추가 | 위 404 규칙을 지키면 B부 응답에 COMPOSED가 나오지 않는다. `sns_post.source_revision_id`·`funding_check_run.content_revision_id`가 문답 결과 revision을 가리키지 않게 서비스 검사를 유지한다 | 호환(위 전제) |
 | 상품명 | 임시 저장 null 허용 | B부 생성 전 상품명 검사(`INSUFFICIENT_INPUT`) | 반영됨(머리말) |
 | 사진 | 현재 사진 10장, `product_image_original`, 사진 멱등 키 컬럼 | EP-IM-04(순서)는 현재 사진만 대상이라 규칙은 유지되나 응답 `ProductImagesMutation`·`ProductMutation`이 A부 `ImageResult`·`ProductHead`와 형태가 다르다. EP-IM-05(제거)는 행을 물리 삭제하면 멱등 키 기록이 사라져 같은 키 재전송이 새 사진을 만들고, 보관 원본 행의 FK(RESTRICT) 때문에 그대로는 삭제할 수 없으며, 삭제한 사진의 파일·보관 원본 수명이 정해지지 않았다 | EP-IM-04 응답 정리 필요, **EP-IM-05 재설계 필요** |
-| AI 작업 | 문답 목적 3종, CANCELLED, 생성 입력이 바뀌면 결과 폐기(4.2절) | B부는 늦은 결과를 이력에 저장하고 current를 덮지 않는 목적별 규칙(ERD 8.2)을 유지한다. A부의 폐기 규칙을 B부 목적에 적용하지 않는다. `ai_job.idempotency_key`는 테이블 전체 UNIQUE라 함께 쓸 수 있다. 실제 코드는 목적별 `AiJobTarget` 하나를 요구하고(`AiJobTargets`), 워커·복구·취소는 목적과 무관하다 | 호환. W1은 writing의 `AiJobTarget`으로 재사용하고 D-AI-02 취소도 쓴다(B13.6절). 그 밖의 B부 목적의 취소는 해당 기능에서 정한다 |
+| AI 작업 | 문답 목적 3종, CANCELLED, 생성 입력이 바뀌면 결과 폐기(4.2절) | B부는 늦은 결과를 이력에 저장하고 current를 덮지 않는 목적별 규칙(ERD 8.2)을 유지한다. A부의 폐기 규칙을 B부 목적에 적용하지 않는다. `ai_job.idempotency_key`는 테이블 전체 UNIQUE라 함께 쓸 수 있다. 실제 코드는 목적별 `AiJobTarget` 하나를 요구하고(`AiJobTargets`), 워커·복구·취소는 목적과 무관하다 | 호환. W1은 writing의 `AiJobTarget`으로 재사용하고 D-AI-02 취소도 쓴다(B13.6절). W2 `CONTENT_REVIEW`는 coaching의 `AiJobTarget`으로 같은 방식을 쓴다(B14.6절, 계약). 그 밖의 B부 목적의 취소는 해당 기능에서 정한다 |
 | 브랜드 기준 입력 | 7영역·5항목 원본은 `choice_item`, 확정본은 `BRAND_DOCUMENT` 결과 버전 | ERD 8.1의 B부 스냅샷 예시에는 `brandGuideline`만 있다. 현재 확정 문장과 최신 결과 버전 중 무엇을 넣을지, 일부 항목이 확정 해제된 상태에서 생성을 허용할지 정해지지 않았다 | **W1 반영**(B13.5절: 최신 확정 `BRAND_DOCUMENT` 결과 버전, writing 소유라 onboarding 의존 없음). 진단·검토·펀딩·SNS 스냅샷은 후속 |
 | 상품 입력 | `product.features`·`care_instructions`·`verification_status`는 컬럼만 있고 쓰는 API 없음, `product_evidence` 없음 | EP-WR-05의 ‘features·careInstructions 중 하나’, ERD 8.1의 `evidence`는 실제 값이 생길 수 없다 | **W1 반영**(B13.5절: 실제로 저장되는 상품 필드만, 모든 값은 미확인 작가 입력) |
 | 멱등 키 | A부 생성 3종은 자원별 컬럼(3.6절) | B부의 일반 POST(EP-WR-01, EP-EV-02, EP-FD-01, EP-FD-06, EP-CR-01, EP-CR-06)는 B2.4대로 키 없음. 같은 보장이 필요하면 해당 테이블 컬럼 추가를 후속에서 정한다 | W1의 문서 만들기(EP-WR-12)는 작업당 1문서 UNIQUE가 자연 키라 키 없이 반복 안전, AI 생성(EP-WR-05)은 `ai_job` 키. 나머지는 후속 결정 |
@@ -1142,13 +1144,13 @@ DELETE는 요청 본문 없이 표에 지정된 version query를 필수로 받�
 | --- | --- | --- | --- |
 | PRODUCT_DESCRIPTION / FUNDING_STORY | CONTENT_REVISION | contentDocumentId, contentRevisionId | /api/documents/{documentId}/revisions/{revisionId} |
 | DIAGNOSIS | DIAGNOSIS | diagnosisReportId | /api/diagnoses/{diagnosisId} |
-| CONTENT_REVIEW | CONTENT_REVIEW | contentReviewId | /api/reviews/{reviewId} |
+| CONTENT_REVIEW | CONTENT_REVIEW | contentReviewId (W2: contentReviewId, contentDocumentId, contentRevisionId, B14.6절) | /api/reviews/{reviewId} |
 | FUNDING_CHECK | FUNDING_CHECK | fundingCheckRunId | /api/funding-checks/{checkId} |
 | SNS_TOPICS | MARKETING_PLAN | marketingPlanId | /api/marketing-plans/{marketingPlanId} |
 | SNS_CAPTION | SNS_POST | snsPostId | /api/sns-posts/{snsPostId} |
 | REACTION_CLASSIFICATION | FEEDBACK_CLASSIFICATION | customerReactionId, customerFeedbackIds 배열 | /api/customer-reactions/{reactionId}/feedback |
 
-sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교한 조회 시점의 파생값이며 영속 컬럼이 아니다. 글 생성 중 직접 수정되면 새 AI 버전은 이력에 저장하되 current를 덮어쓰지 않는다(EP-WR-09로 선택). 분류는 의견 하나만 바뀌어도 묶음 전체를 적용하지 않는다. PRODUCT_DESCRIPTION(W1)은 D-AI-02로 결과 적용을 중단할 수 있고 그 결과는 버전을 만들지 않는다(B13.6절). 그 밖의 B부 작업의 취소는 화면이 생길 때 정한다.
+sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교한 조회 시점의 파생값이며 영속 컬럼이 아니다. 글 생성 중 직접 수정되면 새 AI 버전은 이력에 저장하되 current를 덮어쓰지 않는다(EP-WR-09로 선택). 분류는 의견 하나만 바뀌어도 묶음 전체를 적용하지 않는다. PRODUCT_DESCRIPTION(W1)은 D-AI-02로 결과 적용을 중단할 수 있고 그 결과는 버전을 만들지 않는다(B13.6절). CONTENT_REVIEW(W2)도 D-AI-02로 중단할 수 있고 중단한 작업은 검토 행을 만들지 않으며, 늦게 끝난 검토는 원문이 바뀌었어도 저장하되 현재 글을 바꾸지 않는다(B14.6절). 그 밖의 B부 작업의 취소는 화면이 생길 때 정한다.
 
 ## B4. 엔드포인트 목록
 
@@ -1569,6 +1571,7 @@ sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교�
 - 요청: `ReviewRequest + Idempotency-Key`
 - 성공: **202**, data=`AiJobAccepted`
 - 처리: contentRevisionId는 현재 버전이어야 한다. 미저장 편집을 입력 본문으로 보내지 않는다. 원문과 브랜드·상품 정보는 서버가 읽는다.
+- W2(B14.3절): 요청은 `{expectedVersion, contentRevisionId}`(`expectedDocumentVersion`·`additionalInstruction`은 400), W1 문서만, EMPTY 409 `DOCUMENT_EMPTY`, 상품 변경 409 `WORK_PRODUCT_CHANGED`. 판정 순서·스냅샷은 B14.3·B14.5절.
 - 주요 업무 오류: CURRENT_REVISION_CHANGED.
 - 연결 테이블: `ai_job`, `content_review`, `content_review_suggestion`, `content_revision`.
 
@@ -1580,6 +1583,7 @@ sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교�
 - 요청: `ListQuery + contentRevisionId?`
 - 성공: **200**, data=`Page<ContentReview>`
 - 처리: 기본은 문서의 모든 버전 검토, 버전 필터는 같은 문서인지 검사한다. createdAt DESC, contentReviewId DESC.
+- W2(B14.3절): 다른 문서의 버전 필터는 404(`INVALID_FILTER_REFERENCE` 대신), query 규칙은 3.3절.
 - 연결 테이블: `content_review`, `content_revision`.
 
 ### EP-RV-03. 검토 상세
@@ -1590,6 +1594,7 @@ sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교�
 - 요청: `없음`
 - 성공: **200**, data=`ReviewDetail`
 - 처리: review, sourceRevision, suggestions를 반환한다. 제안은 0~3개, sequenceNo ASC. isCurrentRevision과 sourceChanged는 조회 시 계산한다.
+- W2(B14.4절): ContentReview에 파생 `contentDocumentId`·`sourceRevisionNo`·`suggestionCount`·`simulated`를 더한다.
 - 연결 테이블: `content_review`, `content_review_suggestion`, `content_revision`.
 
 ### EP-RV-04. 제안 보류·미결정으로 변경
@@ -1600,6 +1605,7 @@ sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교�
 - 요청: `SuggestionDecision`
 - 성공: **200**, data=`ContentReviewSuggestion`
 - 처리: PENDING↔DEFERRED만 허용. APPLIED는 RV-05를 통해서만 만들고 되돌리지 않는다. 보류는 decidedAt을 서버 시각으로, PENDING 복귀는 null로 설정한다.
+- W2(B14.3절): APPLIED 판정을 버전 검사보다 먼저, 같은 결정은 no-op 200, 제안 행만 잠근다.
 - 주요 업무 오류: SUGGESTION_ALREADY_APPLIED.
 - 연결 테이블: `content_review_suggestion`.
 
@@ -1611,6 +1617,7 @@ sourceChanged는 작업 입력 스냅샷과 현재 원본 값·버전을 비교�
 - 요청: `ApplySuggestions`
 - 성공: **201 또는 반복 200**, data=`ReviewApplyResult`
 - 처리: 선택한 1~3개 제안을 한 번에 적용한다. 문서·제안 버전, 현재 원문 일치, 겹치지 않는 범위·실제 발췌를 검사한다. REVIEW_APPLIED 버전 하나와 decision/appliedRevisionId를 원자적으로 저장한다. 선택 항목 전부가 이미 동일 appliedRevisionId에 반영된 경우 같은 결과를 200으로 반환한다. 일부만 APPLIED이면 거절한다.
+- W2(B14.3절): 반복 판정(최초 반영과 정확히 같은 제안 집합만 200)을 버전 검사보다 먼저 하고, 문서 잠금 → 제안 잠금(ID 오름차순), 문서·제안 version → 상품 → 원문 = current → 근거 해시 → 범위 재검증 → 반영 본문 검사 순서. 제목은 원문 그대로, 확정 포인터 불변.
 - 주요 업무 오류: CURRENT_REVISION_CHANGED, REVIEW_SOURCE_CHANGED, SUGGESTION_RANGE_INVALID, SUGGESTION_ALREADY_APPLIED.
 - 연결 테이블: `content_document`, `content_revision`, `content_review`, `content_review_suggestion`.
 
@@ -2088,6 +2095,8 @@ AiJob의 idempotencyKey/requestHash/inputSnapshot/snapshotSchemaVersion/promptVe
 | factsToVerify | string 또는 null | 사용자가 사실 확인해야 할 주장 |
 | createdAt | UTC 시각 문자열 | 검토 완료 시각 |
 
+W2(B14.4절): 파생 `contentDocumentId`·`sourceRevisionNo`·`suggestionCount`·`simulated`·`isCurrentRevision`·`sourceChanged`를 함께 반환한다.
+
 ### B6.14 ContentReviewSuggestion
 
 저장 구조: `content_review_suggestion`
@@ -2244,9 +2253,9 @@ AiJob의 idempotencyKey/requestHash/inputSnapshot/snapshotSchemaVersion/promptVe
 | SelectGeneratedRevision | expectedVersion! (문서), contentRevisionId! |
 | ConfirmRevision | expectedVersion! (문서), contentRevisionId! |
 | DiagnosisRequest | expectedProductVersion!; additionalInstruction? (기본 빈 문자열) |
-| ReviewRequest | expectedDocumentVersion!, contentRevisionId!; additionalInstruction? |
+| ReviewRequest | expectedDocumentVersion!, contentRevisionId!; additionalInstruction?. **W2는 expectedVersion!(문서), contentRevisionId!만**(나머지는 400, B14.4절) |
 | SuggestionDecision | expectedVersion! (제안), decision! (PENDING 또는 DEFERRED) |
-| ApplySuggestions | expectedDocumentVersion!; suggestions! 배열(1~3개), 각 항목은 contentReviewSuggestionId!, expectedVersion!. ID 중복 금지 |
+| ApplySuggestions | expectedDocumentVersion!; suggestions! 배열(1~3개), 각 항목은 contentReviewSuggestionId!, expectedVersion!. ID 중복 금지(W2 그대로, B14.4절) |
 | FundingPlanCreate | title!; targetAmount? (Money15 또는 null), expectedShippingDate? (Date 또는 null), preparationNotes? (string 또는 null) |
 | FundingPlanPatch | expectedVersion!; FundingPlanCreate 업무 필드 중 하나 이상. title=null 금지 |
 | RewardCreate | expectedPlanVersion!, name!; composition? (string 또는 null), price? (양수 Money12 또는 null), quantityLimit? (양수 integer≤2147483647 또는 null) |
@@ -2321,7 +2330,7 @@ category의 UNCLASSIFIED는 집계 응답과 조회 필터에서만 쓰는 별�
 | ContentRevision | isCurrent: boolean, isLatestConfirmed: boolean | 현재 문서 포인터와 비교; confirmedAt이 있는 과거 확정본도 존재 가능 |
 | ContentRevision(W1) | sourceChanged: boolean 또는 null | AI_GENERATED만: 그 작업 스냅샷의 inputHash와 현재 입력이 다른지. 그 밖 null(B13.6절) |
 | DiagnosisReport | sourceChanged: boolean | 진단 입력 스냅샷과 현재 정보 비교 |
-| ContentReview | isCurrentRevision: boolean, sourceChanged: boolean | 현재 원문 여부와 브랜드·상품 등 검토 기준 변경 여부 |
+| ContentReview | isCurrentRevision: boolean, sourceChanged: boolean | 현재 원문 여부와 브랜드·상품 등 검토 기준 변경 여부(W2: B13.5 `inputHash` 비교, 그 밖의 파생 필드는 B14.4절) |
 | FundingCheckRun | isLatest: boolean, sourceChanged: boolean | 가장 최근 성공 실행 여부 및 원본 변경 여부 |
 | MarketingPlan | sourceChanged: boolean | 생성 입력의 현재 변경 여부 |
 | SnsPost | productId: ID, channel: enum, sourceChanged: boolean | 주제→기획을 통해 계산; 소스는 sourceRevisionId로 고정 |
@@ -2379,6 +2388,8 @@ inquiryTotal은 입력한 기록이 하나도 없으면 null이고, 입력 기�
 
 반영할 때 현재 버전이 검토 원문과 같아야 한다. 또한 검토 당시의 상품·브랜드·프로필 등 기준이 바뀌면 REVIEW_SOURCE_CHANGED로 재검토를 요구한다. 여러 제안은 겹치지 않는 범위를 뒤에서부터 적용하고 새 버전 하나를 만든다. 첫 반영 후 남은 이전 제안을 별도로 자동 치환하지 않는다. 보류 결정은 본문을 바꾸지 않는다.
 
+W2(B14.5·B14.3절): AI 출력에는 위치를 받지 않고 서버가 `originalText`의 원문 유일 일치로 위치를 계산·저장하며 반영 때 다시 검증한다. ‘상품·브랜드·프로필 등 기준’은 B13.5의 `inputHash`(상품·프로필·작업 값과 최신 확정 `BRAND_DOCUMENT` 결과 ID)다.
+
 ### B9.3 펀딩 점검
 
 기본 체크 목록은 ERD의 TARGET_AMOUNT, PRODUCT_PRICE, SHIPPING_DATE, REWARDS_EXIST, REWARD:{id}:COMPOSITION, REWARD:{id}:PRICE, MATERIAL_EVIDENCE를 포함한다. 입력 누락 여부는 서버 규칙으로 계산하고 AI는 보완 설명을 제공한다. 기본 항목이 누락된 AI 결과를 그대로 성공 저장하지 않는다.
@@ -2393,7 +2404,7 @@ inquiryTotal은 입력한 기록이 하나도 없으면 null이고, 입력 기�
 
 ### B9.5 잠금 순서
 
-업무별로 잠금 획득 순서를 코드 전체에서 통일한다. 상품 관련 변경은 Product→Evidence/Image, 준비안 변경은 Product→FundingPlan→Reward/CheckItem, 글 변경은 Product→FundingPlan(해당 시)→ContentDocument→Revision/Suggestion, 반응 변경은 Product(해당 시)→CustomerReaction→CustomerFeedback ID 오름차순을 기본으로 한다. AI 완료 트랜잭션은 AiJob을 먼저 잠그고 이후 같은 업무 순서를 따른다. 일반 업무 변경은 AiJob을 잠그지 않는다. 실제 채택 JPA/SQL 구현에서 잠금과 교착 재시도를 별도 검증한다.
+업무별로 잠금 획득 순서를 코드 전체에서 통일한다. 상품 관련 변경은 Product→Evidence/Image, 준비안 변경은 Product→FundingPlan→Reward/CheckItem, 글 변경은 Product→FundingPlan(해당 시)→ContentDocument→Revision/Suggestion, 반응 변경은 Product(해당 시)→CustomerReaction→CustomerFeedback ID 오름차순을 기본으로 한다. AI 완료 트랜잭션은 AiJob을 먼저 잠그고 이후 같은 업무 순서를 따른다. 일반 업무 변경은 AiJob을 잠그지 않는다. 실제 채택 JPA/SQL 구현에서 잠금과 교착 재시도를 별도 검증한다. W1·W2의 실제 순서(상품은 잠그지 않고 `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → 제안 ID 오름차순)는 B13.8·B14.7절이 우선한다.
 
 ## B10. 프론트 연결 예시
 
@@ -2496,7 +2507,7 @@ SP-02·MK-03은 명세에서 제외되며 API 수 0개다. WR-04 복사는 별�
 
 ## B13. Writing 1차(W1): 제작 작업의 상품 소개글
 
-기준: `origin/develop` `1427a5add19d580da7d2c7ba0832c5eef76758bf`(2026-11-26 fetch). 이 커밋의 Entity·Repository·Service·Flyway V1~V7과 `frontend/src/pages/work/WorkProjectPage.jsx`·`app/workDraftModel.js`를 직접 읽고 정했다. (작성 당시 계약만 있었다. 구현 현황: W1-1·W1-2·W1-3은 develop 병합(W1-3은 PR #31 `a68f3ba`), W1-4 프론트는 W1-4-3까지 구현 — B13.10절.) W1 범위에서는 이 장이 B4~B9장의 같은 엔드포인트·DTO·규칙보다 우선한다. W1 밖의 B부 계약은 삭제하지 않고 후속으로 보존한다.
+기준: `origin/develop` `1427a5add19d580da7d2c7ba0832c5eef76758bf`(2026-11-26 fetch). 이 커밋의 Entity·Repository·Service·Flyway V1~V7과 `frontend/src/pages/work/WorkProjectPage.jsx`·`app/workDraftModel.js`를 직접 읽고 정했다. (작성 당시 계약만 있었다. 구현 현황: W1-1·W1-2·W1-3은 develop 병합(W1-3은 PR #31 `a68f3ba`), W1-4 프론트 전체는 PR #32 `00e17e6`으로 develop 병합 — B13.10절. 후속 W2 검토·개선 제안은 B14장.) W1 범위에서는 이 장이 B4~B9장의 같은 엔드포인트·DTO·규칙보다 우선한다. W1 밖의 B부 계약은 삭제하지 않고 후속으로 보존한다.
 
 ### B13.1 범위
 
@@ -2504,7 +2515,7 @@ SP-02·MK-03은 명세에서 제외되며 API 수 0개다. WR-04 복사는 별�
 | --- | --- |
 | 대상 | 제작 작업(`work_project`) 하나에 속한 상품 소개글(`documentType=PRODUCT_DESCRIPTION`) 문서 하나. 원본 제작 4단계(본문)·5단계(확인·확정)에 연결한다. 6단계(활용)·7단계(완료)는 화면 동작이다(DESIGN.md) |
 | 동작 | 문서 준비·조회(EP-WR-12·13·03), AI 초안 생성 접수(EP-WR-05, 서버 mock·BAZE), 버전 목록·조회(EP-WR-06·07), 직접 수정 저장(EP-WR-08), 이력에 남은 AI 초안 선택(EP-WR-09), 최종 확정(EP-WR-10), 작업 상태 조회·결과 적용 중단(D-AI-01·02 그대로) |
-| 제외(후속) | 상품 경로의 문서 만들기·목록(EP-WR-01·02), 숨김(EP-WR-04), TXT 다운로드(EP-WR-11, W1은 브라우저 내보내기·복사), 펀딩글(FUNDING_STORY: `funding_plan` 테이블·FK 없음), 검토 제안 반영(REVIEW_APPLIED·EP-RV-*), 진단·SNS·고객 반응, 생성 추가 지시문(`additionalInstruction`), 확정 소개글의 결과물 목록(D-RS-01) 표시(WU-03), 구성 제안 받기(3단계 AI) |
+| 제외(후속) | 상품 경로의 문서 만들기·목록(EP-WR-01·02), 숨김(EP-WR-04), TXT 다운로드(EP-WR-11, W1은 브라우저 내보내기·복사), 펀딩글(FUNDING_STORY: `funding_plan` 테이블·FK 없음), 검토 제안 반영(REVIEW_APPLIED·EP-RV-*, W2 계약은 B14장), 진단·SNS·고객 반응, 생성 추가 지시문(`additionalInstruction`), 확정 소개글의 결과물 목록(D-RS-01) 표시(WU-03), 구성 제안 받기(3단계 AI) |
 | A부 영향 | A부 29개 API의 요청·응답·오류 계약은 바꾸지 않는다. D-WK-04의 `step` 0~3과 단계 검사, `WorkProject` DTO, D-RS-01·D-ON-01 `resultHeads`(문답 결과 문서만)는 그대로다. D-AI-01·02는 기존 계약 그대로 W1 작업에도 쓴다. A부 오류 코드 `PRODUCT_NOT_READY`·`WORK_STEP_INCOMPLETE`·`VALIDATION_FAILED`는 의미를 바꾸지 않고 EP-WR-12에서 재사용한다 |
 
 ### B13.2 문서와 실제 코드의 불일치(이번 정비에서 확인·반영)
@@ -2660,7 +2671,7 @@ SP-02·MK-03은 명세에서 제외되며 API 수 0개다. WR-04 복사는 별�
 | DTO | 필드 |
 | --- | --- |
 | ContentDocument(W1) | `contentDocumentId` · `productId` · `workProjectId` · `documentType`(PRODUCT_DESCRIPTION) · `fundingPlanId`(W1은 null) · `currentRevisionId` · `confirmedRevisionId` · `archivedAt`(W1은 null) · `state`(파생: EMPTY·DRAFT·CONFIRMED·DRAFT_WITH_CONFIRMED_VERSION, B8.1절) · `productMatchesWork`(파생) · `version` · `createdAt` · `updatedAt` |
-| ContentRevision(W1) | `contentRevisionId` · `contentDocumentId` · `revisionNo` · `title` · `body` · `sourceType`(AI_GENERATED·MANUAL_EDIT) · `aiJobId` · `confirmedAt` · `createdAt` · `isCurrent`(파생) · `isLatestConfirmed`(파생: 문서 confirmed 포인터와 같음) · `sourceChanged`(파생, AI_GENERATED만 boolean, 그 밖 null) |
+| ContentRevision(W1) | `contentRevisionId` · `contentDocumentId` · `revisionNo` · `title` · `body` · `sourceType`(AI_GENERATED·MANUAL_EDIT; W2 구현 뒤 REVIEW_APPLIED 추가, B14.9절) · `aiJobId` · `confirmedAt` · `createdAt` · `isCurrent`(파생) · `isLatestConfirmed`(파생: 문서 confirmed 포인터와 같음) · `sourceChanged`(파생, AI_GENERATED만 boolean, 그 밖 null) |
 | DocumentDetail | `document` · `currentRevision`(또는 null) · `confirmedRevision`(또는 null) |
 | DocumentRevisionMutation | `document` · `revision` |
 | WorkDocument | `workProjectId` · `document`: DocumentDetail 또는 null |
@@ -2761,7 +2772,8 @@ W1-4 프론트 구현 상태(`feat/frontend-writing-api-integration`, develop �
 - W1-4-4 검증(2026-11-27): 모의 HTTP([verify-export.cjs](../docs/verification/server-writing/verify-export.cjs))와 격리 실서버([live-export.cjs](../docs/verification/server-writing/live-export.cjs): Vite 프록시 → Spring Boot `AI_PROVIDER=mock`·`BAZE_API_KEY` 비움 → 격리 MySQL `ax_coaching_isolated_test`)에서 내려받은 TXT·HTML·ZIP·SVG·PNG와 복사한 글을 DB 확정본과 비교, 쓰기 0건·확정본 불변, 확정 뒤 수정·재확정, 다른 탭 재확정, 작업 A·B 분리, 6·7단계 새로고침 7단계, `work_project.step` ≤ 3, D-RS-01·`resultHeads` 불변, AI 작업 0건. PDF는 인쇄 창 문서와 `print()` 호출까지만 확인했다(실제 PDF 저장은 미검증).
 - W1-4-5-A 최종 통합·회귀 검증(2026-11-27, 같은 브랜치, develop 병합 전; 계약·백엔드·마이그레이션 변경 없음, 격리 MySQL `ax_coaching_isolated_test`·Spring Boot `AI_PROVIDER=mock`·`BAZE_API_KEY` 비움, **실제 AI 호출 0건**): 모의 HTTP 6종과 실서버 6종에 더해 전체 흐름 [live-flow.cjs](../docs/verification/server-writing/live-flow.cjs)(AI 초안·직접 작성만·확정 뒤 수정·재확정, DB의 이전 확정본·`confirmed_at` 불변)와 확대·키보드 [live-zoom.cjs](../docs/verification/server-writing/live-zoom.cjs)를 실행했다. 프론트 결함 두 가지(늦게 온 EP-WR-12·13 응답이 반영된 AI 초안 기준을 되돌림, 내보내기 표현: SVG·PNG 긴 제목 잘림·HTML·PDF 공백 축소·SVG 제어 문자)를 고쳤다(DESIGN.md ‘제작 4~7단계’). 격리 DB에서 `work_project.step` 0~3, 작업당 문서 1개, 현재·확정 포인터의 문서 소속, 확정본 `confirmed_at`, 버전 번호 연속, 작업당 AI 초안 1개, 실패·중단 작업의 버전 없음, 모든 작업 `provider=mock`·토큰 없음, 온보딩 문서(D-RS-01·`resultHeads`) 변경 없음을 확인했다.
 - W1-4-5-B 실제 BAZE 상품 소개글 생성 검증(2026-11-27, 같은 브랜치, develop 병합 전; 계약·백엔드·마이그레이션·프론트 코드 변경 없음, 사용자 승인 범위 **실제 외부 AI 요청 1회**): 격리 MySQL `ax_coaching_isolated_test`(Flyway V1~V8 검증, 미완료 작업 0건에서 시작) · Spring Boot `--ai.provider=baze`(모델 `claude-sonnet-5-5`, `https://api.baze.co/v1/gateway`, 엄격 `json_schema` 구조화 출력, 요청 제한 90s, 자동 재시도 없음) · Vite 프록시 · 브라우저에서 [live-baze.cjs](../docs/verification/server-writing/live-baze.cjs)를 한 번 실행했다. 화면으로 새 상품 소개 페이지 작업(0~3단계) → 4단계 문서 준비 → ‘초안 받기’ 1회 → EP-WR-05 202(`expectedVersion` `"0"`, `Idempotency-Key`) → D-AI-01 폴링 RUNNING·RUNNING·SUCCEEDED 관찰(PENDING은 화면 ‘초안 요청을 접수했어요’로만 보였고 폴링 응답으로는 관찰하지 못함) → 종료 뒤 폴링 멈춤. 작업은 `baze`·`claude-sonnet-5-5`·`product-description-baze-v1`·SUCCEEDED(실행 약 5초), `simulated=false`, 입력 1,855·출력 509 토큰 기록. 결과는 `AI_GENERATED` v1(`ai_job_id` 일치, 제목 24자·본문 435자, 문서 current)이고 편집 칸에 그대로 반영됐으며 EP-WR-08은 보내지 않았다. 창은 ‘AI 생성’과 사실 확인 안내를 보였다(‘모의 생성’ 없음). 이어서 AI 호출 없이 새로고침(같은 글) → 고쳐 저장(MANUAL_EDIT v2, AI v1 불변) → 버전 기록(AI 초안·직접 수정·현재 글)·v1 보기(EP-WR-07, `aiJobId` 일치) → 5단계 확인 → EP-WR-10(고정한 version·v2 ID, CONFIRMED·`confirmed_at`, 새 버전 없음) → 6→7·TXT = 확정본(쓰기 0건) → 목록 → 다시 열기 7단계·확정 이력 1개를 확인했다. 서버 HTTP 클라이언트 요청 기록(`jdk.httpclient.HttpClient.log=requests`, 요청 줄만)에 `POST …/chat/completions/` 요청 1줄·응답 200 1줄, 로그에 키·`Authorization` 없음. 새 `ai_job` 1건(전체 94→95, mock 외 0→1), D-RS-01·`resultHeads` 불변. 생성 글 검토: 상품명·소재·크기·가격·작가 이름·작업 분야·이야기·구성 방향이 스냅샷과 일치하고 타이틀·수상·역사·효능·함량·최상급 표현은 없었다. 다만 브랜드 문서의 일반 문장(‘선물을 고르는 분들이 많이 찾아요’)을 이 상품에 대한 사실처럼 옮겼고 ‘손으로 만든’·‘유약의 색을 차분하게 보여드리려’처럼 자료에 없는 묘사를 조금 더했다(품질 관찰, 한 번의 결과이며 환각 방지 성능의 보장 아님). 실제 과금액은 청구 내역이 없어 확인하지 않았다. 실제 BAZE의 실패 경로(401·429·시간 초과·형식 오류)는 W1-3-6B 루프백 모의 게이트웨이로만 검증돼 있다.
-- 미구현: 판매 채널 활용, develop 병합.
+- 미구현(작성 당시): 판매 채널 활용, develop 병합.
+- **현재 상태(2026-11-27 `origin/develop` `00e17e6` 확인)**: W1-4 전체(W1-4-1~W1-4-5-B)가 PR #32로 develop에 병합됐다(병합 커밋 `00e17e6`). 위 단락의 ‘develop 병합 전’·‘작업 트리, 커밋 전’은 각 단위를 기록한 시점의 상태다. develop에서 상품 소개글의 문서 준비·생성·편집·저장·버전 기록·확정·내보내기·재개가 동작한다. 아직 없는 것: AI 검토·개선 제안(W2, 계약은 B14장, 구현 없음), 3단계 AI 구성 제안, 상품 소개글의 결과물 목록 연동(WU-03), DETAIL_PAGE 외 제작 유형의 본문(WU-01), 판매 채널 연동. 실제 BAZE 품질 관찰(브랜드 문서의 일반 문장을 상품 사실처럼 옮김, 자료에 없는 묘사)은 W2 검토의 ‘확인할 사실’이 다룰 대상이다(B14.5절 사실 규칙 3).
 
 ### B13.11 결정 사항과 미결정 사항
 
@@ -2775,3 +2787,347 @@ W1-4 프론트 구현 상태(`feat/frontend-writing-api-integration`, develop �
 | WU-02 | 문서를 만든 뒤 작업의 상품이 바뀐 경우 | 문서 쓰기 409 `WORK_PRODUCT_CHANGED`, 읽기 허용, 상품을 되돌리면 이어 쓰기 | 상품별로 문서를 새로 만들기(UNIQUE를 `(work_project_id, product_id)`로) / 문서가 있으면 작업 상품 변경 금지(A부 D-WK-04 변경 필요) |
 | WU-03 | 확정한 상품 소개글을 결과물 화면(`/assets/results`)에 보일지 | 보이지 않음. D-RS-01·`resultHeads` 계약 불변, 작업 화면 7단계와 EP-WR-06 `confirmedOnly`로만 확인 | 원본처럼 결과물에 추가(D-RS-01 응답 범위 확장 또는 별도 목록 API) |
 | WU-04 | 금지 표현 목록·AI 본문 길이(3,000자) | B13.5절 목록과 길이 | 목록 확대·축소, 길이 조정(프롬프트 버전을 올림) |
+
+<a id="writing-w2"></a>
+
+## B14. Writing 2차(W2): 상품 소개글 AI 검토·개선 제안
+
+기준: `origin/develop` `00e17e6ad5c3868fbdbbe3e99fe6935c27dd34c9`(2026-11-27 fetch, PR #32 병합). 이 커밋의 `ai`·`writing`·`work`·`product`·`profile`·`onboarding` 코드, Flyway V1~V8, `frontend/src`의 제작 4~7단계 코드(`WorkProjectPage`·`WorkConfirmSteps`·`workDocumentEditor`·`workDocumentGeneration`·`workDocumentRevisions`·`productDescriptions`·`aiJobs`·`aiJobTracker`·`JobDialog`)와 원본 `docs/reference/depth-2026-11-19/js/task-flows.js`·`actions.js`의 제작 5단계(‘추가 검토와 수정 의견’·‘문맥 검토 받기’·적용·보류)를 직접 읽고 정했다(W2-0, 브랜치 `docs/align-content-review-contract`). **계약만 있고 구현은 없다**(Java·React·마이그레이션 변경 없음). W2 범위에서는 이 장이 B3장의 `CONTENT_REVIEW` 행, B5장의 EP-RV-01~05, B6.13·B6.14, B7의 ReviewRequest·SuggestionDecision·ApplySuggestions, B8의 ReviewDetail·ReviewApplyResult·ContentReview 파생 필드, B9.2·B9.5보다 우선한다. B13장(W1)의 계약은 B14.9절의 호환 확장 말고는 바꾸지 않는다. 이 장에 없는 공통 규칙은 A부 3·4장과 B13장을 따른다.
+
+### B14.1 범위
+
+| 구분 | 내용 |
+| --- | --- |
+| 대상 | W1 문서(제작 작업에 연결된 상품 소개글, `result_source IS NULL AND work_project_id IS NOT NULL`)의 **서버에 저장된 현재 글**(`currentRevisionId`가 가리키는 `content_revision`) 하나. 화면은 원본 제작 5단계 ‘추가 검토와 수정 의견’(DESIGN.md ‘제작 5단계 AI 검토·개선 제안’) |
+| 동작 | 검토 접수(EP-RV-01, `CONTENT_REVIEW` 작업, 서버 mock·BAZE), 작업 상태·결과 적용 중단(D-AI-01·02 그대로), 검토 이력(EP-RV-02), 검토 상세(EP-RV-03), 제안 보류·미결정(EP-RV-04), 선택한 제안 1~3개 반영(EP-RV-05, `REVIEW_APPLIED` 새 버전 하나) |
+| 결과 | 검토 요약(`summary`), 부족한 정보(`missingInformation`), 사용자가 사실 확인할 표현(`factsToVerify`), 원문 문장 치환 제안 0~3개(`originalText`·`replacementText`·`reason`·`startOffset`·`endOffset`) |
+| 제외(후속) | AI 공방·상품 진단(EP-DG-*), 3단계 AI 구성 제안, 펀딩글·SNS 검토, 판매 채널 연동·실제 게시·발송, 확정 결과물 목록 개선(WU-03), 상품 근거(`product_evidence`)·브랜드 기준(`brand_guideline`) 관리, 검토 추가 지시문(`additionalInstruction`), 검토 이력 숨김·삭제, 인증, 배포. 이것들을 W2의 선행 작업으로 두지 않는다 |
+| A부·W1 영향 | A부 29개 API와 W1 9개 라우트(EP-WR-03·05·06·07·08·09·10·12·13)의 요청·오류 의미는 바꾸지 않는다. 바뀌는 것은 W1 응답의 `sourceType`에 `REVIEW_APPLIED`가 나올 수 있고 그 버전을 현재 글·확정본으로 다룰 수 있다는 것뿐이다(B14.9절). 마이그레이션은 V9 하나(두 테이블 추가, 기존 테이블 ALTER 없음)를 후보로 한다(ERD 4.13·4.14). `ai_job.purpose`의 `CONTENT_REVIEW`(V4)와 `content_revision.source_type`의 `REVIEW_APPLIED`(V7)는 이미 DB CHECK에 있다 |
+| 필수 여부 | AI 검토는 선택 기능이다. 검토를 받지 않아도 W1의 4→5 ‘내용 확인하기’와 EP-WR-10 확정 흐름은 그대로 쓴다. 확정 조건에 검토를 넣지 않는다 |
+
+### B14.2 문서와 실제 코드의 불일치(이번 정비에서 확인·반영)
+
+| # | 문서(정비 전) | 실제 코드(`00e17e6`) | W2 결정 |
+| --- | --- | --- | --- |
+| 1 | 머리말·B13.10·AGENTS.md·DESIGN.md: W1-4 ‘develop 병합 전’ | PR #32(`00e17e6`, 2026-11-27)로 병합 | 현재 상태 문구만 정정하고 과거 작업 기록은 그대로 둔다 |
+| 2 | B7 ReviewRequest: `expectedDocumentVersion!`, `contentRevisionId!`, `additionalInstruction?` | W1 문서 쓰기는 경로 문서의 `expectedVersion`을 받고(B13.2 #4) 추가 지시문은 400(B13.7). AGENTS.md 6장: 임의 프롬프트 실행 API 금지 | EP-RV-01은 `{expectedVersion, contentRevisionId}`. `expectedDocumentVersion`·`additionalInstruction`은 400 |
+| 3 | B3: `CONTENT_REVIEW` 결과 `resourceIds = {contentReviewId}` | 프론트는 W1 결과의 문서 ID를 대조해 받는다(`services/api/aiJobs.js`) | `{contentReviewId, contentDocumentId, contentRevisionId}`(B14.6절) |
+| 4 | B6.13·ERD 8.1: 검토 입력은 브랜드 기준·상품 근거 | `brand_guideline`·`product_evidence` 테이블 없음(V1~V8). W1 스냅샷은 실제로 저장되는 상품·프로필·작업 값과 최신 확정 `BRAND_DOCUMENT`(B13.5) | W1의 출처·`inputHash` 계산을 그대로 재사용(B14.5절). 후속 테이블을 필수 의존으로 두지 않는다 |
+| 5 | B6.14·B9.2: 제안은 원문 UTF-16 위치를 가지고 서버가 원문 일치를 검사 | 원문 위치 계산은 서버만 확실히 할 수 있다(Java `String`과 JS 문자열은 같은 UTF-16 코드 단위). 모델이 UTF-16 위치를 정확히 세는 것은 보장되지 않는다 | AI 출력에는 위치를 받지 않고 서버가 `originalText`의 **유일 일치**로 위치를 계산해 저장한다(B14.5절). 저장·응답의 `startOffset`·`endOffset`은 서버 값이며 반영 때 다시 검증한다 |
+| 6 | `REVIEW_APPLIED`는 W1에서 만들지 않음(B13.3) | `RevisionSourceType.REVIEW_APPLIED`·DB CHECK는 있으나 팩터리가 없다(`ContentRevision` 주석). `ContentDocument.moveCurrent`·`confirmCurrent`가 `REVIEW_APPLIED`를 거절하고, `ContentRevisionResponse`와 `ProductDescriptionSourceChanges.manualOnly`가 예외를 던진다(이 행이 생기면 EP-WR-03·06·07이 500) | W2에서 writing을 확장한다(B14.9절). 확장 전에는 `REVIEW_APPLIED` 행을 만들지 않는다 |
+| 7 | B1 영향표: B부 목적의 취소는 해당 기능에서 정함 | `AiJobService.cancel`·`AiJobExecution`·`AiJobWorker`·복구는 목적과 무관하고 `AiJobTargets`가 목적마다 `AiJobTarget` 하나를 요구한다. `AiJobAcceptance`가 모든 접수의 게이트·멱등·한도를 맡는다 | coaching에 `CONTENT_REVIEW`의 `AiJobTarget` 하나를 더해 재사용하고 D-AI-02 중단을 허용한다. 새 작업 엔진·설정·제공자 없음 |
+| 8 | ERD 5장: 검토 테이블은 coaching 소유, coaching → writing | `coaching` 패키지가 없다 | 신규 `coaching` 패키지. 의존은 coaching → writing(좁은 계약)·ai 한 방향(B14.8절) |
+| 9 | B2.2: 없는 필터 ID는 422 `INVALID_FILTER_REFERENCE` | 그 코드가 `ErrorCode`에 없고, W1은 다른 문서의 버전 ID를 404로 다룬다(B13.4) | EP-RV-02의 `contentRevisionId`가 이 문서의 버전이 아니면 404 |
+| 10 | B2.3: `SUGGESTION_ALREADY_APPLIED`·`REVIEW_SOURCE_CHANGED`·`SUGGESTION_RANGE_INVALID` | `ErrorCode`에 없다 | W2에서 같은 코드값으로 추가(B14.4절) |
+| 11 | 원본 `actions.js` `project-review`는 고정 예시 문장 3개를 의견으로 만들고, `review-apply`는 의견 문장을 본문 끝에 ‘확인 메모’로 덧붙인다 | — | 원본 예시 문장은 옮기지 않는다. 의견(요약·부족한 정보·확인할 사실)과 문장 치환 제안을 나누고, 선택한 치환을 서버가 한 번에 새 버전으로 만드는 계약(B9.2)을 따른다. 버튼 위치·문구(‘문맥 검토 받기’·적용·보류)는 원본을 따른다(DESIGN.md) |
+| 12 | 원본 4→5 이동의 결정적 점검(`project-check`: 본문·가격·소재·과장 표현) | React W1 5단계에는 없다(W1-4 범위 밖) | W2 범위가 아니다. AI 검토로 대신하지 않는다(후속에서 따로 정함) |
+| 13 | — | 프론트 `useWorkDocumentEditor`의 `review`·`prepareReview`·`reviewValid`는 5단계 **확인 대상**을 뜻한다 | W2 프론트의 AI 검토 상태는 다른 이름(예: `contentReview`)으로 둔다(DESIGN.md) |
+
+### B14.3 엔드포인트
+
+경로 앞의 `/api`를 생략했다. 3장의 파싱·400·404·413·415·서버 오류 규칙과 [3.3절 목록 query 공통 규칙](#list-query)을 공통 적용한다. W1 문서가 아닌 문서(문답 결과 문서, 작업에 연결되지 않은 문서)와 그 문서의 검토, W1 문서에 속하지 않은 검토·제안·버전은 모두 404 `RESOURCE_NOT_FOUND`다(3.4절 부모·자식 불일치). 모든 쓰기 응답은 커밋 뒤에 보낸다.
+
+| ID | Method | 경로 | 목적 | 성공 |
+| --- | --- | --- | --- | --- |
+| EP-RV-01 | POST | `/documents/{documentId}/reviews` | 현재 저장 글 검토 접수 | 202 |
+| EP-RV-02 | GET | `/documents/{documentId}/reviews` | 검토 이력 | 200 |
+| EP-RV-03 | GET | `/reviews/{reviewId}` | 검토 상세 | 200 |
+| EP-RV-04 | PATCH | `/reviews/{reviewId}/suggestions/{suggestionId}` | 제안 보류·미결정 | 200 |
+| EP-RV-05 | POST | `/reviews/{reviewId}/apply` | 선택한 제안 반영 | 201 / 반복 200 |
+| D-AI-01·02 | GET·POST | `/ai-jobs/{jobId}`, `/ai-jobs/{jobId}/cancellation` | 작업 상태·결과 적용 중단(A부 그대로) | 200 |
+
+#### EP-RV-01. 현재 저장 글 검토 접수
+
+- 헤더 `Idempotency-Key` 필수(3.6절 형식, 키 공간은 `ai_job` 테이블 전체로 D-CH-02·EP-WR-05와 같다). 요청 해시 입력: `{"method":"POST","path":"/api/documents/{documentId}/reviews","body":{contentRevisionId, expectedVersion}}`(키 사전순, 경로가 들어가므로 같은 키를 다른 문서·다른 목적에 쓰면 409).
+- 요청 `ReviewRequest {expectedVersion, contentRevisionId}`: `expectedVersion`은 경로 **문서**의 version, `contentRevisionId`는 화면이 확인 대상으로 고정한 현재 글. 둘 다 필수(누락·null은 모아서 422 `VALIDATION_FAILED`, 형식 오류는 400; B13.7 DTO 규칙과 같음). 그 밖의 필드(`expectedDocumentVersion`·`additionalInstruction`·`title`·`body`·`provider`·`modelName` 등)는 400이다. **미저장 본문·임의 지시문·모델 선택을 받지 않는다**: 검토 원문은 서버가 `contentRevisionId`로 읽는다.
+- 판정 순서(앞에서 실패하면 뒤를 판정하지 않음): DTO(400·422) → 읽기 전용 트랜잭션의 일반 W1 문서 조회(없거나 W1 문서가 아니면 404, 잠금 없음) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → 공통 접수 게이트(4.2절) → 멱등 키(같은 키·같은 해시: 저장된 작업의 **현재 상태**로 202 `meta.replayed=true`, 이후 검사 생략 / 다른 해시: 409 `IDEMPOTENCY_KEY_REUSED`) → `contentRevisionId`가 이 문서의 버전이 아니면 404 → `expectedVersion` ≠ 문서 version이면 409 `VERSION_CONFLICT`(`details.resourceType=CONTENT_DOCUMENT`, `currentVersion`) → current 없음 409 `DOCUMENT_EMPTY` → `contentRevisionId` ≠ current 409 `CURRENT_REVISION_CHANGED` → 작업 상품 ≠ 문서 상품 409 `WORK_PRODUCT_CHANGED`(B13.3) → 제공자 503 `AI_NOT_CONFIGURED` → 미완료 작업 503 `AI_QUEUE_FULL` → 속도 429 `AI_RATE_LIMITED`(`Retry-After`) → 스냅샷(B14.5절, 256 KiB 초과 422 `INPUT_TOO_LARGE`) → `ai_job` PENDING INSERT(`purpose=CONTENT_REVIEW`, `product_id`=문서 상품, 접수 때의 제공자·모델·프롬프트 버전 고정) → 커밋 → 202 `AiJobAccepted`(4.4절), `Location: /api/ai-jobs/{jobId}`.
+- 전역 한도(RUNNING 2·미완료 10·60초 5개)는 문답 후보·상품 소개글 초안·검토를 **합산**한다(4.2절 공통 게이트).
+- 상품 최소 입력(`INSUFFICIENT_INPUT`)은 검사하지 않는다: 검토 대상은 이미 저장된 글이고, 비어 있는 상품·프로필 값은 null로 보내 ‘부족한 정보’의 근거가 된다(B부 머리말의 상품명 검사는 글 생성·진단·펀딩 대상이며 W2에 넓히지 않는다).
+- 원문이 될 수 있는 현재 글의 유형은 `MANUAL_EDIT`·`AI_GENERATED`·`REVIEW_APPLIED`다(반영 버전의 재검토 포함, B14.9). 확정된 글(state `CONFIRMED`)도 검토할 수 있다. 검토 접수는 문서·버전·확정 포인터·작업 행을 바꾸지 않는다(문서 version 불변). 같은 문서·같은 버전에 진행 중인 검토가 있어도 서버는 막지 않는다(진행 중 포인터 컬럼 없음, 화면이 버튼을 막는다). 사용자의 ‘다시 검토 받기’는 새 키, 네트워크 재전송만 같은 키·같은 본문이다. 자동 재시도는 없다.
+
+#### EP-RV-02. 검토 이력
+
+- query: `page`(기본 0), `size`(기본 20, 1~100), `contentRevisionId?`(ID 문자열, 그 버전을 검토한 것만). 형식 400 → 범위 422 → 시작 위치 422는 3.3절 그대로다. 알 수 없는·반복 파라미터는 400, `contentRevisionId` 형식 오류(`0`·선행 0·부호 등)는 400, 이 문서의 버전이 아니면 404(B14.2 #9).
+- 성공한 검토(`content_review` 행)만 나온다. 진행 중·실패·중단 작업은 행이 없으므로 목록에 없다(프론트는 작업 추적으로 안다). 정렬 고정 `createdAt DESC, contentReviewId DESC`(`createdAt`은 결과 저장 시각). 응답 200 `Page<ContentReview>`. 검토가 없으면 200 `items: []`, `totalElements: "0"`.
+- 문서 확인·목록·count·파생값(`isCurrentRevision`·`sourceChanged`·`suggestionCount`)을 한 읽기 전용 트랜잭션(한 스냅샷)에서 읽는다. 현재 입력 해시는 요청마다 한 번 계산하고, 한 페이지의 작업 스냅샷은 한 번에 읽는다(W1 `findAllByAiJobIdIn`과 같은 방식). 조회 실패(5xx·네트워크)를 빈 이력으로 해석하지 않는다(3.3절).
+
+#### EP-RV-03. 검토 상세
+
+- 응답 200 `ReviewDetail {review, sourceRevision, suggestions}`. `sourceRevision`은 검토한 버전의 ContentRevision(W1 형태, 파생 `isCurrent`·`isLatestConfirmed`·`sourceChanged` 포함), `suggestions`는 0~3개 `sequenceNo ASC`. 검토가 없거나 W1 문서의 검토가 아니면 404. 상품이 바뀐 작업·오래된 검토도 읽을 수 있다. 읽기 전용 트랜잭션 하나에서 읽는다.
+
+#### EP-RV-04. 제안 보류·미결정
+
+- 요청 `SuggestionDecision {expectedVersion, decision}`: `expectedVersion`은 경로 **제안**의 version. `decision`은 `PENDING`·`DEFERRED`만 받는다(그 밖 문자열·`APPLIED`는 422 `VALIDATION_FAILED`, 문자열이 아니면 400). `decision` 생략은 422 `EMPTY_PATCH`(3.1절), null은 422 `VALIDATION_FAILED`, `expectedVersion` 누락·null은 422, 형식 오류는 400. 그 밖의 필드는 400.
+- 판정 순서: DTO → 읽기 전용 일반 조회(검토가 W1 문서의 것인지, 제안이 그 검토 소속인지; 아니면 404) → 새 쓰기 트랜잭션: 제안 `FOR UPDATE` → `APPLIED`면 409 `SUGGESTION_ALREADY_APPLIED`(반영은 되돌리지 않음, 다시 보내도 같은 결과이므로 버전 검사보다 먼저) → `expectedVersion` ≠ 제안 version이면 409 `VERSION_CONFLICT`(`details.resourceType=CONTENT_REVIEW_SUGGESTION`, `resourceId`, `currentVersion`) → 같은 결정이면 no-op 200(version·`decidedAt` 불변) → DEFERRED는 `decidedAt`=지금, PENDING은 `decidedAt`=null, version +1 → 200 `ContentReviewSuggestion`.
+- 본문·문서·검토 행은 바꾸지 않으므로 문서·작업을 잠그지 않는다. 오래된 검토(`isCurrentRevision=false`)·`sourceChanged=true`·상품이 바뀐 작업의 제안도 보류 표시는 바꿀 수 있다(기록일 뿐 본문 반영이 아님).
+
+#### EP-RV-05. 선택한 제안 반영
+
+- 요청 `ApplySuggestions {expectedDocumentVersion, suggestions: [{contentReviewSuggestionId, expectedVersion}]}`. 경로 자원이 검토이므로 문서 version은 `expectedDocumentVersion`으로 받는다(B7 끝 문단의 ‘경로 자원의 버전’ 규칙). `suggestions`는 1~3개, 같은 ID 반복 금지(0개·4개 이상·중복은 422 `VALIDATION_FAILED`, `field=suggestions`). 각 `expectedVersion`은 그 제안의 version. 멱등 키는 받지 않는다(아래 반복 규칙과 버전 검사가 중복 반영을 막는다).
+- 판정 순서:
+  1. DTO(400·422).
+  2. 읽기 전용 트랜잭션의 일반 조회: 검토가 W1 문서의 것(아니면 404), 고른 제안이 모두 이 검토 소속(하나라도 아니면 404). 가져가는 값은 바뀌지 않는 문서·작업·원문 버전 ID뿐이다.
+  3. 새 쓰기 트랜잭션(첫 문장부터 잠금 조회): `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → 고른 제안 `FOR UPDATE`(ID 오름차순).
+  4. **반복 응답**(EP-WR-10·D-CP-02와 같은 ‘끝난 결정의 반복’ 예외, 3.5절; 문서·제안 version 검사보다 먼저). 고른 제안 중 `APPLIED`가 하나라도 있으면 다음으로 판정하고, 하나도 없으면 5번으로 간다.
+     - **반복 200**: 고른 제안이 **모두** `APPLIED`이고 `appliedRevisionId`가 모두 같은 버전 X이며, 고른 제안 ID 집합이 **이 검토에서 `applied_revision_id = X`인 제안 ID 집합과 정확히 같다**. 한 번의 반영은 고른 제안 모두에 같은 X를 쓰므로 이 집합이 곧 최초 요청의 집합이다(새 컬럼·요청 기록 없이 판정). 아무것도 쓰지 않고 200을 돌려준다. 요청 순서는 따지지 않는다.
+     - **409 `SUGGESTION_ALREADY_APPLIED`**(`details: {suggestionIds: 이미 반영된 고른 제안 ID 배열, appliedRevisionIds: 그 반영 버전 ID 배열(중복 없음)}`): (가) 일부만 `APPLIED`(나머지 PENDING·DEFERRED, 최초 요청에 제안을 더한 경우 포함), (나) `APPLIED`인 제안들의 반영 버전이 서로 다름(원문이 EP-WR-09로 다시 current가 된 뒤 남은 제안을 따로 반영한 경우 등), (다) 모두 같은 X에 반영됐지만 고른 집합이 X의 집합과 다름(최초 요청의 일부만 다시 보낸 경우). 셋 다 최초 요청과 다른 요청이므로 반복으로 보지 않는다.
+     - 반복 200의 응답은 **지금** 문서, 반영 버전 X(파생 `isCurrent`·`isLatestConfirmed`는 지금 포인터로 계산), 고른 제안(`sequenceNo ASC`)이다. X가 그 뒤 다른 저장으로 current가 아니면 `revision.isCurrent=false`이고 `document.currentRevisionId ≠ X`다. 서버는 X를 현재 글로 되돌리거나 그렇게 표시하지 않는다. 프론트는 `document.currentRevisionId = revision.contentRevisionId`일 때만 X를 현재 글로 보이고, 아니면 EP-WR-03으로 최신 글을 읽어 ‘반영은 이미 됐고 그 뒤 글이 바뀌었어요’로 4단계에 보인다(DESIGN.md).
+  5. `expectedDocumentVersion` ≠ 문서 version → 409 `VERSION_CONFLICT`(`resourceType=CONTENT_DOCUMENT`).
+  6. 제안의 `expectedVersion` 불일치 → 409 `VERSION_CONFLICT`(`resourceType=CONTENT_REVIEW_SUGGESTION`, 첫 불일치 제안의 `resourceId`·`currentVersion`).
+  7. 작업 상품 ≠ 문서 상품 → 409 `WORK_PRODUCT_CHANGED`.
+  8. 문서 current ≠ 검토 원문 버전 → 409 `CURRENT_REVISION_CHANGED`(다시 검토 필요).
+  9. 현재 값으로 다시 계산한 입력 해시(B13.5 계산) ≠ 검토 스냅샷 `inputHash` → 409 `REVIEW_SOURCE_CHANGED`(검토 당시의 상품·프로필·작업·브랜드 결과가 바뀜, 다시 검토 필요).
+  10. 범위 재검증(결과 저장 때 이미 검증했으나 반영 때 다시 한다): 각 제안의 `0 ≤ startOffset < endOffset ≤` 원문 본문 길이(UTF-16), 두 위치가 서로게이트 쌍의 가운데가 아님, `body.substring(startOffset, endOffset)` = `originalText`, 고른 제안끼리 범위가 겹치지 않음(맞닿음 `end = start`는 허용). 하나라도 아니면 422 `SUGGESTION_RANGE_INVALID`.
+  11. 원문 버전 본문에 `startOffset`이 큰 제안부터 `replacementText`로 치환해 새 본문을 만든다(앞 위치가 밀리지 않음). 제목은 원문 버전의 제목 그대로다(제안은 본문만 대상). 새 본문이 trim 후 비었거나 50,000 UTF-16 코드 단위·UTF-8 200,000바이트를 넘거나 짝 없는 서로게이트가 있으면 422 `VALIDATION_FAILED`(`field=body`).
+  12. `REVIEW_APPLIED` 버전 INSERT(`revision_no = MAX+1`, `ai_job_id` NULL, `composition_version` NULL, `confirmed_at` NULL) → current를 새 버전으로 옮기고 문서 version +1(confirmed 포인터·이전 확정본의 `confirmed_at` 그대로) → 고른 제안 `decision=APPLIED`, `appliedRevisionId`=새 버전, `decidedAt`=지금, version +1 → 커밋 → 201 `ReviewApplyResult`, `Location: /api/documents/{documentId}/revisions/{revisionId}`.
+- 고르지 않은 제안(PENDING·DEFERRED)은 그대로 남는다. 새 버전이 current가 되므로 같은 검토의 남은 제안은 8번에 걸려 더 반영할 수 없다(이전 원문 기준 제안을 새 글에 자동 치환하지 않음, B9.2). 보류(`DEFERRED`)한 제안도 사용자가 명시적으로 고르면 반영된다(RU-04 결정).
+- 새 버전은 **확정되지 않은 초안**이다(state `DRAFT` 또는 `DRAFT_WITH_CONFIRMED_VERSION`). 반영은 확정을 대신하지 않으며 확정은 EP-WR-10의 사용자 결정이다. 화면은 5단계에 머물며 반영 전 확인 대상을 즉시 무효로 하고, 새 글을 다시 읽어 확인 대상으로 고정한 뒤에만 확정할 수 있게 한다(RU-01 결정, DESIGN.md).
+- 실패(4xx, 5xx, 잠금 대기 시간 초과 503 `SERVICE_UNAVAILABLE`)는 새 버전·포인터·문서 version·제안 결정을 모두 롤백한다. 부분 반영은 없다.
+- 응답 유실: 같은 요청을 다시 보내도 안전하다(커밋됐으면 4번 반복 200, 커밋되지 않았으면 처음부터 판정). 그래도 프론트는 자동으로 다시 보내지 않고 EP-RV-03·EP-WR-03으로 확인한 뒤 사용자가 누를 때만 같은 값으로 보낸다(3.6절 마지막 항목, DESIGN.md).
+
+### B14.4 DTO와 오류
+
+| DTO | 필드 |
+| --- | --- |
+| ContentReview(W2) | `contentReviewId` · `contentDocumentId`(파생: 원문 버전의 문서) · `contentRevisionId`(검토한 원문 버전) · `sourceRevisionNo`(파생: 원문 버전의 `revisionNo`, integer) · `aiJobId` · `summary` · `missingInformation`(string 또는 null) · `factsToVerify`(string 또는 null) · `suggestionCount`(파생, 0~3) · `simulated`(파생: 작업 `provider='mock'`) · `isCurrentRevision`(파생: 지금 문서 current = 원문 버전) · `sourceChanged`(파생: 작업 스냅샷 `inputHash` ≠ 현재 입력 해시) · `createdAt` |
+| ContentReviewSuggestion | `contentReviewSuggestionId` · `contentReviewId` · `sequenceNo`(1~3, 원문 위치 순) · `originalText` · `replacementText` · `reason` · `startOffset` · `endOffset`(integer, 원문 본문의 0 기반 UTF-16, 끝 제외) · `decision`(PENDING·DEFERRED·APPLIED) · `appliedRevisionId`(ID 또는 null) · `decidedAt`(UTC 또는 null) · `version` · `createdAt` · `updatedAt` |
+| ReviewDetail | `review`: ContentReview · `sourceRevision`: ContentRevision(W1) · `suggestions`: ContentReviewSuggestion[] |
+| ReviewApplyResult | `document`: ContentDocument(W1) · `revision`: ContentRevision(W1, 반영으로 만든 버전) · `suggestions`: 고른 제안(`sequenceNo ASC`) |
+| AiJobAccepted·AiJob | A부 7.1절 그대로(`purpose=CONTENT_REVIEW`, `productId`=문서 상품, `simulated`, `sourceChanged`는 ContentReview와 같은 계산, 성공 `result`는 B14.6절) |
+| ReviewRequest(W2) | expectedVersion!(문서), contentRevisionId!. 그 밖의 필드 400 |
+| SuggestionDecision | expectedVersion!(제안), decision!(PENDING·DEFERRED) |
+| ApplySuggestions | expectedDocumentVersion!, suggestions!(1~3개, 각 contentReviewSuggestionId!·expectedVersion!, ID 중복 금지) |
+
+- 반영할 수 있는 검토는 `isCurrentRevision=true` · `sourceChanged=false` · 문서 `productMatchesWork=true`인 것뿐이다. 서버가 EP-RV-05에서 다시 판정하므로 ‘반영 가능’ 같은 별도 파생 필드는 두지 않는다. 모든 파생값은 영속 컬럼이 아니다(B7.1 끝 문단).
+- 10진 문자열 ID·version, 엄격 JSON(알 수 없는·중복 키 400), envelope, 시각 형식은 3장 그대로다.
+
+| HTTP | code | W2 상황 |
+| --- | --- | --- |
+| 404 | RESOURCE_NOT_FOUND | 문서·검토·제안 없음, W1 문서가 아님, 다른 문서의 버전(본문 `contentRevisionId`·query 필터), 다른 검토의 제안 |
+| 409 | VERSION_CONFLICT | 문서 version(EP-RV-01·05), 제안 version(EP-RV-04·05, `resourceType=CONTENT_REVIEW_SUGGESTION`) |
+| 409 | IDEMPOTENCY_KEY_REUSED | EP-RV-01 같은 키로 다른 요청 |
+| 409 | DOCUMENT_EMPTY | EP-RV-01 현재 글 없음 |
+| 409 | CURRENT_REVISION_CHANGED | EP-RV-01 요청 버전 ≠ current, EP-RV-05 current ≠ 검토 원문 |
+| 409 | WORK_PRODUCT_CHANGED | EP-RV-01·05(B13.3) |
+| 409 | REVIEW_SOURCE_CHANGED | **ErrorCode 추가**: EP-RV-05 검토 뒤 근거 변경. 문구 예 ‘검토한 뒤 상품·공방 정보가 바뀌었어요. 다시 검토를 받아 주세요.’ |
+| 409 | SUGGESTION_ALREADY_APPLIED | **ErrorCode 추가**: EP-RV-04 반영된 제안의 결정 변경, EP-RV-05 최초 반영과 다른 제안 집합(일부만 반영·서로 다른 반영 버전·최초 집합의 부분집합, B14.3 4번; `details.suggestionIds`·`appliedRevisionIds`). 문구 예 ‘이미 반영한 제안이 있어요. 검토 내용을 다시 확인해 주세요.’ |
+| 422 | SUGGESTION_RANGE_INVALID | **ErrorCode 추가**: EP-RV-05 범위 재검증 실패. 문구 예 ‘제안이 원문과 맞지 않아 반영하지 못했어요.’ |
+| 422 | VALIDATION_FAILED, EMPTY_PATCH | DTO·반영 본문 검사 |
+| 422·429·503 | INPUT_TOO_LARGE, AI_RATE_LIMITED, AI_NOT_CONFIGURED, AI_QUEUE_FULL, INITIALIZATION_REQUIRED, SERVICE_UNAVAILABLE | A부 4장과 같음 |
+
+### B14.5 AI 입력 스냅샷·결과 검증·사실 규칙
+
+접수 트랜잭션에서 읽은 실제 저장값을 고정한다(3.7절 정규화 뒤, 빈 값은 null, ID·version·금액은 문자열). `ai_job.input_snapshot`(`snapshot_schema_version=1`) 형식:
+
+```json
+{
+  "schemaVersion": 1,
+  "purpose": "CONTENT_REVIEW",
+  "target": {"contentDocumentId": "20", "workProjectId": "31", "productId": "12", "expectedDocumentVersion": "5", "contentRevisionId": "104"},
+  "text": {"revisionId": "104", "revisionNo": 4, "sourceType": "MANUAL_EDIT", "title": "…", "body": "…"},
+  "sources": {
+    "product": {"id": "12", "version": "7", "values": {"name": "…", "material": "…", "sizeDescription": null, "price": "38000", "productionMethod": "…", "description": null}},
+    "creatorProfile": {"id": "1", "version": "5", "values": {"workshopName": "…", "creatorName": "…", "workField": "…", "representativeWorks": "…", "productionMethod": "…", "region": null, "activityYears": null}},
+    "workProject": {"id": "31", "version": "4", "values": {"workType": "DETAIL_PAGE", "title": "…", "context": "…", "concept": "…"}},
+    "brandDocument": {"resultId": "88", "version": 2, "body": "…"}
+  },
+  "inputHash": "64자 소문자 16진"
+}
+```
+
+`"…"`는 문서 축약이며 실제 창작자 값이 아니다.
+
+- `sources`의 필드·제외 목록·`brandDocument`(최신 확정 `BRAND_DOCUMENT`, 없으면 null)와 `inputHash` 계산은 B13.5절과 **같다**. 같은 문서의 상품 소개글 초안과 검토가 같은 기준으로 ‘근거 변경’을 판단한다. `text`(검토 원문)는 해시에 넣지 않는다: 버전 행은 불변이고 `contentRevisionId`로 식별하며, 원문 변경은 `isCurrentRevision`이 알린다.
+- 실제로 저장되는 값만 넣는다. `product.features`·`care_instructions`(쓰는 API 없음, 항상 NULL), `verification_status`(항상 UNCONFIRMED), `product_evidence`·`brand_guideline`(테이블 없음)은 넣지 않으며 W2의 선행 조건이 아니다. 모든 값은 확인 절차를 거치지 않은 작가 입력이다.
+- W1 코드 재사용 범위(분석): `ProductDescriptionInputReader.read(document)`·`ProductDescriptionInputs`(출처·`inputHash`)·`ProductDescriptionSourceChanges.currentInputHash`는 그대로 쓸 수 있다(writing의 공개 클래스, coaching → writing 방향). `ProductDescriptionSnapshot`은 `PRODUCT_DESCRIPTION` 전용 엄격 파서(목적·`target` 형태 고정)라 그대로 쓰지 않고, 같은 방식(256 KiB 상한·엄격 파싱·해시 재계산 대조)의 `ContentReviewSnapshot`을 coaching에 둔다. `ProductDescriptionSourceChanges.of`(AI 초안 버전의 `sourceChanged`)는 검토에 쓰지 않는다. `ProductDescriptionOutputRules.GUARDED_TERMS`·NFC 대조 방식은 재사용한다.
+- 50,000자 가까운 본문은 스냅샷이 256 KiB를 넘을 수 있다. 자르지 않고 422 `INPUT_TOO_LARGE`다.
+
+**AI 출력**(mock·BAZE 공통, BAZE는 엄격 JSON Schema): `{summary, missingInformation, factsToVerify, suggestions: [{originalText, replacementText, reason}]}`. `missingInformation`·`factsToVerify`는 string 또는 null, `suggestions`는 0~3개(스키마 `maxItems: 3`). **위치(`startOffset`·`endOffset`)는 받지 않는다**(B14.2 #5).
+
+**결과 검증**(하나라도 실패하면 전체를 `FAILED`/`INVALID_AI_OUTPUT`으로 끝내고 아무것도 저장하지 않는다, RU-02 결정; 기존 글·확정본·이전 검토 보존):
+
+1. 형식: 최상위 정확히 네 키, 제안 정확히 세 키, 추가 키·중복 키·뒤따르는 토큰 거절, 잘림(`finish_reason=length`)·거절·빈 응답·1 MiB 초과 실패(4.4절).
+2. `summary`: trim 후 1~5,000 UTF-16 코드 단위, UTF-8 60,000바이트 이하(3.2절 일반 TEXT). `missingInformation`·`factsToVerify`: null 또는 같은 상한, 공백만이면 null로 정규화(3.7절). 앞뒤 공백·줄바꿈은 그대로 저장한다.
+3. 제안 수 0~3. 각 `originalText`·`replacementText`·`reason`은 trim 후 비어 있지 않고 5,000 UTF-16 이하(B2.1절), `replacementText ≠ originalText`(바뀌지 않는 제안 금지). 빈 `replacementText`(삭제 제안)는 받지 않는다(RU-03 결정). 모든 필드에 짝 없는 서로게이트가 있으면 실패.
+4. 위치 계산: `originalText`가 스냅샷 `text.body`에 **정확히 한 번** 나타나야 한다(UTF-16 코드 단위 그대로 비교, NFC·trim·줄바꿈 정규화 없음, 겹치는 출현도 센다). 그 위치가 `[startOffset, endOffset)`이다. 없거나 두 번 이상이면 실패한다(같은 문장이 반복되면 더 긴 구절을 인용하도록 프롬프트가 요구한다). 잘 짜인 `originalText`의 정확한 일치는 서로게이트 쌍을 가르지 않지만, 반영 때 경계를 다시 검사한다(EP-RV-05 10번).
+5. 제안끼리 범위가 겹치면 실패(같은 원문 두 번 포함). 맞닿음은 허용한다.
+6. `sequenceNo`는 서버가 `startOffset` 오름차순으로 1부터 매긴다(모델 출력 순서가 아님).
+7. 금지 표현: `GUARDED_TERMS`(`명장`·`무형문화재`·`수상`·`특허`·`인증`·`효능`·`%`) 가운데 `replacementText`에 든 표현이 그 제안의 `originalText`에도, 스냅샷 `sources`의 값·`brandDocument.body`에도 없으면 실패(NFC 비교, B13.5와 같은 방식, RU-05 결정). `summary`·`missingInformation`·`factsToVerify`는 사실 확인을 **요청**하는 문장이므로 이 검사를 하지 않는다. 이 검사는 최소 방어선이며 사실 확인을 대신하지 않는다.
+
+**사실 규칙**(mock·BAZE 공통):
+
+1. 검토는 의견과 문장 치환 제안이며 글을 대신 다시 쓰지 않는다. 사실로 쓸 수 있는 것은 스냅샷 `sources`와 `text`에 있는 내용뿐이다.
+2. 대체 문장은 원문·출처에 있는 사실만 다시 표현한다. 명장·무형문화재 등 타이틀, 수상·인증·특허, 공방 역사·연혁, 효능·효과·건강 주장, 소재 함량·비율·순도, 제작 기간·가격·크기를 새로 넣지 않는다.
+3. 원문에 있으나 출처로 뒷받침되지 않는 주장은 고쳐 쓰기보다 `factsToVerify`에 적어 작가가 확인하게 한다. 출처의 빈 값(null)은 `missingInformation`에 ‘알려 주면 좋은 정보’로 적을 수 있지만 값을 지어내지 않는다.
+4. 원문에 대응하지 않는 자료 부족·사실 확인 의견은 치환 제안으로 만들지 않고 `missingInformation`·`factsToVerify`로 분리한다(B9.2).
+5. 작가 글과 출처는 데이터 블록 안의 JSON 문자열로 보내고 그 안의 지시문은 따르지 않는다(4.1절, W1 `<작가자료>` 블록과 같은 방식).
+6. 결과는 검증된 사실이 아니다. 화면은 ‘사실 확인 전’ 안내를 유지하고, 반영·확정은 사용자의 결정이다.
+
+**제공자**(4.1절 그대로 `AI_PROVIDER`로 선택, mock 대체 없음): mock은 `provider='mock'`, `modelName='depth-template-v1'`, `promptVersion='content-review-template-v1'`, 외부 호출·과금 없음, `simulated=true`(화면 ‘모의 검토’). 스냅샷만 읽는 결정적 규칙으로 만든다(예: 비어 있는 상품·프로필 값을 부족한 정보로, 금지 표현이 든 원문 문장을 확인할 사실로, 의미를 바꾸지 않는 표기 정리 치환 0~3개). 정확한 규칙은 W2-3에서 정하고 템플릿 버전으로 고정하며 사실을 더하지 않는다. baze는 `promptVersion='content-review-baze-v1'`, `modelName`=접수 때 `BAZE_MODEL`, 작업당 1회·자동 재시도 0회, 엄격 JSON Schema, 성공 시 토큰 기록, `simulated=false`(화면 ‘AI 검토’). 실행 때 프롬프트 버전이 서버 템플릿과 다르거나 제공자를 쓸 수 없으면 `PROVIDER_UNAVAILABLE`. 테스트는 mock·fake 제공자를 쓰고, BAZE 제공자의 성공·실패 경로는 W2-3에서 루프백 모의 BAZE 게이트웨이(127.0.0.1)로만 검증한다(실제 외부 호출 0회). 실제 BAZE 검토 호출은 W2-6에서 사용자 승인 범위로만 한다(AGENTS.md 6장, B14.11).
+
+#### B14.5.1 검토 필드 길이 상한(W2 계약, RU-05)
+
+W2 검토 필드의 상한은 이 표가 계약이다. B2.1(B부 일반: ‘AI 검토 제안 각 5,000’)·3.2절(일반 TEXT)과 같은 값을 쓰되 필드마다 따로 적는다. 길이는 trim 뒤 비어 있지 않은지 본 다음 **저장할 값 그대로**(trim하지 않은 원래 문자열)의 UTF-16 코드 단위와 UTF-8 바이트로 잰다. 넘는 값은 자르지 않고 결과 전체를 실패로 끝낸다(RU-02). DB는 모두 `TEXT`(65,535바이트)라 아래 바이트 상한 안이면 저장할 수 있다.
+
+| 필드 | 필수 | 최소(trim 뒤) | 최대 UTF-16 | 최대 UTF-8 바이트 | 그 밖의 규칙 |
+| --- | --- | --- | --- | --- | --- |
+| `summary` | 예 | 1 | 5,000 | 60,000 | — |
+| `missingInformation` | 아니요(null) | 공백만이면 null | 5,000 | 60,000 | — |
+| `factsToVerify` | 아니요(null) | 공백만이면 null | 5,000 | 60,000 | — |
+| `suggestions` | 예(배열) | 0개 | 3개 | — | 순번은 서버가 위치 순으로 |
+| `originalText` | 예 | 1 | 5,000 | 60,000 | 원문 본문에 정확히 한 번(위치 계산), 원문 본문 길이 이하 |
+| `replacementText` | 예 | 1(RU-03) | 5,000 | 60,000 | `≠ originalText`, 금지 표현 검사(RU-05) |
+| `reason` | 예 | 1 | 5,000 | 60,000 | — |
+| 반영 뒤 본문(EP-RV-05) | — | 1 | 50,000 | 200,000 | W1 EP-WR-08 본문 상한과 같음(B13.4), 짝 없는 서로게이트 금지 |
+| 스냅샷(`input_snapshot`) | — | — | — | 256 KiB | 3.2절, 넘으면 접수 422 `INPUT_TOO_LARGE` |
+
+- 모델 출력 전체는 `BAZE_MAX_TOKENS`(기본 4,096) 안에 들어야 하며, 넘어서 잘리면(`finish_reason=length`) 위 표와 관계없이 `INVALID_AI_OUTPUT`이다. 프롬프트는 각 필드를 짧게(요약 몇 문장, 제안은 한두 문장 단위) 쓰도록 요구한다. 이 길이 지시는 프롬프트 버전(`content-review-baze-v1`)에 고정하며 위 계약 상한을 바꾸지 않는다.
+- 금지 표현 목록(`명장`·`무형문화재`·`수상`·`특허`·`인증`·`효능`·`%`)과 사실 규칙은 W1과 같은 기준을 유지한다(RU-05). 목록을 바꾸는 결정(WU-04)은 생성과 검토에 함께 적용하고 두 프롬프트 버전을 함께 올린다.
+
+### B14.6 검토 작업의 수명과 결과 저장
+
+- 상태 전이·워커·복구·폴링(`pollAfterMs` 2000)·한도·취소는 4.2~4.4절 그대로다(같은 `ai_job`). coaching이 목적 `CONTENT_REVIEW`의 `AiJobTarget`을 구현한다. 문서에 진행 중 작업 포인터를 두지 않으므로 `release`는 아무것도 쓰지 않는다.
+- **결과 적용 트랜잭션**(실행기가 `ai_job`을 잠그고 RUNNING·취소 요청 없음을 확인한 뒤): 스냅샷 검증(목적, `product_id` = 스냅샷 `target.productId`, 원문 버전이 스냅샷 문서 소속인지 일반 조회로 확인) → `content_review` INSERT(`content_revision_id`=스냅샷 원문, `ai_job_id`) → 제안 0~3개 INSERT(`decision=PENDING`, version 0) → `SUCCEEDED`와 같은 트랜잭션에 커밋. 문서·작업·게이트를 잠그지 않는다(본문·포인터·문서 version을 바꾸지 않음). 예외는 모두 롤백하고 `RESULT_SAVE_FAILED`.
+- **늦은·오래된 결과도 저장한다**(A부 4.2절의 폐기 규칙을 쓰지 않음, B1 영향표의 B부 규칙): 검토 중 원문이 바뀌었거나(새 버전이 current), 근거가 바뀌었거나, 작업 상품이 바뀌었어도 결과는 저장되고 작업은 `SUCCEEDED`다. 반영 가능 여부는 `isCurrentRevision`·`sourceChanged`·`productMatchesWork`로 드러나며 EP-RV-05가 다시 막는다. **검토 결과는 현재 글을 어떤 경우에도 자동으로 바꾸지 않는다.** 이유: 비용을 들인 의견(요약·확인할 사실)을 잃지 않고, 사용자는 오래된 검토를 참고로 보고 다시 검토를 받을 수 있다.
+- 결과 링크: `{type: "CONTENT_REVIEW", resourceIds: {contentReviewId, contentDocumentId, contentRevisionId}, url: "/api/reviews/{reviewId}"}`(B3장 개정). `resultOf`는 `content_review.ai_job_id` UNIQUE로 찾고 없으면 500이다. 프론트는 `result.url`을 같은 서버의 `/api/` 경로로만 쓰고 EP-RV-03으로 읽는다.
+- 실패·취소·복구 종료(`PROVIDER_*`, `INVALID_AI_OUTPUT`, `WORKER_INTERRUPTED`, `QUEUE_EXPIRED`, `RESULT_SAVE_FAILED`, `CANCELLED`)는 검토 행을 만들지 않는다. 취소(D-AI-02)는 4.3절 그대로다: PENDING이면 외부 호출 없이 CANCELLED, RUNNING이면 이미 시작한 호출을 끊지 않으며(과금될 수 있음) 끝난 결과를 버린다. 화면 이탈·폴링 중단은 취소가 아니며, 작업은 끝까지 진행되고 결과는 이력에 저장된다.
+- `AiJob.sourceChanged`는 ContentReview와 같은 계산(스냅샷 `inputHash` ≠ 현재 입력 해시)이다. 실행 실패 문구는 W1-3의 목적 중립 문구를 쓴다(코드값 변경 없음).
+
+### B14.7 트랜잭션과 잠금 순서
+
+| 경로 | 잠금 순서 |
+| --- | --- |
+| EP-RV-01 접수 | (읽기 전용 트랜잭션의 일반 W1 조회, 잠금 없음) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → `creator_profile` 게이트 `FOR UPDATE` → 첫 일반 읽기(멱등 키) → `ai_job` INSERT. EP-WR-05와 같은 순서이며 `AiJobAcceptance`가 트랜잭션·게이트·재생·한도·1062 복구를 맡는다 |
+| 결과 적용 | `ai_job` `FOR UPDATE`(실행기) → `content_review`·`content_review_suggestion` INSERT(FK 공유 잠금: 원문 `content_revision`·`ai_job`·새 `content_review` 행). 문서·작업·게이트는 잡지 않는다 |
+| EP-RV-04 보류 | (일반 조회) → 새 쓰기 트랜잭션: `content_review_suggestion` `FOR UPDATE` 하나 |
+| EP-RV-05 반영 | (일반 조회) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → 고른 `content_review_suggestion` `FOR UPDATE`(ID 오름차순) → 첫 일반 읽기(`MAX(revision_no)`·현재 입력·원문) → `content_revision` INSERT → `content_document` UPDATE → 제안 UPDATE |
+| D-AI-02 취소·복구 | `ai_job` `FOR UPDATE`만(4.3절). 검토는 `release`가 없다 |
+
+- B9.5의 글 변경 순서(Product → ContentDocument → Revision/Suggestion)를 따르되 상품은 W1처럼 잠그지 않고 일반 읽기다(B13.6·B13.8).
+- 교착 분석: EP-RV-05만 문서 X와 제안 X를 함께 쥐며 순서는 항상 문서 → 제안이다. EP-RV-04는 제안 X 하나만 쥐고 다른 잠금을 기다리지 않는다. EP-WR-05·08·09·10·12는 제안을 잠그지 않는다. 결과 적용은 `ai_job` X를 쥔 채 원문 버전 행의 공유 FK 잠금을 잡는다. 기존 버전 행을 X로 잠그는 경로는 EP-WR-10의 `confirmed_at` UPDATE(문서 X 뒤 그 버전 행 X)뿐이고, 그 경로는 `ai_job`을 기다리지 않으므로 결과 적용이 확정 커밋을 잠시 기다릴 수는 있어도 순환은 없다. 일반 업무 쓰기는 `ai_job`을 잠그지 않는다. 따라서 순환 대기가 없다(구현 W2-4에서 격리 MySQL로 동시 실행을 확인한다; 관찰이며 보장 아님).
+- REPEATABLE READ: EP-RV-01·04·05의 쓰기 트랜잭션은 첫 문장부터 잠금 조회만 하고(연관은 LAZY), 별도 읽기 전용 트랜잭션에서 404를 먼저 판정한다(B13.8 W1-2 방식). 스냅샷은 잠금을 얻은 뒤의 첫 일반 읽기에서 시작하므로 잠금 대기 중 커밋된 버전·포인터를 본다. InnoDB는 조건에 맞지 않는 행이나 없는 큰 ID의 잠금 조회도 레코드·간격 잠금을 잡으므로 일반 조회로 확인한 뒤에만 잠근다(B13.8).
+- 근거(상품·프로필·작업 값·브랜드 결과)는 잠그지 않는다. EP-RV-05의 9번 판정과 커밋 사이에 근거가 바뀌면 그 변경은 다음 조회의 `sourceChanged`로 드러난다(B13.6과 같은 판단). 작업의 상품 변경은 `work_project` `FOR SHARE`가 커밋까지 막는다.
+
+### B14.8 도메인과 의존 방향
+
+- **소유**: coaching이 `content_review`·`content_review_suggestion`을 소유한다(ERD 5장). 패키지 `com.axcoaching.backend.coaching.{entity|repository|dto|service|controller}`. 검토 프롬프트·mock 템플릿·결과 검증·스냅샷·`AiJobTarget`도 coaching이다.
+- **coaching → writing(좁은 계약)**: writing이 공개 서비스 하나(예: `writing.service.ProductDescriptionReviewSupport`, 이름은 구현 때 정함)로 다음만 제공한다: W1 문서 일반 조회, 쓰기 잠금(`work_project` `FOR SHARE` → `content_document` `FOR UPDATE`), 원문 버전 조회(문서 소속 확인), 현재 입력 읽기·해시(B13.5), `REVIEW_APPLIED` 버전 기록과 current 이동(호출자 트랜잭션 `MANDATORY`, `revision_no` 계산·포인터 불변조건은 writing), W1 `ContentDocument`·`ContentRevision` 응답 만들기. coaching은 writing 엔티티의 필드를 직접 바꾸지 않는다(onboarding → writing `ResultRecorder`와 같은 형태).
+- **coaching → ai**: `AiJobTarget`·`AiJobAcceptance`·`AiJobRepository`(스냅샷 읽기)·`BazeChatClient`. ai는 coaching을 알지 못한다(`AiJobTargets`가 인터페이스 목록에서 찾음).
+- coaching은 work·product·profile 저장소를 직접 쓰지 않고 writing 계약을 거친다(FK 데이터 참조만). writing·ai·work·product·profile·onboarding·funding은 coaching을 import하지 않는다. 순환이 없다.
+- 비교한 대안: 검토 테이블을 writing에 두면 계약 하나가 줄지만 ERD 5장의 소유와 다르고, 후속 진단(coaching)과 검토가 나뉘며 writing이 W1 범위를 넘어 커진다 → 채택하지 않음. coaching이 writing 저장소·엔티티를 직접 고치면 버전 번호·포인터 규칙이 두 도메인에 흩어진다 → 채택하지 않음.
+
+### B14.9 W1 계약의 호환 확장(`REVIEW_APPLIED`)
+
+W2-0 최종 보완에서 `00e17e6`의 W1 코드(`ContentRevision`·`ContentDocument`·`ContentRevisionResponse`·`ProductDescriptionSourceChanges`·`ProductDescriptionService`·`ProductDescriptionGenerationJobs`, 프론트 `productDescriptions.js`·`aiJobs.js`·`RevisionHistory`·`WorkDocumentEditor`·`WorkConfirmSteps`·`GeneratedDraftDialog`)와 대조했다. 아래 표에 없는 W1 동작은 바꾸지 않는다.
+
+| 항목 | W2 계약 | W1 코드와의 관계 |
+| --- | --- | --- |
+| `sourceType` | ContentRevision(W1) 응답의 `sourceType`은 `AI_GENERATED`·`MANUAL_EDIT`·**`REVIEW_APPLIED`** | 값 추가만. DB CHECK는 이미 허용(V7) |
+| `aiJobId` 저장·반환 | `REVIEW_APPLIED` 행은 `ai_job_id`를 **NULL로 저장**하고 응답 `aiJobId`는 **null**이다. 검토 작업 ID를 이 열에 넣지 않는다(`uq_content_revision_ai_job`·‘AI 초안 = 그 작업의 결과’ 규칙과 EP-WR-09·W1 초안 반영 판정이 `ai_job_id`를 AI 초안 식별에 쓰기 때문) | ERD 4.10 서비스 불변조건(`REVIEW_APPLIED` ⇒ `ai_job_id` NULL) 그대로 |
+| `sourceChanged` | `REVIEW_APPLIED`는 **null**(MANUAL_EDIT와 같음). 이 값은 ‘그 버전을 만든 생성 작업의 스냅샷과 현재 입력의 비교’이며(B13.6) 반영 버전에는 자기 생성 스냅샷이 없다. 반영 당시 근거가 검토 때와 같았다는 것은 EP-RV-05 9번이 보장하고, 그 뒤의 근거 변경은 그 버전을 다시 검토하면 새 검토의 `sourceChanged`로 드러난다. 반영에 쓴 검토의 상태는 ContentReview의 `isCurrentRevision`·`sourceChanged`로 본다 | `ProductDescriptionSourceChanges`가 `REVIEW_APPLIED`를 null로 돌려주도록 확장(지금은 예외) |
+| 원문·검토·작업 추적 | 반영 버전 → 원문 버전·검토·작업은 `content_review_suggestion.applied_revision_id` → `content_review`(`content_revision_id`=원문, `ai_job_id`=검토 작업)로 추적한다. `content_revision`에 컬럼을 더하지 않고 ContentRevision(W1) DTO에도 필드를 더하지 않는다. W2에는 반영 버전으로 검토를 찾는 역조회 API가 없다: 화면은 반영 응답(`ReviewApplyResult.suggestions[].appliedRevisionId`)과 검토 기록(EP-RV-02 → EP-RV-03)으로 관계를 보인다 | W1 DTO 불변 |
+| EP-WR-03·07·13 | `REVIEW_APPLIED`가 현재 글·확정본·지정 버전이어도 그대로 돌려준다. 파생 `isCurrent`·`isLatestConfirmed`·`state` 계산은 W1과 같다 | `ContentRevisionResponse` 확장(지금은 500) |
+| EP-WR-06 | 목록에 `REVIEW_APPLIED`가 섞여 나온다. `confirmedOnly=true`에는 확정된 적 있는 `REVIEW_APPLIED`도 포함된다. 정렬 `revisionNo DESC`, 가장 큰 번호를 현재 글로 보지 않는 규칙 그대로 | 같은 확장 |
+| EP-WR-08 직접 수정 | 변경 없음. current가 `REVIEW_APPLIED`여도 제목·본문이 같으면 no-op 200(응답 `revision`은 그 `REVIEW_APPLIED`), 다르면 새 `MANUAL_EDIT` 201이다 | 서비스 코드 그대로. 프론트의 201 검증(`MANUAL_EDIT`)도 그대로, no-op 200 검증은 `REVIEW_APPLIED`를 받아야 함 |
+| EP-WR-09 선택 제한 | **변경 없음**: `AI_GENERATED`만 고를 수 있고 `REVIEW_APPLIED`·`MANUAL_EDIT`는 422 `REVISION_NOT_AI_GENERATED`. 반영 버전을 되돌려 고르는 범용 복원 API를 만들지 않는다 | `ProductDescriptionService` 그대로. 프론트 응답 검증(`currentRevision.sourceType === 'AI_GENERATED'`)도 그대로 |
+| EP-WR-10 확정 | current가 `REVIEW_APPLIED`여도 사용자가 확정할 수 있다(판정 순서·반복 응답은 B13.4 그대로). `confirmed_at`은 그 행에 처음 한 번만 설정 | `ContentDocument.confirmCurrent`·`moveCurrent`의 허용 유형에 `REVIEW_APPLIED` 추가(지금은 거절) |
+| 확정본 보호 | 반영(EP-RV-05)은 confirmed 포인터와 어떤 버전의 `confirmed_at`도 바꾸지 않는다. 과거 확정본(`REVIEW_APPLIED` 포함)의 `confirmed_at`은 이후 수정·반영·재확정에도 그대로다 | `confirmOnce` 1회 규칙 그대로 |
+| 재검토 | current가 `REVIEW_APPLIED`면 EP-RV-01로 그 버전을 다시 검토할 수 있다(새 검토의 원문 = 반영 버전). 반영에 쓴 이전 검토는 원문이 current가 아니므로 `isCurrentRevision=false`가 된다 | B14.3 EP-RV-01(원문 유형 MANUAL_EDIT·AI_GENERATED·REVIEW_APPLIED) |
+| EP-WR-05·AI 초안 결과 적용 | current가 `REVIEW_APPLIED`여도 초안 접수 가능(스냅샷 `currentRevisionId`=그 버전). 진행 중 초안이 있을 때 반영이 문서 version·current를 바꾸면 그 초안은 기존 4조건대로 이력에만 남는다 | B13.6 그대로 |
+| D-RS-01·D-ON-01 `resultHeads` | 변화 없음(WU-03) | 그대로 |
+| 프론트 응답 검증·출처 표시 | `productDescriptions.js`의 ContentRevision 검증은 `REVIEW_APPLIED`를 `aiJobId=null`·`sourceChanged=null`로 받아야 한다. 표시 이름 ‘검토 제안 반영’(버전 기록·4단계 현재 글·5단계 확인할 글·7단계), 현재 글이면 ‘AI 검토 제안을 반영한 글이에요. 바뀐 문장의 사실을 직접 확인해 주세요.’, ‘저장된 버전 보기’는 읽기 전용(‘이 초안 쓰기’ 없음). W1 AI 초안 반영 판정(현재 글이 그 작업의 `AI_GENERATED`일 때만)은 그대로 | **지금 프론트는 `REVIEW_APPLIED`가 응답 어디에든(현재 글·확정본·목록 한 항목) 있으면 응답 형식 오류로 그 화면 전체를 멈춘다** → B14.14 병합 순서로 막는다 |
+
+### B14.10 시나리오(문서 검토 결과, 실행 테스트 아님)
+
+| # | 시나리오 | 계약상 결과 |
+| --- | --- | --- |
+| RV-S01 | 저장된 현재 글로 정상 검토 | 202 → SUCCEEDED, `content_review` 1행·제안 0~3행(PENDING), 문서·버전·확정본·문서 version 불변, 결과 링크 = 검토 |
+| RV-S02 | EMPTY 문서(이력에만 AI 초안 있음 포함) 검토 | 409 `DOCUMENT_EMPTY`, 작업 행 없음 |
+| RV-S03 | 다른 문서의 버전 ID로 검토·이력 필터 | 404, 작업 행 없음 |
+| RV-S04 | 오래된 문서 version / 현재 글이 아닌 버전 | 409 `VERSION_CONFLICT` / 409 `CURRENT_REVISION_CHANGED` |
+| RV-S05 | 같은 `Idempotency-Key` 재전송 / 같은 키로 다른 버전 | 같은 작업 202 `replayed=true`·작업 1행 / 409 `IDEMPOTENCY_KEY_REUSED` |
+| RV-S06 | 제공자 오류·`INVALID_AI_OUTPUT`·복구·중단(PENDING·RUNNING) | 검토 행 없음, 글·확정본·이전 검토 불변, 새 키로 다시 검토 |
+| RV-S07 | 검토 중 원문 수정(EP-WR-08)·AI 초안이 current가 됨 | 결과는 저장, `isCurrentRevision=false`, 반영 시 409 `CURRENT_REVISION_CHANGED`, 현재 글 자동 변경 없음 |
+| RV-S08 | 검토 중 상품 소재·공방명·작업 이야기·브랜드 결과 변경 | 결과는 저장, `sourceChanged=true`, 반영 시 409 `REVIEW_SOURCE_CHANGED`. 값을 되돌리면 `false` |
+| RV-S09 | 제안 0개인 정상 검토 | SUCCEEDED, `suggestionCount=0`, 요약·부족한 정보·확인할 사실만 |
+| RV-S10 | AI가 제안 4개 반환 | `INVALID_AI_OUTPUT`, 아무것도 저장하지 않음(DB의 순번 CHECK·UNIQUE가 마지막 방어선) |
+| RV-S11 | 원문에 없는 `originalText`·두 번 나오는 `originalText` | `INVALID_AI_OUTPUT` |
+| RV-S12 | 저장된 위치가 원문과 맞지 않음·서로게이트 경계(이모지 앞뒤)·범위 밖(직접 넣은 행) | EP-RV-05 422 `SUGGESTION_RANGE_INVALID`, 무변경. AI 결과 단계에서는 위치를 서버가 계산하므로 생기지 않음 |
+| RV-S13 | 제안 범위 중첩(AI 결과) / 맞닿음 | `INVALID_AI_OUTPUT` / 허용, 두 제안 함께 반영 가능 |
+| RV-S14 | 제안 보류 → 미결정 복귀 → 같은 결정 반복 | DEFERRED(`decidedAt` 설정, version +1) → PENDING(`decidedAt` null, +1) → no-op 200(version 불변). 본문·문서 불변 |
+| RV-S15 | 제안 2~3개 일괄 반영 | 201, `REVIEW_APPLIED` 1행(뒤쪽부터 치환), current 이동·문서 version +1, 고른 제안 APPLIED·같은 `appliedRevisionId`, 고르지 않은 제안 그대로 |
+| RV-S16 | 최초 반영과 같은 집합의 반복 요청(순서만 다름 포함) / 일부만 APPLIED / 최초 집합의 일부만 다시 보냄 / 서로 다른 반영 버전의 제안을 함께 보냄 / APPLIED 보류 | 200(쓰기 없음) / 409 `SUGGESTION_ALREADY_APPLIED` / 409 / 409 / 409 `SUGGESTION_ALREADY_APPLIED` |
+| RV-S17 | 반영 중 다른 탭에서 글 수정(문서 잠금 경합) | 먼저 커밋한 쪽만 반영. 늦은 쪽 409 `VERSION_CONFLICT` 또는 `CURRENT_REVISION_CHANGED`, 입력 유지 |
+| RV-S18 | 반영 응답 유실 | 재조회(EP-RV-03)에 APPLIED면 성공, 같은 요청 재전송은 200 반복, 새 버전 중복 없음 |
+| RV-S19 | 반영 중 오류(버전 INSERT 뒤·포인터 이동 뒤·제안 UPDATE 뒤 예외, 잠금 시간 초과) | 전체 롤백: 버전 행·포인터·문서 version·제안 결정 모두 그대로 |
+| RV-S20 | 확정본(CONFIRMED)에 반영 | 새 `REVIEW_APPLIED`가 current, state `DRAFT_WITH_CONFIRMED_VERSION`, 확정 포인터·`confirmedAt` 불변 |
+| RV-S21 | 5단계 확인 대상을 고정한 뒤 반영 | 이전 확인 대상 무효(확정 요청은 409), 새 버전을 다시 확인 대상으로 고정한 뒤에만 EP-WR-10, 자동 확정 없음 |
+| RV-S22 | 검토를 받지 않고 W1 확인·확정 | W1과 같음(EP-WR-10), 검토 행·작업 없음 |
+| RV-S23 | 검토 중 화면 이탈·새로고침·다른 작업 열기 | 작업 계속, 결과는 이력에 저장, 다시 열면 작업 추적 기록으로 이어 조회 또는 EP-RV-02로 결과 확인. 이탈은 취소가 아님 |
+| RV-S24 | W1 회귀 | EP-WR-03·05·06·07·08·09·10·12·13 응답·오류 불변(`REVIEW_APPLIED` 표시 확장만), A부 D-RS-01·D-ON-01·D-AI-01·02 불변, 문답 후보 생성 불변 |
+| RV-S25 | 반영 버전을 EP-WR-09로 선택 / EP-WR-10으로 확정 | 422 `REVISION_NOT_AI_GENERATED` / 200, `confirmed_at` 1회 설정 |
+| RV-S26 | 반영 후 같은 검토의 남은 제안 반영 | 409 `CURRENT_REVISION_CHANGED`(다시 검토) |
+| RV-S27 | 작업 상품 변경 후 검토·반영 / 보류 | 409 `WORK_PRODUCT_CHANGED` / 보류 표시는 200 |
+| RV-S28 | 문답 결과 문서 ID로 EP-RV-01·02 | 404, 문답 결과 버전 불변 |
+| RV-S29 | 문서 간·목적 간 동시 접수(검토+초안+문답 후보) | 전역 한도 합산, 초과 없음(503·429) |
+| RV-S30 | 금지 표현을 새로 넣은 대체 문장 | `INVALID_AI_OUTPUT`. 원문에 이미 있던 표현을 유지한 대체 문장은 허용 |
+| RV-S31 | 반영 뒤 다른 저장으로 current가 바뀐 상태에서 같은 반영 요청 재전송 | 반복 200, `revision.isCurrent=false`·`document.currentRevisionId ≠` 반영 버전. 화면은 반영 버전을 현재 글로 보이지 않고 최신 글로 4단계 안내 |
+| RV-S32 | 원문 AI 초안을 EP-WR-09로 다시 current로 고른 뒤 같은 검토의 남은 제안 반영 | 근거가 같으면 201(새 반영 버전 Y). 이후 앞 반영 제안과 함께 보내면 409(반영 버전이 다름) |
+| RV-S33 | 반영 뒤 새 본문 재조회 실패 | 5단계에서 확정 요청 없음(이전 확인 대상으로 확정하지 않음), 4단계 안내, 서버의 반영 버전은 그대로 |
+| RV-S34 | 검토 진행 중 확정 → 검토 완료 | 검토 저장, 확정 포인터·`confirmedAt`·현재 글 불변. 원문이 확정본 = current면 그 검토는 반영 가능(반영하면 새 초안, 확정본 보존) |
+| RV-S35 | `REVIEW_APPLIED`가 현재 글·확정본·목록에 있는 문서를 W2-5A 이전 프론트로 열기 | 화면 응답 형식 오류(알려진 비호환). B14.14 병합 순서로 develop에서는 생기지 않게 한다 |
+
+### B14.11 구현 단위
+
+각 단위는 앞 단위만으로 저장·검증·응답이 완결된다. 테스트는 mock·fake 제공자와 루프백 모의 BAZE 게이트웨이만 쓴다. DB 테스트는 `integrationTest`(격리 MySQL, `IsolatedRows`)이며 새 테이블은 FK 순서대로 정리 대상에 더한다(`content_review_suggestion` → `content_review`를 `content_revision`·`ai_job`보다 먼저). **실제 외부 AI(BAZE) 호출은 W2-6에서 사용자가 승인한 범위로만 한다. W2-1~W2-5는 실제 외부 호출 0회다.** 단위별 병합 순서는 B14.14절이다.
+
+| 단위 | 범위·예상 파일 | 선행 | 대상 API | 완료 조건·검증 | 다음 단계 조건 |
+| --- | --- | --- | --- | --- | --- |
+| W2-1 Flyway·Entity·Repository | `db/migration/V9__create_content_reviews.sql`(ERD 4.13·4.14), `coaching/entity/ContentReview`·`ContentReviewSuggestion`·`SuggestionDecision`, `coaching/repository/*`(문서별 목록·검토별 제안·제안 `FOR UPDATE`·`ai_job_id` 조회), writing 확장: `ContentRevision.reviewApplied` 팩터리, `ContentDocument.moveCurrent`·`confirmCurrent`의 `REVIEW_APPLIED` 허용, `support/IsolatedRows`·`IsolatedRowsMysqlTest` | 없음(V1~V8) | 없음 | V9 적용·`validate`, 순번 CHECK+UNIQUE로 4번째 제안 거절, 위치·decision·`decided_at` CHECK, FK RESTRICT, 기존 V1~V8 행 불변, 팩터리·포인터 단위 테스트(`REVIEW_APPLIED`의 `ai_job_id` NULL, 확정 1회), 기존 `test`·`integrationTest` 통과 | V9 번호가 다른 작업과 충돌하지 않음 확인. 이 단위만으로는 `REVIEW_APPLIED` 행을 만드는 API가 없다 |
+| W2-2 이력·상세 조회 + W1 서버 응답 호환 | `coaching/dto`(ContentReview·ContentReviewSuggestion·ReviewDetail 응답), `coaching/service`(조회·파생값), `coaching/controller`(EP-RV-02·03), writing 확장: `ContentRevisionResponse`·`ProductDescriptionSourceChanges`의 `REVIEW_APPLIED`(`aiJobId`·`sourceChanged` null), writing 좁은 조회 계약 | W2-1 | EP-RV-02·03, EP-WR-03·06·07·13의 `REVIEW_APPLIED` 응답 | 직접 넣은 검토·제안·`REVIEW_APPLIED` 행으로 정렬·페이지·필터 404·query 400/422, 파생 `isCurrentRevision`·`sourceChanged`·`simulated`, 문답 결과 문서 404, `REVIEW_APPLIED`가 current·confirmed·목록에 있어도 W1 조회 200, EP-WR-08 no-op·EP-WR-09 422·EP-WR-10 확정 | W2-3과 독립(병렬 가능) |
+| W2-3 검토 생성·작업 실행·제공자 | ① **mock 검토 제공자**(`content-review-template-v1`, 결정적 규칙, `simulated=true`), ② **실제 BAZE 검토 제공자 구현**(`content-review-baze-v1`, 공통 `BazeChatClient`, 데이터 블록 프롬프트, 작업당 1회·재시도 0), ③ **엄격 구조화 출력·결과 검증**(엄격 JSON Schema 요청, 정확한 키·중복 키·뒤따르는 토큰 거절 파서, B14.5 결과 검증·B14.5.1 상한·위치 계산·금지 표현, 모든 제공자 공통 규칙), 스냅샷 `ContentReviewSnapshot`, `ContentReviewJobs`(`AiJobTarget`), `ai/dto/AiJobResultResponse`(`CONTENT_REVIEW` 결과), controller(EP-RV-01), `AiJobAcceptance` 재사용 | W2-1(응답 DTO는 W2-2) | EP-RV-01, D-AI-01·02 | mock: 멱등 재전송·다른 해시 409, 판정 순서 404/409/503/429/422, 성공 저장, 늦은 결과 저장·자동 변경 없음, 실패·취소·복구 행 없음, 검증 실패(4개·불일치·중복·중첩·서로게이트·길이·금지 표현·빈 대체 문장), 결과 저장 실패 롤백, 전역 한도 합산, `AiJobTargets` 목적마다 하나. **루프백 모의 BAZE 게이트웨이**(W1-3-6B `ProductDescriptionBazeFlowMysqlTest` 방식, 127.0.0.1): 401·403·429·500·504·시간 초과·연결 거부·`finish_reason=length`·거절·JSON 아님·추가 키·중복 키·제안 4개·원문 불일치·금지 표현·1 MiB 초과 → 해당 코드의 FAILED·검토 행 없음·게이트웨이 호출 1회(연결 거부·설정 제거 0회), 성공 경로는 접수 때 고정한 `baze`·모델·프롬프트 버전, `Authorization: Bearer` 1회, 엄격 `json_schema`, 토큰 저장, 로그·응답에 키·제공자 본문·작가 입력 없음. **실제 외부 AI 호출 0회**(`provider <> 'mock'` 작업은 루프백 게이트웨이 대상만) | W1 생성·문답 후보 테스트 불변 |
+| W2-4 보류·반영 | `coaching/dto`(SuggestionDecision·ApplySuggestions·ReviewApplyResult), `coaching/service`(판정·치환·반복 집합 판정), writing 좁은 쓰기 계약(`REVIEW_APPLIED` 기록·current 이동), controller(EP-RV-04·05), `global/error/ErrorCode`(3개 추가) | W2-1·W2-2 | EP-RV-04·05 | 판정 순서 전체, 반복 200(같은 집합)·409(일부·다른 반영 버전·부분집합), 뒤쪽부터 치환·맞닿음, 반영 본문 상한, 롤백(INSERT 뒤·포인터 뒤·제안 UPDATE 뒤 예외), 확정본 보존, 실제 Tomcat 동시 반영·EP-WR-08·10·EP-RV-04 경합(교착·시간 초과 없음 관찰), 반영 뒤 EP-WR-03·06·07·10 | **develop 병합은 W2-5A 병합 뒤**(B14.14) |
+| W2-5A 프론트 최소 응답 호환 | `services/api/productDescriptions.js`(ContentRevision 검증에 `REVIEW_APPLIED`: `aiJobId`·`sourceChanged` null; EP-WR-08 201 `MANUAL_EDIT`·EP-WR-09 `AI_GENERATED` 검증은 그대로), 출처 표시 이름(‘검토 제안 반영’)·주의 문구를 `RevisionHistory`·`WorkDocumentEditor`·`WorkConfirmSteps`·`GeneratedDraftDialog`(읽기 전용, ‘이 초안 쓰기’ 없음)에 추가. 검토 화면·새 API 호출은 없음 | 없음(계약만; W2-2 서버가 있으면 실서버로도 확인) | EP-WR-03·06·07·08·13 응답 | `npm run lint`·`npm run build`, 모의 HTTP로 `REVIEW_APPLIED`가 현재 글·확정본·목록·no-op 200 응답에 있을 때 4·5·7단계·버전 기록·확정이 동작, 기존 W1 모의 HTTP·실서버 검증 회귀 통과 | W2-4보다 먼저 develop 병합 |
+| W2-5B 프론트 검토 화면 | `services/api/contentReviews.js`(신규), `services/api/aiJobs.js`(`CONTENT_REVIEW` 목적·결과 검증), `app/workDocumentAiReview.js`(신규, 접수·추적·결과·보류·반영 상태), `app/workDocumentEditor.js`(반영 뒤 기준·확인 대상 재고정), `components/work/ContentReviewPanel.jsx`(신규)·`WorkConfirmSteps.jsx`, 기존 `JobDialog`·`createAiJobTracker`·`Dialog` 재사용 | W2-2~4, W2-5A | EP-RV-01~05, D-AI-01·02, EP-WR-03, D-ON-01 | DESIGN.md ‘제작 5단계 AI 검토·개선 제안’ 흐름의 모의 HTTP·격리 실서버 브라우저 확인(mock 제공자, 실제 AI 호출 0회), 데스크톱·태블릿·모바일·키보드·200% 확대 | 화면 값이 서버 재조회와 일치 |
+| W2-6 통합·회귀·실제 BAZE·병합 준비 | 전체 흐름·회귀 검증 스크립트(`docs/verification/server-writing/` 방식), 문서 현행화, **사용자 승인 범위 안에서만** 실제 BAZE 검토 호출(기본 1회, 격리 DB·합성 자료) | W2-1~5B | 전체 | B14.10 전 시나리오, W1·A부 회귀, mock·루프백 외 작업은 승인한 실호출뿐, 실호출 결과의 사실 규칙 관찰 기록(보장 아님), 문서·코드 일치 | PR·develop 병합은 사용자 요청 시 |
+
+- 순서 조정: W2-2와 W2-3은 W2-1 뒤 서로 독립이다(W2-3의 응답 DTO는 W2-2를 쓰므로 W2-2를 먼저 하는 것을 기본으로 한다). W2-5A는 서버와 독립이라 언제든 만들 수 있으나 W2-4보다 먼저 develop에 병합한다. W2-4는 W2-2(응답 DTO·writing 조회 계약)를 쓰며, 반영 판정 자체는 직접 넣은 검토 행으로 W2-3 없이도 시험할 수 있다. 바로 다음 작업은 **W2-1**이다.
+
+### B14.12 결정 사항
+
+이번 정비에서 정한 것(기존 계약·코드에서 정할 수 있는 기술 판단): 검토 원문은 서버의 현재 글만(미저장 본문·지시문 없음), EP-RV-01 `{expectedVersion, contentRevisionId}`, EP-RV-05 `expectedDocumentVersion`, 상품 최소 입력 검사 없음, 확정된 글의 검토 허용, 스냅샷 출처·`inputHash`는 B13.5 재사용, 위치는 서버가 유일 일치로 계산, 늦은·오래된 검토도 저장하되 자동 변경 없음, D-AI-02 중단 허용, 반복 반영 200 우선·일부 APPLIED 409, PATCH는 제안만 잠금, EP-RV-02 필터의 다른 문서 버전 404, 결과 링크 `resourceIds` 3개, coaching 소유와 coaching → writing 좁은 계약, V9 두 테이블(ERD 4.13·4.14), 오류 코드 3개 추가.
+
+**사용자 결정(2026-11-27, W2-0 최종 보완)**: 아래 RU-01~06은 W2-0 초안의 기본안을 사용자가 그대로 확정한 **계약**이다(더 이상 미결정이 아님). 바꾸려면 이 장·ERD 4.13·4.14·DESIGN.md를 함께 고친다.
+
+| ID | 결정 | 계약 내용 | 근거 | 반영 위치 |
+| --- | --- | --- | --- | --- |
+| RU-01 | 제안 반영 뒤 **5단계 유지·새 확인 대상 고정** | 반영 성공 즉시 이전 확인 대상을 무효로 하고 확정 버튼을 끈다. EP-WR-03·D-ON-01을 다시 읽어 새 현재 글(반영 버전)을 확인 대상으로 고정한 뒤에만 그 버전으로 확정 버튼을 켠다. 재조회 실패·그 사이 서버 글 변경이면 5단계에서 확정 요청을 보내지 않고 4단계로 안내한다. 자동 확정은 없다. 4단계로 돌아가는 방식은 쓰지 않는다 | 원본은 5단계에서 바뀐 본문을 바로 보이고 그 자리에서 확정한다. W1-4-3의 ‘고정한 version·버전 ID로만 확정’ 규칙을 그대로 지킨다 | B14.3 EP-RV-05, B14.13, DESIGN.md ‘반영 이후’ |
+| RU-02 | AI 결과 중 **하나라도 무효면 결과 전체 실패** | 형식·개수·길이·위치 계산·겹침·서로게이트·금지 표현 중 하나라도 어기면 `FAILED`/`INVALID_AI_OUTPUT`, 검토·제안 행을 하나도 저장하지 않는다. 무효 제안만 빼고 저장하지 않는다 | 4.2·B13.5의 ‘결과 검증 실패는 전체 실패, 조용히 잘라 저장하지 않음’과 같다 | B14.5 결과 검증 |
+| RU-03 | **빈 대체 문장 불허** | `replacementText`는 trim 후 1자 이상이며 `originalText`와 달라야 한다. 문장을 지워야 할 주장은 `factsToVerify`로 알린다 | B6.14 ‘원문·이유·대체 문장 모두’, ERD `replacement_text` NOT NULL, 3.7절에 빈 값 의미를 새로 만들지 않음 | B14.5, B14.5.1, ERD 4.14 |
+| RU-04 | **보류한 제안의 명시적 반영 허용** | `DEFERRED` 제안도 사용자가 반영할 제안으로 고르고 EP-RV-05로 보내면 `APPLIED`가 된다. 보류를 먼저 풀 필요가 없다. 자동 반영은 없다 | 원본은 제안마다 적용·보류 버튼을 함께 둔다. 보류는 기록일 뿐 반영을 막는 상태가 아니다 | B14.3 EP-RV-05, DESIGN.md ‘선택’ |
+| RU-05 | **W1 금지 표현·사실 보호 기준 유지**, 검토 전용 필드별 길이 상한 명시 | 금지 표현 목록은 W1 `GUARDED_TERMS`(B13.5, WU-04) 그대로, 사실 규칙은 B14.5. 길이 상한은 B14.5.1 표가 W2 검토 필드의 계약이며 B2.1(B부 일반)과 따로 적는다 | 생성과 검토가 같은 사실 보호선을 쓴다. 필드별 상한을 나눠 적어야 DTO·DB·프롬프트가 같은 값을 쓴다 | B14.5, B14.5.1 |
+| RU-06 | **검토 진행 중에도 직접 확인·확정 허용** | 검토 작업이 PENDING·RUNNING이어도 5단계 확정(EP-WR-10)·‘이전으로’·4단계 편집을 막지 않는다. 늦게 끝난 검토는 저장만 되고 현재 글·확정 포인터·`confirmedAt`을 바꾸지 않는다 | 검토는 글을 바꾸지 않는 선택 기능이며 확정은 사용자 결정이다(B14.1 필수 여부). W1도 초안 생성 중 확정을 막지 않는다 | B14.6, B14.13, DESIGN.md ‘필수 아님’ |
+
+남은 미결정 사항은 없다. 구현 중 데이터 의미·화면 범위를 바꾸는 새 질문이 생기면 RU-07부터 번호를 이어 이 절에 적는다.
+
+### B14.13 확정과 비동기 결과 보호
+
+| 조건 | 계약 |
+| --- | --- |
+| 반영 뒤 확정 버튼 | EP-RV-05 성공(201·반복 200) 순간 이전 확인 대상은 무효다. 새 현재 글을 EP-WR-03(문서)·D-ON-01(상품)로 다시 읽어 확인 대상(문서 ID·version·버전 ID·제목·본문)으로 고정하고 화면에 보인 뒤에만 확정 버튼을 켠다. 고정 전에는 확정 버튼이 꺼져 있고 키보드로도 요청을 보낼 수 없다(RU-01) |
+| 재조회 실패 | 새 본문을 읽지 못했거나 읽은 문서가 반영 응답과 다르면(그 사이 다른 저장) **이전 확인 대상으로 확정 요청을 보내지 않는다**. 5단계에 ‘반영은 저장됐어요. 새 본문을 불러오지 못해 확정할 수 없어요.’와 ‘본문 단계로 돌아가기’를 보인다. 서버도 이전 버전의 확정을 409 `CURRENT_REVISION_CHANGED`(또는 `VERSION_CONFLICT`)로 거절한다 |
+| 검토 진행 중 확정(RU-06) | 사용자가 확정해도 진행 중 검토 작업은 계속된다. 늦게 끝난 검토는 `content_review`·제안만 INSERT하며 문서의 current·confirmed 포인터, 문서 version, 어떤 버전의 `confirmed_at`도 바꾸지 않는다(B14.6, 결과 적용은 문서를 잠그지도 쓰지도 않음). 원문이 그대로 current면 그 검토는 반영 가능하고, 반영하면 확정본을 보존한 새 초안이 된다(사용자가 다시 확정할 때만 확정 포인터 이동) |
+| 화면 이동·재접속 뒤 결과 확인 | (1) 같은 탭: sessionStorage 작업 추적 기록(`work-document-review:<문서 ID>`)으로 이어서 조회하고, 끝났는데 5단계가 아니면 작업 화면에 ‘v{번호} 검토가 끝났어요. 내용 확인 단계에서 볼 수 있어요.’를 보인다. (2) 5단계 진입(4단계 ‘내용 확인하기’, 확정 문서는 7단계 ‘본문 수정하기’ → 4단계 → 5단계): EP-RV-02 `contentRevisionId`=확인 대상 버전, `size=1`로 그 버전의 최신 검토를 읽어 보인다. (3) ‘검토 기록 보기’: EP-RV-02 전체 이력 → EP-RV-03. 작업 추적 기록이 없거나 다른 탭·기기여도 (2)·(3)으로 찾는다 |
+| 오래된 검토의 반영 제한 | 원문이 current가 아니면(`isCurrentRevision=false`) 409 `CURRENT_REVISION_CHANGED`, 검토 뒤 근거가 바뀌었으면(`sourceChanged=true`) 409 `REVIEW_SOURCE_CHANGED`, 작업 상품이 바뀌었으면 409 `WORK_PRODUCT_CHANGED`. 화면은 이 세 조건에서 선택·반영을 끄고 이유를 보인다. 요약·정보·확인할 사실은 참고로 계속 보인다 |
+| 반복 반영 응답의 표시 | 반복 200의 반영 버전이 지금 current가 아니면(`revision.isCurrent=false`) 화면은 그 버전을 현재 글·확인 대상으로 보이지 않고 EP-WR-03으로 최신 글을 읽어 4단계에 보인다(B14.3 4번) |
+
+### B14.14 단계별 병합 호환성
+
+**문제**: develop의 프론트(`00e17e6`)는 ContentRevision의 `sourceType`이 `AI_GENERATED`·`MANUAL_EDIT`가 아니면 응답 형식 오류로 본다. `REVIEW_APPLIED`가 현재 글·확정본·버전 목록 한 항목 어디에든 있으면 EP-WR-03·06·07·13을 쓰는 4·5·7단계와 버전 기록이 멈춘다. `REVIEW_APPLIED` 행은 W2-4(EP-RV-05)부터 만들 수 있다(W2-1의 팩터리만으로는 만드는 API가 없음). 서버의 W1 조회도 W2-2 확장 전에는 그 행에서 500이다.
+
+| 안 | 내용 | 장점 | 단점 |
+| --- | --- | --- | --- |
+| (가) **최소 프론트 응답 호환 선행** | W2-5A(검증·표시만, 새 API 호출 없음)를 W2-4보다 먼저 develop에 병합. 서버는 W2-2(W1 조회의 `REVIEW_APPLIED` 응답)를 W2-4보다 먼저 병합 | develop의 모든 시점에서 `REVIEW_APPLIED`가 생겨도 기존 화면이 동작한다. PR이 작고 검토하기 쉽다. W2-4를 전체 화면(W2-5B)이 끝날 때까지 묶어 두지 않는다 | PR이 하나 늘고, W2-5A는 서버에 없는 값을 모의 HTTP로 먼저 검증해야 한다(W2-2가 있으면 실서버로도 확인 가능) |
+| (나) W2-4·W2-5 함께 병합 | 서버 반영 API와 화면 전체를 한 PR(또는 같은 시점)로 병합 | 병합 순서 관리가 단순하다 | PR이 크고 W2-4 병합이 화면 완성까지 늦어진다. 함께 병합하기 전 개발 DB·다른 브랜치에서 API로 반영하면 develop 화면이 멈추는 기간이 생길 수 있다. 문제가 생기면 되돌릴 범위가 크다 |
+
+**추천 병합 순서(계약)**: W2-1 → W2-2 → W2-5A → W2-3 → W2-4 → W2-5B → W2-6. W2-3과 W2-5A의 순서는 바꿔도 된다(서로 독립). 원칙은 두 가지다: ① `REVIEW_APPLIED`를 **읽는** 서버(W2-2)·프론트(W2-5A) 호환이 그것을 **만드는** W2-4보다 먼저 develop에 있다. ② W2-4가 병합된 뒤 W2-5B 전까지 develop 화면에는 검토 기능이 없을 뿐, 기존 W1 흐름과 `REVIEW_APPLIED` 표시는 동작한다. 각 병합 전 W1 회귀(모의 HTTP·격리 실서버, mock 제공자)를 다시 실행한다. 병합은 사용자가 요청할 때만 한다.

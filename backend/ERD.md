@@ -1,6 +1,6 @@
 # AX Coaching Platform — ERD
 
-개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **1차 연결 구현 완료**(A부 29개 API, 2026-11-26 `origin/develop` `1427a5a` 확인). B부 Writing 1차(W1, 상품 소개글)를 위한 `content_document.work_project_id`(4.9절)는 `feat/api-writing-document`에서 Flyway V8·Entity·Repository·Service·Controller(EP-WR-12·13·03)까지 만들고 최종 통합 검증을 마쳤다(PR #28로 develop 병합 `1d0a8a9`, API.md B13.10절). W1-2 버전 쓰기는 `feat/api-writing-revision`에서 Entity부터 Controller까지 작성하고 최종 통합 검증을 마쳤다(4.10절 구현 상태, API.md B13.10절, 스키마 변경 없음, PR #29로 develop 병합 `fe1c7df`). W1-3 AI 초안(`AI_GENERATED` 버전, `PRODUCT_DESCRIPTION` 작업, 공통 AI 접수 게이트)은 `feat/api-writing-ai-generation`에서 스키마 변경 없이 구현·최종 검증했다(4.6·4.10·5·8.2절, API.md B13.10절, develop 병합 전). DEPTH 1차 테이블은 Flyway V1~V7로 만들었다: 4.1 `creator_profile`(V1), 4.22·4.23 문답 루트·답(V2), 4.3 `product`(V3), 4.6 `ai_job`·4.24·4.25 후보(V4), 4.4·4.28 사진(V5), 4.27 `work_project`(V6), 4.9·4.10 결과 문서·버전과 4.26 단계 정리(V7). 로컬 격리 MySQL 8.0.44에서 Flyway·validate를 검증했고 개발 DB 적용 여부는 각 절의 구현 상태를 따른다. 후속 테이블은 마이그레이션이 없다. 구현 API 현황은 API.md 머리말이다. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
+개정: 2026-11-22 · 기준 `origin/develop` `7a15d8d94786b40ce45213c7a81466d16ce2951a` · 상태: **1차 연결 구현 완료**(A부 29개 API, 2026-11-26 `origin/develop` `1427a5a` 확인). B부 Writing 1차(W1, 상품 소개글)를 위한 `content_document.work_project_id`(4.9절)는 `feat/api-writing-document`에서 Flyway V8·Entity·Repository·Service·Controller(EP-WR-12·13·03)까지 만들고 최종 통합 검증을 마쳤다(PR #28로 develop 병합 `1d0a8a9`, API.md B13.10절). W1-2 버전 쓰기는 `feat/api-writing-revision`에서 Entity부터 Controller까지 작성하고 최종 통합 검증을 마쳤다(4.10절 구현 상태, API.md B13.10절, 스키마 변경 없음, PR #29로 develop 병합 `fe1c7df`). W1-3 AI 초안(`AI_GENERATED` 버전, `PRODUCT_DESCRIPTION` 작업, 공통 AI 접수 게이트)은 `feat/api-writing-ai-generation`에서 스키마 변경 없이 구현·최종 검증했다(4.6·4.10·5·8.2절, API.md B13.10절; 작성 당시 develop 병합 전, 이후 PR #31 `a68f3ba`로 병합). W1 프론트 연결(W1-4)은 PR #32 `00e17e6`으로 develop에 병합됐다(2026-11-27 확인, 스키마 변경 없음). **W2(상품 소개글 AI 검토·개선 제안, API.md B14장)는 계약만 정했다**(결정 RU-01~06은 2026-11-27 사용자 확정, API B14.12; 병합 순서는 API B14.14): 4.13 `content_review`·4.14 `content_review_suggestion`을 coaching 소유로 Flyway **V9 후보**(아직 파일 없음)에 만들고, 기존 V1~V8은 바꾸지 않는다(`ai_job.purpose`의 `CONTENT_REVIEW`와 `content_revision.source_type`의 `REVIEW_APPLIED`는 이미 CHECK에 있음). DEPTH 1차 테이블은 Flyway V1~V7로 만들었다: 4.1 `creator_profile`(V1), 4.22·4.23 문답 루트·답(V2), 4.3 `product`(V3), 4.6 `ai_job`·4.24·4.25 후보(V4), 4.4·4.28 사진(V5), 4.27 `work_project`(V6), 4.9·4.10 결과 문서·버전과 4.26 단계 정리(V7). 로컬 격리 MySQL 8.0.44에서 Flyway·validate를 검증했고 개발 DB 적용 여부는 각 절의 구현 상태를 따른다. 후속 테이블은 마이그레이션이 없다. 구현 API 현황은 API.md 머리말이다. API 계약은 [API.md](API.md)다. 4장의 테이블은 ‘DEPTH 1차’(현재 프론트 동작 연결)와 ‘후속’으로 나뉜다(4.0절).
 
 ## 1. 사용 전제와 설계 범위
 
@@ -186,7 +186,7 @@ erDiagram
     content_revision o|--o{ content_review_suggestion : applied_result
 ```
 
-문서의 current/confirmed 포인터는 같은 문서의 버전으로 돌아가는 선택 관계이며 6.2의 복합 FK로 제한한다. 제안의 applied_result는 반영 전에는 없다. 검토당 제안 수는 0~3개다.
+문서의 current/confirmed 포인터는 같은 문서의 버전으로 돌아가는 선택 관계이며 6.2의 복합 FK로 제한한다. 제안의 applied_result는 반영 전에는 없다. 검토당 제안 수는 0~3개다. W2(API B14장, 계약·미구현)에서 이 그림의 검토 두 테이블을 W1 상품 소개글(`work_project_id IS NOT NULL`인 문서)에 한해 V9로 만든다(4.13·4.14절). `ai_job ||--o| content_review`(작업 1 : 검토 0..1)는 그림에 없는 관계다.
 
 ### 3.3 진단과 펀딩
 
@@ -226,7 +226,9 @@ customer_reaction은 상품을 선택 참조하며, SNS 초안 없이 외부 게
 | --- | --- |
 | DEPTH 1차 · 개정 | `creator_profile`(4.1), `product`(4.3), `product_image`(4.4), `ai_job`(4.6), `content_document`(4.9), `content_revision`(4.10) |
 | DEPTH 1차 · 신규 | `onboarding_progress`(4.22), `story_answer`(4.23), `choice_item`(4.24), `choice_candidate`(4.25), `onboarding_checkpoint`(4.26), `work_project`(4.27), `product_image_original`(4.28) |
-| 후속 | 4.2, 4.5, 4.7, 4.8, 4.11~4.21 |
+| B부 W1(V8) | `content_document.work_project_id`(4.9) |
+| B부 W2(V9 후보, 계약·미구현) | `content_review`(4.13), `content_review_suggestion`(4.14) |
+| 후속 | 4.2, 4.5, 4.7, 4.8, 4.11, 4.12, 4.15~4.21 |
 
 공통 시각·version도 표에 모두 적었다. 표에 없는 user_id, role, password, workspace_id 등의 컬럼을 추가하지 않는다. 후속 테이블은 해당 기능 작업에서 만든다.
 
@@ -411,7 +413,7 @@ AI 생성·진단·검토의 요청 입력, 상태, 실패·취소 정보를 공
 - UNIQUE: `(idempotency_key)`.
 - 조회 인덱스: `(status, created_at, ai_job_id)`; `(product_id, purpose, created_at, ai_job_id)`.
 - 행 내부 CHECK: `snapshot_schema_version >= 1`; `input_tokens IS NULL OR input_tokens >= 0`; `output_tokens IS NULL OR output_tokens >= 0`; `(status IN ('PENDING','RUNNING') AND finished_at IS NULL) OR (status IN ('SUCCEEDED','FAILED','CANCELLED') AND finished_at IS NOT NULL)`; `status <> 'CANCELLED' OR cancel_requested_at IS NOT NULL`.
-- 서비스 불변조건(DB CHECK 아님): 문답 목적은 `product_id IS NULL`, 상품 글·진단·펀딩·SNS 목적은 `product_id IS NOT NULL`. 문답 후보 작업의 대상 항목은 `input_snapshot.target.choiceItemId`와 `choice_item.pending_ai_job_id`로 식별한다. W1 상품 소개글 작업(`PRODUCT_DESCRIPTION`)은 `product_id`=문서 상품이고 대상 문서는 `input_snapshot.target.contentDocumentId`(스냅샷 `target.productId`가 `product_id`와 같아야 함)이며, 진행 중 작업 포인터 컬럼은 없고 성공 결과는 `content_revision.ai_job_id`(UNIQUE) 한 행이다.
+- 서비스 불변조건(DB CHECK 아님): 문답 목적은 `product_id IS NULL`, 상품 글·진단·펀딩·SNS 목적은 `product_id IS NOT NULL`. 문답 후보 작업의 대상 항목은 `input_snapshot.target.choiceItemId`와 `choice_item.pending_ai_job_id`로 식별한다. W1 상품 소개글 작업(`PRODUCT_DESCRIPTION`)은 `product_id`=문서 상품이고 대상 문서는 `input_snapshot.target.contentDocumentId`(스냅샷 `target.productId`가 `product_id`와 같아야 함)이며, 진행 중 작업 포인터 컬럼은 없고 성공 결과는 `content_revision.ai_job_id`(UNIQUE) 한 행이다. W2 검토 작업(`CONTENT_REVIEW`, 계약·미구현)도 `product_id`=문서 상품, 대상은 `input_snapshot.target.contentDocumentId`·`contentRevisionId`, 진행 중 포인터 없음, 성공 결과는 `content_review.ai_job_id`(UNIQUE) 한 행과 제안 0~3행이다(API B14.5·B14.6).
 - 접수 한도(API 4.2): 미완료(PENDING·RUNNING) 수와 60초 접수 수는 `(status, created_at, ai_job_id)` 인덱스로 센다. 동시 접수가 한도를 넘지 않도록 모든 접수는 `creator_profile` ID 1 행을 `FOR UPDATE`로 잠근 뒤(공통 접수 게이트, 행 값은 바꾸지 않음) 키 조회·건수 확인·INSERT를 한다. 별도 카운터 테이블·컬럼은 두지 않는다(건수는 파생값).
 
 한 작업은 한 목적의 결과 묶음만 생성한다. 성공 결과와 SUCCEEDED 전환을 같은 트랜잭션에 저장한다. 취소는 결과 적용 중단이다: PENDING이면 외부 호출 없이 CANCELLED, RUNNING이면 `cancel_requested_at`만 기록하고 호출이 끝나면 결과를 버린 채 CANCELLED로 닫는다(8.7절). FK만으로는 여러 결과 테이블에 동시 저장되는 것을 막을 수 없으므로 서비스에서 purpose를 확인한다. 요청 스냅샷은 접수 후 수정하지 않는다. JSON에는 비밀키·인증 토큰을 넣지 않는다.
@@ -519,7 +521,7 @@ W1 상품 소개글(API B13장, 서버 W1-1~3 구현): 제작 작업 경로(EP-W
 
 구현 상태(2026-11-27, `feat/api-writing-revision`, W1-2 Entity 단위): 새 마이그레이션 없이 V7 컬럼·CHECK·UNIQUE와 V8을 그대로 쓴다. `confirmed_at`만 갱신 가능 매핑으로 바꿨고(상품 글 버전의 최초 확정 1회, `ContentRevision.confirmOnce`), 그 밖의 열은 계속 `updatable=false`다. 직접 수정 버전은 `ContentRevision.manualEdit`, 포인터는 `ContentDocument.moveCurrent`(current만)·`confirmCurrent`(confirmed만, 현재 버전에 한함)로 움직인다. 격리 DB `ax_coaching_isolated_test`에서 검증했다. Repository(W1-2-2): 문서별 버전 목록 `findPageByDocumentId`·확정 이력 목록 `findConfirmedPageByDocumentId`(`confirmed_at IS NOT NULL`)를 더했고 기존 인덱스로 충분하다(목록은 `uq_content_revision_document_no` 역방향 스캔으로 `revision_no DESC, content_revision_id DESC`를 filesort 없이 읽고, 확정 이력 count는 `ix_content_revision_document_confirmed`를 쓴다; 격리 DB EXPLAIN, 소규모 데이터). 새 인덱스·마이그레이션 없음. Service(W1-2-4, 2026-11-26): `ProductDescriptionService`의 직접 수정 저장·확정이 이 불변조건을 쓴다. 번호는 문서 행 `FOR UPDATE` 뒤 `MAX(revision_no)+1`이며(잠금 앞에는 `work_project` `FOR SHARE`만 두고 일반 SELECT를 두지 않아 REPEATABLE READ 스냅샷이 잠금 뒤에 시작), 버전 INSERT·포인터 UPDATE·`confirmed_at` UPDATE는 한 트랜잭션이라 실패 시 함께 롤백된다(격리 DB 검증, API B13.8·B13.10). 스키마 변경 없음. Controller(EP-WR-06·07·08·10)와 실제 Tomcat 최종 통합 검증(동시 저장·확정, D-WK-04·문답 확정과의 경합, 1205 → 503 뒤 무변경)은 API.md B13.10절이며 스키마·제약은 그대로다.
 
-본문·제목·출처는 UPDATE하지 않고 새 버전을 INSERT한다. MAX(revision_no)+1 계산은 문서 잠금 안에서 수행한다. 문답 결과의 **같은 내용 반복 확정**은 직전 확정 revision(문서의 confirmed 포인터)의 body와 새 body가 같으면 INSERT하지 않고 기존 revision을 쓴다(제목만 달라도 같음). 다른 body면 새 버전을 추가하며 과거 확정본은 그대로다. 비교 대상이 직전 하나뿐이므로 A → B → A는 세 버전이다. W1 상품 소개글(API B13장)은 `AI_GENERATED`·`MANUAL_EDIT`만 만들고, 확정 때 그 행의 `confirmed_at`을 처음 한 번만 채운다(스키마·CHECK 변경 없음: `ck_content_revision_composed`는 COMPOSED가 아닌 행의 `confirmed_at`을 제한하지 않는다). 펀딩글 등 W1 밖의 상품 글 규칙은 후속이다.
+본문·제목·출처는 UPDATE하지 않고 새 버전을 INSERT한다. MAX(revision_no)+1 계산은 문서 잠금 안에서 수행한다. 문답 결과의 **같은 내용 반복 확정**은 직전 확정 revision(문서의 confirmed 포인터)의 body와 새 body가 같으면 INSERT하지 않고 기존 revision을 쓴다(제목만 달라도 같음). 다른 body면 새 버전을 추가하며 과거 확정본은 그대로다. 비교 대상이 직전 하나뿐이므로 A → B → A는 세 버전이다. W1 상품 소개글(API B13장)은 `AI_GENERATED`·`MANUAL_EDIT`만 만들고, 확정 때 그 행의 `confirmed_at`을 처음 한 번만 채운다(스키마·CHECK 변경 없음: `ck_content_revision_composed`는 COMPOSED가 아닌 행의 `confirmed_at`을 제한하지 않는다). 펀딩글 등 W1 밖의 상품 글 규칙은 후속이다. W2(API B14장, 계약·미구현)는 같은 W1 문서에 `REVIEW_APPLIED` 버전을 더한다: 사용자가 고른 검토 제안을 원문 버전 본문에 치환한 새 행(`ai_job_id`·`composition_version`·`confirmed_at` NULL, 제목은 원문 버전 그대로, `revision_no`=문서 잠금 아래 `MAX+1`)이며 current만 옮기고 confirmed 포인터·과거 `confirmed_at`은 그대로다. 스키마·CHECK 변경은 없다(`ck_content_revision_source_type`이 이미 허용, 서비스 불변조건 ‘REVIEW_APPLIED는 `ai_job_id` NULL’도 이미 있음). 코드는 확장이 필요하다: 팩터리 추가, `ContentDocument.moveCurrent`·`confirmCurrent`의 허용 유형, W1 응답·`sourceChanged`(null)에서의 처리(API B14.9).
 
 W1 Entity 현황(W1-2·W1-3 구현): 팩터리는 문답 결과용 `composed`, 직접 수정 `manualEdit`(W1-2), AI 초안 `aiGenerated`(W1-3, `ai_job_id` 필수·`composition_version`·`confirmed_at` NULL, 제목·본문은 생성된 그대로)다. `confirmed_at`만 갱신 가능 매핑이며 `confirmOnce`가 최초 확정 때 한 번만 채우고(이미 있으면 그대로, COMPOSED 거절) 나머지 열은 `updatable=false`다. AI 초안은 결과 적용 트랜잭션(`ai_job` 잠금 → 문서 `FOR UPDATE` → 첫 일반 읽기)에서 문서 잠금 아래 `MAX(revision_no)+1`로 **항상** INSERT되고 `ai_job_id` UNIQUE가 작업당 1행을 막는다. current로 옮기는 것은 접수 때와 문서 version·current·입력 해시·작업 상품이 모두 같을 때뿐이며, 그 밖은 이력에만 남아 사용자가 EP-WR-09로 고른다(늦은·오래된 초안을 버리지 않음, 과거 행은 UPDATE하지 않음). 결과 링크(API B13.6)는 `ai_job_id`로 찾은 이 행이다. 실패·취소·복구 종료는 행을 만들지 않는다. `sourceChanged`는 조회 때 스냅샷 해시와 현재 입력 해시를 비교한 파생값이며 컬럼이 아니다.
 
@@ -565,7 +567,7 @@ AC-01. 어떤 필드가 부족한지와 보완 방법을 항목별 저장.
 
 ### 4.13. `content_review` — ContentReview
 
-소유 도메인: `coaching` · 단계: **후속**(이전 Must)
+소유 도메인: `coaching` · 단계: **B부 W2(V9 후보, 계약·미구현)**(이전 Must) · API: EP-RV-01~03·05(API B14장)
 
 AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검토 원문이 유지된다.
 
@@ -583,9 +585,16 @@ AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검
 
 검토 시작 시 저장된 현재 버전을 고정한다. 미저장 편집 내용은 먼저 WR-02로 저장한 뒤 검토한다. 한 버전을 여러 번 검토할 수 있다. 원문과 상품·브랜드 입력이 바뀌었는지는 FK와 요청 스냅샷으로 구분한다.
 
+**W2 계약(API B14장, V9 후보)**:
+- 컬럼은 위 표 그대로다(새 컬럼 없음). 제약 이름(제안): PK, `uq_content_review_ai_job`(`ai_job_id`, FK 인덱스 겸용), `ix_content_review_revision_created`(`content_revision_id, created_at, content_review_id`, FK 인덱스 겸용), `fk_content_review_revision`(→ `content_revision`, RESTRICT/RESTRICT), `fk_content_review_ai_job`(→ `ai_job`, RESTRICT/RESTRICT). 행 내부 CHECK는 없다(필수 값은 NOT NULL, 텍스트 길이·trim은 서버). 엔진·문자셋은 2.1절(InnoDB, utf8mb4_0900_ai_ci).
+- 서비스 불변조건(DB CHECK 아님): 원문 버전은 W1 문서(`result_source IS NULL AND work_project_id IS NOT NULL`)의 `MANUAL_EDIT`·`AI_GENERATED`·`REVIEW_APPLIED` 버전이다. `ai_job.purpose = 'CONTENT_REVIEW'`이고 `ai_job.product_id`는 원문 문서의 `product_id`, 작업 스냅샷의 `target.contentRevisionId`는 이 행의 `content_revision_id`다. `summary`는 trim 후 1~5,000자, 두 nullable 텍스트는 null 또는 같은 상한이며 공백만은 null(API B14.5.1, UTF-8 60,000바이트 이하). 한 필드라도 어기면 결과 전체를 저장하지 않는다(RU-02 결정). 늦게 저장된 검토 행은 문서의 current·confirmed 포인터와 버전의 `confirmed_at`을 바꾸지 않는다(RU-06 결정, API B14.13).
+- 행은 결과 적용 트랜잭션(`ai_job` 잠금 뒤)에서 SUCCEEDED와 함께 INSERT되고 이후 UPDATE·DELETE하지 않는다(version·`updated_at` 없음). 실패·취소·복구 작업에는 행이 없다. 원문이 바뀐 뒤 도착한 검토도 저장하며, 문서 포인터·버전을 바꾸지 않는다(API B14.6).
+- `content_document_id`는 두지 않는다: 문서는 원문 버전의 FK로 정해지고(버전은 문서를 바꾸지 않음), 문서별 이력(EP-RV-02)은 `content_revision`의 `(content_document_id, …)` UNIQUE 왼쪽 접두부로 그 문서의 버전을 찾은 뒤 이 인덱스로 검토를 읽는다. 문서당 검토 수가 작아 정렬(`created_at DESC, content_review_id DESC`)의 filesort를 허용하며 W2-2에서 격리 DB EXPLAIN으로 확인한다. 정렬 비용이 문제가 되면 `content_document_id`와 `(content_document_id, content_revision_id)` 복합 FK(6.2절 방식)를 후속 마이그레이션으로 검토한다(지금은 추가하지 않음, 기존 설계 우선).
+- 삭제: 검토는 물리 삭제하지 않는다(6.3절 ‘글 버전·검토’). 문서 숨김 기능이 생겨도 검토 이력은 남는다.
+
 ### 4.14. `content_review_suggestion` — ContentReviewSuggestion
 
-소유 도메인: `coaching` · 단계: **후속**(이전 Must)
+소유 도메인: `coaching` · 단계: **B부 W2(V9 후보, 계약·미구현)**(이전 Must) · API: EP-RV-03~05(API B14장)
 
 AC-02. 최대 3개 제안과 반영/보류 결정.
 
@@ -610,6 +619,15 @@ AC-02. 최대 3개 제안과 반영/보류 결정.
 - 서비스 불변조건(DB CHECK 아님): `(decision = 'APPLIED' AND applied_revision_id IS NOT NULL AND decided_at IS NOT NULL) OR (decision = 'DEFERRED' AND applied_revision_id IS NULL AND decided_at IS NOT NULL) OR (decision = 'PENDING' AND applied_revision_id IS NULL AND decided_at IS NULL)`.
 
 순번 범위와 UNIQUE 조합으로 DB에서도 검토당 최대 3개를 제한한다. AI 결과에 실제 원문과 일치하지 않는 발췌·위치가 있으면 저장 전 검증에서 거절한다. 반영 결과가 검토 원문과 같은 문서인지 서비스에서 검사한다. 자동 반영하지 않는다.
+
+**W2 계약(API B14장, V9 후보)**:
+- 컬럼은 위 표 그대로다. `decision`은 `VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin`(코드값, 6.1절). 제약 이름(제안): `uq_content_review_suggestion_review_no`(`content_review_id, sequence_no`, FK 인덱스 겸용), `ix_content_review_suggestion_applied`(`applied_revision_id`, FK 인덱스), `fk_content_review_suggestion_review`(→ `content_review`), `fk_content_review_suggestion_applied_revision`(→ `content_revision`), 모두 RESTRICT/RESTRICT.
+- 행 내부 CHECK(V9): `sequence_no BETWEEN 1 AND 3`; `start_offset >= 0 AND end_offset > start_offset`; `decision IN ('PENDING','APPLIED','DEFERRED')`; `version >= 0`; `(decision = 'PENDING' AND decided_at IS NULL) OR (decision IN ('APPLIED','DEFERRED') AND decided_at IS NOT NULL)`(FK 컬럼을 포함하지 않는 부분만 CHECK로 둔다). `applied_revision_id`가 들어가는 조합(`APPLIED` ⇔ `applied_revision_id IS NOT NULL`)은 2.2절 이유로 위 서비스 불변조건으로 남긴다.
+- 서비스 불변조건 추가(DB CHECK 아님): `applied_revision_id`는 검토 원문과 **같은 문서**의 `REVIEW_APPLIED` 버전이다. 같은 반영에서 함께 고른 제안은 같은 `applied_revision_id`를 갖는다. `[start_offset, end_offset)`은 검토 원문 본문 안이고 그 부분 문자열 = `original_text`, 같은 검토의 제안끼리 범위가 겹치지 않으며 `sequence_no`는 `start_offset` 오름차순이다. `original_text`·`replacement_text`·`reason`은 trim 후 1~5,000자(UTF-8 60,000바이트 이하)이고 `replacement_text ≠ original_text`이며 빈 대체 문장은 없다(API B14.5·B14.5.1, RU-03 결정). 보류(`DEFERRED`) 제안도 사용자가 명시적으로 고르면 `APPLIED`가 된다(RU-04 결정).
+- 추적: `REVIEW_APPLIED` 버전은 `ai_job_id`가 NULL이므로(4.10절) 그 버전을 만든 검토·원문·검토 작업은 이 테이블의 `applied_revision_id` → `content_review_id` → `content_review.content_revision_id`·`ai_job_id`로 찾는다. `content_revision`에 검토 참조 컬럼을 더하지 않는다. 같은 반영에서 고른 제안 집합 = 같은 검토에서 `applied_revision_id`가 그 버전인 제안 집합이며, 반복 반영(API B14.3 EP-RV-05 4번)은 이 집합과 요청 집합이 정확히 같을 때만 200이다.
+- 상태 전이: INSERT는 항상 `PENDING`·version 0(결과 적용 트랜잭션). PENDING↔DEFERRED(EP-RV-04, version +1, `decided_at` 설정·비움), PENDING·DEFERRED → APPLIED(EP-RV-05만, version +1, `applied_revision_id`·`decided_at` 설정). APPLIED에서 나가는 전이는 없다. 원문·대체 문장·이유·위치는 UPDATE하지 않는다.
+- 검토당 최대 3개: 순번 CHECK + UNIQUE가 DB에서 보장한다(ERD-13). 위치 상한(본문 길이)과 원문 일치는 서버가 결과 저장·반영 때 검사한다.
+- 잠금 순서(API B14.7): 반영은 `work_project` S → `content_document` X → 제안 X(ID 오름차순) → `content_revision` INSERT → 문서·제안 UPDATE. 보류는 제안 X 하나. 결과 적용은 `ai_job` X 뒤 INSERT만. 확정본(`confirmed_revision_id`·`confirmed_at`)은 어느 경로에서도 바뀌지 않는다.
 
 ### 4.15. `funding_check_run` — FundingCheckRun
 
@@ -981,11 +999,11 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 | ai | ai_job | profile(공통 AI 접수 게이트: `CreatorProfileRepository`의 행 잠금 하나), product(`product_id` FK 데이터 참조만, 코드 의존 없음); 외부 호출(BAZE Gateway 클라이언트)·작업 실행·접수 공통부. 후보 프롬프트·mock 템플릿은 onboarding, 상품 소개글 프롬프트·mock 템플릿은 writing |
 | writing | content_document, content_revision | profile(문서 소유), product(상품 글), ai, work(W1: 작업 참조·입력 읽기); 펀딩글은 funding_plan |
 | work | work_project | profile, product |
-| coaching | diagnosis_report, diagnosis_item, content_review, content_review_suggestion | profile, product, writing, ai |
+| coaching | diagnosis_report, diagnosis_item, content_review, content_review_suggestion | profile, product, writing, ai. W2(계약): 코드 의존은 writing(좁은 검토 지원 계약)·ai 두 방향만, profile·product·work는 writing 계약과 FK 데이터 참조로만 |
 | funding | funding_plan, funding_reward, funding_check_run, funding_check_item | product, ai; 작성 후 점검은 writing |
 | marketing | marketing_plan, marketing_topic, sns_post, customer_reaction, customer_feedback | product, writing, ai |
 
-패키지는 `com.axcoaching.backend.{domain}.{entity|repository|dto|service|controller}`다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다. onboarding은 writing의 좁은 ‘문답 결과 버전 기록’ 계약을 호출하고, writing은 onboarding을 알지 못한다. profile도 onboarding을 알지 못한다: D-PF-02의 문답 루트 선행 잠금(API 8.9)은 profile이 정의한 좁은 `ProfileWriteLock` 계약을 onboarding의 `OnboardingRootProfileWriteLock`이 구현해 주입하므로 의존 방향은 onboarding → profile 하나다. writing과 funding은 서로의 서비스를 주입하지 않는다. W1의 writing → work 의존은 한 방향이며 work는 writing을 알지 못한다. W1 상품 소개글의 AI 작업은 writing이 ai의 `AiJobTarget`을 구현해 붙이고(ai는 writing을 알지 못함), 브랜드 입력은 onboarding이 아니라 writing이 소유한 `BRAND_DOCUMENT` 결과 버전에서 읽는다. ai → profile(W1-3-6A): `ai.service.AiJobAcceptance`가 `profile.repository.CreatorProfileRepository`를 생성자 주입받아 `lockRowById`(싱글턴 행의 키만 `FOR UPDATE`, 엔티티·값 변경 없음)를 모든 AI 작업 접수의 공통 게이트로 쓴다. 새 테이블·컬럼 대신 이미 있는 싱글턴 행을 직렬화 지점으로 쓴 것이며, profile은 ai를 알지 못하므로(코드상 import 없음) 순환이 없다. 이 의존은 저장소 하나의 잠금 메서드에 한정한다.
+패키지는 `com.axcoaching.backend.{domain}.{entity|repository|dto|service|controller}`다. 표의 도메인은 데이터 소유권이며 팀원 배정이나 과거 Module A/B 역할을 뜻하지 않는다. onboarding은 writing의 좁은 ‘문답 결과 버전 기록’ 계약을 호출하고, writing은 onboarding을 알지 못한다. profile도 onboarding을 알지 못한다: D-PF-02의 문답 루트 선행 잠금(API 8.9)은 profile이 정의한 좁은 `ProfileWriteLock` 계약을 onboarding의 `OnboardingRootProfileWriteLock`이 구현해 주입하므로 의존 방향은 onboarding → profile 하나다. writing과 funding은 서로의 서비스를 주입하지 않는다. W1의 writing → work 의존은 한 방향이며 work는 writing을 알지 못한다. W1 상품 소개글의 AI 작업은 writing이 ai의 `AiJobTarget`을 구현해 붙이고(ai는 writing을 알지 못함), 브랜드 입력은 onboarding이 아니라 writing이 소유한 `BRAND_DOCUMENT` 결과 버전에서 읽는다. ai → profile(W1-3-6A): `ai.service.AiJobAcceptance`가 `profile.repository.CreatorProfileRepository`를 생성자 주입받아 `lockRowById`(싱글턴 행의 키만 `FOR UPDATE`, 엔티티·값 변경 없음)를 모든 AI 작업 접수의 공통 게이트로 쓴다. 새 테이블·컬럼 대신 이미 있는 싱글턴 행을 직렬화 지점으로 쓴 것이며, profile은 ai를 알지 못하므로(코드상 import 없음) 순환이 없다. 이 의존은 저장소 하나의 잠금 메서드에 한정한다. W2(API B14.8, 계약·미구현): coaching이 `content_review`·`content_review_suggestion`과 `CONTENT_REVIEW`의 `AiJobTarget`(스냅샷·mock 템플릿·BAZE 프롬프트·결과 검증)을 소유하고, writing이 제공하는 좁은 공개 계약(W1 문서 조회·쓰기 잠금·현재 입력 해시·원문 버전 조회·`REVIEW_APPLIED` 기록과 current 이동·W1 응답 만들기)만 호출한다. writing·ai·work·product·profile·onboarding·funding은 coaching을 알지 못하므로 순환이 없다. 버전 번호·포인터 불변조건은 writing에만 있다(coaching이 writing 엔티티 필드를 직접 바꾸지 않음).
 
 DEPTH 1차 작업 순서(FK 선행 순서 포함, API 9.1절의 구현 단위와 같음). 각 단위는 앞 단위만으로 완결되며 초기화는 단위마다 자기 행을 더한다(4.1절).
 
@@ -1137,7 +1155,7 @@ funding_check_item의 기본 item_code는 아래처럼 코드로 관리하고 ch
 
 values에는 그때 AI에 실제 제공한 값을 넣는다. 단순 ID만 저장한 뒤 나중에 현재 상품을 다시 읽는 것은 스냅샷이 아니다. ID는 문자열, 금액은 정수의 문자열, 날짜는 ISO 형식으로 정규화해 해시 입력 규칙을 고정한다. 목적별 추가 입력은 다음과 같다.
 
-- CONTENT_REVIEW: 원문 revisionId·title·body와 브랜드/상품 기준.
+- CONTENT_REVIEW: 원문 revisionId·title·body와 브랜드/상품 기준. **W2는 API B14.5절 형식이 우선한다**: `target`(문서·작업·상품·문서 version·원문 버전 ID), `text`(원문 버전 번호·유형·제목·본문), `sources`·`inputHash`는 B13.5와 같다(`brandGuideline`·`evidence` 없음).
 - FUNDING_STORY / FUNDING_CHECK: 준비안·리워드·근거·선택한 글 버전.
 - SNS_TOPICS / SNS_CAPTION: 채널·목적, 선택 주제, 확정 소개글 원문.
 - REACTION_CLASSIFICATION: 의견 ID·원문·version 목록, 분류 코드 목록.
@@ -1170,6 +1188,8 @@ AI 실패·시간 초과는 FAILED와 완료 시각·정제한 오류를 기록�
 반영은 사용자 선택 후 서버에서 수행한다. 문서를 잠그고 현재 버전이 검토 원문 버전인지 확인한다. 같지 않으면 오래된 제안을 현재 글에 그대로 치환하지 않고 재검토를 요청한다. 동일 검토의 여러 제안을 함께 선택했다면 범위 겹침을 검사하고 원문의 뒤쪽 위치부터 적용하여 REVIEW_APPLIED 버전 하나를 만든다. 제안들의 applied_revision_id와 decision을 같은 트랜잭션에서 갱신한다. 하나를 반영해 current가 바뀐 뒤 남은 과거 제안을 추가로 적용하려면 현재 버전 재검토가 필요하다.
 
 UTF-16 위치는 검토 원문의 body 기준이다. Java·JavaScript의 문자열 위치를 같은 기준으로 맞추며 이모지·동일 문장 반복도 처리한다. 원문 부분 문자열이 original_text와 정확히 같은지 저장/반영 시 확인한다. 브라우저에서만 글자를 바꾼 뒤 서버에는 반영 결정을 기록하지 않는 구현은 완료가 아니다.
+
+W2(API B14장, 계약·미구현)는 이 흐름을 W1 상품 소개글에 다음처럼 구체화한다: (가) 검토 대상은 접수 때 문서 잠금 아래 확인한 current 버전이며 EMPTY 문서는 거절한다. (나) AI는 위치를 내지 않고 서버가 `original_text`의 원문 유일 일치로 위치를 정한다(없거나 여러 번이면 결과 전체 실패). (다) 검토 결과는 원문이 바뀐 뒤 도착해도 저장하되 문서를 바꾸지 않는다. (라) 반영은 문서 잠금 뒤 제안 잠금(ID 오름차순), 반복 반영 판정을 버전 검사보다 먼저, 근거 변경은 B13.5 `inputHash`로 판정하고, 뒤쪽 범위부터 치환한 `REVIEW_APPLIED` 한 행·current 이동·제안 결정을 한 트랜잭션으로 저장한다. (마) confirmed 포인터·과거 `confirmed_at`은 바뀌지 않고, 반영된 새 버전의 확정은 사용자의 EP-WR-10이다.
 
 ### 8.4 펀딩 점검과 보완 표시
 
@@ -1270,7 +1290,7 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 
 ## 10. 구현 후 검증할 시나리오
 
-아래는 이후 개발의 검증 기준이며 **이번에 실행한 테스트 결과가 아니다.** ERD-25~48이 DEPTH 1차, ERD-49~54가 W1(API B13장), 나머지는 후속 기능 기준이다. 이번 산출물에는 애플리케이션·DB가 없으므로 동작 테스트 통과 수를 보고하지 않는다.
+아래는 이후 개발의 검증 기준이며 **이번에 실행한 테스트 결과가 아니다.** ERD-25~48이 DEPTH 1차, ERD-49~54가 W1(API B13장), ERD-55~62가 W2(API B14장, ERD-12~15도 W2에서 확인), 나머지는 후속 기능 기준이다. 이번 산출물에는 애플리케이션·DB가 없으므로 동작 테스트 통과 수를 보고하지 않는다.
 
 | ID | 검증 내용 | 기대 결과 |
 | --- | --- | --- |
@@ -1328,3 +1348,11 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 | ERD-52 | 상품 소개글 문서가 있는 작업 행 삭제 시도 | FK RESTRICT로 거절(삭제 기능은 없음) |
 | ERD-53 | AI 초안 생성 중 직접 수정·입력 변경·확정 | 초안은 `AI_GENERATED` 이력 행만 추가, current·confirmed 불변 |
 | ERD-54 | 확정한 버전을 다시 확정·확정 뒤 수정 | `confirmed_at` 불변, 새 `MANUAL_EDIT` 행 |
+| ERD-55 | V9 적용(W2) | `content_review`·`content_review_suggestion` 생성, FK RESTRICT·UNIQUE·CHECK가 문서와 일치, 기존 V1~V8 행·제약 불변, `ddl-auto=validate` 통과 |
+| ERD-56 | 같은 작업으로 검토 두 행 INSERT / 존재하지 않는 원문 버전 | `uq_content_review_ai_job` 거절 / FK 거절 |
+| ERD-57 | `decision='PENDING'`인데 `decided_at` 있음 / 알 수 없는 decision / `sequence_no=4` / `end_offset <= start_offset` | 각각 CHECK 거절 |
+| ERD-58 | 검토 결과 적용 중 예외(검토 INSERT 뒤·제안 INSERT 뒤) | 검토·제안 행 없음, 작업 RESULT_SAVE_FAILED |
+| ERD-59 | 제안 반영 중 예외(버전 INSERT 뒤·포인터 UPDATE 뒤·제안 UPDATE 뒤) | 버전 행·포인터·문서 version·제안 결정 모두 롤백 |
+| ERD-60 | 확정본 위에서 제안 반영 | `REVIEW_APPLIED` 행 1개, current만 이동, confirmed 포인터·`confirmed_at` 불변 |
+| ERD-61 | 검토가 있는 버전·문서·작업 행 삭제 시도 | FK RESTRICT로 거절(삭제 기능 없음) |
+| ERD-62 | 반영·보류·확정·직접 저장을 동시에 실행 | 문서 → 제안 잠금 순서로 직렬화, `revision_no` 중복 없음, 교착 없음(관찰) |
