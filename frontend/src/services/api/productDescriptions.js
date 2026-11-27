@@ -102,6 +102,30 @@ export async function saveDocumentRevision(documentId, expectedVersion, { title,
   return { document, revision, created: status === 201 }
 }
 
+// EP-WR-07. 버전 하나. 경로는 검증한 문서 ID·버전 ID로만 만든다(작업 결과의 url을 그대로 부르지 않는다).
+// 응답은 요청한 문서·버전이어야 하며, sourceChanged는 조회할 때마다 서버가 다시 계산한 값이다(B13.7, 초안 보기 때 최신 값을 쓴다).
+// 작업과의 관계(aiJobId가 추적한 작업인지)는 호출부가 확인한다.
+export async function getDocumentRevision(documentId, revisionId) {
+  requireField(id(documentId) && id(revisionId))
+  const { data } = await getJson('/api/documents/' + documentId + '/revisions/' + revisionId)
+  requireField(validRevision(data, documentId) && data.contentRevisionId === revisionId)
+  return data
+}
+
+// EP-WR-09. 이력의 AI 초안을 현재 글로 선택. 요청은 SelectGeneratedRevision {expectedVersion(문서 version), contentRevisionId}뿐이다.
+// 200 DocumentDetail: 새 버전을 만들지 않고 current 포인터만 옮긴다(version +1). 이미 current였으면 no-op(version 그대로).
+// 확정 포인터는 바뀌지 않으므로 호출부가 기준 문서와 비교한다. 멱등 키가 없으므로 응답을 모르면 다시 보내지 않고 EP-WR-03으로 확인한다.
+export async function selectGeneratedRevision(documentId, expectedVersion, contentRevisionId) {
+  requireField(id(documentId) && validLong(expectedVersion) && id(contentRevisionId))
+  const { data } = await sendJson('PUT', '/api/documents/' + documentId + '/current-revision', { expectedVersion, contentRevisionId })
+  const detail = detailView(data)
+  const { document, currentRevision } = detail
+  requireField(document.contentDocumentId === documentId && document.currentRevisionId === contentRevisionId &&
+    currentRevision.sourceType === 'AI_GENERATED' &&
+    (document.version === expectedVersion || document.version === String(BigInt(expectedVersion) + 1n)))
+  return detail
+}
+
 // EP-WR-05. AI 초안 생성 접수. 요청은 GenerationRequest {expectedVersion}(문서 version)뿐이다(그 밖의 필드는 서버가 400).
 // 202는 접수일 뿐 생성 완료가 아니다. 같은 사용자 행동의 재전송은 같은 키·같은 expectedVersion을 보낸다(3.6절). 응답에 문서 version이 없고
 // 접수는 문서를 바꾸지 않는다(B13.4). 같은 키로 이미 접수된 작업은 그 작업의 현재 상태(종료 상태 포함)로 202 replayed=true다.

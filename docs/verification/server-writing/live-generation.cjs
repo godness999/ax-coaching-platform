@@ -4,6 +4,8 @@
 //   AI_PROVIDER=mock BAZE_API_KEY= ./gradlew bootRun --args='--ai.provider=mock --ai.mock-delay=PT3S --ai.rate-limit=200 --ai.max-running=1'
 //   (server-writing) PW_CORE=... BASE=http://127.0.0.1:5187 node live-generation.cjs --isolated
 // 격리 스키마에 작업·문서·버전·AI 작업 행을 남긴다(지우지 않음). 같은 서버에 반복 실행할 수 있다.
+// W1-4-2-3 변경(의도된 화면 변경만 고침): 현재 글이 된 초안을 편집 칸에 채우므로 ‘편집 칸 그대로·저장 멈춤·최신 본문 불러오기’ 단언을
+// ‘편집 칸에 초안·EP-WR-08 없음’으로, 이력 초안 문구를 DESIGN.md 문구로 바꿨다. 새 동작 전체는 live-results.cjs가 확인한다.
 const { BASE, launch, open, assert, until, harness, recordApp, dbRows } = require('../server-products/common.cjs')
 
 async function main() {
@@ -86,11 +88,11 @@ async function main() {
     assert.ok(app.some(e => e.method === 'GET' && e.path === '/api/ai-jobs/' + jobA.id), 'D-AI-01 조회')
     assert.ok(app.some(e => e.method === 'GET' && e.path === '/api/documents/' + docA), 'EP-WR-03 재조회')
     await inJob('확인').click()
-    assert.equal(await bodyField().inputValue(), '', '편집 칸은 자동으로 바꾸지 않음')
-    assert.match(await status(), /본문 저장을 멈췄어요/)
-    await button('최신 본문 불러오기').click()
-    await until(async () => (await bodyField().inputValue()).length > 0, 'AI draft loaded')
-    console.log('PASS 실서버 접수 202·문서 version·D-AI-01·SUCCEEDED·EP-WR-03, AI_GENERATED가 current(mock, 토큰 없음), 편집 칸 자동 변경 없음')
+    await until(async () => (await bodyField().inputValue()).length > 0, 'AI draft applied')
+    assert.doesNotMatch(await status(), /멈췄어요/)
+    assert.equal(app.filter(e => e.method === 'POST' && e.path === '/api/documents/' + docA + '/revisions').length, 0, '자동 반영은 EP-WR-08 없음')
+    assert.equal(revRows(docA).length, 1, 'AI_GENERATED 하나뿐(MANUAL_EDIT 복제 없음)')
+    console.log('PASS 실서버 접수 202·문서 version·D-AI-01·SUCCEEDED·EP-WR-03, AI_GENERATED가 current(mock, 토큰 없음), 편집 칸 자동 반영')
 
     // ── 4·6. 같은 키·같은 본문 재전송은 같은 작업 202 replayed, 다른 본문은 409 IDEMPOTENCY_KEY_REUSED ──
     const jobsBefore = jobsOfDoc()
@@ -115,8 +117,8 @@ async function main() {
     assert.equal(appGens(docA).length, 2, '새로고침은 새로 접수하지 않음')
     await waitTitle(/초안을 만들었어요/)
     await inJob('확인').click()
-    await button('최신 본문 불러오기').click()
-    await until(async () => !(await page.getByRole('button', { name: '최신 본문 불러오기' }).count()), 'reloaded')
+    await until(async () => String(docRow(docA).cur) === String(revRows(docA).at(-1).id), 'second draft current')
+    await until(async () => (await bodyField().inputValue()) === ok(await H.json('GET', '/api/documents/' + docA), 200).currentRevision.body, 'second draft applied after reload')
     await draft().click()
     await waitTitle(/초안 요청을 접수했어요|초안을 만들고 있어요/)
     await inJob('닫고 계속 작성하기').click()
@@ -124,7 +126,7 @@ async function main() {
     await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await status()), 'saved during generation')
     await waitTitle(/초안을 만들었어요/)
-    assert.match(await jobText(), /버전 기록에만 저장됐고/)
+    assert.match(await jobText(), /기록에만 남겼어요/)
     await inJob('확인').click()
     const revsA3 = revRows(docA)
     const lastAi = revsA3.filter(r => r.source === 'AI_GENERATED').at(-1)

@@ -2,6 +2,10 @@
 // 모의 HTTP로 확인한다(실제 서버·AI 호출 없음). 모의 서버는 API.md B13.4 EP-WR-05 판정 순서(멱등 키 → version 409 → 상품 409 → 최소 입력 422 →
 // 제공자 503 → 대기열 503 → 속도 429)와 B13.6 결과 적용(문서 version·current가 접수 때와 같을 때만 current로, 아니면 이력에만)을 따른다.
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify-generation.cjs
+// W1-4-2-3 변경(의도된 화면 변경만 고침): 성공한 초안이 현재 글이 되면 편집 칸을 그대로 두고 저장을 멈추던 동작이 편집 칸에 채우는 동작으로 바뀌었다.
+// 그래서 ①정상 성공 ②B의 다시 받기 ③저장하지 않고 받기 ④재조회 실패 뒤 다시 불러오기의 ‘편집 칸 그대로·저장 멈춤·최신 본문 불러오기’ 단언을
+// ‘편집 칸에 새 초안·EP-WR-08 없음·고친 입력은 이전 본문’으로 바꿨고, 이력 초안 안내 문구를 DESIGN.md 문구로 맞췄다. 접수·폴링·중단·거절 단언은 그대로다.
+// 새 동작 전체(EP-WR-07·09, 경쟁·복구)는 verify-results.cjs가 확인한다.
 const { BASE, launch, open, assert, until, sleep } = require('../server-products/common.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -336,28 +340,18 @@ async function main() {
     assert.equal(getsAtEnd, 2, 'PENDING(접수 응답) 뒤 RUNNING·SUCCEEDED 두 번 조회')
     const gaps = getsOf(jobA).map((g, i, all) => i ? g.at - all[i - 1].at : null).filter(Boolean)
     assert.ok(gaps.every(gap => gap >= 1800), '진행 중 2초 간격: ' + gaps)
-    // 편집 칸은 자동으로 바꾸지 않고, 오래된 기준으로 저장하지 않도록 멈춘다.
+    // W1-4-2-3: 새 초안이 현재 글이 됐으므로 편집 칸에 채운다. 서버가 이미 저장한 버전이라 EP-WR-08을 보내지 않는다.
     await inJob('확인').click()
     assert.equal(await jobDialog().count(), 0)
-    assert.equal(await titleField().inputValue(), 'A 소개글')
-    assert.equal(await bodyField().inputValue(), 'A 저장 본문')
-    assert.ok((await alerts()).some(t => /AI 초안이 이 상품 소개글의 현재 글로/.test(t)))
-    assert.match(await status(), /본문 저장을 멈췄어요/)
-    assert.equal(await draft().isEnabled(), false)
-    await bodyField().fill('A 저장 본문 고침')
-    const revBefore = revisionPosts.length
-    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click().catch(() => {})
-    await sleep(300)
-    assert.equal(revisionPosts.length, revBefore, '멈춘 동안 오래된 version으로 저장 안 함')
+    await until(async () => (await bodyField().inputValue()) === '모의 생성 본문 ' + jobA.aiJobId.slice(-3), 'AI draft applied')
+    assert.equal(await titleField().inputValue(), 'AI 초안 ' + jobA.aiJobId.slice(-3))
+    assert.ok(!(await alerts()).some(t => /본문 저장을 멈췄어요/.test(t)))
+    assert.equal(revisionPosts.filter(r => r.id === docId(entryA)).length, 0, '자동 반영은 EP-WR-08 없음')
     await sleep(4500)
     assert.equal(getsOf(jobA).length, getsAtEnd, '종료 뒤 폴링 중단')
     assert.equal(await record(entryA), null, '확인한 작업의 추적 기록 정리')
-    // 최신 본문 불러오기: 새 초안을 보이고 고친 입력은 이전 본문으로 남긴다.
-    await button('최신 본문 불러오기').click()
-    await until(async () => (await bodyField().inputValue()) === '모의 생성 본문 ' + jobA.aiJobId.slice(-3), 'AI draft loaded by reload')
-    assert.ok(await page.getByText('이 탭에 임시 보관한 이전 본문이 있어요').isVisible())
     assert.equal(await draft().isEnabled(), true)
-    console.log('PASS 1·2·3·10·12·13·17·32·34 정상 접수·폴링·종료·재조회, 편집 칸 보존·오래된 version 저장 멈춤')
+    console.log('PASS 1·2·3·10·12·13·17·32·34 정상 접수·폴링·종료·재조회, 현재 글이 된 초안을 편집 칸에 채움(EP-WR-08 없음)')
 
     // ── 35. 같은 상품의 작업 B: A의 작업·결과와 섞이지 않음 ──
     await openWork(workB)
@@ -385,8 +379,7 @@ async function main() {
     const firstKeyB = posts(docId(entryB))[0].key
     await waitTitle(/초안을 만들었어요/)
     await inJob('확인').click()
-    await button('최신 본문 불러오기').click()
-    await until(async () => /모의 생성 본문/.test(await bodyField().inputValue()), 'B reload')
+    await until(async () => /모의 생성 본문/.test(await bodyField().inputValue()), 'B applied')
     await draft().click()
     await waitTitle(/초안 요청을 접수했어요|초안을 만들고 있어요/)
     assert.notEqual(posts(docId(entryB))[1].key, firstKeyB, '사용자 재생성은 새 키')
@@ -412,9 +405,11 @@ async function main() {
     // 진행 중에 닫아 둔 대화상자는 끝나면 다시 열린다.
     await waitTitle(/초안을 만들었어요/)
     await inJob('확인').click()
-    assert.equal(await bodyField().inputValue(), 'C 미저장 입력', '결과가 입력을 덮지 않음')
-    assert.ok((await alerts()).some(t => /AI 초안이 이 상품 소개글의 현재 글로/.test(t) && /이전 본문/.test(t)))
-    console.log('PASS 8·34 저장하지 않고 초안 받기: 입력·임시 보관 유지, 결과로 덮지 않음')
+    // W1-4-2-3: 새 초안을 편집 칸에 채우고, 고치던 입력은 지우지 않고 이전 본문으로 남긴다.
+    await until(async () => /모의 생성 본문/.test(await bodyField().inputValue()), 'C applied')
+    assert.ok(await page.getByText('이 탭에 임시 보관한 이전 본문이 있어요').isVisible())
+    assert.match(await page.evaluate(k => sessionStorage.getItem(k), recoveryPrefix + docId(entryC)), /"stale":\{[^}]*"baseVersion":"1"[^}]*"fields":\{"title":"C 소개글","body":"C 미저장 입력"\}/)
+    console.log('PASS 8·34 저장하지 않고 초안 받기: 입력·임시 보관 유지, 새 초안 반영 뒤 고친 입력은 이전 본문')
 
     // ── 생성 중 직접 저장(초안은 이력에만): 대화상자를 닫고 저장 → 결과는 버전 기록에만, 편집은 멈추지 않음 ──
     const workH = addWork(4, {})
@@ -428,7 +423,7 @@ async function main() {
     await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await status()), 'H saved')
     await waitTitle(/초안을 만들었어요/, page, 20000)
-    assert.match(await jobText(), /버전 기록에만 저장됐고/)
+    assert.match(await jobText(), /기록에만 남겼어요/)
     await inJob('확인').click()
     assert.equal(await bodyField().inputValue(), 'H 생성 중 저장')
     assert.ok(!(await alerts()).some(t => /본문 저장을 멈췄어요/.test(t)))
@@ -662,9 +657,9 @@ async function main() {
     await inJob('다시 불러오기').click()
     await waitTitle(/초안을 만들었어요/)
     await inJob('확인').click()
-    assert.ok((await alerts()).some(t => /본문 저장을 멈췄어요/.test(t)))
-    await button('최신 본문 불러오기').click()
-    await until(async () => /모의 생성 본문/.test(await bodyField().inputValue()), 'M reload')
+    // W1-4-2-3: 다시 불러온 문서로 판정해 현재 글이 된 초안을 편집 칸에 채운다(저장 멈춤이 풀림).
+    await until(async () => /모의 생성 본문/.test(await bodyField().inputValue()), 'M applied after refresh retry')
+    assert.ok(!(await alerts()).some(t => /본문 저장을 멈췄어요/.test(t)))
     // 503 SERVICE_UNAVAILABLE은 접수 여부를 모르는 실패: 같은 요청 다시 보내기
     faults.gen = 'unavailable'
     await draft().click()

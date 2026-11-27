@@ -12,6 +12,7 @@ import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
 import DocumentGenerationDialog from '../../components/work/DocumentGenerationDialog'
+import GeneratedDraftDialog from '../../components/work/GeneratedDraftDialog'
 import { DocumentAlerts, DocumentStep } from '../../components/work/WorkDocumentEditor'
 import { More, Summary } from '../../components/work/WorkFocusParts'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
@@ -33,6 +34,12 @@ const stepCopy = [
   { title: '어떻게 활용할까요?', description: '확정한 결과물은 저장되어 있어요. 필요한 다음 행동을 골라주세요.', next: '계속하기' },
   { title: '작업을 저장했어요.', description: '확정한 상품 소개글은 이 작업에 저장되어 있어요. 필요할 때 다시 이어가세요.', next: '작업 목록으로' },
 ]
+// AI 초안 결과를 편집 칸에 어떻게 반영했는지(진행 대화상자의 성공 안내에 덧붙인다)
+const resultNotes = {
+  applied: '편집 칸에 새 초안을 채웠어요. 고치던 입력이 있었다면 ‘이전 본문’으로 남겼어요.',
+  kept: '편집 칸에는 저장하지 않은 입력을 그대로 두었어요. 본문 단계의 안내를 확인해 주세요.',
+  waiting: '본문 단계의 안내를 먼저 확인한 뒤 최신 본문을 불러오면 편집 칸에 보여요.',
+}
 // EP-WR-12 WORK_STEP_INCOMPLETE의 fieldErrors[].field → 채워야 할 단계와 이름
 const incompleteFields = { step: [3, '저장된 진행 단계'], title: [1, '작업 이름'], context: [2, '전하고 싶은 이야기'], concept: [3, '구성 방향'] }
 const stepNames = ['상품', '작업 이름', '이야기', '구성']
@@ -180,9 +187,15 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const draftReady = step === bodyStep && documentSavable && !saving && !entering && !drafting
   const canDraft = draftReady && !generating && !generationState.acceptance
 
-  // 성공한 작업 뒤 다시 읽은 문서가 화면 기준보다 새로우면 오래된 version으로 저장하지 않도록 본문 저장을 멈춘다(편집 칸은 그대로).
-  const onGenerated = useEffectEvent((outcome) => doc.holdIfAhead(outcome))
+  // 성공한 작업 뒤 다시 읽은 문서로 새 초안이 현재 글인지 판정해 편집 칸에 채우거나(고친 입력은 이전 본문으로) 기록에만 남은 초안으로 안내한다.
+  // 편집 상태가 처리를 끝내면 같은 결과를 다시 받지 않도록 생성 상태에 알린다(기록에만 남은 초안은 사용자가 닫거나 고를 때).
+  const onGenerated = useEffectEvent((outcome) => doc.applyGenerated(outcome, () => generation.controller.acknowledge(outcome.jobId)))
   useEffect(() => generation.controller.watch((outcome) => onGenerated(outcome)), [generation.controller])
+  // 기록에만 남은 초안을 볼 수 있는지(읽기만 하므로 저장 중이 아니면 된다)와, 고를 수 없으면 그 이유
+  const canViewDraft = !!descriptionDoc && !saving
+  const selectBlocked = productMismatch ? '상품이 바뀐 작업이라 초안을 고를 수 없어요. 상품 단계를 확인해 주세요.'
+    : documentStopKinds.includes(doc.error?.kind) ? '본문 저장을 멈춘 상태라 초안을 고를 수 없어요. 본문 단계의 안내를 먼저 확인해 주세요.'
+      : entering || drafting ? '다른 저장을 처리하는 중이에요.' : ''
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -283,7 +296,10 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     const detail = doc.currentDetail()
     if (!detail || doc.stopped()) return
     setNotice(null)
-    applyGenerationResult(await generation.controller.start(detail.document.version))
+    const result = await generation.controller.start(detail.document.version)
+    // 새 작업이 접수되면 앞 작업의 결과 안내는 닫는다(기록에만 남은 앞 초안은 서버 버전 기록에 그대로 있다).
+    if (result?.ok && mounted.current) doc.dismissGenerated()
+    applyGenerationResult(result)
   }
 
   // ‘초안 받기’·‘다시 받기’. 저장하지 않은 입력이 있으면 먼저 저장할지 묻는다.
@@ -498,6 +514,39 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     if ((await doc.recheck()).ok) setNotice('saved')
   }
 
+  // 기록에만 남은 초안 보기(EP-WR-07). 진행 대화상자에서 열었으면 그 대화상자는 닫는다(서버 작업에는 영향 없음).
+  function viewDraft(jobId, revisionId) {
+    if (busy()) return
+    generation.controller.dismiss()
+    doc.openDraft(jobId, revisionId)
+  }
+
+  // ‘이 초안 쓰기’(EP-WR-09). 고친 본문을 먼저 저장하는 경우 기존 저장 함수(EP-WR-08)를 쓴다. 고르면 그 작업의 결과는 처리가 끝난 것이다.
+  async function selectDraft(mode) {
+    if (busy() || selectBlocked) return
+    const jobId = doc.draftView?.jobId
+    if (await doc.selectDraft(mode, saved.title)) {
+      if (mounted.current) setNotice('selected')
+      generation.controller.acknowledge(jobId)
+    }
+  }
+
+  async function recheckSelect() {
+    if (busy()) return
+    const jobId = doc.draftView?.jobId
+    if (await doc.recheckSelect(saved.title)) {
+      if (mounted.current) setNotice('selected')
+      generation.controller.acknowledge(jobId)
+    }
+  }
+
+  // 결과 안내 닫기. 기록에만 남은 초안 안내를 닫으면 같은 결과를 다시 알리지 않는다(초안은 서버 버전 기록에 그대로 있다).
+  function dismissGenerated() {
+    const jobId = doc.generated?.jobId
+    doc.dismissGenerated()
+    if (jobId) generation.controller.acknowledge(jobId)
+  }
+
   function setDocumentField(key, value) {
     doc.setField(key, value)
     setNotice(null)
@@ -542,6 +591,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   let status
   let statusAction = null
   if (doc.saving === 'check') status = '서버의 상품 소개글을 확인하는 중이에요'
+  else if (doc.saving === 'select') status = '기록에 남은 초안을 현재 글로 고르는 중이에요'
   else if (saving) status = '저장하는 중이에요'
   else if (entering) status = '상품 소개글 문서를 준비하는 중이에요'
   else if (conflict) status = '저장을 멈췄어요 · 화면의 입력은 그대로예요'
@@ -559,6 +609,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   } else if (notice === 'saved') status = '저장했어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reloaded') status = '최신 저장본을 불러왔어요 · ' + savedAt
   else if (notice === 'prepared') status = '상품 소개글 문서를 준비했어요 · 서버에 저장'
+  else if (notice === 'selected') status = '기록에 남은 초안을 현재 글로 골랐어요 · ' + savedAt + ' · 서버에 저장'
   else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
   const alerts = <>
@@ -590,7 +641,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       <p>이 탭에 임시 보관한 미저장 입력({formatSavedAt(recovered)})을 다시 채웠어요. 아직 저장하지 않았어요.</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={discardRecovered}>복구한 입력 버리기</button></div>
     </div>}
-    {descriptionDoc && <DocumentAlerts doc={doc} showFieldSummary={step !== bodyStep} onReload={reloadDocument} onRecheck={recheckDocument} onRetry={saveNow} />}
+    {descriptionDoc && <DocumentAlerts doc={doc} showFieldSummary={step !== bodyStep} onReload={reloadDocument} onRecheck={recheckDocument} onRetry={saveNow}
+      generation={{ onView: viewDraft, onDismiss: dismissGenerated, canView: canViewDraft, canSelect: canViewDraft && !selectBlocked }} />}
     {entryError && !conflict && <div className={focus.alert} role="alert">
       {entryError.kind === 'unknown' && <>
         <p>{entryError.message} 다시 시도하면 이미 준비된 문서가 있을 때 그 문서를 그대로 받아요. 문서를 여러 개 만들지 않아요.</p>
@@ -623,7 +675,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     note: productMismatch ? '상품이 바뀐 작업이라 초안을 받을 수 없어요. 상품 단계를 확인해 주세요.'
       : documentError && documentStopKinds.includes(documentError) ? '본문 저장을 멈춘 상태라 초안을 받을 수 없어요. 위 안내를 먼저 확인해 주세요.'
         : generating || generationState.acceptance ? '초안을 만드는 중이라 새로 받을 수 없어요.'
-          : '서버가 저장된 상품 정보·작업 내용으로 초안을 만들어 새 버전으로 저장해요. 편집 칸의 입력과 확정본은 바꾸지 않아요.',
+          : '서버가 저장된 상품 정보·작업 내용으로 초안을 만들어 새 버전으로 저장해요. 그 초안이 현재 글이 되면 편집 칸에 채우고, 고치던 입력은 지우지 않고 ‘이전 본문’으로 남겨요. 확정본은 바꾸지 않아요.',
     active: generating && generationState.dismissed ? '초안을 만드는 중이에요(' + jobTag + '). 화면을 떠나도 서버에서 계속돼요.' : '',
     onShow: generation.controller.show,
   }
@@ -716,15 +768,21 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       onHide: generation.controller.dismiss,
       onRetryRefresh: () => generation.controller.retryRefresh(),
       againDisabled: !draftReady,
+      onViewDraft: viewDraft,
+      viewDisabled: !canViewDraft,
+      resultNote: resultNotes[doc.generated?.jobId === generationState.jobId ? (doc.behind ? 'kept' : doc.generated?.kind) : ''] ?? '',
     }} />}
+    {descriptionDoc && doc.draftView && <GeneratedDraftDialog view={doc.draftView} dirty={doc.dirty} staleBlocks={doc.staleBlocks}
+      busy={doc.saving !== null || saving} blocked={selectBlocked} onSelect={selectDraft} onRecheck={recheckSelect}
+      onRetry={() => doc.openDraft(doc.draftView.jobId, doc.draftView.revisionId)} onClose={doc.closeDraft} />}
     {draftPrompt && <Dialog title="초안을 받기 전에 확인해 주세요" onClose={() => { if (!drafting) setDraftPrompt(false) }}
       actions={<>
         <Button variant="quiet" disabled={drafting} onClick={() => setDraftPrompt(false)}>돌아가기</Button>
         <Button variant="secondary" disabled={drafting} onClick={draftWithoutSave}>저장하지 않고 초안 받기</Button>
         <Button disabled={drafting} onClick={saveThenDraft} aria-busy={drafting || undefined}>저장 후 초안 받기</Button>
       </>}>
-      <p>저장하지 않은 변경이 있어요. 초안은 서버에 저장된 상품 정보와 작업 내용으로 만들고, 서버에 새 버전으로 저장해요. 편집 칸의 입력은 초안으로 바꾸지 않아요.</p>
-      {doc.dirty && <p>고친 상품 소개글 제목·본문을 먼저 저장하면 그 글이 버전 기록에 남아요. 저장하지 않고 받으면 고친 내용은 지우지 않고 이 탭에 임시 보관한 미저장 입력으로 남아요.</p>}
+      <p>저장하지 않은 변경이 있어요. 초안은 서버에 저장된 상품 정보와 작업 내용으로 만들고, 서버에 새 버전으로 저장해요.</p>
+      {doc.dirty && <p>고친 상품 소개글 제목·본문을 먼저 저장하면 그 글이 버전 기록에 남아요. 저장하지 않고 받으면 고친 내용은 지우지 않고 이 탭에 임시 보관해요. 새 초안이 현재 글이 되면 편집 칸에는 초안을 채우고, 고친 내용은 ‘이전 본문’으로 남겨 다시 바꾸거나 버릴 수 있어요.</p>}
       {dirty && <p>고친 작업 준비 정보(작업 이름·이야기·구성 방향 등)는 저장해야 초안에 쓰여요. 저장하지 않으면 마지막 저장본({savedAt})으로 만들어요.</p>}
       {draftPromptError && <p className={focus.alert} role="alert">{draftPromptError}</p>}
     </Dialog>}

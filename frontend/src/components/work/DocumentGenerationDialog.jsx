@@ -52,13 +52,20 @@ function viewOf(state, h, limitReady) {
         actions: [{ label: '다시 불러오기', onClick: h.onRetryRefresh }, close], onEscape: h.onHide,
       }
       if (state.refresh !== 'done') return { job: { phase: 2, status: 'running', tag, mode: 'finishing', title: '초안을 확인하고 있어요.', detail: '끝난 작업의 결과를 서버에서 다시 읽고 있어요.' }, actions: [], onEscape: noop }
-      const current = state.latest.document.currentRevisionId === job.result.resourceIds.contentRevisionId
-      return {
+      // 현재 글이 됐는지는 결과 버전 ID와 다시 읽은 문서의 currentRevisionId로만 본다(B13.6). 편집 칸에 어떻게 반영했는지는 본문 화면이 알려준다(h.resultNote).
+      const revisionId = job.result.resourceIds.contentRevisionId
+      const current = state.latest.document.currentRevisionId === revisionId
+      const changed = job.sourceChanged ? ' 입력이 바뀌기 전에 만든 초안이에요.' : ''
+      if (current) return {
         job: { phase: 3, status: 'running', tag, mode: 'succeeded', title: '초안을 만들었어요.',
-          detail: current
-            ? '새 초안이 이 상품 소개글의 현재 글로 서버에 저장됐어요. 확정본은 바뀌지 않았어요. 편집 칸은 아직 바꾸지 않았으니 본문 단계의 ‘최신 본문 불러오기’로 새 초안을 불러와 주세요.'
-            : '새 초안은 서버의 버전 기록에만 저장됐고, 현재 글과 확정본은 그대로예요(초안을 만드는 동안 이 소개글이나 생성에 쓴 자료가 바뀌었어요). 기록에 남은 초안을 보고 고르는 기능은 아직 연결하지 않았어요.' },
+          detail: ['새 초안이 이 상품 소개글의 현재 글로 서버에 저장됐어요. 확정본은 바뀌지 않았어요.', h.resultNote].filter(Boolean).join(' ') + changed,
+          note: job.simulated ? undefined : 'AI가 만든 글이에요. 사실을 확인한 글이 아니니 내용을 확인해 주세요.' },
         actions: [{ label: '확인', onClick: h.onHide }], onEscape: h.onHide,
+      }
+      return {
+        job: { phase: 3, status: 'running', tag, mode: 'succeeded-history', title: '초안을 만들었어요.',
+          detail: '작업 중 글이나 입력이 바뀌어 새 초안은 기록에만 남겼어요. 현재 글과 확정본은 그대로예요.' + changed + ' 초안을 보고 이 초안을 쓸지 고를 수 있어요.' },
+        actions: [{ label: '초안 보기', onClick: () => h.onViewDraft(state.jobId, revisionId), disabled: h.viewDisabled }, { label: '확인', variant: 'quiet', onClick: h.onHide }], onEscape: h.onHide,
       }
     }
     if (job.status === 'FAILED') return {
@@ -92,6 +99,7 @@ function viewOf(state, h, limitReady) {
 
 // handlers: onRetrySame(같은 키 재전송) · onDrop(응답 모르는 접수 그만 기다리기) · onAgain(새 키로 다시 받기) · onCancel(결과 적용 중단)
 //   · onHide(닫기) · onRetryRefresh(문서 다시 불러오기) · againDisabled(지금 다시 받을 수 없음)
+//   · onViewDraft(jobId, revisionId: 기록에만 남은 초안 보기) · viewDisabled · resultNote(편집 칸 반영 결과 문장, 본문 화면이 정함)
 export default function DocumentGenerationDialog({ state, handlers }) {
   const [readyAt, setReadyAt] = useState(null)
   const retryAt = state.rejection?.kind === 'limited' ? state.rejection.retryAt : null

@@ -13,7 +13,9 @@ import { createAiJobTracker } from './aiJobTracker'
 //   탭을 닫으면 함께 사라지며, 그때도 서버 작업은 끝까지 진행된다. 작업 목록 API는 계약에 없으므로 부르지 않는다.
 // - 사용자가 ‘초안 받기’·‘다시 받기’를 누를 때마다 새 Idempotency-Key, 응답을 모르는 접수의 재전송만 같은 키·같은 expectedVersion이다(3.6절).
 //   자동으로 다시 보내지 않는다.
-// - 성공하면 EP-WR-03으로 그 문서를 다시 읽어 알려줄 뿐 편집 칸에 넣지 않는다(편집 칸 반영·이력 초안 선택은 후속 단계).
+// - 성공하면 EP-WR-03으로 그 문서를 다시 읽어 문서 화면(편집 상태, workDocumentEditor.js applyGenerated)에 알린다. 새 초안이 현재 글이 됐는지는
+//   결과 버전 ID와 다시 읽은 문서의 currentRevisionId로만 판단한다(B13.6). 편집 칸 반영·이력 초안 안내는 편집 상태가 정한다.
+//   화면이 처리를 끝냈다고 알리면(acknowledge) 같은 결과를 다시 알리지 않는다. 화면을 다시 열면 아직 처리하지 않은 결과만 한 번 더 알린다.
 
 const storagePrefix = 'ax-coaching-platform:depth:work-document-generation:'
 const recordVersion = 1
@@ -129,7 +131,7 @@ export function generationActive(state) {
   return state.acceptance?.phase === 'sending' || (!!entry && entry.phase === 'polling' && entry.cancel.phase !== 'requested' && !entry.job?.cancelRequestedAt)
 }
 
-const idleState = { acceptance: null, rejection: null, jobId: null, entry: null, dismissed: true, refresh: 'idle', latest: null, refreshError: null, storeIssue: false }
+const idleState = { acceptance: null, rejection: null, jobId: null, entry: null, dismissed: true, refresh: 'idle', latest: null, refreshError: null, storeIssue: false, acknowledged: null }
 
 function createGeneration(documentId, productId) {
   const listeners = new Set()
@@ -149,9 +151,11 @@ function createGeneration(documentId, productId) {
     if (failed !== state.storeIssue) set({ storeIssue: failed })
   }
   // 성공한 작업 뒤의 재조회 결과를 문서 화면에 알린다(latest: DocumentDetail, 재조회 실패면 null).
+  // sourceChanged는 작업 응답(D-AI-01)의 값이며 안내에만 쓴다. 초안을 볼 때는 EP-WR-07의 최신 값을 다시 읽는다.
   function announce() {
-    if (state.entry?.job?.status !== 'SUCCEEDED' || !['done', 'failed'].includes(state.refresh)) return
-    const outcome = { jobId: state.jobId, revisionId: state.entry.job.result.resourceIds.contentRevisionId, latest: state.latest }
+    const job = state.entry?.job
+    if (job?.status !== 'SUCCEEDED' || !['done', 'failed'].includes(state.refresh) || state.acknowledged === state.jobId) return
+    const outcome = { documentId, jobId: state.jobId, revisionId: job.result.resourceIds.contentRevisionId, sourceChanged: job.sourceChanged, latest: state.latest }
     watchers.forEach((notify) => notify(outcome))
   }
 
@@ -186,7 +190,7 @@ function createGeneration(documentId, productId) {
   function follow(jobId, initial) {
     expectations.set(jobId, { documentId, productId })
     handled = null
-    set({ jobId, entry: null, dismissed: false, refresh: 'idle', latest: null, refreshError: null })
+    set({ jobId, entry: null, dismissed: false, refresh: 'idle', latest: null, refreshError: null, acknowledged: null })
     // 이미 이 탭에서 따라가던 작업이면 추적기는 새로 조회하지 않고 지금 상태를 돌려준다(작업 ID당 폴러 하나).
     t.track(jobId, initial)
     onEntry(jobId)
@@ -270,6 +274,10 @@ function createGeneration(documentId, productId) {
       if (state.refresh === 'failed') return refresh()
       return Promise.resolve()
     },
+    // 문서 화면이 이 작업의 결과를 처리했다(편집 칸 반영·이미 반영됨·이력 초안 안내를 닫거나 고름). 같은 결과를 다시 알리지 않는다.
+    acknowledge(jobId) {
+      if (jobId && state.jobId === jobId && state.acknowledged !== jobId) set({ acknowledged: jobId })
+    },
     // 대화상자를 닫는다. 진행 중 작업은 계속 조회하고(취소 아님) 기록도 남긴다. 끝난 작업을 닫으면 기록을 지운다.
     dismiss() {
       const entry = state.entry
@@ -294,7 +302,7 @@ function generationFor(documentId, productId) {
 
 const idle = { documentId: null, subscribe: () => () => {}, getSnapshot: () => idleState, resume() {}, watch: () => () => {},
   start: () => Promise.resolve({ ok: false }), retrySame: () => Promise.resolve({ ok: false }), dropAcceptance() {}, cancel: () => Promise.resolve(false),
-  retryRefresh: () => Promise.resolve(), dismiss() {}, show() {} }
+  retryRefresh: () => Promise.resolve(), acknowledge() {}, dismiss() {}, show() {} }
 
 // 문서 하나의 초안 생성 상태. documentId가 없으면(4단계 전) 아무것도 하지 않는다.
 export function useDocumentGeneration(documentId, productId) {
