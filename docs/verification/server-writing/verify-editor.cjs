@@ -1,6 +1,8 @@
 // W1-4-2-1 상품 소개글 본문 편집·직접 저장(EP-WR-08)·재조회(EP-WR-03)·미저장 본문 임시 보관을 모의 HTTP로 확인한다(실제 서버·AI 호출 없음).
 // 모의 서버는 API.md B13.4 EP-WR-08 판정 순서(DTO 422 → version 409 → 상품 409 → no-op 200 → 201)를 따른다.
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify-editor.cjs
+// 2026-11-27 보완: 모의 서버에 D-WK-01 작업 목록(GET /api/work-projects)이 없어, /work로 이동한 뒤 WorkPage의 목록 조회가 다음 page.goto보다
+// 먼저 라우트에 닿으면(타이밍에 따라) unexpected로 남아 간헐적으로 실패했다(W1-4-2-1부터 있던 검증 결함). 계약 형태의 목록 응답을 더하고 요청 형식을 확인한다.
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -87,6 +89,7 @@ async function main() {
     const revisionPosts = []
     const patches = []
     const unexpected = []
+    const listReads = []
     const errors = []
     const dialogs = []
     page.on('pageerror', err => errors.push(err.message))
@@ -102,6 +105,19 @@ async function main() {
       const fail = (status, code, message, fieldErrors = [], details = {}) => route.fulfill({ status, json: { error: { code, message, fieldErrors, details }, meta: state.meta } })
       if (path === '/api/onboarding') return reply(state.data)
       if (/\/images\/\d+\/file$/.test(path)) return fail(404, 'RESOURCE_NOT_FOUND', '검증용 사진 없음')
+      // D-WK-01 작업 목록: /work(WorkPage)가 열릴 때마다 부르는 정상 요청이다. 이 검증은 ‘나중에 이어하기’ 등으로 /work에 여러 번 가므로
+      // 계약 형태(Page, 고정 정렬 없이 모의 작업 전체)로 답한다. 정의되지 않은 query는 그대로 unexpected로 남긴다.
+      if (path === '/api/work-projects' && method === 'GET') {
+        const query = new URL(req.url()).searchParams
+        const pageNo = Number(query.get('page'))
+        const size = Number(query.get('size'))
+        if ([...query.keys()].every(k => k === 'page' || k === 'size') && Number.isInteger(pageNo) && pageNo >= 0 && Number.isInteger(size) && size >= 1 && size <= 100) {
+          listReads.push(pageNo + ':' + size)
+          const rows = [...works.values()]
+          const totalPages = Math.ceil(rows.length / size)
+          return reply({ items: rows.slice(pageNo * size, pageNo * size + size), page: pageNo, size, totalElements: String(rows.length), totalPages, hasNext: pageNo + 1 < totalPages })
+        }
+      }
       let m = path.match(/^\/api\/work-projects\/(\d+)$/)
       if (m && works.has(m[1])) {
         const work = works.get(m[1])
@@ -577,6 +593,7 @@ async function main() {
     assert.ok(patches.every(p => !Object.hasOwn(p.body, 'step') || p.body.step <= 3), 'D-WK-04 step ≤ 3')
     assert.ok([...works.values()].every(w => w.step <= 3))
     assert.ok(!log.some(l => /generations|ai-jobs|current-revision|confirmation|\/revisions\/\d+|GET \/api\/documents\/\d+\/revisions/.test(l)), 'no W1-4-2-2+ calls')
+    assert.ok(listReads.every(r => r === "0:100"), "작업 목록은 page=0&size=100 한 페이지씩: " + listReads)
     assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
     console.log('PASS 768/390/320px no horizontal scroll, keyboard Tab heading → title → body and typing, D-WK-04 step ≤ 3, no AI/history/confirm calls, no unexpected requests, no page errors')

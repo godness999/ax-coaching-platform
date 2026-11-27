@@ -65,7 +65,7 @@ export function DocumentStep({ doc, locked, onField, titleRef, bodyRef, draft })
     <button type="button" className={focus.inlineButton} disabled={draft.disabled} onClick={draft.onClick} aria-describedby="work-draft-note">{current ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
     <p id="work-draft-note" className={focus.actionNote}>{draft.note}</p>
     {draft.active && <p className={focus.notice} role="status">{draft.active} <button type="button" className={focus.saveAction} onClick={draft.onShow}>진행 상황 보기</button></p>}
-    <p id="work-body-note" className={focus.notice}>내용 확인·확정 단계는 아직 연결하지 않았어요. 본문은 ‘지금 저장하기’나 ‘나중에 이어하기’에서 서버에 저장해 두세요.</p>
+    <p id="work-body-note" className={focus.notice}>‘내용 확인하기’를 누르면 고친 제목·본문을 먼저 서버에 저장하고(바뀐 것이 없으면 저장하지 않아요), 서버의 현재 글을 확인 화면에 보여요. 확정은 다음 화면에서 직접 눌러야 해요.</p>
   </>
 }
 

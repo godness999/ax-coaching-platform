@@ -19,6 +19,9 @@ export const lastPreparedStep = 3
 // 서버 연동 4~7단계(상품 소개글, API.md B13장). 서버 작업의 step(D-WK-04)은 0~3만 허용하므로 4단계 이후는 화면 위치일 뿐이며
 // 저장하지 않는다. 재개 위치는 작업 step과 작업의 문서(EP-WR-13) 상태로 정한다(DESIGN.md ‘제작 4~7단계 상품 소개글’).
 export const bodyStep = 4
+// 5단계(내용 확인·확정)·6단계(활용)는 화면 안에서만 쓰는 단계다. 서버에 저장하지 않으므로 새로고침하면 문서 상태로 4단계 또는 7단계가 된다.
+export const reviewStep = 5
+export const useStep = 6
 export const doneStep = 7
 // API WU-01(결정 전 기본): 상품 소개 페이지 작업만 상품 소개글 4단계를 연다.
 export const documentWorkType = 'DETAIL_PAGE'

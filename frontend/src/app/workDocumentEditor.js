@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { invalidResponse, outcomeUnknown } from '../services/api/client'
-import { getDocumentDetail, getDocumentRevision, saveDocumentRevision, selectGeneratedRevision } from '../services/api/productDescriptions'
+import { confirmDocumentRevision, getDocumentDetail, getDocumentRevision, saveDocumentRevision, selectGeneratedRevision } from '../services/api/productDescriptions'
 import { detailAfterSave, documentFieldErrors, documentFieldKeys, documentFields, sameDocumentFields } from './workDocumentModel'
 import { readDocumentRecovery, writeDocumentRecovery } from './workDocumentRecovery'
 
-// 제작 4단계 상품 소개글의 편집 상태(DESIGN.md ‘제작 4~7단계 상품 소개글’, API.md B13.4 EP-WR-03·07·08·09).
+// 제작 4·5단계 상품 소개글의 편집·확인·확정 상태(DESIGN.md ‘제작 4~7단계 상품 소개글’, API.md B13.4 EP-WR-03·07·08·09·10).
 // base: 화면이 기준으로 삼는 서버 저장본 { detail: DocumentDetail, fields: { title, body } }. form: 화면의 입력(저장 전일 수 있음).
 // 제작 준비 정보(작업 0~3단계)의 편집 상태와 따로 두며, 저장 완료는 서버 응답(또는 재조회)으로만 표시한다.
 // inputBase: 지금 화면의 미저장 입력을 시작한 문서 version. 보통 기준 저장본의 version과 같고, 서버 글이 바뀌었는데
@@ -42,6 +42,19 @@ function unknownReason(error) {
   return error?.message || '서버 응답을 받지 못했어요.'
 }
 
+function confirmUnknownReason(error) {
+  if (error?.kind === 'http') return `서버 오류로 확정 결과를 받지 못했어요 (HTTP ${error.status}).`
+  if (error?.kind === 'invalid') return '서버 응답의 형식을 확인할 수 없어 확정됐는지 알 수 없어요.'
+  return error?.message || '서버 응답을 받지 못했어요.'
+}
+
+// 4→5 ‘내용 확인하기’에서 본문이 비었을 때(원본 focusNextProject 4단계 문구)
+export const emptyBodyMessage = '직접 본문을 작성하거나 초안을 받아주세요.'
+
+// 5단계 확인 대상이 지금 화면 기준 문서의 현재 글과 같은지(같은 문서·같은 version·같은 현재 버전). 다르면 그 확인은 무효다.
+export const reviewMatches = (review, detail) => !!review && !!detail && review.documentId === detail.document.contentDocumentId &&
+  review.version === detail.document.version && review.revisionId === detail.document.currentRevisionId
+
 function selectUnknownReason(error) {
   if (error?.kind === 'http') return `서버 오류로 초안 선택 결과를 받지 못했어요 (HTTP ${error.status}).`
   if (error?.kind === 'invalid') return '서버 응답의 형식을 확인할 수 없어 초안을 골랐는지 알 수 없어요.'
@@ -68,8 +81,15 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   //   applied(편집 칸에 채움) · kept(현재 글이 됐지만 편집 칸의 입력을 옮길 자리가 없어 그대로 둠) · history(기록에만 남음)
   //   · waiting(다른 멈춤이 먼저라 반영을 미룸) · unknown(재조회 실패) · invalid(결과의 문서·버전·작업 관계가 맞지 않음)
   const [generated, setGeneratedState] = useState(null)
-  // 이력 초안 보기·고르기(EP-WR-07·09) { jobId, revisionId, phase: loading|ready|failed, revision, message, outcome }
+  // 이력 초안·버전 보기와 고르기(EP-WR-07·09) { jobId, revisionId, origin: notice|history, phase: loading|ready|failed, revision, message, outcome }
   const [draftView, setDraftView] = useState(null)
+  // 5단계 확인 대상: 사용자가 실제로 본 버전 { documentId, version, revisionId, revision, product, at }. 확정 요청은 이 값만 보낸다.
+  // 화면 기준 문서가 그 뒤 바뀌면(다른 탭·AI 작업) 자동으로 새 글로 바꾸지 않고 reviewMatches로 무효를 알린다.
+  const [review, setReviewState] = useState(null)
+  // 확정 결과 안내 { kind: unknown|notConfirmed|failed|stopped|changed|confirmedThenChanged, code?, message?, revisionNo?, reloaded? }
+  const [confirmIssue, setConfirmIssueState] = useState(null)
+  // 버전 기록(EP-WR-06)을 다시 읽어야 할 때마다 오른다: 기준 저장본이 바뀌거나 AI 작업 결과를 받음(같은 version이어도 이력에 초안이 더해질 수 있음)
+  const [revisionsTick, setRevisionsTick] = useState(0)
   // 비동기 저장이 끝난 뒤에도 최신 값을 쓰기 위한 사본(이벤트 처리에서만 읽고 쓴다)
   const baseRef = useRef(boot.base)
   const formRef = useRef(boot.form)
@@ -78,6 +98,8 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   const errorRef = useRef(null)
   const savingRef = useRef(false)
   const draftViewRef = useRef(null)
+  const reviewRef = useRef(null)
+  const confirmIssueRef = useRef(null)
   const generatedRef = useRef(null)
   const viewSeq = useRef(0)
   // 저장 중에 도착한 생성 결과. 저장이 끝난 뒤(기준 저장본이 정해진 뒤) 처리한다.
@@ -92,12 +114,14 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   }, [])
 
   const isDirty = () => !!baseRef.current && !sameDocumentFields(formRef.current, baseRef.current.fields)
-  function applyBase(next) { baseRef.current = next; setBase(next) }
+  function applyBase(next) { baseRef.current = next; setBase(next); setRevisionsTick(t => t + 1) }
   function applyForm(next) { formRef.current = next; setForm(next) }
   function applyStale(next) { staleRef.current = next; setStale(next) }
   function applyError(next) { errorRef.current = next; setError(next) }
   function applyInputBase(next) { inputBaseRef.current = next; setInputBase(next) }
   function applyDraftView(next) { draftViewRef.current = next; setDraftView(next) }
+  function applyReview(next) { reviewRef.current = next; setReviewState(next) }
+  function setConfirmIssue(next) { confirmIssueRef.current = next; setConfirmIssueState(next) }
   function setGenerated(next) {
     const value = typeof next === 'function' ? next(generatedRef.current) : next
     generatedRef.current = value
@@ -122,6 +146,8 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     setIssue(next.issue)
     setGenerated(null)
     applyDraftView(null)
+    applyReview(null)
+    setConfirmIssue(null)
     lockRef.current = next.issue === 'unreadable'
   }
 
@@ -304,17 +330,23 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
       else setReadError(outcome.err.message)
       return false
     }
+    takeLatest(outcome.detail, title)
+    return true
+  }
+
+  // 서버에서 다시 읽은 최신 문서를 화면 기준으로 삼는다(최신 본문 불러오기, 확인·확정 중 서버 글이 바뀐 경우). 고친 입력은 replaceBase 규칙대로 보존한다.
+  function takeLatest(detail, title) {
     clearOutcome()
-    const result = replaceBase(outcome.detail, title)
+    const result = replaceBase(detail, title)
     // 결과를 아직 반영하지 못한 AI 초안 안내는 방금 읽은(작업이 끝난 뒤의) 서버 글로 다시 판정한다.
     const g = generatedRef.current
-    const current = outcome.detail.currentRevision
+    const current = detail.currentRevision
     if (g && ['unknown', 'waiting', 'history'].includes(g.kind)) {
-      if (outcome.detail.document.currentRevisionId === g.revisionId && draftOf(current, g.jobId)) {
+      if (detail.document.currentRevisionId === g.revisionId && draftOf(current, g.jobId)) {
         setGenerated({ ...g, kind: result === 'kept' ? 'kept' : 'applied', reason: 'reload', moved: result === 'moved', revisionNo: current.revisionNo, sourceChanged: current.sourceChanged === true })
       } else setGenerated({ ...g, kind: 'history' })
     } else if (result === 'kept') setGenerated({ kind: 'kept', reason: 'reload', revisionNo: current?.revisionNo ?? null })
-    return true
+    return result
   }
 
   function discardRecovered() {
@@ -383,6 +415,8 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
       deferredRef.current = { outcome, acknowledge }
       return
     }
+    // 결과가 현재 글이 되지 않아도 이력에 초안이 더해졌으므로 버전 기록을 다시 읽는다(문서 version이 그대로일 수 있음).
+    setRevisionsTick(t => t + 1)
     const { jobId, revisionId, latest } = outcome
     const notice = { jobId, revisionId, sourceChanged: outcome.sourceChanged === true }
     const kind = errorRef.current?.kind
@@ -445,22 +479,27 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     setGenerated(null)
   }
 
-  // ‘초안 보기’(EP-WR-07). 미리보기는 읽기만 하며 문서 포인터·편집 칸을 바꾸지 않는다. 응답이 추적한 작업의 AI 초안이 아니면 보이지 않는다.
-  async function openDraft(jobId, revisionId) {
+  // ‘초안 보기’·버전 기록의 ‘내용 보기’(EP-WR-07). 미리보기는 읽기만 하며 문서 포인터·편집 칸·문서 version을 바꾸지 않는다.
+  // jobId가 있으면(AI 초안) 응답이 그 작업의 AI 초안일 때만 보인다. jobId가 null이면(버전 기록의 직접 작성본) 이 문서의 직접 작성본일 때만 보인다(소속은 API가 확인).
+  // origin: 'notice'(AI 작업 결과 안내에서) | 'history'(버전 기록에서)
+  async function openDraft(jobId, revisionId, origin = 'notice') {
     const b = baseRef.current
     if (!b) return
     const documentId = b.detail.document.contentDocumentId
     const token = ++viewSeq.current
-    const view = { jobId, revisionId, documentId, phase: 'loading', revision: null, message: '', outcome: null }
+    const view = { jobId, revisionId, documentId, origin, phase: 'loading', revision: null, message: '', outcome: null }
     applyDraftView(view)
     let next
     try {
       const revision = await getDocumentRevision(documentId, revisionId)
-      next = draftOf(revision, jobId) ? { ...view, phase: 'ready', revision }
-        : { ...view, phase: 'failed', message: '서버가 돌려준 버전이 이 초안 작업의 결과가 아니라 보여드리지 않았어요.' }
+      const fits = jobId === null ? revision.sourceType === 'MANUAL_EDIT' : draftOf(revision, jobId)
+      next = fits ? { ...view, phase: 'ready', revision }
+        : { ...view, phase: 'failed', message: jobId === null ? '서버가 돌려준 버전의 종류가 버전 기록과 달라 보여드리지 않았어요. 버전 기록을 다시 불러와 주세요.'
+          : '서버가 돌려준 버전이 이 초안 작업의 결과가 아니라 보여드리지 않았어요.' }
     } catch (err) {
-      next = { ...view, phase: 'failed', message: err?.kind === 'http' && err.status === 404 ? '이 초안을 서버의 버전 기록에서 찾을 수 없어요.'
-        : (err?.message || '초안을 불러오지 못했어요.') + ' 다시 불러올 수 있어요.' }
+      const what = jobId === null ? '이 버전을' : '이 초안을'
+      next = { ...view, phase: 'failed', message: err?.kind === 'http' && err.status === 404 ? what + ' 서버의 버전 기록에서 찾을 수 없어요.'
+        : (err?.message || what + ' 불러오지 못했어요.') + ' 다시 불러올 수 있어요.' }
     }
     if (!mounted.current || token !== viewSeq.current || baseRef.current?.detail.document.contentDocumentId !== documentId) return
     applyDraftView(next)
@@ -565,6 +604,170 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     return false
   }
 
+  // 4→5 ‘내용 확인하기’. 칸 검사(빈 본문은 emptyBodyMessage) → 미저장 입력이 있으면 기존 저장 함수(EP-WR-08)로 저장 → EP-WR-03으로 서버의 최신 글 확인
+  // → 사용자가 볼 현재 글을 확인 대상으로 고정한다. 현재 글과 입력이 같으면 저장하지 않는다(이미 저장된 AI 초안을 MANUAL_EDIT로 복제하지 않음).
+  // readProduct(productId): 함께 보여줄 상품 정보를 서버에서 다시 읽는 함수(실패하면 진입하지 않는다).
+  // 반환: { ok: true } | { ok: false, field?, message?, changed?, productChanged? }. changed: 서버 글이 바뀌어 최신 글을 편집 칸에 불러왔다(4단계에서 다시 보게 함).
+  async function prepareReview(title, readProduct) {
+    if (!baseRef.current || savingRef.current || documentStopKinds.includes(errorRef.current?.kind)) return { ok: false }
+    applyReview(null)
+    setConfirmIssue(null)
+    const fields = formRef.current
+    if (!fields.body.trim()) {
+      setFieldErrors({ body: emptyBodyMessage })
+      return { ok: false, field: 'body', message: emptyBodyMessage }
+    }
+    const errors = documentFieldErrors(fields)
+    const field = documentFieldKeys.find(k => errors[k])
+    if (field) {
+      setFieldErrors(errors)
+      return { ok: false, field, message: errors[field] }
+    }
+    if (isDirty()) {
+      const saved = await save()
+      if (!mounted.current) return { ok: false }
+      if (!saved.ok) return saved
+      // 저장하는 동안 고친 입력은 아직 서버에 없다. 그 입력이 빠진 글로 확인 화면을 열지 않는다.
+      if (isDirty()) return { ok: false, message: '저장하는 동안 고친 내용이 있어 확인 화면으로 넘어가지 않았어요. 고친 내용까지 저장되도록 ‘내용 확인하기’를 다시 눌러 주세요.' }
+    }
+    if (documentStopKinds.includes(errorRef.current?.kind)) return { ok: false }
+    const b = baseRef.current
+    const documentId = b.detail.document.contentDocumentId
+    const outcome = await run('check', async () => {
+      const [read, product] = await Promise.allSettled([getDocumentDetail(documentId), readProduct(b.detail.document.productId)])
+      return { read, product }
+    })
+    if (!outcome) return { ok: false }
+    if (outcome.read.status === 'rejected') {
+      const err = outcome.read.reason
+      if (err?.kind === 'http' && err.status === 404) applyError({ kind: 'missing' })
+      else setReadError(err?.message || '서버의 상품 소개글을 확인하지 못했어요.')
+      return { ok: false }
+    }
+    const latest = outcome.read.value
+    if (baseRef.current !== b || isDirty()) return { ok: false, message: '확인하는 동안 글이 바뀌어 확인 화면으로 넘어가지 않았어요. 지금 글을 보고 다시 눌러 주세요.' }
+    if (versionOf(latest) !== versionOf(b.detail) || latest.document.currentRevisionId !== b.detail.document.currentRevisionId ||
+      latest.document.confirmedRevisionId !== b.detail.document.confirmedRevisionId) {
+      // 다른 탭·AI 작업으로 서버 글이 먼저 바뀌었다. 편집 칸은 저장본과 같으므로 최신 글로 바꾸고 4단계에서 다시 보게 한다(자동 확인 없음).
+      takeLatest(latest, title)
+      return { ok: false, changed: true }
+    }
+    applyBase({ detail: latest, fields: b.fields })
+    if (!latest.document.productMatchesWork) return { ok: false, productChanged: true }
+    const current = latest.currentRevision
+    if (!current || current.title !== b.fields.title || current.body !== b.fields.body) {
+      return { ok: false, message: '서버에 확인할 현재 글이 없어요. 본문을 저장한 뒤 다시 눌러 주세요.' }
+    }
+    if (outcome.product.status === 'rejected') {
+      return { ok: false, message: '함께 보여드릴 상품 정보를 서버에서 다시 확인하지 못해 확인 화면을 열지 않았어요. ' + (outcome.product.reason?.message ?? '') }
+    }
+    applyReview({ documentId, version: versionOf(latest), revisionId: current.contentRevisionId, revision: current, product: outcome.product.value, at: new Date().toISOString() })
+    return { ok: true }
+  }
+
+  // 5→4 ‘이전으로’. 확인 대상만 내려놓는다(요청 없음, 입력·서버 글 그대로).
+  function clearReview() {
+    applyReview(null)
+    setConfirmIssue(null)
+  }
+
+  // 반영 여부를 모르는 확정 뒤: 다시 보내지 않고 EP-WR-03으로 서버의 확정 포인터를 확인한다.
+  // 확정 포인터와 현재 포인터가 모두 확인한 버전이고 confirmedAt이 있으면 확정된 것이다. 확정 포인터만 그 버전이면 확정 뒤 현재 글이 바뀐 것이다.
+  async function verifyConfirm(r, reason) {
+    let latest
+    try {
+      latest = await getDocumentDetail(r.documentId)
+    } catch (err) {
+      if (err?.kind === 'http' && err.status === 404) return { stop: { kind: 'missing' }, message: '이 상품 소개글 문서를 서버에서 찾을 수 없어요.' }
+      return { unknown: reason }
+    }
+    const d = latest.document
+    if (d.confirmedRevisionId === r.revisionId && latest.confirmedRevision?.confirmedAt) {
+      return d.currentRevisionId === r.revisionId ? { detail: latest } : { confirmedThenChanged: latest }
+    }
+    if (versionOf(latest) === r.version) return { notConfirmed: reason + ' 서버의 상품 소개글을 확인해 보니 이 버전은 확정되지 않았어요. 다시 확정할 수 있어요.' }
+    return { changed: 'VERSION_CONFLICT', latest }
+  }
+
+  async function confirmFailure(err, r) {
+    if (err?.kind === 'http' && err.status < 500) {
+      const code = err.error?.code
+      if (err.status === 409 && code === 'WORK_PRODUCT_CHANGED') return { stop: { kind: 'productChanged', documentProductId: err.error.details?.documentProductId ?? baseRef.current?.detail.document.productId },
+        message: '작업에 고른 상품이 이 소개글의 상품과 달라 확정하지 않았어요.' }
+      if (err.status === 409) {
+        // 거절 뒤 최신 글을 읽어 4단계에 보인다. 읽지 못하면 충돌 멈춤(최신 본문 불러오기)으로 둔다.
+        const latest = await getDocumentDetail(r.documentId).catch(() => null)
+        return { changed: code ?? 'VERSION_CONFLICT', latest }
+      }
+      if (err.status === 404) return { stop: { kind: 'missing' }, message: '이 상품 소개글 문서를 서버에서 찾을 수 없어 확정하지 않았어요.' }
+      return { failed: '확정하지 못했어요. ' + err.message }
+    }
+    if (!outcomeUnknown(err)) return { failed: '확정하지 못했어요. ' + (err?.message ?? '') }
+    return verifyConfirm(r, confirmUnknownReason(err))
+  }
+
+  // 반환: { ok: true } | { ok: false, back?: true }(back: 4단계로 돌아가 최신 글을 다시 보게 함)
+  function finishConfirm(outcome, r, title) {
+    if (!outcome) return { ok: false }
+    if (outcome.detail) {
+      takeLatest(outcome.detail, title)
+      applyReview(null)
+      setConfirmIssue(null)
+      return { ok: true }
+    }
+    if (outcome.confirmedThenChanged) {
+      takeLatest(outcome.confirmedThenChanged, title)
+      applyReview(null)
+      setConfirmIssue({ kind: 'confirmedThenChanged', revisionNo: r.revision.revisionNo })
+      return { ok: false, back: true }
+    }
+    if (outcome.changed) {
+      const reloaded = !!outcome.latest && outcome.latest.document.contentDocumentId === r.documentId
+      if (reloaded) takeLatest(outcome.latest, title)
+      else applyError({ kind: 'conflict' })
+      applyReview(null)
+      setConfirmIssue({ kind: 'changed', code: outcome.changed, revisionNo: r.revision.revisionNo, reloaded })
+      return { ok: false, back: true }
+    }
+    if (outcome.stop) {
+      applyError(outcome.stop)
+      setConfirmIssue({ kind: 'stopped', message: outcome.message })
+      return { ok: false }
+    }
+    if (outcome.unknown) setConfirmIssue({ kind: 'unknown', message: outcome.unknown })
+    else if (outcome.notConfirmed) setConfirmIssue({ kind: 'notConfirmed', message: outcome.notConfirmed })
+    else setConfirmIssue({ kind: 'failed', message: outcome.failed })
+    return { ok: false }
+  }
+
+  // ‘이 버전으로 확정하기’(EP-WR-10). 사용자가 본 확인 대상의 version·버전 ID만 보낸다. 확인 대상이 지금 기준 문서의 현재 글이 아니면 보내지 않는다.
+  // 응답을 모른 뒤 사용자가 다시 누르면 같은 값으로 다시 보낸다(이미 확정됐으면 서버가 반복 응답 200으로 돌려준다).
+  async function confirmReview(title) {
+    const r = reviewRef.current
+    const b = baseRef.current
+    if (!r || !b || savingRef.current || documentStopKinds.includes(errorRef.current?.kind) || !reviewMatches(r, b.detail)) return { ok: false }
+    setConfirmIssue(null)
+    const outcome = await run('confirm', async () => {
+      try {
+        return { detail: await confirmDocumentRevision(r.documentId, r.version, r.revisionId) }
+      } catch (err) {
+        return confirmFailure(err, r)
+      }
+    })
+    if (outcome && reviewRef.current !== r) return { ok: false }
+    return finishConfirm(outcome, r, title)
+  }
+
+  // ‘확정됐는지 다시 확인하기’: 반영 여부를 모르는 확정을 같은 요청 없이 EP-WR-03으로만 확인한다.
+  async function recheckConfirm(title) {
+    const r = reviewRef.current
+    const issue = confirmIssueRef.current
+    if (!r || issue?.kind !== 'unknown' || savingRef.current) return { ok: false }
+    const outcome = await run('check', () => verifyConfirm(r, issue.message))
+    if (outcome && reviewRef.current !== r) return { ok: false }
+    return finishConfirm(outcome, r, title)
+  }
+
   function clearUnreadable() {
     const b = baseRef.current
     if (!b) return
@@ -585,11 +788,14 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     detail: base?.detail ?? null, form, dirty, saving, error, readError, fieldErrors, recovered, stale, issue,
     // 편집 칸의 미저장 입력이 지금 기준 저장본보다 오래된 version에서 시작했는지(서버 글이 그 뒤 바뀜)
     behind: dirty && inputBase !== null && inputBase !== base.detail.document.version,
-    generated, draftView,
+    generated, draftView, review, confirmIssue, revisionsTick,
+    // 확인 대상이 지금 기준 문서의 현재 글과 같은지(아니면 그 확인으로 확정하지 않는다)
+    reviewValid: reviewMatches(review, base?.detail ?? null),
     // 저장하지 않고 고를 수 없는지: 편집 칸의 미저장 입력을 옮길 이전 본문 자리에 다른 입력이 있음
     staleBlocks: dirty && !!stale && !sameDocumentFields(stale.fields, form),
     isDirty, isSaving: () => savingRef.current, currentDetail: () => baseRef.current?.detail ?? null, stopped: () => documentStopKinds.includes(errorRef.current?.kind),
     hold, applyGenerated, dismissGenerated, openDraft, closeDraft, selectDraft, recheckSelect, showServerText,
+    prepareReview, clearReview, confirmReview, recheckConfirm,
     adopt, setField, save, recheck, reload, discardRecovered, applyStaleInput, discardStale, clearUnreadable, discardInput,
   }
 }

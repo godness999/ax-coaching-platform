@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { findProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
 import { useServerPhoto } from '../../app/serverPhoto'
-import { bodyStep, doneStep, formatPrice, formatSavedAt, lastPreparedStep, needsWorkDocument, opensDocument, sameWorkFields, serverWorkStep, workEntryStep, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
+import { bodyStep, doneStep, formatPrice, formatSavedAt, lastPreparedStep, needsWorkDocument, opensDocument, reviewStep, sameWorkFields, serverWorkStep, useStep, workEntryStep, workFields, workStepError, workStepTotal } from '../../app/workDraftModel'
 import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery'
 import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
 import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocumentEditor'
@@ -13,6 +13,8 @@ import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
 import DocumentGenerationDialog from '../../components/work/DocumentGenerationDialog'
 import GeneratedDraftDialog from '../../components/work/GeneratedDraftDialog'
+import RevisionHistory from '../../components/work/RevisionHistory'
+import { ConfirmNotice, ReviewStep, UseStep } from '../../components/work/WorkConfirmSteps'
 import { DocumentAlerts, DocumentStep } from '../../components/work/WorkDocumentEditor'
 import { More, Summary } from '../../components/work/WorkFocusParts'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
@@ -24,13 +26,15 @@ import focus from '../../components/work/WorkFocus.module.css'
 
 // 첨부본 task-flows.js focusProjectView의 단계 문구. 작가가 입력하는 준비 정보(0~3단계)와 상품 소개글(4~7단계)이다.
 // 7단계 설명은 확정 소개글을 결과물 화면에 넣지 않으므로(API WU-03) 원본 ‘결과물에 모아두었어요’ 대신 이 작업에 저장됐다고 적는다.
+// 5단계는 화면에 보이는 상품 정보(소재·크기·가격)와 확정 동작(EP-WR-10)에 맞춰 설명과 버튼(‘이 버전으로 확정하기’, DESIGN.md)을 바꿨다
+// (원본 ‘소재·가격·제작 기간을 확인해 주세요. 확인한 뒤 이 버전을 저장해요.’·‘확인한 내용으로 저장’; 제작 기간은 상품 자료에 없다).
 const stepCopy = [
   { title: '어떤 상품을 소개할까요?', description: '상품을 고르면 소재·가격·사진을 다시 입력하지 않아도 돼요.', next: '다음으로' },
   { title: '이 작업을 뭐라고 부를까요?', description: '나중에 작업 목록에서 쉽게 찾을 수 있는 이름이면 돼요.', next: '다음으로' },
   { title: '누구에게, 어떤 점을 전하고 싶나요?', description: '읽는 사람과 가장 알리고 싶은 특징을 짧게 알려주세요.', next: '구성 정하기' },
   { title: '이야기를 어떤 순서로 풀어볼까요?', description: '직접 적거나, 앞에서 알려주신 이야기로 제안을 받아보세요.', next: '본문 작성하기' },
   { title: '본문을 작성해 볼까요?', description: '확인한 상품 자료와 선택한 구성을 바탕으로 내용을 다듬어요.', next: '내용 확인하기' },
-  { title: '내용이 실제 상품과 맞나요?', description: '소재·가격·제작 기간을 확인해 주세요. 확인한 뒤 이 버전을 저장해요.', next: '확인한 내용으로 저장' },
+  { title: '내용이 실제 상품과 맞나요?', description: '소재·크기·가격을 확인해 주세요. 확인한 뒤 이 버전을 확정해요.', next: '이 버전으로 확정하기' },
   { title: '어떻게 활용할까요?', description: '확정한 결과물은 저장되어 있어요. 필요한 다음 행동을 골라주세요.', next: '계속하기' },
   { title: '작업을 저장했어요.', description: '확정한 상품 소개글은 이 작업에 저장되어 있어요. 필요할 때 다시 이어가세요.', next: '작업 목록으로' },
 ]
@@ -113,7 +117,7 @@ function entryErrorOf(err) {
 
 function WorkEditor({ initial, initialDocument, stored, readError, retryRead, store }) {
   const navigate = useNavigate()
-  const { data } = useOnboarding()
+  const { data, store: onboardingStore } = useOnboarding()
   const [boot] = useState(() => bootFromRecovery(initial))
   // saved: 이 화면이 기준으로 삼는 마지막 성공 저장본. form: 화면의 입력(저장 전일 수 있음).
   const [saved, setSaved] = useState(initial)
@@ -132,6 +136,11 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const [drafting, setDrafting] = useState(false)
   const draftingRef = useRef(false)
   const [leaveError, setLeaveError] = useState('')
+  // 4→5 ‘내용 확인하기’(저장 → 서버 글·상품 확인) 중과 그 결과 안내. 6단계 활용 선택(지금은 ‘저장하고 마치기’만 연결).
+  const [reviewing, setReviewing] = useState(false)
+  const reviewingRef = useRef(false)
+  const [reviewError, setReviewError] = useState('')
+  const [useChoice, setUseChoice] = useState('later')
   const [entering, setEntering] = useState(false)
   const [entryError, setEntryError] = useState(null)
   const [stepError, setStepError] = useState('')
@@ -175,7 +184,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const copy = stepCopy[step]
   const saving = inflight !== null || doc.saving !== null
   const canOpenDocument = opensDocument(saved)
-  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || doc.isSaving()
+  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || reviewingRef.current || doc.isSaving()
   // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품, 본문 저장의 409 WORK_PRODUCT_CHANGED를 함께 본다(WU-02).
   const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId ||
     doc.error?.kind === 'productChanged')
@@ -192,10 +201,11 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const onGenerated = useEffectEvent((outcome) => doc.applyGenerated(outcome, () => generation.controller.acknowledge(outcome.jobId)))
   useEffect(() => generation.controller.watch((outcome) => onGenerated(outcome)), [generation.controller])
   // 기록에만 남은 초안을 볼 수 있는지(읽기만 하므로 저장 중이 아니면 된다)와, 고를 수 없으면 그 이유
-  const canViewDraft = !!descriptionDoc && !saving
+  const canViewDraft = !!descriptionDoc && !saving && !reviewing
   const selectBlocked = productMismatch ? '상품이 바뀐 작업이라 초안을 고를 수 없어요. 상품 단계를 확인해 주세요.'
     : documentStopKinds.includes(doc.error?.kind) ? '본문 저장을 멈춘 상태라 초안을 고를 수 없어요. 본문 단계의 안내를 먼저 확인해 주세요.'
-      : entering || drafting ? '다른 저장을 처리하는 중이에요.' : ''
+      : entering || drafting || reviewing ? '다른 저장을 처리하는 중이에요.'
+        : step !== bodyStep ? '초안은 본문 단계(4단계)에서 고를 수 있어요.' : ''
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -362,9 +372,78 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     setNotice('saved')
   }
 
+  // 5단계에 함께 보일 상품 정보. 화면에 이미 읽어 둔 값이 아니라 D-ON-01을 다시 읽은 서버 값이다(그 사이 상품이 고쳐졌을 수 있음).
+  async function readReviewProduct(productId) {
+    const latest = await onboardingStore.refresh()
+    const found = findProduct(latest, productId)
+    if (!found) throw new Error('이 소개글의 상품을 서버의 상품 목록에서 찾지 못했어요.')
+    return { name: found.name, material: found.material, size: found.size, price: found.price }
+  }
+
+  // 4→5 ‘내용 확인하기’: (바뀐 작업 준비 정보가 있으면 D-WK-04) → 본문 검사·저장(EP-WR-08, 바뀐 것이 없으면 생략) → EP-WR-03·D-ON-01 확인 → 5단계.
+  // 저장 실패·충돌·조회 실패·상품 변경·저장 중 추가 입력이면 4단계에 남는다. 서버 작업 step은 3 그대로다(D-WK-04에 5를 보내지 않음).
+  async function enterReview() {
+    if (busy() || !descriptionDoc || productMismatch) return
+    reviewingRef.current = true
+    setReviewing(true)
+    setReviewError('')
+    setStepError('')
+    try {
+      if (dirty || saveError) {
+        if (!(await persist({ ...formRef.current, step }))) return
+      }
+      const result = await doc.prepareReview(saved.title, readReviewProduct)
+      if (!mounted.current) return
+      if (result.ok) {
+        setNotice(null)
+        setStep(reviewStep)
+        return
+      }
+      if (result.field) (result.field === 'title' ? documentTitleRef : documentBodyRef).current?.focus()
+      if (result.changed) setNotice('reviewChanged')
+      else if (result.message && !result.field) setReviewError(result.message)
+    } finally {
+      reviewingRef.current = false
+      if (mounted.current) setReviewing(false)
+    }
+  }
+
+  // 5단계 ‘이 버전으로 확정하기’(EP-WR-10). 성공을 확인했을 때만 6단계로 간다. 서버 글이 바뀐 거절은 4단계에서 최신 글을 다시 보게 한다.
+  async function confirmReviewed() {
+    if (busy() || !doc.reviewValid || productMismatch) return
+    const result = await doc.confirmReview(saved.title)
+    if (!mounted.current) return
+    if (result.ok) {
+      setUseChoice('later')
+      setNotice('confirmed')
+      setStep(useStep)
+    } else if (result.back) {
+      setNotice(null)
+      setStep(bodyStep)
+    }
+  }
+
+  async function recheckConfirm() {
+    if (busy()) return
+    const result = await doc.recheckConfirm(saved.title)
+    if (!mounted.current) return
+    if (result.ok) {
+      setUseChoice('later')
+      setNotice('confirmed')
+      setStep(useStep)
+    } else if (result.back) {
+      setNotice(null)
+      setStep(bodyStep)
+    }
+  }
+
   async function goNext() {
     if (busy()) return
     if (step === lastPreparedStep) return enterBody()
+    if (step === bodyStep) return enterReview()
+    if (step === reviewStep) return confirmReviewed()
+    // 6단계: 지금 연결한 활용은 ‘저장하고 마치기’뿐이다(저장 요청 없음, 확정본은 이미 서버에 있다).
+    if (step === useStep) return useChoice === 'later' && descriptionDoc?.confirmedRevision ? moveTo(doneStep) : undefined
     if (step === doneStep) return requestExit()
     if (step > lastPreparedStep) return
     const error = workStepError(step, form, product)
@@ -422,6 +501,9 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   // 0~3단계로 옮길 때는 지금처럼 그 단계를 서버에 저장한다. 4단계 이후끼리·4단계에서 3단계로는 화면 위치만 바꾼다(서버 step은 이미 3).
   async function moveTo(target) {
     if (busy()) return
+    // 5단계를 떠나면 그 확인은 끝난다(다시 들어오려면 ‘내용 확인하기’로 서버 글을 다시 확인한다).
+    if (step === reviewStep && target !== reviewStep) doc.clearReview()
+    setReviewError('')
     if (step >= lastPreparedStep && target >= lastPreparedStep) {
       setStep(target)
       setStepError('')
@@ -438,8 +520,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   function goBack() {
     if (busy()) return
     if (step === 0) return requestExit()
-    // 5·6단계는 아직 없으므로 7단계의 이전은 4단계다.
-    return moveTo(step === doneStep ? bodyStep : step - 1)
+    // 5·6·7단계의 이전은 4단계다(화면 위치만 바꾸며 저장·확정 요청을 보내지 않는다). 확정 뒤 6·7단계에서 5단계로 되돌아가지 않는다.
+    return moveTo(step >= reviewStep ? bodyStep : step - 1)
   }
 
   function requestExit() {
@@ -521,6 +603,12 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     doc.openDraft(jobId, revisionId)
   }
 
+  // 버전 기록의 ‘내용 보기’(EP-WR-07). AI 초안은 그 작업 ID로 열어 기존 ‘이 초안 쓰기’(EP-WR-09)를 쓰고, 직접 작성본은 읽기만 한다.
+  function viewRevision(row) {
+    if (busy()) return
+    doc.openDraft(row.sourceType === 'AI_GENERATED' ? row.aiJobId : null, row.contentRevisionId, 'history')
+  }
+
   // ‘이 초안 쓰기’(EP-WR-09). 고친 본문을 먼저 저장하는 경우 기존 저장 함수(EP-WR-08)를 쓴다. 고르면 그 작업의 결과는 처리가 끝난 것이다.
   async function selectDraft(mode) {
     if (busy() || selectBlocked) return
@@ -550,6 +638,9 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   function setDocumentField(key, value) {
     doc.setField(key, value)
     setNotice(null)
+    setReviewError('')
+    // 4단계로 돌아온 확정 결과 안내(서버 글이 바뀌어 확정하지 않음 등)는 다시 고치기 시작하면 닫는다.
+    if (doc.confirmIssue) doc.clearReview()
   }
 
   function discardRecovered() {
@@ -592,6 +683,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   let statusAction = null
   if (doc.saving === 'check') status = '서버의 상품 소개글을 확인하는 중이에요'
   else if (doc.saving === 'select') status = '기록에 남은 초안을 현재 글로 고르는 중이에요'
+  else if (doc.saving === 'confirm') status = '이 버전을 확정하는 중이에요'
+  else if (reviewing && !saving) status = '확인할 글과 상품 정보를 서버에서 확인하는 중이에요'
   else if (saving) status = '저장하는 중이에요'
   else if (entering) status = '상품 소개글 문서를 준비하는 중이에요'
   else if (conflict) status = '저장을 멈췄어요 · 화면의 입력은 그대로예요'
@@ -610,6 +703,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   else if (notice === 'reloaded') status = '최신 저장본을 불러왔어요 · ' + savedAt
   else if (notice === 'prepared') status = '상품 소개글 문서를 준비했어요 · 서버에 저장'
   else if (notice === 'selected') status = '기록에 남은 초안을 현재 글로 골랐어요 · ' + savedAt + ' · 서버에 저장'
+  else if (notice === 'confirmed') status = '확정했어요 · ' + savedAt + ' · 서버에 저장'
+  else if (notice === 'reviewChanged') status = '서버의 최신 글을 불러왔어요 · 다시 확인해 주세요'
   else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
   const alerts = <>
@@ -665,6 +760,11 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       {entryError.kind === 'failed' && <p>{entryError.message} 문서는 만들어지지 않았어요.</p>}
     </div>}
     {stepError && <p id="work-step-error" className={focus.alert} role="alert">{stepError}</p>}
+    {notice === 'reviewChanged' && step === bodyStep && <div className={focus.alert} role="alert">
+      <p>확인 화면을 열기 전에 다른 곳(다른 탭이나 AI 초안 작업)에서 이 상품 소개글이 바뀌었어요. 서버의 최신 글을 편집 칸에 불러왔으니 내용을 보고 다시 ‘내용 확인하기’를 눌러 주세요.</p>
+    </div>}
+    {reviewError && step === bodyStep && <p className={focus.alert} role="alert">{reviewError}</p>}
+    {descriptionDoc && <ConfirmNotice issue={doc.confirmIssue} step={step} handlers={{ onRecheck: recheckConfirm, busy: saving }} />}
   </>
 
   // 4단계 ‘초안 받기’ 버튼과 곁의 안내. 진행 중인 작업의 대화상자를 닫았으면 다시 볼 수 있게 한다.
@@ -732,16 +832,33 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
         <Button variant="quiet" disabled aria-describedby="work-export-note">파일 내보내기</Button>
         <p id="work-export-note" className={focus.actionNote}>확정한 소개글의 파일 내보내기는 아직 연결하지 않았어요.</p>
       </More>
+      {descriptionDoc && <RevisionHistory key={descriptionDoc.document.contentDocumentId} documentId={descriptionDoc.document.contentDocumentId} detail={descriptionDoc}
+        tick={doc.revisionsTick} onView={viewRevision} viewDisabled={!canViewDraft} />}
     </>
+  } else if (step === reviewStep) {
+    body = <>
+      {productMismatch && <div className={focus.alert} role="alert">
+        <p>{productChangedText(documentError === 'productChanged' ? doc.error.documentProductId : descriptionDoc.document.productId)} 그동안 이 소개글은 확정할 수 없어요.</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving}>상품 단계로 돌아가기</button></div>
+      </div>}
+      <ReviewStep review={doc.review} valid={doc.reviewValid} current={descriptionDoc?.currentRevision ?? null} confirmed={descriptionDoc?.confirmedRevision ?? null}
+        generating={generating} onBack={() => moveTo(bodyStep)} busy={saving} />
+    </>
+  } else if (step === useStep) {
+    body = <UseStep confirmed={descriptionDoc?.confirmedRevision ?? null} choice={useChoice} onChoose={setUseChoice} />
   } else {
-    // 4단계(5·6단계는 아직 없어 이 화면을 함께 쓴다). 서버 문서의 현재 글을 편집하고 EP-WR-08로 저장한다. 확정본은 따로 보인다.
+    // 4단계. 서버 문서의 현재 글을 편집하고 EP-WR-08로 저장한다. 확정본은 따로 보이고, 전체 버전 기록(EP-WR-06)을 펼쳐 볼 수 있다.
     body = <>
       {productMismatch && <div className={focus.alert} role="alert">
         <p>{productChangedText(documentError === 'productChanged' ? doc.error.documentProductId : descriptionDoc.document.productId)} 그동안 본문은 고치거나 저장할 수 없어요.</p>
         <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving}>상품 단계로 돌아가기</button></div>
       </div>}
       {descriptionDoc
-        ? <DocumentStep doc={doc} locked={productMismatch} onField={setDocumentField} titleRef={documentTitleRef} bodyRef={documentBodyRef} draft={draftButton} />
+        ? <>
+          <DocumentStep doc={doc} locked={productMismatch} onField={setDocumentField} titleRef={documentTitleRef} bodyRef={documentBodyRef} draft={draftButton} />
+          <RevisionHistory key={descriptionDoc.document.contentDocumentId} documentId={descriptionDoc.document.contentDocumentId} detail={descriptionDoc}
+            tick={doc.revisionsTick} onView={viewRevision} viewDisabled={!canViewDraft} />
+        </>
         : <p className={focus.notice}>이 작업의 상품 소개글 문서를 불러오지 못했어요. 이전 단계에서 ‘본문 작성하기’를 다시 눌러 주세요.</p>}
     </>
   }
@@ -750,13 +867,17 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   if (step < lastPreparedStep) nextState = { disabled: saving || !!conflict }
   else if (step === lastPreparedStep) nextState = { disabled: saving || entering || !!conflict || !canOpenDocument, describedBy: 'work-next-note' }
   else if (step === doneStep) nextState = { disabled: saving }
-  else nextState = { disabled: true, describedBy: 'work-body-note' }
+  else if (step === reviewStep) nextState = { disabled: saving || reviewing || !doc.reviewValid || productMismatch || documentStopKinds.includes(documentError),
+    describedBy: doc.review ? 'work-confirm-note' : undefined }
+  else if (step === useStep) nextState = { disabled: saving || useChoice !== 'later' || !descriptionDoc?.confirmedRevision }
+  else nextState = { disabled: saving || reviewing || !descriptionDoc || productMismatch || documentStopKinds.includes(documentError),
+    describedBy: descriptionDoc ? 'work-body-note' : undefined }
 
   return <>
     <WorkFocusShell name={saved.type + ' 만들기'} step={step} total={workStepTotal} title={copy.title} description={copy.description}
       screen={step === 0 ? 'choices' : 'writing'} focusKey={saved.id + ':' + step} alert={alerts} onExit={requestExit}
       back={{ label: step ? '이전으로' : '목록으로', onClick: goBack, busy: saving }}
-      next={{ label: copy.next, onClick: goNext, busy: saving || entering, ...nextState }}
+      next={{ label: copy.next, onClick: goNext, busy: saving || entering || reviewing, ...nextState }}
       status={status} statusAction={statusAction}>
       {body}
     </WorkFocusShell>
@@ -774,7 +895,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     }} />}
     {descriptionDoc && doc.draftView && <GeneratedDraftDialog view={doc.draftView} dirty={doc.dirty} staleBlocks={doc.staleBlocks}
       busy={doc.saving !== null || saving} blocked={selectBlocked} onSelect={selectDraft} onRecheck={recheckSelect}
-      onRetry={() => doc.openDraft(doc.draftView.jobId, doc.draftView.revisionId)} onClose={doc.closeDraft} />}
+      onRetry={() => doc.openDraft(doc.draftView.jobId, doc.draftView.revisionId, doc.draftView.origin)} onClose={doc.closeDraft} />}
     {draftPrompt && <Dialog title="초안을 받기 전에 확인해 주세요" onClose={() => { if (!drafting) setDraftPrompt(false) }}
       actions={<>
         <Button variant="quiet" disabled={drafting} onClick={() => setDraftPrompt(false)}>돌아가기</Button>

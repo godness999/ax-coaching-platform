@@ -112,6 +112,60 @@ export async function getDocumentRevision(documentId, revisionId) {
   return data
 }
 
+// EP-WR-06 query 범위(B13.4, 3.3절 목록 query 공통 규칙). 서버가 422로 거절할 값은 보내지 않는다.
+export const revisionPageSizeDefault = 20
+export const revisionPageSizeMax = 100
+const maxOffset = 2147483647n
+
+// EP-WR-06. 버전 목록 한 페이지. 정렬은 서버 고정(revisionNo DESC, contentRevisionId DESC)이라 정렬 파라미터를 보내지 않는다.
+// confirmedOnly=true는 이 문서에서 한 번이라도 확정된 모든 버전(confirmedAt 있음, 과거 확정본 포함)이며 최신 확정본(isLatestConfirmed) 하나가 아니다.
+// 조회 실패는 예외로 올려 빈 목록과 섞지 않는다. 각 항목이 이 문서의 버전인지·페이지 구조·정렬·플래그가 계약과 맞는지 확인한다.
+// 목록의 isCurrent·isLatestConfirmed는 목록을 읽은 시점의 값이다(문서 상세와 다른 시점일 수 있어 호출부가 따로 비교한다).
+export async function listDocumentRevisions(documentId, { page = 0, size = revisionPageSizeDefault, confirmedOnly = false } = {}) {
+  requireField(id(documentId) && Number.isSafeInteger(page) && page >= 0 && Number.isInteger(size) && size >= 1 && size <= revisionPageSizeMax &&
+    BigInt(page) * BigInt(size) <= maxOffset && typeof confirmedOnly === 'boolean')
+  const query = '?page=' + page + '&size=' + size + (confirmedOnly ? '&confirmedOnly=true' : '')
+  const { data } = await getJson('/api/documents/' + documentId + '/revisions' + query)
+  requireField(data?.page === page && data.size === size && validLong(data.totalElements) && Number.isSafeInteger(data.totalPages) && data.totalPages >= 0 &&
+    BigInt(data.totalPages) === (BigInt(data.totalElements) + BigInt(size) - 1n) / BigInt(size) && data.hasNext === (page + 1 < data.totalPages) &&
+    Array.isArray(data.items) && data.items.length <= size)
+  // 이 페이지에 와야 할 항목 수: 마지막 페이지 앞은 꽉 차고, 마지막 페이지는 나머지, 그 뒤는 0개다.
+  const total = BigInt(data.totalElements)
+  const start = BigInt(page) * BigInt(size)
+  const expected = start >= total ? 0n : total - start < BigInt(size) ? total - start : BigInt(size)
+  requireField(BigInt(data.items.length) === expected)
+  const ids = new Set()
+  let previous = null
+  let current = 0
+  let latest = 0
+  for (const item of data.items) {
+    requireField(validRevision(item, documentId) && !ids.has(item.contentRevisionId) && (previous === null || item.revisionNo < previous) &&
+      (!item.isLatestConfirmed || item.confirmedAt !== null) && (!confirmedOnly || item.confirmedAt !== null))
+    ids.add(item.contentRevisionId)
+    previous = item.revisionNo
+    if (item.isCurrent) current++
+    if (item.isLatestConfirmed) latest++
+  }
+  requireField(current <= 1 && latest <= 1)
+  return { items: data.items, page, size, totalElements: data.totalElements, totalPages: data.totalPages, hasNext: data.hasNext, confirmedOnly }
+}
+
+// EP-WR-10. 현재 글 최종 확정. 요청은 ConfirmRevision {expectedVersion, contentRevisionId}뿐이며, 둘 다 사용자가 5단계에서 실제로 본 값이다
+// (요청 직전에 읽은 다른 version·버전 ID로 바꾸지 않는다). 200 DocumentDetail: 확정 포인터가 현재 글(요청한 버전)로 옮겨지고(version +1),
+// 이미 같은 버전이 현재 글이자 확정본이면 반복 응답(기록 없음, version 그대로이며 오래된 expectedVersion이어도 200)이다.
+// 확정은 새 버전을 만들지 않는다. 멱등 키가 없으므로 응답을 모르면 자동으로 다시 보내지 않고 EP-WR-03으로 확정 여부를 확인한다.
+export async function confirmDocumentRevision(documentId, expectedVersion, contentRevisionId) {
+  requireField(id(documentId) && validLong(expectedVersion) && id(contentRevisionId))
+  const { data } = await sendJson('PUT', '/api/documents/' + documentId + '/confirmation', { expectedVersion, contentRevisionId })
+  const detail = detailView(data)
+  const { document, currentRevision, confirmedRevision } = detail
+  requireField(document.contentDocumentId === documentId && document.state === 'CONFIRMED' &&
+    document.currentRevisionId === contentRevisionId && document.confirmedRevisionId === contentRevisionId &&
+    currentRevision.contentRevisionId === contentRevisionId && confirmedRevision.confirmedAt !== null &&
+    BigInt(document.version) >= BigInt(expectedVersion))
+  return detail
+}
+
 // EP-WR-09. 이력의 AI 초안을 현재 글로 선택. 요청은 SelectGeneratedRevision {expectedVersion(문서 version), contentRevisionId}뿐이다.
 // 200 DocumentDetail: 새 버전을 만들지 않고 current 포인터만 옮긴다(version +1). 이미 current였으면 no-op(version 그대로).
 // 확정 포인터는 바뀌지 않으므로 호출부가 기준 문서와 비교한다. 멱등 키가 없으므로 응답을 모르면 다시 보내지 않고 EP-WR-03으로 확인한다.

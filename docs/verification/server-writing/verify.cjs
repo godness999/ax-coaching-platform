@@ -1,5 +1,6 @@
 // W1-4-1 상품 소개글 문서 준비·조회(EP-WR-12·13)와 제작 3→4단계 진입·재개를 모의 HTTP로 확인한다(실제 서버·AI 호출 없음).
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify.cjs
+// W1-4-3 변경(의도된 화면 변경만 고침): 4단계 ‘내용 확인하기’ 비활성·‘아직 연결하지 않았어요’ 단언을 활성·확인 동작 안내로 바꿨다(156행 부근).
 const { BASE, launch, open, assert } = require('../server-products/common.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -153,8 +154,9 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), '본문을 작성해 볼까요?')
     await page.getByText('본문 없음', { exact: true }).waitFor()
     await page.getByText('상품 소개글 문서를 준비했어요 · 서버에 저장').waitFor()
-    assert.equal(await button('내용 확인하기').isDisabled(), true)
-    assert.match(await page.locator('#' + await button('내용 확인하기').getAttribute('aria-describedby')).innerText(), /아직 연결하지 않았어요/)
+    // W1-4-3: ‘내용 확인하기’가 연결돼 켜진다(곁의 안내도 확인 동작 설명으로 바뀜). 동작 전체는 verify-confirm.cjs가 확인한다.
+    assert.equal(await button('내용 확인하기').isDisabled(), false)
+    assert.match(await page.locator('#' + await button('내용 확인하기').getAttribute('aria-describedby')).innerText(), /‘내용 확인하기’를 누르면/)
     // 4단계 → 3단계는 화면 위치만 바꾼다(요청 없음). 다시 진입하면 PATCH 없이 같은 문서(200).
     const patchCount = patches.length
     let mark = log.length

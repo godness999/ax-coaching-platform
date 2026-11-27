@@ -842,3 +842,142 @@
     transition: none;
   }
 }
+
+/* 4·7단계 상품 소개글 버전 기록(EP-WR-06). 기록은 펼칠 때만 서버에서 읽는다. */
+.history {
+  display: grid;
+  gap: 14px;
+  padding: 18px 0;
+  border-block-start: 1px solid #e0e4d7;
+}
+
+.historyToggle {
+  justify-self: start;
+  min-block-size: 32px;
+  padding: 4px 12px;
+  border: 1px solid #d7ddcd;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--focus-input);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.historyToggle:hover {
+  background: #f0f3e9;
+}
+
+.historyBody {
+  display: grid;
+  gap: 14px;
+}
+
+.historyFilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.historyFilter [aria-pressed=true] {
+  border-color: #8f9d7e;
+  background: #f0f3e9;
+}
+
+.historyNote {
+  margin: 0;
+  color: var(--focus-option-small);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.historyList {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyRow {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 14px 18px;
+  border: 1px solid #e4ead9;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.historyMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-inline-size: 0;
+  color: #535f48;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.historyTitle {
+  overflow-wrap: anywhere;
+}
+
+.historyMeta {
+  margin: 0;
+  color: var(--focus-option-small);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.historyTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyTags li {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--feedback-pending-bg);
+  color: var(--feedback-pending-text);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.historyPages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--focus-option-small);
+  font-size: 12px;
+}
+
+.history .saveAction:disabled,
+.historyToggle:disabled {
+  background: var(--surface-disabled);
+  color: var(--text-disabled);
+}
+
+/* 5단계 확인 대상과 6단계 활용 선택지 */
+.option:disabled {
+  background: var(--surface-disabled);
+  border-color: var(--border-default);
+  color: var(--text-disabled);
+  box-shadow: none;
+}
+
+.option:disabled:hover {
+  border-color: var(--border-default);
+  background: var(--surface-disabled);
+}
+
+.useOption {
+  display: grid;
+  gap: 6px;
+}
