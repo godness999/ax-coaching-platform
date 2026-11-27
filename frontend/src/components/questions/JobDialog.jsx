@@ -6,14 +6,15 @@ import styles from './JobDialog.module.css'
 const defaultCopy = ['입력한 자료와 선택을 확인하고 있어요.', '맥락에 맞는 결과를 준비하고 있어요.', '직접 검토할 내용을 정리하고 있어요.']
 
 // job: { kind, label, phase, status('running'|'failed'), message } — 서버 작업 화면은 다음을 더 줄 수 있다.
-//   tag(예: '모의 생성'), title, detail, note(진행 중 보조 안내, 읽기 도우미에 알림), mode(초점을 다시 옮길 상태 이름)
+//   tag(예: '모의 생성'), title, detail, note(진행 중 보조 안내, 읽기 도우미에 알림), mode(초점을 다시 옮길 상태 이름),
+//   stages(처리 과정 이름 3개)·steps(읽기 도우미 문장 3개: kind의 기본 문구 대신 쓴다)
 // actions: [{ label, onClick, variant, disabled }]를 주면 기본 버튼(멈추기·다시 준비·돌아가기) 대신 쓴다. onEscape: Esc 동작.
 export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, onEscape }) {
   const dialog = useRef(null)
   const origin = useRef(null)
   const failed = job.status === 'failed'
-  const steps = jobCopy[job.kind] || defaultCopy
-  const labels = ['composite', 'cutout'].includes(job.kind) ? ['원본 확인', '요청 정리', '검토 준비'] : job.kind === 'checkpoint' ? ['답변 확인', '내용 묶기', '문서 준비'] : ['이야기 확인', '방향 정리', '결과 준비']
+  const steps = job.steps ?? (jobCopy[job.kind] || defaultCopy)
+  const labels = job.stages ?? (['composite', 'cutout'].includes(job.kind) ? ['원본 확인', '요청 정리', '검토 준비'] : job.kind === 'checkpoint' ? ['답변 확인', '내용 묶기', '문서 준비'] : ['이야기 확인', '방향 정리', '결과 준비'])
 
   useEffect(() => {
     const element = dialog.current
@@ -23,7 +24,8 @@ export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, 
       if (element.open) element.close()
       // 작업 종료 후 원래 버튼(없으면 본문 제목)으로 초점을 돌린다.
       setTimeout(() => {
-        const target = origin.current?.isConnected ? origin.current : document.querySelector('#main-content h1')
+        // 원래 버튼이 그 사이 비활성이 됐으면(진행 중에 대화상자만 닫은 경우 등) 초점을 잃지 않도록 본문 제목으로 옮긴다.
+        const target = origin.current?.isConnected && !origin.current.disabled ? origin.current : document.querySelector('#main-content h1')
         target?.focus?.({ preventScroll: true })
       }, 0)
     }

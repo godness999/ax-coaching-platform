@@ -15,6 +15,32 @@ export const defaultWorkType = workTypes[0].value
 // 원본 집중 작업은 8단계(상품·이름·이야기·구성·본문·확인·활용·완료)다. 이번에 연결한 단계는 준비 정보 0~3이다.
 export const workStepTotal = 8
 export const lastPreparedStep = 3
+
+// 서버 연동 4~7단계(상품 소개글, API.md B13장). 서버 작업의 step(D-WK-04)은 0~3만 허용하므로 4단계 이후는 화면 위치일 뿐이며
+// 저장하지 않는다. 재개 위치는 작업 step과 작업의 문서(EP-WR-13) 상태로 정한다(DESIGN.md ‘제작 4~7단계 상품 소개글’).
+export const bodyStep = 4
+// 5단계(내용 확인·확정)·6단계(활용)는 화면 안에서만 쓰는 단계다. 서버에 저장하지 않으므로 새로고침하면 문서 상태로 4단계 또는 7단계가 된다.
+export const reviewStep = 5
+export const useStep = 6
+export const doneStep = 7
+// 6단계에서 ‘계속하기’로 고를 수 있는 활용(파일로 받기 → 7단계에서 내보내기 창, 저장하고 마치기 → 7단계). 판매 채널 활용은 아직 없다.
+export const useChoices = ['download', 'later']
+// API WU-01(결정 전 기본): 상품 소개 페이지 작업만 상품 소개글 4단계를 연다.
+export const documentWorkType = 'DETAIL_PAGE'
+
+export const opensDocument = (work) => work.workType === documentWorkType
+
+// 서버에 보내는 작업 단계. 화면이 4단계 이후여도 서버 작업은 3단계(준비 완료)에 머문다.
+export const serverWorkStep = (screenStep) => Math.min(screenStep, lastPreparedStep)
+
+// work.step 0~2 → 그 단계, 3이고 문서 없음 → 3, 문서 EMPTY·DRAFT·DRAFT_WITH_CONFIRMED_VERSION → 4, CONFIRMED → 7.
+export function workEntryStep(work, detail) {
+  if (work.step !== lastPreparedStep || !detail) return work.step
+  return detail.document.state === 'CONFIRMED' ? doneStep : bodyStep
+}
+
+// 재개 위치를 정하는 데 문서 조회(EP-WR-13)가 필요한 작업인지. 0~2단계는 문서가 있어도 저장한 단계로 연다.
+export const needsWorkDocument = (work) => opensDocument(work) && work.step === lastPreparedStep
 export const draftStatusLabel = { draft: '작성 중' }
 
 const text = (value) => typeof value === 'string' ? value : ''
