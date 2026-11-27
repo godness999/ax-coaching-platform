@@ -3,6 +3,7 @@
 // EP-WR-10 판정 순서(버전 소속 404 → 반복 응답 200 → version 409 → DOCUMENT_EMPTY → CURRENT_REVISION_CHANGED → 상품 409 → confirmedAt 최초 1회·확정 포인터 이동)를 따른다.
 // AI 작업·EP-WR-03·07·08·09 모의는 verify-results.cjs와 같다.
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify-confirm.cjs
+// W1-4-4 변경(의도된 화면 변경만 고침): 6단계 ‘파일로 받기’를 연결해 비활성·‘아직 연결하지 않았어요’ 단언을 활성으로, 7단계 요약의 ‘저장 버전’을 ‘확정 버전’으로 바꿨다(401행 부근).
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -398,12 +399,12 @@ async function main() {
     assert.ok(firstConfirmedAt)
     assert.equal(entry1.revisions.length, rowsBefore, '확정은 버전을 만들지 않음')
     assert.match(await status(), /확정했어요/)
-    assert.ok(await page.getByRole('button', { name: /^파일로 받기/ }).isDisabled())
+    assert.ok(!(await page.getByRole('button', { name: /^파일로 받기/ }).isDisabled()), 'W1-4-4: 파일로 받기 연결')
     assert.ok(await page.getByRole('button', { name: /^판매 채널에 활용하기/ }).isDisabled())
-    assert.match(await mainText(), /파일 내보내기는 아직 연결하지 않았어요/)
+    assert.equal(await page.getByRole('button', { name: /^저장하고 마치기/ }).getAttribute('aria-pressed'), 'true', '기본 선택은 저장하고 마치기')
     await next().click()
     await heading(step7)
-    assert.match(await mainText(), /저장 버전\s*v1/)
+    assert.match(await mainText(), /확정 버전\s*v1/)
     assert.ok(workPatches.every(b => b.step === undefined || b.step <= 3), 'D-WK-04 step ≤ 3')
     console.log('PASS B18·B23·B24·C27·C29~31·C34·C35 저장 뒤 확인(상품 정보·읽기 전용), 직접 작성본 확정(새 버전 없음·confirmedAt) → 6 → 7단계')
 

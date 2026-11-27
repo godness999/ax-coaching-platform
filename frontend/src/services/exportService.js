@@ -1,7 +1,19 @@
 // 확정본을 브라우저에서 파일로 변환한다. 새 문구를 생성하지 않으며, 다운로드 요청과 실제 저장 완료를 구분한다.
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
-const safeName = (value) => String(value).replace(/[\\/:*?"<>|]+/g, '_').trim() || 'DEPTH'
+// 파일 이름: 금지 문자·제어 문자(줄바꿈 포함)를 '_'로 바꾸고, 끝의 점·공백을 지우며, 긴 제목(상품 소개글은 300자까지)은
+// 앞 80자(코드 포인트 단위, 이모지를 가르지 않음)만 쓴다. 이름만 줄이며 파일 안의 제목·본문은 그대로다.
+function safeName(value) {
+  let out = ''
+  let replaced = false
+  for (const c of String(value)) {
+    const bad = c.codePointAt(0) < 32 || c === '\u007f' || '\\/:*?"<>|'.includes(c)
+    if (!bad) out += c
+    else if (!replaced) out += '_'
+    replaced = bad
+  }
+  return Array.from(out.trim()).slice(0, 80).join('').replace(/[. ]+$/, '') || 'DEPTH'
+}
 
 export function documentHtml(result, options = {}) {
   const body = escapeHtml(result.text).replace(/\n/g, '<br>')
@@ -106,7 +118,7 @@ async function pngPages(result, ratio) {
 
 // 반환: 사용자에게 보여줄 결과 문구. 실패는 Error로 던진다.
 export async function exportResult(result, options) {
-  const name = safeName(result.title + '_v' + result.version)
+  const name = safeName(result.title) + '_v' + result.version
   const evidence = options.evidence ? [['evidence.txt', `결과물: ${result.title}\n유형: ${result.type}\n확정 버전: v${result.version}\n확정 시각: ${result.at}\n채널 규격: ${options.channel}\n이미지 비율: ${options.ratio}\n인쇄 용지: ${options.paper}\n서버에서 조회한 확정 결과 본문으로 만들었어요.`]] : []
   switch (options.format) {
     case 'TXT': downloadBlob(name + '.txt', new Blob([result.text], { type: 'text/plain;charset=utf-8' })); break
@@ -135,7 +147,12 @@ export async function exportResult(result, options) {
     }
     case '복사':
       if (!navigator.clipboard?.writeText) throw new Error('이 브라우저에서는 복사를 사용할 수 없어요. TXT로 내보내 주세요.')
-      await navigator.clipboard.writeText(result.text)
+      // 권한 거부·문서 초점 없음 등으로 거절되면 성공으로 보이지 않는다(브라우저의 영문 오류 대신 대안을 안내).
+      try {
+        await navigator.clipboard.writeText(result.text)
+      } catch {
+        throw new Error('브라우저가 클립보드 복사를 허용하지 않아 복사하지 못했어요. TXT로 내보내거나 미리 보기에서 직접 복사해 주세요.')
+      }
       return '확정 글을 클립보드에 복사했어요.'
     default:
       downloadBlob(name + '.zip', makeZip([

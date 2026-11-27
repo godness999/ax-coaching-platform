@@ -126,7 +126,7 @@ async function main() {
     await heading(step7)
     await page.reload()
     await heading(step7)
-    assert.match(await mainText(), /저장 버전\s*v1/)
+    assert.match(await mainText(), /확정 버전\s*v1/) // W1-4-4: 7단계 요약 ‘저장 버전’ → ‘확정 버전’(의도된 화면 변경)
     console.log('PASS 실서버 B18·B23·C27·C29~31·C34·C35·F57 저장 뒤 확인(서버 상품 정보), 최초 확정(새 행 없음·confirmed_at), 6→7, 새로고침 7단계')
 
     // ── C32·B19. 반복 확정(저장 요청 없음, version·confirmed_at 그대로) ──

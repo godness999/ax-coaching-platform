@@ -1,5 +1,6 @@
 import { formatSavedAt } from '../../app/workDraftModel'
-import { Summary } from './WorkFocusParts'
+import Button from '../common/Button'
+import { More, Summary } from './WorkFocusParts'
 import WorkIcon from './WorkIcons'
 import { draftCaution, sourceChangedNote } from './WorkDocumentEditor'
 import focus from './WorkFocus.module.css'
@@ -71,15 +72,19 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
   </>
 }
 
-// 6단계 ‘어떻게 활용할까요?’(원본 focusProjectView 6단계). 지금은 ‘저장하고 마치기’만 고를 수 있다. 파일로 받기·판매 채널 활용은 아직 연결하지 않아 이유와 함께 비활성이다.
+// 6단계 ‘어떻게 활용할까요?’(원본 focusProjectView 6단계). 고른 뒤 ‘계속하기’: 파일로 받기 → 7단계로 가서 내보내기 창(원본 export-open)을 열고,
+// 저장하고 마치기 → 7단계. 둘 다 서버에 저장하지 않는다(확정본은 이미 서버에 있다). 판매 채널 활용은 연결하지 않아 이유와 함께 비활성이다.
+// 기본 선택은 ‘저장하고 마치기’다(DESIGN.md, 원본 기본값 ‘파일로 받기’와 다름: 확정 직후 의도하지 않은 내보내기 창이 열리지 않게).
 const useOptions = [
-  { value: 'download', label: '파일로 받기', note: 'PDF·HTML·이미지·ZIP 중 선택', disabled: '확정한 소개글의 파일 내보내기는 아직 연결하지 않았어요.' },
-  { value: 'publish', label: '판매 채널에 활용하기', note: '대상 채널을 확인한 뒤 발행 준비', disabled: '판매 채널 연결은 아직 준비 중이에요.' },
-  { value: 'later', label: '저장하고 마치기', note: '작업 목록에서 언제든 다시 열기', disabled: '' },
+  { value: 'download', icon: 'download', label: '파일로 받기', note: 'PDF·HTML·이미지·ZIP 중 선택', disabled: '' },
+  { value: 'publish', icon: 'send', label: '판매 채널에 활용하기', note: '대상 채널을 확인한 뒤 발행 준비', disabled: '판매 채널 연결은 아직 준비 중이에요. 이 소개글을 채널에 올리거나 보내지 않아요.' },
+  { value: 'later', icon: 'save', label: '저장하고 마치기', note: '작업 목록에서 언제든 다시 열기', disabled: '' },
 ]
 
+const missingConfirmed = '아직 확정한 상품 소개글이 없어요. 본문 단계에서 내용을 확인하고 확정해 주세요.'
+
 export function UseStep({ confirmed, choice, onChoose }) {
-  if (!confirmed) return <p className={focus.alert} role="alert">아직 확정한 상품 소개글이 없어요. 본문 단계에서 내용을 확인하고 확정해 주세요.</p>
+  if (!confirmed) return <p className={focus.alert} role="alert">{missingConfirmed}</p>
   return <>
     <Summary rows={[['확정본', 'v' + confirmed.revisionNo + ' · ' + formatSavedAt(confirmed.confirmedAt) + ' 확정'], ['소개글 제목', confirmed.title]]} />
     <div className={focus.options} role="group" aria-label="확정한 소개글 활용 방법">
@@ -87,6 +92,7 @@ export function UseStep({ confirmed, choice, onChoose }) {
         <button type="button" className={focus.option} aria-pressed={choice === option.value} disabled={!!option.disabled}
           aria-describedby={option.disabled ? 'work-use-' + option.value + '-note' : undefined} onClick={() => onChoose(option.value)}>
           <span className={focus.optionMain}>
+            <span className={focus.optionIcon}><WorkIcon kind={option.icon} /></span>
             <span className={focus.optionCopy}><strong>{option.label}</strong><small>{option.note}</small></span>
             <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
           </span>
@@ -94,5 +100,45 @@ export function UseStep({ confirmed, choice, onChoose }) {
         {option.disabled && <p id={'work-use-' + option.value + '-note'} className={focus.historyNote}>{option.disabled}</p>}
       </div>)}
     </div>
+    <p id="work-use-next-note" className={focus.notice}>{choice === 'download'
+      ? '‘계속하기’를 누르면 완료 화면으로 가서 내보내기 창을 열어요. 서버가 확정한 v' + confirmed.revisionNo + '만 파일로 만들거나 복사해요.'
+      : '‘계속하기’를 누르면 완료 화면으로 가요. 확정본은 이미 서버에 저장돼 있어 다시 저장하지 않아요.'}</p>
+  </>
+}
+
+// 7단계 ‘작업을 저장했어요.’(원본 focusProjectView 7단계: 완료 표시·요약·‘다시 수정하거나 활용하기’). 서버 확정본만 보이며 진입해도 아무것도 저장하지 않는다.
+// 확정 뒤 저장한 현재 글이 있으면(DRAFT_WITH_CONFIRMED_VERSION) 확정본과 구분해 알린다. 확정본이 없으면 완료로 보이지 않는다.
+// work: 작업(title·type), detail: 화면 기준 DocumentDetail, actions: { onEdit, onExport, busy }, history: 버전 기록(RevisionHistory)
+export function DoneStep({ work, detail, actions, history }) {
+  const confirmed = detail?.confirmedRevision ?? null
+  if (!confirmed) return <div className={focus.alert} role="alert">
+    <p>{missingConfirmed} 완료 화면은 확정한 뒤에 보여요.</p>
+    <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={actions.onEdit} disabled={actions.busy}>본문 단계로 돌아가기</button></div>
+  </div>
+  const current = detail.document.state === 'DRAFT_WITH_CONFIRMED_VERSION' ? detail.currentRevision : null
+  return <>
+    <span className={focus.done} aria-hidden="true"><WorkIcon kind="check" /></span>
+    <Summary rows={[
+      ['작업', work.title],
+      ['결과물', work.type + ' · 상품 소개글'],
+      ['확정 글 제목', confirmed.title],
+      ['확정 버전', 'v' + confirmed.revisionNo],
+      ['확정 시각', formatSavedAt(confirmed.confirmedAt)],
+    ]} />
+    {current && <p className={focus.notice} role="note">확정한 뒤 저장한 현재 글 v{current.revisionNo}이 있어요. 아직 확정하지 않은 글이라 이 화면과 내보내기에는 확정본 v{confirmed.revisionNo}만 써요. 다시 확정하려면 ‘본문 수정하기’에서 ‘내용 확인하기’를 눌러 주세요.</p>}
+    <article className={focus.copy} aria-label="확정한 상품 소개글">
+      <h2>{confirmed.title}</h2>
+      <p>{confirmed.body}</p>
+    </article>
+    <More label="다시 수정하거나 활용하기">
+      <div className={focus.doneActions}>
+        <Button variant="quiet" onClick={actions.onEdit} disabled={actions.busy}>본문 수정하기</Button>
+        <Button variant="quiet" onClick={actions.onExport} disabled={actions.busy}>파일 내보내기</Button>
+        <Button variant="quiet" disabled aria-describedby="work-done-publish-note">채널에 활용하기</Button>
+      </div>
+      <p className={focus.historyNote}>‘본문 수정하기’로 고쳐 저장하면 새 버전이 생기고, 다시 확정하기 전까지 확정본 v{confirmed.revisionNo}과 확정 시각은 그대로예요.</p>
+      <p id="work-done-publish-note" className={focus.historyNote}>판매 채널 연결은 아직 준비 중이에요. 이 소개글을 채널에 올리거나 보내지 않아요.</p>
+    </More>
+    {history}
   </>
 }

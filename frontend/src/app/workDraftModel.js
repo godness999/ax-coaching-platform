@@ -23,6 +23,8 @@ export const bodyStep = 4
 export const reviewStep = 5
 export const useStep = 6
 export const doneStep = 7
+// 6단계에서 ‘계속하기’로 고를 수 있는 활용(파일로 받기 → 7단계에서 내보내기 창, 저장하고 마치기 → 7단계). 판매 채널 활용은 아직 없다.
+export const useChoices = ['download', 'later']
 // API WU-01(결정 전 기본): 상품 소개 페이지 작업만 상품 소개글 4단계를 연다.
 export const documentWorkType = 'DETAIL_PAGE'
 

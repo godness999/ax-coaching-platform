@@ -34,6 +34,25 @@ export function documentFieldErrors({ title, body }) {
   return errors
 }
 
+// 6·7단계 내보내기의 원본: 서버가 확정한 confirmedRevision만 exportService 입력으로 옮긴다(W1-4-4).
+// 현재 글(currentRevision)·편집 칸 입력·이력의 미확정 초안은 쓰지 않으며, 제목·본문·번호·확정 시각은 서버 값 그대로다(자르거나 고치지 않음).
+// 문답 결과물(D-RS-01 resultSource·resultHeads)이 아니므로 그 필드를 만들지 않는다. 확정본이 없으면 null(내보내기 차단).
+export const descriptionResultType = '상품 소개글'
+export function confirmedExportOf(detail) {
+  const confirmed = detail?.confirmedRevision
+  if (!confirmed?.confirmedAt) return null
+  return {
+    id: confirmed.contentRevisionId,
+    documentId: detail.document.contentDocumentId,
+    workProjectId: detail.document.workProjectId,
+    title: confirmed.title,
+    text: confirmed.body,
+    version: confirmed.revisionNo,
+    type: descriptionResultType,
+    at: confirmed.confirmedAt,
+  }
+}
+
 // EP-WR-08 응답(DocumentRevisionMutation)을 화면의 DocumentDetail로 합친다. 확정본은 응답에 다시 오지 않으므로
 // 기준으로 삼던 확정본을 그대로 쓰되, 이제 현재 글이 아니므로 isCurrent만 내린다. 확정 포인터는 이 저장으로 바뀌지 않는다(B13.4).
 // 기준 문서 version으로 저장이 받아들여졌으므로 포인터가 다르면 응답이 어긋난 것이다: null을 돌려 재조회로 확인하게 한다.

@@ -1,6 +1,7 @@
 // W1-4-1 상품 소개글 문서 준비·조회(EP-WR-12·13)와 제작 3→4단계 진입·재개를 모의 HTTP로 확인한다(실제 서버·AI 호출 없음).
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify.cjs
 // W1-4-3 변경(의도된 화면 변경만 고침): 4단계 ‘내용 확인하기’ 비활성·‘아직 연결하지 않았어요’ 단언을 활성·확인 동작 안내로 바꿨다(156행 부근).
+// W1-4-4 변경(의도된 화면 변경만 고침): 7단계 ‘파일 내보내기’를 연결해 비활성 단언을 활성으로 바꿨다(198행 부근). 내보내기 자체는 verify-export.cjs가 확인한다.
 const { BASE, launch, open, assert } = require('../server-products/common.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -195,7 +196,7 @@ async function main() {
     await page.getByText('v2', { exact: true }).waitFor()
     await page.getByText(/확정한 한글 본문/).waitFor()
     await page.getByText('다시 수정하거나 활용하기').click()
-    assert.equal(await button('파일 내보내기').isDisabled(), true)
+    assert.equal(await button('파일 내보내기').isDisabled(), false, 'W1-4-4: 확정본 파일 내보내기 연결')
     mark = log.length
     await button('본문 수정하기').click()
     await heading('본문을 작성해 볼까요?')
