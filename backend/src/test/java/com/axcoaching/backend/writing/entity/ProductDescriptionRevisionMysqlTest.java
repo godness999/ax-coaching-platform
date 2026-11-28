@@ -189,10 +189,10 @@ class ProductDescriptionRevisionMysqlTest {
         edit(document, "제목", "상품 소개", T0);
         confirm(document, T1);
 
-        var first = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
+        var first = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
         Map<String, Object> composedV1 = revisionRow(first.revisionId());
-        var second = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T2));
-        var same = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T3));
+        var second = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T2));
+        var same = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T3));
         assertThat(same.created()).isFalse();
         assertThat(revisionRow(first.revisionId())).as("composed v1 untouched").isEqualTo(composedV1);
         assertThat(jdbc.queryForMap("SELECT current_revision_id, confirmed_revision_id, version FROM content_document "

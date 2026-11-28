@@ -16,6 +16,25 @@
 
 # A부. DEPTH 1차 연결 계약
 
+### feat/auth 계정 기반 전환 범위
+
+- A부의 ID=1 설명은 기존 단일 창작자 구현의 기준이다. 계정 전환 업무 경로는 `OwnedApiRoutes`의 메서드·경로 허용 목록을 따른다. 미인증은 `401 AUTHENTICATION_REQUIRED`, 세션 문맥 불일치는 `409 SESSION_CONTEXT_CHANGED`, 인증된 미전환 경로는 `403 OWNERSHIP_CHECK_REQUIRED`다. 격리 MySQL 통합 검증 전 외부 공개·배포를 금지한다.
+- ID는 10진 문자열이며 인증 성공과 실패는 공통 JSON envelope 및 `Cache-Control: no-store`를 사용한다. 아이디는 앞뒤 공백 제거 후 ASCII 영문·숫자·밑줄·하이픈 4~32자로 검사하여 소문자로 정규화한다. 비밀번호는 공백을 유지하고 유니코드 코드 포인트 15~128자로 검사한다. 가입에만 비밀번호 재확인을 받고 Argon2id 해시를 저장한다.
+
+| 인증 경로 | 요청과 성공 `data` | 업무 오류 |
+| --- | --- | --- |
+| `GET /api/auth/csrf` | 익명 허용. `200`, `headerName`·`token` | |
+| `POST /api/auth/signup` | `loginId`·`password`·`passwordConfirmation`. `201`, `accountId`·`loginId`·`creatorProfileId`. 로그인 세션은 별도 발급 | `422 VALIDATION_FAILED`, `409 LOGIN_ID_TAKEN`, `409 ALREADY_AUTHENTICATED` |
+| `POST /api/auth/login` | `loginId`·`password`. `200`, 가입 응답 필드 및 `sessionContext` | `401 INVALID_CREDENTIALS`, `409 ALREADY_AUTHENTICATED` |
+| `GET /api/auth/me` | 세션으로 조회. `200`, 로그인과 같은 `data` | `401 AUTHENTICATION_REQUIRED` |
+| `POST /api/auth/logout` | 세션과 `X-Session-Context`. `200`, `loggedOut: true` | `401 AUTHENTICATION_REQUIRED`, `409 SESSION_CONTEXT_CHANGED` |
+
+Spring Security의 서버 세션은 30분 유휴 만료다. 로그인 시 세션 ID를 교체하고 로그아웃 시 세션과 인증을 폐기한다. 변경 요청은 JSON·multipart 모두 발급된 CSRF 헤더를 사용한다. 토큰 누락·불일치는 `403 CSRF_INVALID`다. 로그인·로그아웃 직후에는 CSRF를 다시 조회한다. `/me`는 문맥 복구에 사용할 수 있고 로그아웃과 업무 API는 `X-Session-Context`를 검증한다. 가입·로그인은 프로세스 내 60초 창에서 접속원별 각각 5·10회, 로그인 아이디별 5회, 전역 합계 60회를 허용한다. 제한 오류는 `429 AUTH_RATE_LIMITED`와 `Retry-After`를 반환한다.
+
+업무 API는 인증 주체의 프로필로 조회·잠금·변경 범위를 제한한다. 다른 소유자의 자원 ID는 존재하지 않는 ID와 같이 404이며, 제작 작업에서 선택한 상품이 없거나 현재 프로필 소속이 아니어도 같은 404다. 유효한 업무 URL과 응답 DTO는 기존과 같다. 사진 파일은 `Cache-Control: no-store`로 응답한다. 상품·제작·AI 멱등 조회는 프로필별, 사진 업로드는 상품별이다.
+
+AI 접수의 전역 게이트는 `ai_job_acceptance_gate`의 한 행을 잠근다. 문답 루트 또는 제작 작업·문서 잠금을 먼저 얻는 기존 순서와 전역 한도를 유지한다. 비동기 실행·적용에는 저장된 `ai_job.creator_profile_id`를 전달하고 대상 소속을 확인한다. W2·진단·구성 제안은 통합 시 같은 규칙으로 검증하고 해당 메서드·경로를 개별 등록한다.
+
 ## 1. 서비스 범위와 기본 규칙
 
 - 공방 한 곳·창작자 한 명의 전용 서비스다. 회원가입·로그인·JWT·관리자·권한·공방 전환 API는 없다. 서버가 `creatorProfileId="1"`을 사용하며 요청에서 창작자 ID를 받지 않는다.

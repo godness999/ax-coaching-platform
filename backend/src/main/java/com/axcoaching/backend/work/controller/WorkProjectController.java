@@ -1,5 +1,7 @@
 package com.axcoaching.backend.work.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.json.DecimalStrings;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.global.response.PageResponse;
@@ -39,8 +41,8 @@ public class WorkProjectController {
 
     /** D-WK-01: 200 {@code Page<WorkProject>}; an empty list is {@code items: []}, never an error stand-in. */
     @GetMapping
-    public ApiSuccess<PageResponse<WorkProjectResponse>> list(HttpServletRequest request) {
-        return ApiSuccess.of(service.list(WorkListQuery.parse(request.getParameterMap())));
+    public ApiSuccess<PageResponse<WorkProjectResponse>> list(Principal principal, HttpServletRequest request) {
+        return ApiSuccess.of(service.list(AuthPrincipal.requireProfileId(principal), WorkListQuery.parse(request.getParameterMap())));
     }
 
     /**
@@ -49,10 +51,11 @@ public class WorkProjectController {
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<WorkProjectResponse>> create(
+            Principal principal,
             @RequestHeader(name = IdempotencyKeys.HEADER, required = false) String idempotencyKey,
             @RequestBody WorkCreateRequest request) {
         String key = IdempotencyKeys.require(idempotencyKey);
-        var result = service.create(key, request.toCommand());
+        var result = service.create(AuthPrincipal.requireProfileId(principal), key, request.toCommand());
         if (result.replayed()) {
             return ResponseEntity.ok(ApiSuccess.of(result.workProject(), true));
         }
@@ -62,15 +65,15 @@ public class WorkProjectController {
 
     /** D-WK-03: 200 WorkProject; malformed ID 400, unknown ID 404. */
     @GetMapping("/{workProjectId}")
-    public ApiSuccess<WorkProjectResponse> get(@PathVariable("workProjectId") String workProjectId) {
-        return ApiSuccess.of(service.get(DecimalStrings.id(workProjectId)));
+    public ApiSuccess<WorkProjectResponse> get(Principal principal, @PathVariable("workProjectId") String workProjectId) {
+        return ApiSuccess.of(service.get(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(workProjectId)));
     }
 
     /** D-WK-04: 200 WorkProject (also for a no-op); 400/404/409/415/422 per API.md 3.4. */
     @PatchMapping(path = "/{workProjectId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<WorkProjectResponse> update(@PathVariable("workProjectId") String workProjectId,
+    public ApiSuccess<WorkProjectResponse> update(Principal principal, @PathVariable("workProjectId") String workProjectId,
             @RequestBody WorkPatchRequest request) {
         long id = DecimalStrings.id(workProjectId);
-        return ApiSuccess.of(service.update(id, request.toCommand()));
+        return ApiSuccess.of(service.update(AuthPrincipal.requireProfileId(principal), id, request.toCommand()));
     }
 }

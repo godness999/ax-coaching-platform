@@ -1,5 +1,7 @@
 package com.axcoaching.backend.onboarding.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.onboarding.dto.OnboardingProgressResponse;
 import com.axcoaching.backend.onboarding.dto.ProgressUpdateRequest;
@@ -27,7 +29,7 @@ public class OnboardingProgressController {
 
     /** D-ON-02: 200 OnboardingProgress (also for a no-op); 400/415/422/503 per API.md 3.4. */
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<OnboardingProgressResponse> update(@RequestBody ProgressUpdateRequest request) {
-        return ApiSuccess.of(service.update(request.toCommand()));
+    public ApiSuccess<OnboardingProgressResponse> update(Principal principal, @RequestBody ProgressUpdateRequest request) {
+        return ApiSuccess.of(service.update(AuthPrincipal.requireProfileId(principal), request.toCommand()));
     }
 }

@@ -424,7 +424,7 @@ class ProductDescriptionRevisionServerMysqlTest {
             LockAssertions.whileHeld(tx, () -> jdbc.queryForList(
                     "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE"), () -> {
                 confirming[0] = async(confirm);
-                assertThat(awaitBlocked(() -> progress.findSingletonForUpdate().orElseThrow())).as("root held").isTrue();
+                assertThat(awaitBlocked(() -> progress.findByProfileIdForUpdate(1L).orElseThrow())).as("root held").isTrue();
                 HttpResponse<String> saved = within10s(async(save(doc.id, "1", "제목", "문답 확정 중 수정")));
                 assertThat(saved.statusCode()).isEqualTo(201);
                 HttpResponse<String> confirmedW1 = within10s(async(confirm(doc.id, "2", id(saved))));

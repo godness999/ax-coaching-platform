@@ -93,7 +93,7 @@ class ProductDescriptionRevisionListMysqlTest {
         for (int i = 1; i <= 5; i++) a.add(edit(docA, "제목", "A 본문 " + i, T0.plusSeconds(i)));
         long b1 = edit(docB, "제목", "B 본문 1", T0);
         long b2 = edit(docB, "제목", "B 본문 2", T0.plusSeconds(1));
-        RecordedResult result = tx.execute(s -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "브랜드 본문",
+        RecordedResult result = tx.execute(s -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "브랜드 본문",
                 "result-v1", T0));
         assertThat(result).isNotNull();
         List<Long> newestFirst = a.reversed();
@@ -281,7 +281,7 @@ class ProductDescriptionRevisionListMysqlTest {
         edit(docA, "제목", "A2", T0.plusSeconds(1));
         long a3 = edit(docA, "제목", "A3", T0.plusSeconds(2));
         long b1 = edit(docB, "제목", "B1", T0);
-        RecordedResult result = tx.execute(s -> recorder.recordComposed(ResultSource.CHECKPOINT_ABOUT, "정리", "작가 정리",
+        RecordedResult result = tx.execute(s -> recorder.recordComposed(1L, ResultSource.CHECKPOINT_ABOUT, "정리", "작가 정리",
                 "result-v1", T0));
         assertThat(result).isNotNull();
         long resultDocument = jdbc.queryForObject("SELECT content_document_id FROM content_revision "

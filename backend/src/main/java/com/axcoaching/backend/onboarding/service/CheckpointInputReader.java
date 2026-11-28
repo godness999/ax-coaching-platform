@@ -35,23 +35,23 @@ public class CheckpointInputReader {
         this.products = products;
     }
 
-    CheckpointTemplates.StageInputs read(CheckpointStage stage) {
+    CheckpointTemplates.StageInputs read(long profileId, CheckpointStage stage) {
         return switch (stage) {
-            case ABOUT -> CheckpointTemplates.about(profiles.findById(CreatorProfile.SINGLETON_ID)
+            case ABOUT -> CheckpointTemplates.about(profiles.findById(profileId)
                     .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED)));
             case START -> {
-                List<StoryAnswer> story = answers.findByProfileOrderBySortOrder(CreatorProfile.SINGLETON_ID);
+                List<StoryAnswer> story = answers.findByProfileOrderBySortOrder(profileId);
                 if (story.size() != 5) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
-                yield CheckpointTemplates.start(story, group(ChoiceItemGroup.DIRECTION, 1).getFirst());
+                yield CheckpointTemplates.start(story, group(profileId, ChoiceItemGroup.DIRECTION, 1).getFirst());
             }
-            case BRAND -> CheckpointTemplates.brand(group(ChoiceItemGroup.BRAND, 7));
-            case PRODUCTS -> CheckpointTemplates.products(products.read());
-            case DESIGN -> CheckpointTemplates.design(group(ChoiceItemGroup.DESIGN, 5));
+            case BRAND -> CheckpointTemplates.brand(group(profileId, ChoiceItemGroup.BRAND, 7));
+            case PRODUCTS -> CheckpointTemplates.products(products.read(profileId));
+            case DESIGN -> CheckpointTemplates.design(group(profileId, ChoiceItemGroup.DESIGN, 5));
         };
     }
 
-    private List<ChoiceSelection> group(ChoiceItemGroup group, int size) {
-        List<ChoiceSelection> selections = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID, group);
+    private List<ChoiceSelection> group(long profileId, ChoiceItemGroup group, int size) {
+        List<ChoiceSelection> selections = items.findSelectionsByGroup(profileId, group);
         if (selections.size() != size) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
         return selections;
     }

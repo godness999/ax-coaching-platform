@@ -94,7 +94,7 @@ class WorkProjectRepositoryMysqlTest {
         assertFetched(listed.get(2), false);
 
         assertFetched(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(withArchived, PROFILE).orElseThrow(), true);
-        assertFetched(works.findByCreationIdempotencyKey("work-repo-fetch-0001").orElseThrow(), false);
+        assertFetched(works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, "work-repo-fetch-0001").orElseThrow(), false);
     }
 
     @Test void missingOrForeignIdsAreEmpty() {
@@ -105,18 +105,18 @@ class WorkProjectRepositoryMysqlTest {
             assertThat(works.findByIdAndCreatorProfileIdForUpdate(id + 1000, PROFILE)).isEmpty();
             assertThat(works.findByIdAndCreatorProfileIdForUpdate(id, 2L)).isEmpty();
         });
-        assertThat(works.findByCreationIdempotencyKey("work-repo-missing-02")).isEmpty();
+        assertThat(works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, "work-repo-missing-02")).isEmpty();
     }
 
     @Test void replayLookupIsCaseSensitiveAndReturnsTheCurrentState() {
         long product = product("work-repo-product-0003");
         long id = create(null, "work-repo-replay-0001", T);
-        assertThat(works.findByCreationIdempotencyKey("WORK-REPO-REPLAY-0001")).as("ASCII binary").isEmpty();
+        assertThat(works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, "WORK-REPO-REPLAY-0001")).as("ASCII binary").isEmpty();
 
         tx.executeWithoutResult(status -> works.findByIdAndCreatorProfileIdForUpdate(id, PROFILE).orElseThrow()
                 .changeDraft("바뀐 이름", em.getReference(Product.class, product), "이야기", null, 2, T.plusSeconds(5)));
 
-        WorkProject replay = works.findByCreationIdempotencyKey("work-repo-replay-0001").orElseThrow();
+        WorkProject replay = works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, "work-repo-replay-0001").orElseThrow();
         assertThat(replay.getWorkProjectId()).isEqualTo(id);
         assertThat(replay.getVersion()).as("modified after creation").isEqualTo(1L);
         assertThat(replay.draft()).isEqualTo(new WorkProject.Draft("바뀐 이름", product, "이야기", null, 2));
@@ -140,7 +140,7 @@ class WorkProjectRepositoryMysqlTest {
         assertThatThrownBy(() -> create(null, "work-repo-flight-0001", T))
                 .as("after the first commit").isInstanceOf(DataIntegrityViolationException.class);
         assertThat(rows()).isOne();
-        assertThat(works.findByCreationIdempotencyKey("work-repo-flight-0001")).isPresent();
+        assertThat(works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, "work-repo-flight-0001")).isPresent();
     }
 
     @Test void sameVersionWritersAreSerializedAndTheLaterOneSeesTheNewVersion() throws Exception {

@@ -123,10 +123,10 @@ class ProductDescriptionBazeFlowMysqlTest {
                 product, STAMP, STAMP);
         long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = "
                 + "'baze-flow-work-000000001'", Long.class);
-        document = Long.parseLong(documents.prepare(work).document().document().contentDocumentId());
-        confirmed = Long.parseLong(documents.saveRevision(document, new RevisionCreateCommand(0, "직접 쓴 제목", "직접 쓴 본문"))
+        document = Long.parseLong(documents.prepare(1L, work).document().document().contentDocumentId());
+        confirmed = Long.parseLong(documents.saveRevision(1L, document, new RevisionCreateCommand(0, "직접 쓴 제목", "직접 쓴 본문"))
                 .result().revision().contentRevisionId());
-        documents.confirm(document, new ConfirmRevisionCommand(1, confirmed));
+        documents.confirm(1L, document, new ConfirmRevisionCommand(1, confirmed));
         useBaze("test-model-a");
     }
 
@@ -175,7 +175,7 @@ class ProductDescriptionBazeFlowMysqlTest {
                 .containsEntry("version", 3L);
         assertThat(jdbc.queryForMap("SELECT source_type, title, body FROM content_revision WHERE content_revision_id = ?", draft))
                 .containsEntry("source_type", "AI_GENERATED").containsEntry("title", "놋 그릇 한 벌");
-        var status = aiJobs.get(job);
+        var status = aiJobs.get(1L, job);
         assertThat(status.simulated()).isFalse();
         assertThat(status.modelName()).isEqualTo("test-model-a");
         assertThat(mapper.writeValueAsString(status)).doesNotContain(KEY);
@@ -231,7 +231,7 @@ class ProductDescriptionBazeFlowMysqlTest {
         String message = (String) ended.get("error_message");
         assertThat(message).isNotBlank().doesNotContain(KEY).doesNotContain(PROVIDER_BODY_MARKER)
                 .doesNotContain("127.0.0.1").doesNotContain("명장이 만든");
-        String response = mapper.writeValueAsString(aiJobs.get(job));
+        String response = mapper.writeValueAsString(aiJobs.get(1L, job));
         assertThat(response).doesNotContain(KEY).doesNotContain(PROVIDER_BODY_MARKER).doesNotContain(INJECTION);
         assertThat(output.getAll()).doesNotContain(KEY).doesNotContain(PROVIDER_BODY_MARKER).doesNotContain(INJECTION);
     }
@@ -277,7 +277,7 @@ class ProductDescriptionBazeFlowMysqlTest {
         long version = jdbc.queryForObject("SELECT version FROM content_document WHERE content_document_id = ?", Long.class,
                 document);
         String key = "baze-flow-" + System.nanoTime() + "-" + (++keys);
-        long id = Long.parseLong(generation.accept(new ProductDescriptionGenerationCommand(document, version, key,
+        long id = Long.parseLong(generation.accept(1L, new ProductDescriptionGenerationCommand(document, version, key,
                 ProductDescriptionGenerationRequest.requestHash(document, version))).aiJobId());
         // keep the 60 s window free for the next case of this class (terminal or not, only created_at moves)
         jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR WHERE ai_job_id <> ?", id);

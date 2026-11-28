@@ -1,5 +1,7 @@
 package com.axcoaching.backend.onboarding.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.response.ApiSuccess;
@@ -38,11 +40,11 @@ public class CheckpointController {
 
     /** D-CP-01: 200 CheckpointResult {checkpoint, result: null}; unchanged inputs are a no-op. */
     @PostMapping("/build")
-    public ApiSuccess<CheckpointResult> build(@PathVariable("stageKey") String stageKey, HttpServletRequest request)
+    public ApiSuccess<CheckpointResult> build(Principal principal, @PathVariable("stageKey") String stageKey, HttpServletRequest request)
             throws IOException {
         CheckpointStage stage = CheckpointStageCode.parse(stageKey);
         if (request.getInputStream().read() != -1) throw new ApiException(ErrorCode.INVALID_REQUEST);
-        return ApiSuccess.of(service.build(stage));
+        return ApiSuccess.of(service.build(AuthPrincipal.requireProfileId(principal), stage));
     }
 
     /**
@@ -50,8 +52,8 @@ public class CheckpointController {
      * same summary is also 200 with the same version (before the version check, decision 2026-11-24).
      */
     @PostMapping(path = "/acceptance", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<CheckpointResult> accept(@PathVariable("stageKey") String stageKey,
+    public ApiSuccess<CheckpointResult> accept(Principal principal, @PathVariable("stageKey") String stageKey,
                                                @RequestBody CheckpointAcceptRequest request) {
-        return ApiSuccess.of(service.accept(request.toCommand(stageKey)));
+        return ApiSuccess.of(service.accept(AuthPrincipal.requireProfileId(principal), request.toCommand(stageKey)));
     }
 }

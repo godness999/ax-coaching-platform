@@ -65,6 +65,7 @@ class CheckpointControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new CheckpointController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -90,7 +91,7 @@ class CheckpointControllerTest {
     // ---- D-CP-01 ----
 
     @Test void buildIs200WithResultNull() throws Exception {
-        when(service.build(CheckpointStage.ABOUT)).thenReturn(CheckpointResult.built(READY));
+        when(service.build(1L, CheckpointStage.ABOUT)).thenReturn(CheckpointResult.built(READY));
         mvc.perform(post(BASE + "ABOUT/build"))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Location"))
@@ -105,7 +106,7 @@ class CheckpointControllerTest {
                 .andExpect(jsonPath("$.data.result").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.status").doesNotExist())
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(service).build(CheckpointStage.ABOUT);
+        verify(service).build(1L, CheckpointStage.ABOUT);
     }
 
     @Test void buildRejectsBadStagesAndAnyBody() throws Exception {
@@ -128,20 +129,20 @@ class CheckpointControllerTest {
         };
         for (Object[] c : cases) {
             reset(service);
-            when(service.build(any())).thenThrow((RuntimeException) c[0]);
+            when(service.build(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) c[0]);
             var result = mvc.perform(post(BASE + "START/build"));
             error(result, (int) c[1], (String) c[2]);
             result.andExpect(content().string(not(containsString("secret"))));
         }
         reset(service);
-        when(service.build(any())).thenThrow(new ApiException(ErrorCode.STAGE_NOT_READY, List.of(), Map.of("stageKey", "START")));
+        when(service.build(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.STAGE_NOT_READY, List.of(), Map.of("stageKey", "START")));
         mvc.perform(post(BASE + "START/build")).andExpect(jsonPath("$.error.details.stageKey").value("START"));
     }
 
     // ---- D-CP-02 ----
 
     @Test void acceptanceIs200WithTheLinkedResult() throws Exception {
-        when(service.accept(any())).thenReturn(CheckpointResult.accepted(ACCEPTED, RESULT));
+        when(service.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(CheckpointResult.accepted(ACCEPTED, RESULT));
         accept("ABOUT", acceptBody("1", HASH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.checkpoint.status").value("ACCEPTED"))
@@ -151,7 +152,7 @@ class CheckpointControllerTest {
                 .andExpect(jsonPath("$.data.result.documentType").value("STAGE_SUMMARY"))
                 .andExpect(jsonPath("$.data.result.version").value(1))
                 .andExpect(jsonPath("$.data.status").doesNotExist());
-        verify(service).accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 1, HASH));
+        verify(service).accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 1, HASH));
     }
 
     @Test void acceptanceRequestErrorsNeverReachTheService() throws Exception {
@@ -185,13 +186,13 @@ class CheckpointControllerTest {
         };
         for (Object[] c : cases) {
             reset(service);
-            when(service.accept(any())).thenThrow((RuntimeException) c[0]);
+            when(service.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) c[0]);
             var result = accept("ABOUT", acceptBody("1", HASH));
             error(result, (int) c[1], (String) c[2]);
             result.andExpect(content().string(not(containsString("secret"))));
         }
         reset(service);
-        when(service.accept(any())).thenThrow(new ApiException(ErrorCode.CHECKPOINT_INPUT_CHANGED, List.of(),
+        when(service.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.CHECKPOINT_INPUT_CHANGED, List.of(),
                 Map.of("currentInputHash", HASH)));
         accept("ABOUT", acceptBody("1", HASH)).andExpect(jsonPath("$.error.details.currentInputHash").value(HASH));
     }

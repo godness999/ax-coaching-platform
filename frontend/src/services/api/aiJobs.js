@@ -1,5 +1,4 @@
-import { getJson, sendJson } from './client'
-import { requireField } from './onboarding'
+import { requireField } from './onboarding.js'
 
 const statuses = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED']
 // 호출부가 받을 목적을 정한다. 기본은 문답 후보 세 목적뿐이라 문답 화면이 상품 소개글 작업(PRODUCT_DESCRIPTION)을 받아들이지 않는다.
@@ -51,11 +50,11 @@ const jobPath = (jobId) => {
 }
 
 // D-AI-01. 실패·취소된 작업도 200이다(작업 자체의 FAILED와 조회 통신 오류를 구분한다).
-export async function getAiJob(jobId, purposes = onboardingPurposes) {
-  return aiJob((await getJson(jobPath(jobId))).data, jobId, purposes)
+export async function getAiJob(transport, jobId, purposes = onboardingPurposes) {
+  return aiJob((await transport.getJson(jobPath(jobId))).data, jobId, purposes)
 }
 
 // D-AI-02. 결과 적용 중단 요청. PENDING은 바로 CANCELLED, RUNNING은 cancelRequestedAt만 기록되고 끝날 때 CANCELLED가 된다.
-export async function cancelAiJob(jobId, purposes = onboardingPurposes) {
-  return aiJob((await sendJson('POST', jobPath(jobId) + '/cancellation')).data, jobId, purposes)
+export async function cancelAiJob(transport, jobId, purposes = onboardingPurposes) {
+  return aiJob((await transport.sendJson('POST', jobPath(jobId) + '/cancellation')).data, jobId, purposes)
 }

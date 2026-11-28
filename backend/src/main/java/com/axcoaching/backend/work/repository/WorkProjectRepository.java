@@ -20,11 +20,11 @@ import org.springframework.data.repository.query.Param;
 public interface WorkProjectRepository extends Repository<WorkProject, Long> {
 
     /**
-     * D-WK-02 replay check by the table-wide unique creation key (ASCII binary, case-sensitive), without a
+     * D-WK-02 replay check by the profile-scoped unique creation key (ASCII binary, case-sensitive), without a
      * lock. Returns the current state of the committed row, product included.
      */
     @EntityGraph(attributePaths = "product")
-    Optional<WorkProject> findByCreationIdempotencyKey(String creationIdempotencyKey);
+    Optional<WorkProject> findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(long profileId, String creationIdempotencyKey);
 
     /** D-WK-03 and response re-read: the owned draft with its product, without a lock. */
     @EntityGraph(attributePaths = "product")

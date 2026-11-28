@@ -33,13 +33,13 @@ public class ResultQueryService {
      * read snapshot when called inside one (the D-ON-01 query), so the heads match the rest of the response.
      */
     @Transactional(readOnly = true)
-    public List<ResultHeadResponse> heads() {
-        return documents.findResultHeads(CreatorProfile.SINGLETON_ID).stream().map(ResultHeadResponse::from).toList();
+    public List<ResultHeadResponse> heads(long profileId) {
+        return documents.findResultHeads(profileId).stream().map(ResultHeadResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ResultVersionResponse> list(ResultListQuery query) {
-        return PageResponse.from(revisions.findResults(CreatorProfile.SINGLETON_ID, query.documentType(),
+    public PageResponse<ResultVersionResponse> list(long profileId, ResultListQuery query) {
+        return PageResponse.from(revisions.findResults(profileId, query.documentType(),
                 query.resultSource(), query.pageable()), ResultVersionResponse::from);
     }
 }

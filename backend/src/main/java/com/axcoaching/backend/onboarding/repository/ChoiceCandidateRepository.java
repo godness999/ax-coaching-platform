@@ -75,8 +75,9 @@ public interface ChoiceCandidateRepository extends Repository<ChoiceCandidate, L
             select distinct new com.axcoaching.backend.onboarding.repository.JobBundle(
                 c.choiceItem.choiceItemId, c.generationNo)
             from ChoiceCandidate c where c.aiJobId = :aiJobId
+              and c.choiceItem.creatorProfile.creatorProfileId = :profileId
             """)
-    List<JobBundle> findBundlesByAiJobId(@Param("aiJobId") Long aiJobId);
+    List<JobBundle> findBundlesByAiJobId(@Param("profileId") long profileId, @Param("aiJobId") Long aiJobId);
 
     /** Inserts a new candidate (IDENTITY ID); generated fields are never updated afterwards. */
     <S extends ChoiceCandidate> S save(S candidate);

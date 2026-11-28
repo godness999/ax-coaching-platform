@@ -1,10 +1,11 @@
 import { useServerRead } from '../../app/serverRead'
-import { listResults } from '../../services/api/results'
+import { useSession } from '../../app/authState.js'
 import Button from '../common/Button'
 import Dialog from './Dialog'
 import ExportDialog from './ExportDialog'
 
 export default function BrandExportDialog({ head, onClose }) {
+  const { listResults } = useSession().api
   const { value, loading, error, retry } = useServerRead(listResults, head.resultSource)
   const selected = value?.find(r => r.id === head.latestResultId && r.version === head.latestVersion)
   if (selected) return <ExportDialog results={value} heads={[head]} initialSource={selected.source} initialResultId={selected.id} onClose={onClose} />

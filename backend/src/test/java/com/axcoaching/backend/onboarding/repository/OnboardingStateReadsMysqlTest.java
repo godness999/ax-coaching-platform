@@ -125,7 +125,7 @@ class OnboardingStateReadsMysqlTest {
 
     private long record(ResultSource source, String body, Instant at) {
         Long revisionId = tx.execute(status ->
-                recorder.recordComposed(source, "우리 공방 결과", body, "result-v1", at).revisionId());
+                recorder.recordComposed(1L, source, "우리 공방 결과", body, "result-v1", at).revisionId());
         assertThat(revisionId).isNotNull();
         return revisionId;
     }
@@ -139,7 +139,7 @@ class OnboardingStateReadsMysqlTest {
 
     /** All D-ON-01 reads, new and reused, in the order the service will call them (no locks anywhere). */
     private void readEverything() {
-        progress.findSingleton();
+        progress.findByProfileId(1L);
         profiles.findById(1L);
         answers.findByProfileOrderBySortOrder(1L);
         items.findAllByProfileInDisplayOrder(1L);
@@ -172,7 +172,7 @@ class OnboardingStateReadsMysqlTest {
     @Test void missingStartupRowsStayMissingAfterReading() {
         IsolatedRows.deleteOnboarding(jdbc);
         tx.executeWithoutResult(status -> {
-            assertThat(progress.findSingleton()).isEmpty();
+            assertThat(progress.findByProfileId(1L)).isEmpty();
             assertThat(answers.findByProfileOrderBySortOrder(1L)).isEmpty();
             assertThat(items.findAllByProfileInDisplayOrder(1L)).isEmpty();
             assertThat(checkpoints.findAllByProfileInStageOrder(1L)).isEmpty();
@@ -335,6 +335,6 @@ class OnboardingStateReadsMysqlTest {
         // Control: the same competitor would block on a locking read of a held row.
         LockAssertions.assertBlocks(tx, jdbc,
                 () -> jdbc.queryForList("SELECT * FROM onboarding_progress FOR UPDATE"),
-                () -> progress.findSingletonForUpdate());
+                () -> progress.findByProfileIdForUpdate(1L));
     }
 }

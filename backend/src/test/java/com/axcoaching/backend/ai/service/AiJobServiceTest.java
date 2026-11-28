@@ -32,12 +32,12 @@ class AiJobServiceTest {
     }
 
     private AiJob stored() {
-        AiJob job = AiJob.accept(AiJobPurpose.DESIGN_ITEM, null, "019a52d0-0000-7000-8000-000000000101",
+        AiJob job = AiJob.accept(1L, AiJobPurpose.DESIGN_ITEM, null, "019a52d0-0000-7000-8000-000000000101",
                 "a".repeat(64), "{}", 1, "v", "mock", "m", NOW);
         ReflectionTestUtils.setField(job, "aiJobId", 7L);
         ReflectionTestUtils.setField(job, "version", 0L);
-        when(jobs.findById(7L)).thenReturn(Optional.of(job));
-        when(jobs.findByIdForUpdate(7L)).thenReturn(Optional.of(job));
+        when(jobs.findByProfileAndId(1L, 7L)).thenReturn(Optional.of(job));
+        when(jobs.findByProfileAndIdForUpdate(1L, 7L)).thenReturn(Optional.of(job));
         return job;
     }
 
@@ -47,22 +47,31 @@ class AiJobServiceTest {
         return (ApiException) thrown;
     }
 
+    @Test void knownJobOfAnotherOwnerIsInvisibleAndCannotBeCancelled() {
+        AiJob job = stored();
+        when(jobs.findByProfileAndId(1L, job.getAiJobId())).thenReturn(Optional.of(job));
+        assertThat(service.get(1L, job.getAiJobId()).status()).isEqualTo("PENDING");
+        assertThat(apiError(() -> service.get(22L, job.getAiJobId())).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.cancel(22L, job.getAiJobId())).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+    }
+
     @Test void unknownJobIs404ForBothApis() {
-        when(jobs.findById(8L)).thenReturn(Optional.empty());
-        when(jobs.findByIdForUpdate(8L)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.get(8)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(apiError(() -> service.cancel(8)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        when(jobs.findByProfileAndId(1L, 8L)).thenReturn(Optional.empty());
+        when(jobs.findByProfileAndIdForUpdate(1L, 8L)).thenReturn(Optional.empty());
+        assertThat(apiError(() -> service.get(1L, 8)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.cancel(1L, 8)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test void statusIncludesResultOnlyWhenSucceeded() {
         AiJob job = stored();
-        var pending = service.get(7);
+        var pending = service.get(1L, 7);
         assertThat(pending.status()).isEqualTo("PENDING");
         assertThat(pending.result()).isNull();
         assertThat(pending.simulated()).isTrue();
         job.start(NOW);
         job.succeed(NOW, null, null);
-        var succeeded = service.get(7);
+        var succeeded = service.get(1L, 7);
         assertThat(succeeded.result()).isNotNull();
         assertThat(succeeded.result().type()).isEqualTo("CHOICE_CANDIDATES");
         assertThat(target.calls).as("reads never release").isEmpty();
@@ -70,7 +79,7 @@ class AiJobServiceTest {
 
     @Test void cancellingPendingEndsItAndReleasesAtOnce() {
         AiJob job = stored();
-        var response = service.cancel(7);
+        var response = service.cancel(1L, 7);
         assertThat(response.status()).isEqualTo("CANCELLED");
         assertThat(response.pollAfterMs()).isZero();
         assertThat(job.getStatus()).isEqualTo(AiJobStatus.CANCELLED);
@@ -81,11 +90,11 @@ class AiJobServiceTest {
     @Test void cancellingRunningRecordsTheRequestAndReleases() {
         AiJob job = stored();
         job.start(NOW);
-        var response = service.cancel(7);
+        var response = service.cancel(1L, 7);
         assertThat(response.status()).as("ends CANCELLED when execution returns").isEqualTo("RUNNING");
         assertThat(response.cancelRequestedAt()).isNotNull();
         assertThat(target.calls).containsExactly("release");
-        service.cancel(7);
+        service.cancel(1L, 7);
         assertThat(target.calls).as("repeat is a no-op").containsExactly("release");
     }
 
@@ -93,7 +102,7 @@ class AiJobServiceTest {
         AiJob job = stored();
         job.start(NOW);
         job.succeed(NOW, null, null);
-        var response = service.cancel(7);
+        var response = service.cancel(1L, 7);
         assertThat(response.status()).isEqualTo("SUCCEEDED");
         assertThat(response.result()).isNotNull();
         assertThat(target.calls).isEmpty();

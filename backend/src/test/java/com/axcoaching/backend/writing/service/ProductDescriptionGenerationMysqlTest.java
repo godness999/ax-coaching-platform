@@ -87,13 +87,13 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         assertThat(response.result()).isEqualTo(AiJobResultResponse.contentRevision(d.documentId(), ai));
         assertThat(response.result().url()).isEqualTo("/api/documents/" + d.documentId() + "/revisions/" + ai);
 
-        DocumentDetailResponse detail = service.document(d.documentId());
+        DocumentDetailResponse detail = service.document(1L, d.documentId());
         assertThat(detail.document().state()).isEqualTo("DRAFT_WITH_CONFIRMED_VERSION");
         assertThat(detail.currentRevision().contentRevisionId()).isEqualTo(String.valueOf(ai));
         assertThat(detail.currentRevision().sourceType()).isEqualTo("AI_GENERATED");
         assertThat(detail.currentRevision().sourceChanged()).isFalse();
         assertThat(detail.confirmedRevision().contentRevisionId()).isEqualTo(String.valueOf(v1));
-        assertThat(service.revisionDetail(d.documentId(), ai).aiJobId()).isEqualTo(String.valueOf(job));
+        assertThat(service.revisionDetail(1L, d.documentId(), ai).aiJobId()).isEqualTo(String.valueOf(job));
 
         assertThat(results()).as("D-RS-01 unchanged").isEqualTo(resultsBefore);
         assertThat(resultHeads()).as("D-ON-01 resultHeads unchanged").isEqualTo(headsBefore);
@@ -107,7 +107,7 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         assertThat(aiRevision(job)).containsEntry("revision_no", 1);
         assertThat(documentRow(d.documentId())).containsEntry("current_revision_id", ai)
                 .containsEntry("confirmed_revision_id", null).containsEntry("version", 1L);
-        assertThat(service.document(d.documentId()).document().state()).isEqualTo("DRAFT");
+        assertThat(service.document(1L, d.documentId()).document().state()).isEqualTo("DRAFT");
     }
 
     /** ai_job FOR UPDATE, then content_document FOR UPDATE, with no plain read in between (B13.8). */
@@ -152,7 +152,7 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         long job = accept(d);
         run(job, () -> confirm(d.documentId(), 1, v1));
         assertHistoryOnly(d, job, v1, v1, 2L, false);
-        assertThat(service.document(d.documentId()).document().state()).isEqualTo("CONFIRMED");
+        assertThat(service.document(1L, d.documentId()).document().state()).isEqualTo("CONFIRMED");
     }
 
     @Test void productMaterialChangeDuringGenerationMarksTheDraftStale() {
@@ -196,7 +196,7 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         long job = accept(d);
         run(job, () -> changeProduct(d.workId(), other));
         assertHistoryOnly(d, job, v1, v1, 2L, false);
-        assertThat(service.document(d.documentId()).document().productMatchesWork()).isFalse();
+        assertThat(service.document(1L, d.documentId()).document().productMatchesWork()).isFalse();
 
         changeProduct(d.workId(), d.productId());
         long cleared = accept(d);
@@ -237,13 +237,13 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         Draft d = draft("gen-end-001");
         long v1 = save(d.documentId(), 0, "v1");
         long job = accept(d);
-        AiJobResponse cancelled = aiJobs.cancel(job);
+        AiJobResponse cancelled = aiJobs.cancel(1L, job);
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
         assertThat(cancelled.sourceChanged()).isFalse();
         assertThat(run(job, null)).isFalse();
         assertThat(GENERATED.get()).isZero();
         assertNothingStored(d, job, v1, 1L);
-        assertThat(aiJobs.cancel(job).status()).as("repeat is a no-op").isEqualTo("CANCELLED");
+        assertThat(aiJobs.cancel(1L, job).status()).as("repeat is a no-op").isEqualTo("CANCELLED");
     }
 
     @Test void runningCancellationDiscardsTheFinishedDraft() {
@@ -251,7 +251,7 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         long v1 = save(d.documentId(), 0, "v1");
         long job = accept(d);
         AiJobResponse[] during = new AiJobResponse[1];
-        run(job, () -> during[0] = aiJobs.cancel(job));
+        run(job, () -> during[0] = aiJobs.cancel(1L, job));
         assertThat(during[0].status()).isEqualTo("RUNNING");
         assertThat(during[0].cancelRequestedAt()).isNotNull();
         assertThat(GENERATED.get()).as("the in-flight call is not interrupted").isOne();
@@ -348,7 +348,7 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         assertThat(row).containsEntry("current_revision_id", current).containsEntry("confirmed_revision_id", confirmed)
                 .containsEntry("version", version);
         assertThat(aiRevision(job)).containsEntry("confirmed_at", null).containsEntry("source_type", "AI_GENERATED");
-        var draft = service.revisionDetail(d.documentId(), ai);
+        var draft = service.revisionDetail(1L, d.documentId(), ai);
         assertThat(draft.isCurrent()).isFalse();
         assertThat(draft.sourceChanged()).isEqualTo(sourceChanged);
         int max = jdbc.queryForObject("SELECT MAX(revision_no) FROM content_revision WHERE content_document_id = ?",

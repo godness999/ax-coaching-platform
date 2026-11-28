@@ -87,7 +87,7 @@ final class ProductDescriptionGenerationFixtures {
     }
 
     static AiJob job(ProductDescriptionInputs inputs, String provider, String promptVersion, String model) {
-        AiJob job = AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, inputs.product().id(),
+        AiJob job = AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, inputs.product().id(),
                 "019a52d0-0000-7000-8000-000000000701", "b".repeat(64), snapshotJson(inputs),
                 ProductDescriptionSnapshot.SCHEMA_VERSION, promptVersion, provider, model, T0);
         ReflectionTestUtils.setField(job, "aiJobId", JOB_ID);

@@ -105,7 +105,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Gate insert = new Gate();
         Future<Boolean> applying = runAsync(late, insert);
         insert.awaitReached();
-        Future<Object> selecting = pool.submit(() -> outcome(() -> service.selectGenerated(d.documentId(),
+        Future<Object> selecting = pool.submit(() -> outcome(() -> service.selectGenerated(1L, d.documentId(),
                 new SelectGeneratedRevisionCommand(1, history))));
         awaitWaiting("from content_document", "for update", 1);
         assertThat(selecting.isDone()).isFalse();
@@ -115,7 +115,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         assertThat(selecting.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(documentRow(d.documentId())).containsEntry("current_revision_id", aiRevisionId(late)).containsEntry("version", 2L);
         // with the fresh version the older history draft can still be chosen
-        assertThat(service.selectGenerated(d.documentId(), new SelectGeneratedRevisionCommand(2, history))
+        assertThat(service.selectGenerated(1L, d.documentId(), new SelectGeneratedRevisionCommand(2, history))
                 .document().currentRevisionId()).isEqualTo(Long.toString(history));
         assertThat(count("content_revision WHERE content_document_id = " + d.documentId())).isEqualTo(3);
     }
@@ -274,7 +274,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
 
     /** EP-WR-05 through the real service (configured mock provider, real clock). */
     private AiJobAcceptedResponse acceptReal(Draft d, String key, long version) {
-        return generation.accept(new ProductDescriptionGenerationCommand(d.documentId(), version, key,
+        return generation.accept(1L, new ProductDescriptionGenerationCommand(d.documentId(), version, key,
                 ProductDescriptionGenerationRequest.requestHash(d.documentId(), version)));
     }
 

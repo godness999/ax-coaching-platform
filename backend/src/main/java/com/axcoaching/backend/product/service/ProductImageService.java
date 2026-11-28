@@ -18,7 +18,6 @@ import com.axcoaching.backend.product.entity.ProductImageOriginal;
 import com.axcoaching.backend.product.repository.ProductImageOriginalRepository;
 import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -40,7 +39,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ProductImageService {
-    private static final long PROFILE_ID = CreatorProfile.SINGLETON_ID;
     private static final int PHOTO_LIMIT = 10;
     private static final Pattern CREATION_KEY = Pattern.compile("[A-Za-z0-9_-]{16,64}");
     private static final String UPLOAD_UNIQUE = "uq_product_image_creation_idempotency_key";
@@ -74,32 +72,33 @@ public class ProductImageService {
     public record UploadResult(ImageResult result, boolean replayed) {}
     public record FileResult(byte[] bytes, String contentType, String etag) {}
 
-    public UploadResult upload(long productId, String key, ImageUploadRequest.Command command) {
+    public UploadResult upload(long profileId, long productId, String key, ImageUploadRequest.Command command) {
         if (key == null || !CREATION_KEY.matcher(key).matches()) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         boolean keyExists = Boolean.TRUE.equals(read.execute(status -> {
-            if (images.findByCreationIdempotencyKey(key).isPresent()) {
+            Product product = product(profileId, productId, false);
+            if (images.findByProduct_ProductIdAndCreationIdempotencyKey(productId, key).isPresent()) {
                 return true;
             }
-            requireActive(product(productId, false));
+            requireActive(product);
             requireCapacity(productId);
             return false;
         }));
         var checked = files.inspect(command.file());
         String hash = uploadHash(productId, command, checked);
         if (keyExists) {
-            return read.execute(status -> images.findByCreationIdempotencyKey(key)
-                    .map(image -> replay(productId, image, hash))
+            return read.execute(status -> images.findByProduct_ProductIdAndCreationIdempotencyKey(productId, key)
+                    .map(image -> replay(profileId, productId, image, hash))
                     .orElseThrow(() -> new ApiException(ErrorCode.SERVICE_UNAVAILABLE)));
         }
         StoredFile file = files.save(checked);
         try {
             var outcome = withNewFile(file, () -> {
-                Product product = product(productId, true);
-                var previous = images.findByCreationIdempotencyKey(key);
+                Product product = product(profileId, productId, true);
+                var previous = images.findByProduct_ProductIdAndCreationIdempotencyKey(productId, key);
                 if (previous.isPresent()) {
-                    return replay(productId, previous.get(), hash);
+                    return replay(profileId, productId, previous.get(), hash);
                 }
                 requireActive(product);
                 requireVersion(productId, "PRODUCT", product.getVersion(), command.expectedProductVersion());
@@ -119,25 +118,22 @@ public class ProductImageService {
             if (!isUploadKeyViolation(error)) {
                 throw error;
             }
-            return read.execute(status -> images.findByCreationIdempotencyKey(key)
-                    .map(image -> replay(productId, image, hash)).orElseThrow(() -> error));
+            return read.execute(status -> images.findByProduct_ProductIdAndCreationIdempotencyKey(productId, key)
+                    .map(image -> replay(profileId, productId, image, hash)).orElseThrow(() -> error));
         }
     }
 
-    public FileResult readFile(long productId, long imageId) {
-        StoredFile file = read.execute(status -> {
-            product(productId, false);
-            return images.findByProduct_ProductIdAndProductImageId(productId, imageId)
-                    .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND)).storedFile();
-        });
+    public FileResult readFile(long profileId, long productId, long imageId) {
+        StoredFile file = read.execute(status -> ownedImage(profileId, productId, imageId).storedFile());
         String etag = '"' + ProductCreationHash.sha256(file.storageKey().getBytes(StandardCharsets.US_ASCII)) + '"';
         return new FileResult(files.read(file), file.contentType(), etag);
     }
 
-    public ImageResult replace(long productId, long imageId, ImageReplaceRequest.Command command) {
+    public ImageResult replace(long profileId, long productId, long imageId, ImageReplaceRequest.Command command) {
+        read.executeWithoutResult(status -> ownedImage(profileId, productId, imageId));
         StoredFile file = files.save(files.inspect(command.file()));
         return withNewFile(file, () -> {
-            Product product = product(productId, true);
+            Product product = product(profileId, productId, true);
             requireActive(product);
             ProductImage image = lockImage(productId, imageId);
             requireVersion(productId, "PRODUCT", product.getVersion(), command.expectedProductVersion());
@@ -151,8 +147,14 @@ public class ProductImageService {
         });
     }
 
-    public ImageResult patch(long productId, long imageId, ImagePatchRequest.Command command) {
-        return change(productId, imageId, image -> {
+    private ProductImage ownedImage(long profileId, long productId, long imageId) {
+        product(profileId, productId, false);
+        return images.findByProduct_ProductIdAndProductImageId(productId, imageId)
+                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    public ImageResult patch(long profileId, long productId, long imageId, ImagePatchRequest.Command command) {
+        return change(profileId, productId, imageId, image -> {
             requireImageVersion(imageId, image, command.expectedVersion());
             Integer selection = command.selectedRequestNo().orExisting(image.getSelectedRequestNo());
             var requests = image.getCompositionRequests();
@@ -172,23 +174,23 @@ public class ProductImageService {
         });
     }
 
-    public ImageResult requestCutout(long productId, long imageId, long expectedVersion) {
-        return change(productId, imageId, image -> {
+    public ImageResult requestCutout(long profileId, long productId, long imageId, long expectedVersion) {
+        return change(profileId, productId, imageId, image -> {
             requireImageVersion(imageId, image, expectedVersion);
             image.requestCutout(clock.instant());
             return true;
         });
     }
 
-    public ImageResult requestComposition(long productId, long imageId, long expectedVersion) {
-        return change(productId, imageId, image -> {
+    public ImageResult requestComposition(long profileId, long productId, long imageId, long expectedVersion) {
+        return change(profileId, productId, imageId, image -> {
             requireImageVersion(imageId, image, expectedVersion);
             return image.changeCompositionRequests(PhotoCompositionRequests.build(image.getRequestPrompt()), clock.instant());
         });
     }
 
-    public ImageResult approveReview(long productId, long imageId, long expectedVersion) {
-        return change(productId, imageId, image -> {
+    public ImageResult approveReview(long profileId, long productId, long imageId, long expectedVersion) {
+        return change(profileId, productId, imageId, image -> {
             if (image.getReviewApprovedAt() != null) {
                 return false;
             }
@@ -211,10 +213,11 @@ public class ProductImageService {
         }
     }
 
-    private ImageResult change(long productId, long imageId, Function<ProductImage, Boolean> change) {
+    private ImageResult change(long profileId, long productId, long imageId, Function<ProductImage, Boolean> change) {
+        read.executeWithoutResult(status -> product(profileId, productId, false));
         return write.execute(status -> {
             ProductImage image = lockImage(productId, imageId);
-            Product product = product(productId, false);
+            Product product = product(profileId, productId, false);
             requireActive(product);
             if (change.apply(image)) {
                 images.flush();
@@ -228,9 +231,9 @@ public class ProductImageService {
                 .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    private Product product(long id, boolean lock) {
-        var product = lock ? products.findByIdAndCreatorProfileIdForUpdate(id, PROFILE_ID)
-                : products.findByProductIdAndCreatorProfile_CreatorProfileId(id, PROFILE_ID);
+    private Product product(long profileId, long id, boolean lock) {
+        var product = lock ? products.findByIdAndCreatorProfileIdForUpdate(id, profileId)
+                : products.findByProductIdAndCreatorProfile_CreatorProfileId(id, profileId);
         return product.orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -258,11 +261,11 @@ public class ProductImageService {
         return CutCode.values()[(int) (count % CutCode.values().length)];
     }
 
-    private UploadResult replay(long productId, ProductImage image, String hash) {
+    private UploadResult replay(long profileId, long productId, ProductImage image, String hash) {
         if (image.getProduct().getProductId() != productId || !hash.equals(image.getCreationRequestHash())) {
             throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }
-        return new UploadResult(result(productId, product(productId, false), image), true);
+        return new UploadResult(result(productId, product(profileId, productId, false), image), true);
     }
 
     private ImageResult result(long productId, Product product, ProductImage image) {

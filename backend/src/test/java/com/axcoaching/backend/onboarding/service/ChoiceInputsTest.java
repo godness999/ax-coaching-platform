@@ -105,7 +105,7 @@ class ChoiceInputsTest {
                 OnboardingTestEntities.answer(StoryQuestionKey.MONTHLY_GOAL, 1, "3", null, false)));
         when(items.findSelectionsByGroup(1L, ChoiceItemGroup.BRAND)).thenReturn(ChoiceTestFixtures.brandSelections(true, "문장입니다"));
 
-        var read = new ChoiceInputReader(profiles, answers, items).read();
+        var read = new ChoiceInputReader(profiles, answers, items).read(1L);
         assertThat(read.inputs().evidence()).as("skipped and invalid answers give \"\"")
                 .containsExactly("처음 배운 날 \n 추가 설명", "", "", "", "3");
         assertThat(read.inputs().workshopName()).isEqualTo("새벽공방");
@@ -116,10 +116,10 @@ class ChoiceInputsTest {
 
         ReflectionTestUtils.setField(profile, "workField", "도자");
         ReflectionTestUtils.setField(profile, "productionMethod", "물레");
-        assertThat(new ChoiceInputReader(profiles, answers, items).read().inputs().works()).isEqualTo("그릇 · 물레");
+        assertThat(new ChoiceInputReader(profiles, answers, items).read(1L).inputs().works()).isEqualTo("그릇 · 물레");
 
         when(answers.findByProfileOrderBySortOrder(1L)).thenReturn(List.of());
-        assertThatThrownBy(() -> new ChoiceInputReader(profiles, answers, items).read())
+        assertThatThrownBy(() -> new ChoiceInputReader(profiles, answers, items).read(1L))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
     }
 }

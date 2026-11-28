@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { useServerRead } from '../../app/serverRead'
 import { confirmedExportOf } from '../../app/workDocumentModel'
 import { formatSavedAt } from '../../app/workDraftModel'
-import { getDocumentDetail } from '../../services/api/productDescriptions'
+import { useSession } from '../../app/authState.js'
 import Button from '../common/Button'
 import ExportDialog from '../questions/ExportDialog'
 import { Summary } from './WorkFocusParts'
@@ -16,6 +16,7 @@ import focus from './WorkFocus.module.css'
 // - 읽기와 브라우저 파일 생성만 한다. 저장·초안·확정·생성 요청(EP-WR-08·09·10·05)을 보내지 않는다.
 // props: documentId·workId(이 작업과 문서), shown(작업 화면에 보이던 확정본 ContentRevision), onServerRead(detail, 읽은 문서를 화면에 알림), onClose
 export default function DescriptionExportDialog({ documentId, workId, shown, onServerRead, onClose }) {
+  const { getDocumentDetail } = useSession().api
   const query = useServerRead(getDocumentDetail, documentId)
   const [opened] = useState(() => shown ? { id: shown.contentRevisionId, version: shown.revisionNo } : null)
   // 마지막으로 처리한 조회 응답과, 그 응답으로 고정한 내보내기 대상

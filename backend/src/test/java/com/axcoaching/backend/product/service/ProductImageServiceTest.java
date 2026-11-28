@@ -8,6 +8,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.axcoaching.backend.global.error.ApiException;
@@ -23,6 +24,7 @@ import com.axcoaching.backend.product.entity.ProductImage.StoredFile;
 import com.axcoaching.backend.product.entity.ProductImageOriginal;
 import com.axcoaching.backend.product.repository.ProductImageOriginalRepository;
 import com.axcoaching.backend.product.repository.ProductImageRepository;
+import com.axcoaching.backend.product.repository.ProductPhoto;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.sql.SQLException;
@@ -80,29 +82,61 @@ class ProductImageServiceTest {
         when(images.saveAndFlush(any(ProductImage.class))).thenAnswer(call -> {
             ProductImage image = persisted(call.getArgument(0));
             ReflectionTestUtils.setField(product, "version", 1L);
-            when(images.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.of(image));
+            when(images.findByProduct_ProductIdAndCreationIdempotencyKey(4L, KEY)).thenReturn(Optional.of(image));
             when(images.findFirstByProduct_ProductIdOrderBySortOrderAsc(4L)).thenReturn(Optional.of(image));
             return image;
         });
-        var created = service.upload(4L, KEY, UPLOAD);
+        var created = service.upload(1L, 4L, KEY, UPLOAD);
         assertThat(created.replayed()).isFalse();
         assertThat(created.result().image().sortOrder()).isEqualTo(9);
         assertThat(created.result().product().version()).isEqualTo("1");
         assertThat(product.getUpdatedAt()).isAfter(NOW);
 
         when(images.countByProduct_ProductId(4L)).thenReturn(10L);
-        var replay = service.upload(4L, KEY, UPLOAD);
+        var replay = service.upload(1L, 4L, KEY, UPLOAD);
         assertThat(replay.replayed()).isTrue();
         assertThat(replay.result().image().productImageId()).isEqualTo("7");
         verify(images).saveAndFlush(any(ProductImage.class));
-        assertCode(() -> service.upload(4L, KEY, new ImageUploadRequest.Command(PART, 1, CutCode.TOP)),
+        assertCode(() -> service.upload(1L, 4L, KEY, new ImageUploadRequest.Command(PART, 1, CutCode.TOP)),
                 ErrorCode.IDEMPOTENCY_KEY_REUSED);
+    }
+
+    @Test
+    void anotherOwnerCannotReadOrReplaceImageBeforeFileAccess() {
+        assertCode(() -> service.readFile(22L, 4L, 7L), ErrorCode.RESOURCE_NOT_FOUND);
+        assertCode(() -> service.replace(22L, 4L, 7L, new ImageReplaceRequest.Command(PART, 0, 0)),
+                ErrorCode.RESOURCE_NOT_FOUND);
+        verifyNoInteractions(files, images, originals);
+    }
+
+    @Test
+    void productListsUseEachOwnersProductsAndPhotoSlots() {
+        var other = new Product(mock(CreatorProfile.class), product.content(), KEY, "product-hash", NOW);
+        ReflectionTestUtils.setField(other, "productId", 5L);
+        ReflectionTestUtils.setField(other, "version", 0L);
+        ProductImage firstPhoto = persisted(new ProductImage(product, OLD, 0, CutCode.FRONT, KEY, "photo-hash", NOW));
+        ProductImage otherPhoto = persisted(new ProductImage(other, NEW, 0, CutCode.FRONT, KEY, "photo-hash", NOW));
+        ReflectionTestUtils.setField(otherPhoto, "productImageId", 8L);
+        when(products.findAllByCreatorProfileIdInCreationOrder(11L)).thenReturn(List.of(product));
+        when(products.findAllByCreatorProfileIdInCreationOrder(22L)).thenReturn(List.of(other));
+        when(images.findCurrentPhotosByCreatorProfileId(11L)).thenReturn(List.of(new ProductPhoto(4L, firstPhoto)));
+        when(images.findCurrentPhotosByCreatorProfileId(22L)).thenReturn(List.of(new ProductPhoto(5L, otherPhoto)));
+
+        var query = new ProductQueryService(products, images);
+        assertThat(query.listForProfile(11L)).singleElement().satisfies(row -> {
+            assertThat(row.productId()).isEqualTo("4");
+            assertThat(row.images()).singleElement().satisfies(photo -> assertThat(photo.productImageId()).isEqualTo("7"));
+        });
+        assertThat(query.listForProfile(22L)).singleElement().satisfies(row -> {
+            assertThat(row.productId()).isEqualTo("5");
+            assertThat(row.images()).singleElement().satisfies(photo -> assertThat(photo.productImageId()).isEqualTo("8"));
+        });
     }
 
     @Test
     void capacityIsRecheckedAfterLockAndLosingFileIsDiscarded() {
         when(images.countByProduct_ProductId(4L)).thenReturn(9L).thenReturn(10L);
-        assertCode(() -> service.upload(4L, KEY, UPLOAD), ErrorCode.IMAGE_LIMIT_EXCEEDED);
+        assertCode(() -> service.upload(1L, 4L, KEY, UPLOAD), ErrorCode.IMAGE_LIMIT_EXCEEDED);
         verify(images, never()).saveAndFlush(any());
         var order = inOrder(products, transactions, files);
         order.verify(products).findByIdAndCreatorProfileIdForUpdate(4L, 1L);
@@ -113,12 +147,12 @@ class ProductImageServiceTest {
     @Test
     void sameKeyBeatsStaleParentVersionAfterTakingTheProductLock() {
         ProductImage winner = winningUpload();
-        when(images.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.empty()).thenAnswer(call -> {
+        when(images.findByProduct_ProductIdAndCreationIdempotencyKey(4L, KEY)).thenReturn(Optional.empty()).thenAnswer(call -> {
             ReflectionTestUtils.setField(product, "version", 1L);
             return Optional.of(winner);
         });
 
-        assertThat(service.upload(4L, KEY, UPLOAD).replayed()).isTrue();
+        assertThat(service.upload(1L, 4L, KEY, UPLOAD).replayed()).isTrue();
         verify(images, never()).saveAndFlush(any());
         verify(files).discard("new");
     }
@@ -129,15 +163,15 @@ class ProductImageServiceTest {
                 new ConstraintViolationException("duplicate key", new SQLException(),
                         "product_image.uq_product_image_creation_idempotency_key"));
         when(images.saveAndFlush(any(ProductImage.class))).thenThrow(conflict);
-        when(images.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.empty())
+        when(images.findByProduct_ProductIdAndCreationIdempotencyKey(4L, KEY)).thenReturn(Optional.empty())
                 .thenReturn(Optional.empty()).thenReturn(Optional.of(winningUpload()));
 
-        assertThat(service.upload(4L, KEY, UPLOAD).replayed()).isTrue();
+        assertThat(service.upload(1L, 4L, KEY, UPLOAD).replayed()).isTrue();
         var order = inOrder(images, transactions, files);
         order.verify(images).saveAndFlush(any(ProductImage.class));
         order.verify(transactions).rollback(transaction);
         order.verify(files).discard("new");
-        order.verify(images).findByCreationIdempotencyKey(KEY);
+        order.verify(images).findByProduct_ProductIdAndCreationIdempotencyKey(4L, KEY);
     }
 
     @Test
@@ -148,7 +182,7 @@ class ProductImageServiceTest {
         image.requestCutout(NOW);
         image.changeCompositionRequests(PhotoCompositionRequests.build(image.getRequestPrompt()), NOW);
 
-        var response = service.replace(4L, 7L, new ImageReplaceRequest.Command(PART, 0, 0));
+        var response = service.replace(1L, 4L, 7L, new ImageReplaceRequest.Command(PART, 0, 0));
 
         var history = org.mockito.ArgumentCaptor.forClass(ProductImageOriginal.class);
         var order = inOrder(products, images, originals);
@@ -169,14 +203,14 @@ class ProductImageServiceTest {
     @Test
     void replaceVersionConflictAndWriteFailureDiscardOnlyTheNewFile() {
         ProductImage image = lockedImage();
-        assertCode(() -> service.replace(4L, 7L, new ImageReplaceRequest.Command(PART, 1, 0)),
+        assertCode(() -> service.replace(1L, 4L, 7L, new ImageReplaceRequest.Command(PART, 1, 0)),
                 ErrorCode.VERSION_CONFLICT);
         assertThat(image.storedFile()).isEqualTo(OLD);
         verify(originals, never()).save(any());
 
         var failure = new DataIntegrityViolationException("write failed");
         doThrow(failure).when(images).flush();
-        assertThatThrownBy(() -> service.replace(4L, 7L, new ImageReplaceRequest.Command(PART, 0, 0)))
+        assertThatThrownBy(() -> service.replace(1L, 4L, 7L, new ImageReplaceRequest.Command(PART, 0, 0)))
                 .isSameAs(failure);
         verify(transactions, org.mockito.Mockito.times(2)).rollback(transaction);
         verify(files, org.mockito.Mockito.times(2)).discard("new");
@@ -185,12 +219,12 @@ class ProductImageServiceTest {
 
     @Test
     void readRequiresThePhotoToBelongToTheRequestedProduct() {
-        assertCode(() -> service.readFile(4L, 7L), ErrorCode.RESOURCE_NOT_FOUND);
+        assertCode(() -> service.readFile(1L, 4L, 7L), ErrorCode.RESOURCE_NOT_FOUND);
         verify(files, never()).read(any());
         ProductImage image = persisted(new ProductImage(product, OLD, 0, CutCode.FRONT, KEY, "photo-hash", NOW));
         when(images.findByProduct_ProductIdAndProductImageId(4L, 7L)).thenReturn(Optional.of(image));
         when(files.read(OLD)).thenReturn(new byte[]{1, 2, 3});
-        assertThat(service.readFile(4L, 7L).etag()).matches("\"[a-f0-9]{64}\"");
+        assertThat(service.readFile(1L, 4L, 7L).etag()).matches("\"[a-f0-9]{64}\"");
     }
 
     @Test
@@ -198,17 +232,17 @@ class ProductImageServiceTest {
         ProductImage image = lockedImage();
         var noSelection = PatchValue.<Integer>absent();
         var noPrompt = PatchValue.<String>absent();
-        assertCode(() -> service.approveReview(4L, 7L, 0), ErrorCode.PHOTO_REVIEW_INCOMPLETE);
-        assertCode(() -> service.patch(4L, 7L,
+        assertCode(() -> service.approveReview(1L, 4L, 7L, 0), ErrorCode.PHOTO_REVIEW_INCOMPLETE);
+        assertCode(() -> service.patch(1L, 4L, 7L,
                 new ImagePatchRequest.Command(0, noPrompt, null, PatchValue.supplied(1))),
                 ErrorCode.VALIDATION_FAILED);
-        assertThat(service.requestComposition(4L, 7L, 0).image().compositionRequests()).hasSize(3);
-        assertThat(service.requestCutout(4L, 7L, 0).image().cutoutNote()).isNotNull();
-        service.patch(4L, 7L, new ImagePatchRequest.Command(0, noPrompt,
+        assertThat(service.requestComposition(1L, 4L, 7L, 0).image().compositionRequests()).hasSize(3);
+        assertThat(service.requestCutout(1L, 4L, 7L, 0).image().cutoutNote()).isNotNull();
+        service.patch(1L, 4L, 7L, new ImagePatchRequest.Command(0, noPrompt,
                 new ImagePatchRequest.ReviewChecks(true, true, true, true, true), noSelection));
-        assertThat(service.approveReview(4L, 7L, 0).image().reviewApprovedAt()).isNotNull();
-        assertThat(service.approveReview(4L, 7L, 99).image().reviewApprovedAt()).isNotNull();
-        assertThat(service.patch(4L, 7L, new ImagePatchRequest.Command(0, noPrompt, null, PatchValue.supplied(1)))
+        assertThat(service.approveReview(1L, 4L, 7L, 0).image().reviewApprovedAt()).isNotNull();
+        assertThat(service.approveReview(1L, 4L, 7L, 99).image().reviewApprovedAt()).isNotNull();
+        assertThat(service.patch(1L, 4L, 7L, new ImagePatchRequest.Command(0, noPrompt, null, PatchValue.supplied(1)))
                 .image().reviewApprovedAt()).isNull();
         assertThat(image.checks().complete()).isFalse();
         assertThat(product.getUpdatedAt()).isEqualTo(NOW);
@@ -231,6 +265,7 @@ class ProductImageServiceTest {
     private ProductImage lockedImage() {
         ProductImage image = persisted(new ProductImage(product, OLD, 0, CutCode.FRONT, KEY, "photo-hash", NOW));
         when(images.findByProductIdAndImageIdForUpdate(4L, 7L)).thenReturn(Optional.of(image));
+        when(images.findByProduct_ProductIdAndProductImageId(4L, 7L)).thenReturn(Optional.of(image));
         return image;
     }
 

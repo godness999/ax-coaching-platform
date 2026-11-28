@@ -16,7 +16,7 @@ class AiJobTest {
     private static final String HASH = "a".repeat(64);
 
     private static AiJob pending() {
-        return AiJob.accept(AiJobPurpose.BRAND_LAYER, null, KEY, HASH, "{\"schemaVersion\":1}", 1,
+        return AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, KEY, HASH, "{\"schemaVersion\":1}", 1,
                 "depth-template-v1", "mock", "depth-template-v1", T0);
     }
 
@@ -32,21 +32,21 @@ class AiJobTest {
     }
 
     @Test void acceptRejectsMalformedRequestFields() {
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, 10L, KEY,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, 10L, KEY,
                 HASH, "{}", 1, "v1", "mock", "m", T0)).as("onboarding purposes have no product");
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION,
                 null, KEY, HASH, "{}", 1, "v1", "mock", "m", T0)).as("product purposes need a product");
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null,
                 "short-key", HASH, "{}", 1, "v1", "mock", "m", T0));
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null,
                 KEY + "!", HASH, "{}", 1, "v1", "mock", "m", T0));
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null,
                 KEY, "A".repeat(64), "{}", 1, "v1", "mock", "m", T0)).as("lowercase hex only");
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null,
                 KEY, HASH, "{}", 0, "v1", "mock", "m", T0));
-        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        assertThatIllegalArgumentException().isThrownBy(() -> AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null,
                 KEY, HASH, " ", 1, "v1", "mock", "m", T0));
-        assertThat(AiJob.accept(AiJobPurpose.REACTION_CLASSIFICATION, null, KEY, HASH, "{}", 1, "v1", "mock",
+        assertThat(AiJob.accept(1L, AiJobPurpose.REACTION_CLASSIFICATION, null, KEY, HASH, "{}", 1, "v1", "mock",
                 "m", T0).getProductId()).as("reaction classification may omit the product").isNull();
     }
 

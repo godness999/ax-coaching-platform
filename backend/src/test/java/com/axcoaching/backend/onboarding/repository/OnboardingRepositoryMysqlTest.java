@@ -68,8 +68,8 @@ class OnboardingRepositoryMysqlTest {
     @Test void missingReadsAndLocksNeverCreateRows() {
         tx.executeWithoutResult(status -> {
             requireEmpty();
-            assertThat(progress.findSingleton()).isEmpty();
-            assertThat(progress.findSingletonForUpdate()).isEmpty();
+            assertThat(progress.findByProfileId(1L)).isEmpty();
+            assertThat(progress.findByProfileIdForUpdate(1L)).isEmpty();
             assertThat(answers.findByProfileAndQuestionKey(1L, StoryQuestionKey.ORIGIN)).isEmpty();
             assertThat(answers.findByProfileAndQuestionKeyForUpdate(1L, StoryQuestionKey.ORIGIN)).isEmpty();
             assertThat(answers.findByProfileOrderBySortOrder(1L)).isEmpty();
@@ -83,7 +83,7 @@ class OnboardingRepositoryMysqlTest {
             insertFixtures();
             var before = jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order");
             var rootBefore = jdbc.queryForMap("SELECT * FROM onboarding_progress");
-            var root = progress.findSingletonForUpdate().orElseThrow();
+            var root = progress.findByProfileIdForUpdate(1L).orElseThrow();
             assertThat(emf.getPersistenceUnitUtil().isLoaded(root, "creatorProfile")).isFalse();
             var rows = answers.findByProfileOrderBySortOrder(1L);
             assertThat(rows).extracting(a -> a.getQuestionKey()).containsExactly(StoryQuestionKey.values());
@@ -127,7 +127,7 @@ class OnboardingRepositoryMysqlTest {
     }
 
     @Test void rootLockBlocksCompetingTransaction() throws Exception {
-        verifyLock(() -> progress.findSingletonForUpdate().orElseThrow());
+        verifyLock(() -> progress.findByProfileIdForUpdate(1L).orElseThrow());
     }
 
     @Test void answerLockBlocksCompetingTransaction() throws Exception {

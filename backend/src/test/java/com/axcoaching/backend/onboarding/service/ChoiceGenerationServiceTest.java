@@ -60,19 +60,19 @@ class ChoiceGenerationServiceTest {
         properties = new AiProperties();
         properties.setProvider("mock");
         profiles = mock(CreatorProfileRepository.class);
-        when(profiles.lockRowById(1L)).thenReturn(Optional.of(1L));
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.of(1L));
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        acceptance = new AiJobAcceptance(jobs, properties, profiles, transactions);
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
-        when(jobs.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        acceptance = new AiJobAcceptance(jobs, properties, transactions);
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(jobs.findByProfileAndIdempotencyKey(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(Optional.empty());
         when(jobs.save(any(AiJob.class))).thenAnswer(call -> {
             AiJob job = call.getArgument(0);
             ReflectionTestUtils.setField(job, "aiJobId", 501L);
             ReflectionTestUtils.setField(job, "version", 0L);
             return job;
         });
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         service = new ChoiceGenerationService(progress, items, jobs, reader, products, acceptance,
                 new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties)), properties),
@@ -114,16 +114,16 @@ class ChoiceGenerationServiceTest {
         ChoiceItem item = ChoiceTestFixtures.itemWithBundle(ChoiceItemKey.DIRECTION, 12L, 3L, 1, "a".repeat(64), 77L, true);
         when(items.findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.DIRECTION)).thenReturn(Optional.of(item));
 
-        var response = service.accept(command(ChoiceItemKey.DIRECTION, 3));
+        var response = service.accept(1L, command(ChoiceItemKey.DIRECTION, 3));
 
         assertThat(response.aiJobId()).isEqualTo("501");
         assertThat(response.status()).isEqualTo("PENDING");
         assertThat(response.replayed()).isFalse();
         assertThat(response.pollAfterMs()).isEqualTo(2000);
-        var order = inOrder(progress, profiles, jobs, items);
-        order.verify(progress).findSingletonForUpdate();
-        order.verify(profiles).lockRowById(1L);               // the shared AI acceptance gate, before any plain read
-        order.verify(jobs).findByIdempotencyKey(KEY);
+        var order = inOrder(progress, jobs, items);
+        order.verify(progress).findByProfileIdForUpdate(1L);
+        order.verify(jobs).lockAcceptanceGate();               // the shared AI acceptance gate, before any plain read
+        order.verify(jobs).findByProfileAndIdempotencyKey(1L, KEY);
         order.verify(items).findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.DIRECTION);
         order.verify(jobs).save(any(AiJob.class));
         order.verify(items).flush();
@@ -148,47 +148,47 @@ class ChoiceGenerationServiceTest {
     }
 
     @Test void sameKeyAndHashReplaysTheStoredJobWithoutAnyOtherCheck() {
-        AiJob existing = AiJob.accept(AiJobPurpose.BRAND_LAYER, null, KEY,
+        AiJob existing = AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, KEY,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.BRAND_STORY, 1), "{}", 1, "v", "mock", "m", NOW);
         ReflectionTestUtils.setField(existing, "aiJobId", 400L);
         existing.start(NOW);
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(existing));
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(existing));
 
-        var response = service.accept(command(ChoiceItemKey.BRAND_STORY, 1));
+        var response = service.accept(1L, command(ChoiceItemKey.BRAND_STORY, 1));
         assertThat(response.aiJobId()).isEqualTo("400");
         assertThat(response.replayed()).isTrue();
         assertThat(response.status()).as("current state").isEqualTo("RUNNING");
         verify(items, never()).findByProfileAndItemKeyForUpdate(any(), any());
         verify(jobs, never()).save(any());
 
-        var other = apiError(() -> service.accept(command(ChoiceItemKey.BRAND_STORY, 2)));
+        var other = apiError(() -> service.accept(1L, command(ChoiceItemKey.BRAND_STORY, 2)));
         assertThat(other.code()).as("same key, different request").isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         verify(jobs, never()).save(any());
     }
 
     @Test void versionAndPendingJobConflicts() {
         stored(ChoiceItemKey.DIRECTION, 5L);
-        var stale = apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 4)));
+        var stale = apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 4)));
         assertThat(stale.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(stale.details()).containsEntry("currentVersion", "5").containsEntry("resourceType", "CHOICE_ITEM");
 
         ChoiceItem busy = stored(ChoiceItemKey.DIRECTION, 5L);
         busy.acceptGeneration(300L, NOW);
-        var inProgress = apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 5)));
+        var inProgress = apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 5)));
         assertThat(inProgress.code()).isEqualTo(ErrorCode.AI_JOB_IN_PROGRESS);
         assertThat(inProgress.details()).containsEntry("aiJobId", "300");
         verify(jobs, never()).save(any());
 
         when(items.findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.BRAND_VOICE)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.BRAND_VOICE, 0))).code())
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.BRAND_VOICE, 0))).code())
                 .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
     }
 
     @Test void directionNeedsAbout() {
         stored(ChoiceItemKey.DIRECTION, 0L);
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false,
                 ChoiceTestFixtures.brandSelections(false, "")));
-        var error = apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0)));
+        var error = apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0)));
         assertThat(error.code()).isEqualTo(ErrorCode.PREREQUISITE_NOT_READY);
         assertThat(error.details()).containsEntry("stage", "ABOUT");
         verify(jobs, never()).save(any());
@@ -196,76 +196,76 @@ class ChoiceGenerationServiceTest {
 
     @Test void brandNeedsStartAndEarlierBrandItems() {
         stored(ChoiceItemKey.BRAND_STORY, 0L);
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(false, "")));
         directionApproved(false, "첫 방향");
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.BRAND_STORY, 0))).details()).containsEntry("stage", "START");
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.BRAND_STORY, 0))).details()).containsEntry("stage", "START");
         directionApproved(true, " \n ");
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.BRAND_STORY, 0))).details()).containsEntry("stage", "START");
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.BRAND_STORY, 0))).details()).containsEntry("stage", "START");
         directionApproved(true, "첫 방향");
-        var earlier = apiError(() -> service.accept(command(ChoiceItemKey.BRAND_STORY, 0)));
+        var earlier = apiError(() -> service.accept(1L, command(ChoiceItemKey.BRAND_STORY, 0)));
         assertThat(earlier.code()).isEqualTo(ErrorCode.PREREQUISITE_NOT_READY);
         assertThat(earlier.details()).containsEntry("itemKey", "BRAND_MISSION");
 
         stored(ChoiceItemKey.BRAND_MISSION, 0L);
-        assertThat(service.accept(command(ChoiceItemKey.BRAND_MISSION, 0)).purpose()).as("first item needs no earlier one")
+        assertThat(service.accept(1L, command(ChoiceItemKey.BRAND_MISSION, 0)).purpose()).as("first item needs no earlier one")
                 .isEqualTo("BRAND_LAYER");
     }
 
     @Test void designNeedsBrandProductsAndEarlierDesignItems() {
         stored(ChoiceItemKey.DESIGN_LOGO, 0L);
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "짧음")));
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DESIGN_LOGO, 0))).details()).as("text < 5")
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DESIGN_LOGO, 0))).details()).as("text < 5")
                 .containsEntry("stage", "BRAND");
 
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         designApproved(1);
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DESIGN_LOGO, 0))).details())
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DESIGN_LOGO, 0))).details())
                 .containsEntry("itemKey", "DESIGN_TYPOGRAPHY");
 
         designApproved(2);
         when(products.getIfAvailable()).thenReturn(null);
         assertThatIllegalStateException().as("product unit not integrated: no guessed readiness")
-                .isThrownBy(() -> service.accept(command(ChoiceItemKey.DESIGN_LOGO, 0)));
-        when(products.getIfAvailable()).thenReturn(() -> false);
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DESIGN_LOGO, 0))).details()).containsEntry("stage", "PRODUCTS");
-        when(products.getIfAvailable()).thenReturn(() -> true);
-        assertThat(service.accept(command(ChoiceItemKey.DESIGN_LOGO, 0)).purpose()).isEqualTo("DESIGN_ITEM");
+                .isThrownBy(() -> service.accept(1L, command(ChoiceItemKey.DESIGN_LOGO, 0)));
+        when(products.getIfAvailable()).thenReturn(profileId -> false);
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DESIGN_LOGO, 0))).details()).containsEntry("stage", "PRODUCTS");
+        when(products.getIfAvailable()).thenReturn(profileId -> true);
+        assertThat(service.accept(1L, command(ChoiceItemKey.DESIGN_LOGO, 0)).purpose()).isEqualTo("DESIGN_ITEM");
         verify(jobs, times(1)).save(any());
     }
 
     @Test void providerQueueAndRateLimits() {
         stored(ChoiceItemKey.DIRECTION, 0L);
         properties.setProvider(null);
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         properties.setProvider("external");
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code())
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code())
                 .as("never silently falls back to mock").isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         properties.setProvider("mock");
 
         when(jobs.countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING))).thenReturn(10L);
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.AI_QUEUE_FULL);
         when(jobs.countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING))).thenReturn(9L);
 
         when(jobs.countCreatedSince(NOW.minusSeconds(60))).thenReturn(5L);
         when(jobs.findEarliestCreatedSince(NOW.minusSeconds(60))).thenReturn(NOW.minusSeconds(45));
-        var limited = apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0)));
+        var limited = apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0)));
         assertThat(limited.code()).isEqualTo(ErrorCode.AI_RATE_LIMITED);
         assertThat(limited.details()).containsEntry("retryAfterSeconds", "15");
         verify(jobs, never()).save(any());
 
         when(jobs.countCreatedSince(NOW.minusSeconds(60))).thenReturn(4L);
-        assertThat(service.accept(command(ChoiceItemKey.DIRECTION, 0)).replayed()).isFalse();
+        assertThat(service.accept(1L, command(ChoiceItemKey.DIRECTION, 0)).replayed()).isFalse();
     }
 
     @Test void oversizedSnapshotIsRejectedBeforeAnyWrite() {
         stored(ChoiceItemKey.DIRECTION, 0L);
         List<String> huge = Collections.nCopies(5, "가".repeat(20_000));
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(huge, "새벽공방", ""), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(huge, "새벽공방", ""), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.INPUT_TOO_LARGE);
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code()).isEqualTo(ErrorCode.INPUT_TOO_LARGE);
         verify(jobs, never()).save(any());
         verify(items, never()).flush();
     }
@@ -285,7 +285,7 @@ class ChoiceGenerationServiceTest {
         properties.getBaze().setModel("model-a");
         stored(ChoiceItemKey.DIRECTION, 0L);
 
-        service.accept(command(ChoiceItemKey.DIRECTION, 0));
+        service.accept(1L, command(ChoiceItemKey.DIRECTION, 0));
         properties.getBaze().setModel("model-b");   // a later settings change
         properties.setProvider("mock");
 
@@ -303,25 +303,25 @@ class ChoiceGenerationServiceTest {
         stored(ChoiceItemKey.DIRECTION, 0L);
         properties.setProvider("baze");
         properties.getBaze().setModel("model-a");
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code())
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code())
                 .as("no key").isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         properties.getBaze().setApiKey("key-value");
         properties.getBaze().setModel(" ");
-        assertThat(apiError(() -> service.accept(command(ChoiceItemKey.DIRECTION, 0))).code())
+        assertThat(apiError(() -> service.accept(1L, command(ChoiceItemKey.DIRECTION, 0))).code())
                 .as("no model").isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         verify(jobs, never()).save(any());
     }
 
     @Test void bazeReplayReturnsTheStoredJobWithoutANewOne() {
         useBazeAndMockProviders();
-        AiJob existing = AiJob.accept(AiJobPurpose.ONBOARDING_DIRECTION, null, KEY,
+        AiJob existing = AiJob.accept(1L, AiJobPurpose.ONBOARDING_DIRECTION, null, KEY,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, 0), "{}", 1,
                 BazeChoicePrompts.PROMPT_VERSION, "baze", "model-a", NOW);
         ReflectionTestUtils.setField(existing, "aiJobId", 700L);
         ReflectionTestUtils.setField(existing, "version", 0L);
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(existing));
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(existing));
         properties.setProvider(null);   // even with no provider configured now
-        var response = service.accept(command(ChoiceItemKey.DIRECTION, 0));
+        var response = service.accept(1L, command(ChoiceItemKey.DIRECTION, 0));
         assertThat(response.replayed()).isTrue();
         assertThat(response.aiJobId()).isEqualTo("700");
         verify(jobs, never()).save(any());

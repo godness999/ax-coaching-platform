@@ -1,4 +1,4 @@
-import { terminal } from '../services/api/aiJobs'
+import { terminal } from '../services/api/aiJobs.js'
 
 // 서버 AI 작업(D-AI-01·02)의 조회 상태. 작업 ID마다 폴러 하나만 둔다(같은 작업 중복 폴링 없음).
 // - 서버가 알려준 pollAfterMs(진행 중 2초) 간격으로 종료 상태까지 조회하고, 종료되면 멈춘다.
@@ -8,17 +8,19 @@ import { terminal } from '../services/api/aiJobs'
 // entry: { id, job(서버 AiJob 또는 null), phase('polling'|'done'|'missing'), pollError, cancel{phase, message}, refresh }
 const backoff = [2000, 4000, 8000, 15000, 30000]
 
-export function createAiJobTracker({ getJob, cancelJob, onSettled, schedule = setTimeout, clear = clearTimeout }) {
+export function createAiJobTracker({ getJob, cancelJob, onSettled, signal, schedule = setTimeout, clear = clearTimeout }) {
   const entries = new Map()
   const listeners = new Set()
 
   function set(entry, patch) {
+    if (signal?.aborted) return
     const next = { ...entry.snapshot, ...patch }
     entry.snapshot = next
     listeners.forEach((notify) => notify(entry.id))
   }
 
   function settle(entry) {
+    if (signal?.aborted) return Promise.resolve()
     set(entry, { refresh: 'pending' })
     return Promise.resolve(onSettled(entry.id)).then(
       () => set(entry, { refresh: 'done' }),
@@ -44,12 +46,12 @@ export function createAiJobTracker({ getJob, cancelJob, onSettled, schedule = se
 
   function plan(entry, ms) {
     clear(entry.timer)
-    entry.timer = schedule(() => poll(entry), ms)
+    if (!signal?.aborted) entry.timer = schedule(() => poll(entry), ms)
   }
 
   async function poll(entry) {
     entry.timer = null
-    if (entry.snapshot.phase !== 'polling') return
+    if (signal?.aborted || entry.snapshot.phase !== 'polling') return
     const seq = ++entry.seq
     let job
     try {
@@ -79,6 +81,7 @@ export function createAiJobTracker({ getJob, cancelJob, onSettled, schedule = se
     // 확인된 작업 ID만 추적한다(접수 응답·D-ON-01 pendingAiJobId·AI_JOB_IN_PROGRESS의 details.aiJobId).
     // initial: 접수 응답처럼 이미 받은 상태. 첫 조회는 그 pollAfterMs 뒤, 없으면 바로 한다.
     track(jobId, initial) {
+      if (signal?.aborted) return null
       if (entries.has(jobId)) return entries.get(jobId).snapshot
       const entry = { id: jobId, seq: 0, failures: 0, timer: null,
         snapshot: { id: jobId, job: null, accepted: initial ?? null, phase: 'polling', pollError: '', cancel: { phase: 'idle', message: '' }, refresh: 'idle' } }
@@ -121,5 +124,6 @@ export function createAiJobTracker({ getJob, cancelJob, onSettled, schedule = se
       for (const entry of entries.values()) clear(entry.timer)
     },
   }
+  signal?.addEventListener('abort', tracker.stopAll, { once: true })
   return tracker
 }

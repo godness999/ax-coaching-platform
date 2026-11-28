@@ -34,7 +34,7 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "ai_job", uniqueConstraints =
-        @UniqueConstraint(name = "uq_ai_job_idempotency_key", columnNames = "idempotency_key"))
+        @UniqueConstraint(name = "uq_ai_job_idempotency_key", columnNames = {"creator_profile_id", "idempotency_key"}))
 public class AiJob {
     public static final int MAX_ERROR_MESSAGE_LENGTH = 500;
     /** API 4.1: the in-server template provider (no external call, no billing); explicitly configured. */
@@ -48,6 +48,9 @@ public class AiJob {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ai_job_id", nullable = false, updatable = false)
     private Long aiJobId;
+
+    @Column(name = "creator_profile_id", nullable = false, updatable = false)
+    private Long creatorProfileId;
 
     @Column(name = "product_id", updatable = false)
     private Long productId;
@@ -147,9 +150,12 @@ public class AiJob {
      * are a defensive mirror of the DB and API 3.6; the service still validates the request (400/422)
      * and the snapshot size (422 INPUT_TOO_LARGE) before calling this.
      */
-    public static AiJob accept(AiJobPurpose purpose, Long productId, String idempotencyKey, String requestHash,
-                               String inputSnapshot, int snapshotSchemaVersion, String promptVersion,
+    public static AiJob accept(long creatorProfileId, AiJobPurpose purpose, Long productId, String idempotencyKey,
+                               String requestHash, String inputSnapshot, int snapshotSchemaVersion, String promptVersion,
                                String provider, String modelName, Instant acceptedAt) {
+        if (creatorProfileId <= 0) {
+            throw new IllegalArgumentException("creator profile ID must be positive");
+        }
         Objects.requireNonNull(purpose, "purpose");
         if (!purpose.acceptsProduct(productId)) {
             throw new IllegalArgumentException("product_id does not match purpose " + purpose);
@@ -164,6 +170,7 @@ public class AiJob {
             throw new IllegalArgumentException("snapshot schema version must be >= 1");
         }
         AiJob job = new AiJob();
+        job.creatorProfileId = creatorProfileId;
         job.purpose = purpose;
         job.productId = productId;
         job.idempotencyKey = idempotencyKey;
@@ -292,6 +299,7 @@ public class AiJob {
     public String getIdempotencyKey() { return idempotencyKey; }
     public String getRequestHash() { return requestHash; }
     public String getInputSnapshot() { return inputSnapshot; }
+    public Long getCreatorProfileId() { return creatorProfileId; }
     public Integer getSnapshotSchemaVersion() { return snapshotSchemaVersion; }
     public String getPromptVersion() { return promptVersion; }
     public String getProvider() { return provider; }

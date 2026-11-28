@@ -442,7 +442,7 @@ class ProductDescriptionGenerationApiMysqlTest {
     }
 
     private long resultDocument() {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서",
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서",
                 "차분한 말투", "result-v1", Instant.parse("2026-11-27T00:00:00Z")));
         return jdbc.queryForObject("SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'",
                 Long.class);

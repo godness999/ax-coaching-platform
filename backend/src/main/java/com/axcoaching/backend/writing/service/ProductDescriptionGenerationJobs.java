@@ -6,7 +6,6 @@ import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.service.AiJobApplyOutcome;
 import com.axcoaching.backend.ai.service.AiJobTarget;
 import com.axcoaching.backend.ai.service.AiJobUsage;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.work.entity.WorkProject;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
@@ -56,7 +55,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedProductDescription> {
-    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
 
     private final ContentDocumentRepository documents;
     private final ContentRevisionRepository revisions;
@@ -81,11 +79,15 @@ public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedPr
 
     /**
      * The job's recorded generator and model over its fixed snapshot, then the shared result rules
-     * ({@link ProductDescriptionGenerators#generate}). Reads no current data and writes nothing; runs outside any
+     * ({@link ProductDescriptionGenerators#generate}). Checks ownership before the provider call; writes nothing and runs outside any
      * transaction.
      */
     @Override
     public GeneratedProductDescription execute(AiJob job) {
+        Target target = snapshotOf(job).target();
+        ContentDocument document = documents.findProductDescriptionById(job.getCreatorProfileId(), target.contentDocumentId())
+                .orElseThrow(() -> new IllegalStateException("AI document target does not belong to its job owner"));
+        requireTargetDocument(job, document, target);
         return generators.generate(job);
     }
 
@@ -101,7 +103,7 @@ public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedPr
         ProductDescriptionSnapshot snapshot = snapshotOf(job);
         Target target = snapshot.target();
         long documentId = target.contentDocumentId();
-        ContentDocument document = documents.findProductDescriptionByIdForUpdate(PROFILE, documentId)
+        ContentDocument document = documents.findProductDescriptionByIdForUpdate(job.getCreatorProfileId(), documentId)
                 .orElseThrow(() -> new IllegalStateException("AI job " + job.getAiJobId()
                         + " targets document " + documentId + ", which is not a work draft product description"));
         requireTargetDocument(job, document, target);
@@ -140,7 +142,8 @@ public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedPr
         ContentRevision revision = revisions.findByAiJobId(job.getAiJobId())
                 .orElseThrow(() -> new IllegalStateException("succeeded AI job " + job.getAiJobId() + " has no version"));
         long documentId = revision.getContentDocument().getContentDocumentId();
-        if (revision.getSourceType() != RevisionSourceType.AI_GENERATED || documentId != target.contentDocumentId()) {
+        if (revision.getSourceType() != RevisionSourceType.AI_GENERATED || documentId != target.contentDocumentId()
+                || !Objects.equals(revision.getContentDocument().getCreatorProfile().getCreatorProfileId(), job.getCreatorProfileId())) {
             throw new IllegalStateException("version of AI job " + job.getAiJobId() + " is not its AI draft");
         }
         return AiJobResultResponse.contentRevision(documentId, revision.getContentRevisionId());
@@ -157,7 +160,7 @@ public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedPr
     public boolean sourceChanged(AiJob job) {
         ProductDescriptionSnapshot snapshot = snapshotOf(job);
         Target target = snapshot.target();
-        ContentDocument document = documents.findProductDescriptionById(PROFILE, target.contentDocumentId())
+        ContentDocument document = documents.findProductDescriptionById(job.getCreatorProfileId(), target.contentDocumentId())
                 .orElseThrow(() -> new IllegalStateException("document " + target.contentDocumentId()
                         + " of AI job " + job.getAiJobId() + " is missing"));
         requireTargetDocument(job, document, target);
@@ -168,7 +171,7 @@ public class ProductDescriptionGenerationJobs implements AiJobTarget<GeneratedPr
     private boolean appliesToCurrentText(ContentDocument document, Target target, String snapshotHash) {
         if (document.getVersion() != target.expectedDocumentVersion()) return false;
         if (!Objects.equals(document.getCurrentRevisionId(), target.currentRevisionId())) return false;
-        WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(document.getWorkProjectId(), PROFILE)
+        WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(document.getWorkProjectId(), document.getCreatorProfile().getCreatorProfileId())
                 .orElseThrow(() -> new IllegalStateException("work draft of document "
                         + document.getContentDocumentId() + " is missing"));
         if (!Objects.equals(work.getProductId(), document.getProductId())) return false;

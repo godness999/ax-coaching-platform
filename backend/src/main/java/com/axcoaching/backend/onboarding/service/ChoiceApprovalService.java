@@ -12,7 +12,6 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceSelection;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.writing.dto.ResultVersionResponse;
 import com.axcoaching.backend.writing.entity.ResultSource;
 import com.axcoaching.backend.writing.service.RecordedResult;
@@ -67,20 +66,20 @@ public class ChoiceApprovalService {
     }
 
     @Transactional
-    public ChoiceItemResult approve(ApprovalCommand command) {
-        OnboardingRoot.lock(progress);
+    public ChoiceItemResult approve(long profileId, ApprovalCommand command) {
+        OnboardingRoot.lock(profileId, progress);
         ChoiceItemKey key = command.itemKey();
-        List<ChoiceItem> group = items.findGroupForUpdate(CreatorProfile.SINGLETON_ID, key.getGroup());
+        List<ChoiceItem> group = items.findGroupForUpdate(profileId, key.getGroup());
         ChoiceItem item = group.stream().filter(i -> i.getItemKey() == key).findFirst()
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         if (group.size() != groupSize(key.getGroup())) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
         ChoiceItemChecks.requireVersion(item, command.expectedVersion());
-        if (item.isApproved()) return ChoiceItemResult.withoutResults(choices.view(item));
+        if (item.isApproved()) return ChoiceItemResult.withoutResults(choices.view(profileId, item));
 
-        ChoiceInputReader.Snapshot current = reader.read();
-        ChoicePrerequisites.require(key, current, items, products);
+        ChoiceInputReader.Snapshot current = reader.read(profileId);
+        ChoicePrerequisites.require(profileId, key, current, items, products);
 
-        List<ChoiceSelection> selections = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID, key.getGroup());
+        List<ChoiceSelection> selections = items.findSelectionsByGroup(profileId, key.getGroup());
         ChoiceSelection selection = selections.stream().filter(s -> s.itemKey() == key).findFirst()
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         if (selection.selectedCandidateId() == null) throw new ApiException(ErrorCode.CHOICE_NOT_SELECTED);
@@ -95,16 +94,16 @@ public class ChoiceApprovalService {
 
         String workshop = current.inputs().workshopName();
         List<ResultVersionResponse> recorded = switch (key.getGroup()) {
-            case DIRECTION -> record(ResultSource.BRAND_FIRST_DOCUMENT,
+            case DIRECTION -> record(profileId, ResultSource.BRAND_FIRST_DOCUMENT,
                     ResultTemplates.firstDocument(workshop, selection.text()), now);
             case BRAND -> allApprovedAfter(selections, key)
-                    ? record(ResultSource.BRAND_DOCUMENT, ResultTemplates.brandDocument(workshop, selections), now)
+                    ? record(profileId, ResultSource.BRAND_DOCUMENT, ResultTemplates.brandDocument(workshop, selections), now)
                     : List.of();
             case DESIGN -> allApprovedAfter(selections, key)
-                    ? record(ResultSource.DESIGN_SYSTEM, ResultTemplates.designSystem(workshop, selections), now)
+                    ? record(profileId, ResultSource.DESIGN_SYSTEM, ResultTemplates.designSystem(workshop, selections), now)
                     : List.of();
         };
-        return ChoiceItemResult.withResults(choices.view(item), recorded);
+        return ChoiceItemResult.withResults(choices.view(profileId, item), recorded);
     }
 
     /** Every item of the group is approved once {@code approved} (this request's item) is. */
@@ -112,8 +111,8 @@ public class ChoiceApprovalService {
         return group.stream().allMatch(s -> s.itemKey() == approved || s.approved());
     }
 
-    private List<ResultVersionResponse> record(ResultSource source, ResultTemplates.Composed composed, Instant now) {
-        RecordedResult result = results.recordComposed(source, composed.title(), composed.body(),
+    private List<ResultVersionResponse> record(long profileId, ResultSource source, ResultTemplates.Composed composed, Instant now) {
+        RecordedResult result = results.recordComposed(profileId, source, composed.title(), composed.body(),
                 ResultTemplates.VERSION, now);
         return result.created() ? List.of(result.version()) : List.of();
     }

@@ -40,8 +40,8 @@ public class CreatorProfileService {
 
     /** D-PF-01. Read-only; never creates the row. */
     @Transactional(readOnly = true)
-    public CreatorProfileResponse get() {
-        return CreatorProfileResponse.from(repository.findById(CreatorProfile.SINGLETON_ID)
+    public CreatorProfileResponse get(long profileId) {
+        return CreatorProfileResponse.from(repository.findById(profileId)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED)));
     }
 
@@ -54,15 +54,15 @@ public class CreatorProfileService {
      * change back and releases both locks.
      */
     @Transactional
-    public CreatorProfileResponse update(ProfilePatchCommand command) {
-        writeLock.acquire();
-        CreatorProfile profile = repository.findByIdForUpdate(CreatorProfile.SINGLETON_ID)
+    public CreatorProfileResponse update(long profileId, ProfilePatchCommand command) {
+        writeLock.acquire(profileId);
+        CreatorProfile profile = repository.findByIdForUpdate(profileId)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         long currentVersion = profile.getVersion();
         if (currentVersion != command.expectedVersion()) {
             throw new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of(
                     "resourceType", "CREATOR_PROFILE",
-                    "resourceId", DecimalStrings.id(CreatorProfile.SINGLETON_ID),
+                    "resourceId", DecimalStrings.id(profileId),
                     "currentVersion", DecimalStrings.version(currentVersion)));
         }
         if (profile.changeContent(command.mergeInto(profile.content()), clock.instant())) {

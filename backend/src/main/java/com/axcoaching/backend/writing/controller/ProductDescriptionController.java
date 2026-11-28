@@ -1,5 +1,7 @@
 package com.axcoaching.backend.writing.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -63,10 +65,11 @@ public class ProductDescriptionController {
      */
     @PostMapping(path = WORK_DOCUMENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<DocumentDetailResponse>> prepare(
+            Principal principal,
             @PathVariable("workProjectId") String workProjectId, HttpServletRequest request) throws IOException {
         long id = DecimalStrings.id(workProjectId);
         if (request.getInputStream().read() != -1) throw new ApiException(ErrorCode.INVALID_REQUEST);
-        var prepared = service.prepare(id);
+        var prepared = service.prepare(AuthPrincipal.requireProfileId(principal), id);
         ApiSuccess<DocumentDetailResponse> body = ApiSuccess.of(prepared.document());
         if (!prepared.created()) {
             return ResponseEntity.ok(body);
@@ -77,14 +80,14 @@ public class ProductDescriptionController {
 
     /** EP-WR-13: 200 WorkDocument; a work draft without a document is {@code document: null}, not 404/204. */
     @GetMapping(path = WORK_DOCUMENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<WorkDocumentResponse> workDocument(@PathVariable("workProjectId") String workProjectId) {
-        return ApiSuccess.of(service.workDocument(DecimalStrings.id(workProjectId)));
+    public ApiSuccess<WorkDocumentResponse> workDocument(Principal principal, @PathVariable("workProjectId") String workProjectId) {
+        return ApiSuccess.of(service.workDocument(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(workProjectId)));
     }
 
     /** EP-WR-03: 200 DocumentDetail of a W1 document; any other document (onboarding result included) is 404. */
     @GetMapping(path = DOCUMENT_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<DocumentDetailResponse> document(@PathVariable("documentId") String documentId) {
-        return ApiSuccess.of(service.document(DecimalStrings.id(documentId)));
+    public ApiSuccess<DocumentDetailResponse> document(Principal principal, @PathVariable("documentId") String documentId) {
+        return ApiSuccess.of(service.document(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(documentId)));
     }
 
     // ---- W1-2 (API B13.4): versions, the author's edits and the confirmation --------------------------------
@@ -97,19 +100,19 @@ public class ProductDescriptionController {
      * {@code items: []} and the totals of the filter.
      */
     @GetMapping(path = REVISIONS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<PageResponse<ContentRevisionResponse>> revisions(@PathVariable("documentId") String documentId,
+    public ApiSuccess<PageResponse<ContentRevisionResponse>> revisions(Principal principal, @PathVariable("documentId") String documentId,
                                                                        HttpServletRequest request) {
         long id = DecimalStrings.id(documentId);
-        return ApiSuccess.of(service.revisionPage(id, RevisionListQuery.parse(request.getParameterMap())));
+        return ApiSuccess.of(service.revisionPage(AuthPrincipal.requireProfileId(principal), id, RevisionListQuery.parse(request.getParameterMap())));
     }
 
     /** EP-WR-07: 200 ContentRevision; another document's version, like an unknown one, is 404. */
     @GetMapping(path = REVISION_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ContentRevisionResponse> revision(@PathVariable("documentId") String documentId,
+    public ApiSuccess<ContentRevisionResponse> revision(Principal principal, @PathVariable("documentId") String documentId,
                                                         @PathVariable("revisionId") String revisionId) {
         long document = DecimalStrings.id(documentId);
         long revision = DecimalStrings.id(revisionId);
-        return ApiSuccess.of(service.revisionDetail(document, revision));
+        return ApiSuccess.of(service.revisionDetail(AuthPrincipal.requireProfileId(principal), document, revision));
     }
 
     /**
@@ -121,9 +124,10 @@ public class ProductDescriptionController {
     @PostMapping(path = REVISIONS_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<DocumentRevisionMutationResponse>> saveRevision(
+            Principal principal,
             @PathVariable("documentId") String documentId, @RequestBody RevisionCreateRequest request) {
         long id = DecimalStrings.id(documentId);
-        var saved = service.saveRevision(id, request.toCommand());
+        var saved = service.saveRevision(AuthPrincipal.requireProfileId(principal), id, request.toCommand());
         ApiSuccess<DocumentRevisionMutationResponse> body = ApiSuccess.of(saved.result());
         if (!saved.created()) {
             return ResponseEntity.ok(body);
@@ -138,10 +142,10 @@ public class ProductDescriptionController {
      */
     @PutMapping(path = CONFIRMATION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<DocumentDetailResponse> confirm(@PathVariable("documentId") String documentId,
+    public ApiSuccess<DocumentDetailResponse> confirm(Principal principal, @PathVariable("documentId") String documentId,
                                                       @RequestBody ConfirmRevisionRequest request) {
         long id = DecimalStrings.id(documentId);
-        return ApiSuccess.of(service.confirm(id, request.toCommand()).document());
+        return ApiSuccess.of(service.confirm(AuthPrincipal.requireProfileId(principal), id, request.toCommand()).document());
     }
 
     // ---- W1-3 (API B13.4): AI drafts --------------------------------------------------------------------
@@ -157,11 +161,12 @@ public class ProductDescriptionController {
     @PostMapping(path = GENERATIONS_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<AiJobAcceptedResponse>> generate(
+            Principal principal,
             @PathVariable("documentId") String documentId,
             @RequestHeader(value = IdempotencyKeys.HEADER, required = false) String idempotencyKey,
             @RequestBody ProductDescriptionGenerationRequest request) {
         long id = DecimalStrings.id(documentId);
-        AiJobAcceptedResponse accepted = generation.accept(request.toCommand(id, idempotencyKey));
+        AiJobAcceptedResponse accepted = generation.accept(AuthPrincipal.requireProfileId(principal), request.toCommand(id, idempotencyKey));
         return ResponseEntity.accepted().location(URI.create(accepted.statusUrl()))
                 .body(ApiSuccess.of(accepted, accepted.replayed()));
     }
@@ -172,9 +177,9 @@ public class ProductDescriptionController {
      */
     @PutMapping(path = CURRENT_REVISION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<DocumentDetailResponse> selectGenerated(@PathVariable("documentId") String documentId,
+    public ApiSuccess<DocumentDetailResponse> selectGenerated(Principal principal, @PathVariable("documentId") String documentId,
                                                               @RequestBody SelectGeneratedRevisionRequest request) {
         long id = DecimalStrings.id(documentId);
-        return ApiSuccess.of(service.selectGenerated(id, request.toCommand()));
+        return ApiSuccess.of(service.selectGenerated(AuthPrincipal.requireProfileId(principal), id, request.toCommand()));
     }
 }

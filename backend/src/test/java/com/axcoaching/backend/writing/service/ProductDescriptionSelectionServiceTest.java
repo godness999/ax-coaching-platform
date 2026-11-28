@@ -83,7 +83,7 @@ class ProductDescriptionSelectionServiceTest {
         when(revisions.findByIdAndDocumentId(102L, DOCUMENT)).thenReturn(Optional.of(v2));
         when(revisions.findByIdAndDocumentId(103L, DOCUMENT)).thenReturn(Optional.of(v3));
 
-        DocumentDetailResponse detail = service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(5, 102L));
+        DocumentDetailResponse detail = service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(5, 102L));
 
         assertThat(locked.getCurrentRevisionId()).isEqualTo(102L);
         assertThat(locked.getConfirmedRevisionId()).as("confirmed pointer kept").isEqualTo(101L);
@@ -114,19 +114,19 @@ class ProductDescriptionSelectionServiceTest {
         writeSetup(document(5L, 102L, null), locked, work(PRODUCT));
         when(revisions.findByIdAndDocumentId(102L, DOCUMENT)).thenReturn(Optional.of(v2));
 
-        DocumentDetailResponse detail = service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(5, 102L));
+        DocumentDetailResponse detail = service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(5, 102L));
         assertThat(detail.document().version()).isEqualTo("5");
         assertThat(locked.getUpdatedAt()).as("not touched").isEqualTo(CREATED);
         verify(documents, never()).flush();
 
         // the same selection with a stale version is still a conflict, never a no-op
-        assertThat(code(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(4, 102L))))
+        assertThat(code(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(4, 102L))))
                 .isEqualTo(ErrorCode.VERSION_CONFLICT);
     }
 
     @Test void unknownDocumentIs404WithoutAnyLock() {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(1, 102L))))
+        assertThat(code(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(1, 102L))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(works, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
         verify(documents, never()).findProductDescriptionByIdForUpdate(anyLong(), anyLong());
@@ -136,7 +136,7 @@ class ProductDescriptionSelectionServiceTest {
         ContentDocument locked = document(5L, 103L, null);
         writeSetup(document(5L, 103L, null), locked, work(99L));
         when(revisions.findByIdAndDocumentId(777L, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(1, 777L))))
+        assertThat(code(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(1, 777L))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(documents, never()).flush();
     }
@@ -147,16 +147,16 @@ class ProductDescriptionSelectionServiceTest {
         writeSetup(document(5L, 103L, 101L), locked, work(99L));
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
 
-        ApiException conflict = apiError(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(5, 101L)));
+        ApiException conflict = apiError(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(5, 101L)));
         assertThat(conflict.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(conflict.details()).containsEntry("currentVersion", "6").containsEntry("resourceType", "CONTENT_DOCUMENT");
 
-        ApiException changed = apiError(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(6, 101L)));
+        ApiException changed = apiError(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(6, 101L)));
         assertThat(changed.code()).as("product before the source type").isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(changed.details()).containsExactly(Map.entry("documentProductId", "12"), Map.entry("workProductId", "99"));
 
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.of(work(PRODUCT)));
-        assertThat(code(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(6, 101L))))
+        assertThat(code(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(6, 101L))))
                 .isEqualTo(ErrorCode.REVISION_NOT_AI_GENERATED);
         assertThat(locked.getCurrentRevisionId()).isEqualTo(103L);
         verify(documents, never()).flush();
@@ -166,7 +166,7 @@ class ProductDescriptionSelectionServiceTest {
         ContentDocument locked = document(5L, 103L, null);
         writeSetup(document(5L, 103L, null), locked, work(PRODUCT));
         when(revisions.findByIdAndDocumentId(103L, DOCUMENT)).thenReturn(Optional.of(manual(103L, locked, 3, null)));
-        assertThat(code(() -> service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(5, 103L))))
+        assertThat(code(() -> service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(5, 103L))))
                 .isEqualTo(ErrorCode.REVISION_NOT_AI_GENERATED);
     }
 
@@ -175,7 +175,7 @@ class ProductDescriptionSelectionServiceTest {
         ContentRevision v1 = ai(101L, locked, 1);
         writeSetup(document(0L, null, null), locked, work(PRODUCT));
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
-        DocumentDetailResponse detail = service.selectGenerated(DOCUMENT, new SelectGeneratedRevisionCommand(0, 101L));
+        DocumentDetailResponse detail = service.selectGenerated(1L, DOCUMENT, new SelectGeneratedRevisionCommand(0, 101L));
         assertThat(locked.getCurrentRevisionId()).isEqualTo(101L);
         assertThat(detail.document().state()).isEqualTo("DRAFT");
         assertThat(detail.confirmedRevision()).isNull();

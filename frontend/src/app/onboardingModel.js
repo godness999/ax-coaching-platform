@@ -1,4 +1,4 @@
-import { aboutOptionalSteps, aboutRequiredFields, brandLayerNames, designLayerNames } from './questionContent'
+import { aboutOptionalSteps, aboutRequiredFields, brandLayerNames, designLayerNames } from './questionContent.js'
 
 // 저장 형식 v2. 화면 열림 상태(편집창 열림 등)는 담지 않고 업무 데이터와 진행 위치만 담는다.
 export const checkpointKeys = ['about', 'start', 'brand', 'products', 'design']

@@ -65,7 +65,7 @@ class ProductServiceTest {
             return persisted(draft, 0L);
         });
 
-        var result = service.create(KEY, REQUEST);
+        var result = service.create(1L, KEY, REQUEST);
 
         assertThat(result.replayed()).isFalse();
         assertThat(result.product().name()).isEqualTo(" 유기 그릇 ");
@@ -73,7 +73,7 @@ class ProductServiceTest {
         assertThat(result.product().price()).isEqualTo("0");
         assertThat(result.product().version()).isEqualTo("0");
         var order = inOrder(products, profiles, transactions);
-        order.verify(products).findByCreationIdempotencyKey(KEY);
+        order.verify(products).findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY);
         order.verify(profiles).findById(1L);
         order.verify(products).saveAndFlush(any(Product.class));
         order.verify(transactions).commit(transaction);
@@ -92,11 +92,11 @@ class ProductServiceTest {
 
     @Test
     void rejectsInvalidKeyBeforeReadingAndMissingProfileBeforeInsert() {
-        assertThatThrownBy(() -> service.create("short", REQUEST)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> service.create(1L, "short", REQUEST)).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.INVALID_REQUEST));
         verifyNoInteractions(products, profiles, transactions);
 
-        assertThatThrownBy(() -> service.create(KEY, REQUEST)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> service.create(1L, KEY, REQUEST)).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
         verify(products, never()).saveAndFlush(any(Product.class));
         verify(transactions).rollback(transaction);
@@ -106,9 +106,9 @@ class ProductServiceTest {
     void replaysCurrentStateWithoutRepeatingCreationChecks() {
         Product product = draft(1L);
         product.changeContent(request("수정된 제목").toContent(), NOW);
-        when(products.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.of(product));
+        when(products.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY)).thenReturn(Optional.of(product));
 
-        var result = service.create(KEY, new ProductCreateRequest(" 유기 그릇 ", null, "0", null, null, null));
+        var result = service.create(1L, KEY, new ProductCreateRequest(" 유기 그릇 ", null, "0", null, null, null));
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.product().name()).isEqualTo("수정된 제목");
@@ -118,9 +118,9 @@ class ProductServiceTest {
 
     @Test
     void rejectsSameKeyWithDifferentNormalizedContent() {
-        when(products.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.of(draft(0L)));
+        when(products.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY)).thenReturn(Optional.of(draft(0L)));
 
-        assertThatThrownBy(() -> service.create(KEY, request("다른 상품"))).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> service.create(1L, KEY, request("다른 상품"))).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED));
         verifyNoInteractions(profiles);
         verify(products, never()).saveAndFlush(any(Product.class));
@@ -129,15 +129,15 @@ class ProductServiceTest {
     @Test
     void rereadsTheWinnerOnlyAfterRollingBackTheLosingInsert() {
         when(profiles.findById(1L)).thenReturn(Optional.of(profile));
-        when(products.findByCreationIdempotencyKey(KEY)).thenReturn(Optional.empty(), Optional.of(draft(0L)));
+        when(products.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY)).thenReturn(Optional.empty(), Optional.of(draft(0L)));
         when(products.saveAndFlush(any(Product.class))).thenThrow(integrityFailure(
                 "product.uq_product_creation_idempotency_key"));
 
-        assertThat(service.create(KEY, REQUEST).replayed()).isTrue();
+        assertThat(service.create(1L, KEY, REQUEST).replayed()).isTrue();
         var order = inOrder(products, transactions);
         order.verify(products).saveAndFlush(any(Product.class));
         order.verify(transactions).rollback(transaction);
-        order.verify(products).findByCreationIdempotencyKey(KEY);
+        order.verify(products).findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY);
     }
 
     @Test
@@ -146,14 +146,26 @@ class ProductServiceTest {
         var failure = integrityFailure("fk_product_creator_profile");
         when(products.saveAndFlush(any(Product.class))).thenThrow(failure);
 
-        assertThatThrownBy(() -> service.create(KEY, REQUEST)).isSameAs(failure);
-        verify(products).findByCreationIdempotencyKey(KEY);
+        assertThatThrownBy(() -> service.create(1L, KEY, REQUEST)).isSameAs(failure);
+        verify(products).findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(1L, KEY);
         verify(transactions).rollback(transaction);
     }
 
     @Test
+    void sameIdempotencyKeyIsLookedUpSeparatelyForEachOwner() {
+        var otherProfile = mock(CreatorProfile.class);
+        when(profiles.findById(11L)).thenReturn(Optional.of(profile));
+        when(profiles.findById(22L)).thenReturn(Optional.of(otherProfile));
+        when(products.saveAndFlush(any(Product.class))).thenAnswer(call -> persisted(call.getArgument(0), 0L));
+        assertThat(service.create(11L, KEY, REQUEST).replayed()).isFalse();
+        assertThat(service.create(22L, KEY, REQUEST).replayed()).isFalse();
+        verify(products).findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(11L, KEY);
+        verify(products).findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(22L, KEY);
+    }
+
+    @Test
     void missingOwnedProductIsNotFoundAndNeverFlushed() {
-        assertThatThrownBy(() -> service.update(7L, patch("0", "수정"))).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> service.update(1L, 7L, patch("0", "수정"))).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         verify(products).findByIdAndCreatorProfileIdForUpdate(7L, 1L);
         verify(products, never()).flush();
@@ -165,7 +177,7 @@ class ProductServiceTest {
         ReflectionTestUtils.setField(product, "archivedAt", CREATED);
         when(products.findByIdAndCreatorProfileIdForUpdate(7L, 1L)).thenReturn(Optional.of(product));
 
-        assertThatThrownBy(() -> service.update(7L, patch("0", "수정"))).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> service.update(1L, 7L, patch("0", "수정"))).isInstanceOfSatisfying(ApiException.class,
                 error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_ARCHIVED));
         assertThat(product.content()).isEqualTo(REQUEST.toContent());
         verify(products, never()).flush();
@@ -176,7 +188,7 @@ class ProductServiceTest {
         Product product = draft(2L);
         when(products.findByIdAndCreatorProfileIdForUpdate(7L, 1L)).thenReturn(Optional.of(product));
 
-        assertThatThrownBy(() -> service.update(7L, patch("1", REQUEST.name())))
+        assertThatThrownBy(() -> service.update(1L, 7L, patch("1", REQUEST.name())))
                 .isInstanceOfSatisfying(ApiException.class, error -> {
                     assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
                     assertThat(error.details()).containsEntry("currentVersion", "2");
@@ -191,7 +203,7 @@ class ProductServiceTest {
         Product product = verifiedDraft();
         when(products.findByIdAndCreatorProfileIdForUpdate(7L, 1L)).thenReturn(Optional.of(product));
 
-        var response = service.update(7L, patch("2", REQUEST.name()));
+        var response = service.update(1L, 7L, patch("2", REQUEST.name()));
 
         assertThat(response.version()).isEqualTo("2");
         assertThat(response.verificationStatus()).isEqualTo("CONFIRMED");
@@ -208,7 +220,7 @@ class ProductServiceTest {
             return null;
         }).when(products).flush();
 
-        var response = service.update(7L, patch("2", null));
+        var response = service.update(1L, 7L, patch("2", null));
 
         assertThat(response.name()).isNull();
         assertThat(response.price()).isEqualTo("0");
@@ -228,7 +240,7 @@ class ProductServiceTest {
         var failure = new DataIntegrityViolationException("write failed");
         org.mockito.Mockito.doThrow(failure).when(products).flush();
 
-        assertThatThrownBy(() -> service.update(7L, patch("0", "수정"))).isSameAs(failure);
+        assertThatThrownBy(() -> service.update(1L, 7L, patch("0", "수정"))).isSameAs(failure);
         verify(transactions).rollback(transaction);
         verify(transactions, never()).commit(transaction);
     }

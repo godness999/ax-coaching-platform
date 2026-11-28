@@ -134,7 +134,7 @@ class OnboardingStateApiMysqlTest {
                     itemId, no, "후보 " + no, no == 0 ? text : text + " 다른 안 " + no, attributes, job, TS);
             if (no == 0) first = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         }
-        String basis = tx.execute(status -> inputs.read().inputs().basisHash(key));
+        String basis = tx.execute(status -> inputs.read(1L).inputs().basisHash(key));
         jdbc.update("UPDATE choice_item SET current_generation_no = 1, basis_hash = ? WHERE choice_item_id = ?", basis, itemId);
         return first;
     }

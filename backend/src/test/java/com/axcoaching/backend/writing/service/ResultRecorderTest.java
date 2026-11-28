@@ -85,7 +85,7 @@ class ResultRecorderTest {
     @Test void firstRecordCreatesTheDocumentWithVersionOne() {
         when(documents.findResultDocumentForUpdate(1L, ResultSource.CHECKPOINT_ABOUT)).thenReturn(Optional.empty());
         when(revisions.findMaxRevisionNo(40L)).thenReturn(0);
-        RecordedResult result = recorder.recordComposed(ResultSource.CHECKPOINT_ABOUT, "작가님 소개 정리 문서", "본문",
+        RecordedResult result = recorder.recordComposed(1L, ResultSource.CHECKPOINT_ABOUT, "작가님 소개 정리 문서", "본문",
                 "result-v1", T1);
         assertThat(result.created()).isTrue();
         assertThat(result.revisionId()).isEqualTo(101L);
@@ -98,7 +98,7 @@ class ResultRecorderTest {
 
     @Test void equalBodyReusesThePreviousConfirmedVersionEvenWithANewTitle() {
         ContentDocument document = existing("A", 3);
-        RecordedResult result = recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "새 공방 이름 브랜드 문서", "A",
+        RecordedResult result = recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "새 공방 이름 브랜드 문서", "A",
                 "result-v1", T2);
         assertThat(result.created()).isFalse();
         assertThat(result.revisionId()).isEqualTo(11L);
@@ -112,7 +112,7 @@ class ResultRecorderTest {
     /** A → B → A: compared with the previous confirmed version only, so A after B is a new version. */
     @Test void differentBodyAddsTheNextVersionAndMovesBothPointers() {
         ContentDocument document = existing("B", 2);
-        RecordedResult result = recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "제목", "A", "result-v1", T2);
+        RecordedResult result = recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "제목", "A", "result-v1", T2);
         assertThat(result.created()).isTrue();
         assertThat(result.version().version()).isEqualTo(3);
         assertThat(result.version().confirmedAt()).isEqualTo("2026-11-24T09:00:02.000000Z");
@@ -124,7 +124,7 @@ class ResultRecorderTest {
     @Test void uniqueViolationIsARetryable503() {
         when(documents.findResultDocumentForUpdate(1L, ResultSource.DESIGN_SYSTEM)).thenReturn(Optional.empty());
         when(documents.saveAndFlush(any(ContentDocument.class))).thenThrow(new DataIntegrityViolationException("dup"));
-        var thrown = catchThrowable(() -> recorder.recordComposed(ResultSource.DESIGN_SYSTEM, "t", "b", "result-v1", T1));
+        var thrown = catchThrowable(() -> recorder.recordComposed(1L, ResultSource.DESIGN_SYSTEM, "t", "b", "result-v1", T1));
         assertThat(thrown).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.code()).isEqualTo(ErrorCode.SERVICE_UNAVAILABLE));
     }
@@ -133,11 +133,11 @@ class ResultRecorderTest {
         ContentDocument empty = ContentDocument.forResult(profile(), ResultSource.BRAND_FIRST_DOCUMENT, T1);
         when(documents.findResultDocumentForUpdate(1L, ResultSource.BRAND_FIRST_DOCUMENT)).thenReturn(Optional.of(empty));
         assertThatIllegalStateException().isThrownBy(() ->
-                recorder.recordComposed(ResultSource.BRAND_FIRST_DOCUMENT, "t", "b", "result-v1", T1));
+                recorder.recordComposed(1L, ResultSource.BRAND_FIRST_DOCUMENT, "t", "b", "result-v1", T1));
 
         when(documents.findResultDocumentForUpdate(1L, ResultSource.CHECKPOINT_START)).thenReturn(Optional.empty());
         when(profiles.findById(1L)).thenReturn(Optional.empty());
-        var thrown = catchThrowable(() -> recorder.recordComposed(ResultSource.CHECKPOINT_START, "t", "b", "result-v1", T1));
+        var thrown = catchThrowable(() -> recorder.recordComposed(1L, ResultSource.CHECKPOINT_START, "t", "b", "result-v1", T1));
         assertThat(thrown).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
     }

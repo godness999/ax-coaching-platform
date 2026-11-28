@@ -34,7 +34,8 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> business(ApiException exception) {
         ResponseEntity<ApiError> response = response(exception.code(), exception.fieldErrors(), exception.details());
         String retryAfter = exception.details().get("retryAfterSeconds");
-        if (exception.code() == ErrorCode.AI_RATE_LIMITED && retryAfter != null && retryAfter.matches("[1-9][0-9]{0,8}")) {
+        if ((exception.code() == ErrorCode.AI_RATE_LIMITED || exception.code() == ErrorCode.AUTH_RATE_LIMITED)
+                && retryAfter != null && retryAfter.matches("[1-9][0-9]{0,8}")) {
             return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())
                     .header(HttpHeaders.RETRY_AFTER, retryAfter).body(response.getBody());
         }

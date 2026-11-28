@@ -12,7 +12,6 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceCandidateRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -52,14 +51,14 @@ public class ChoiceItemService {
 
     /** D-CH-03: 200 ChoiceItemResult with {@code results: []}; the same candidate again is a no-op. */
     @Transactional
-    public ChoiceItemResult select(SelectionCommand command) {
-        OnboardingRoot.lock(progress);
-        ChoiceItem item = lockItem(command.itemKey());
+    public ChoiceItemResult select(long profileId, SelectionCommand command) {
+        OnboardingRoot.lock(profileId, progress);
+        ChoiceItem item = lockItem(profileId, command.itemKey());
         ChoiceCandidate candidate = currentCandidate(item, command.candidateId(), command.expectedVersion());
         if (item.select(candidate.getChoiceCandidateId(), clock.instant())) {
             items.flush();
         }
-        return ChoiceItemResult.withoutResults(view(item));
+        return ChoiceItemResult.withoutResults(view(profileId, item));
     }
 
     /**
@@ -67,9 +66,9 @@ public class ChoiceItemService {
      * text is a no-op; a change releases the approval and bumps the item version.
      */
     @Transactional
-    public ChoiceItemResult edit(CandidateEditCommand command) {
-        OnboardingRoot.lock(progress);
-        ChoiceItem item = lockItem(command.itemKey());
+    public ChoiceItemResult edit(long profileId, CandidateEditCommand command) {
+        OnboardingRoot.lock(profileId, progress);
+        ChoiceItem item = lockItem(profileId, command.itemKey());
         ChoiceCandidate candidate = currentCandidate(item, command.candidateId(), command.expectedVersion());
         if (!candidate.getChoiceCandidateId().equals(item.getSelectedCandidateId())) {
             throw new ApiException(ErrorCode.CANDIDATE_NOT_SELECTED);
@@ -80,7 +79,7 @@ public class ChoiceItemService {
             candidates.flush();
             items.flush();
         }
-        return ChoiceItemResult.withoutResults(view(item));
+        return ChoiceItemResult.withoutResults(view(profileId, item));
     }
 
     /** Server-start only: adds the 13 missing items; existing rows and state are never overwritten. */
@@ -93,16 +92,16 @@ public class ChoiceItemService {
      * API 7.1 ChoiceItem of a locked/read item: its current bundle and {@code candidatesStale} (current
      * basis hash ≠ stored basis_hash). Reads current inputs, so call after the root lock.
      */
-    ChoiceItemResponse view(ChoiceItem item) {
+    ChoiceItemResponse view(long profileId, ChoiceItem item) {
         Integer generation = item.getCurrentGenerationNo();
         List<ChoiceCandidate> bundle = generation == null ? List.of()
                 : candidates.findBundle(item.getChoiceItemId(), generation);
-        boolean stale = generation != null && reader.read().inputs().candidatesStale(item);
+        boolean stale = generation != null && reader.read(profileId).inputs().candidatesStale(item);
         return ChoiceItemResponse.from(item, bundle, stale);
     }
 
-    private ChoiceItem lockItem(ChoiceItemKey key) {
-        return items.findByProfileAndItemKeyForUpdate(CreatorProfile.SINGLETON_ID, key)
+    private ChoiceItem lockItem(long profileId, ChoiceItemKey key) {
+        return items.findByProfileAndItemKeyForUpdate(profileId, key)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
     }
 

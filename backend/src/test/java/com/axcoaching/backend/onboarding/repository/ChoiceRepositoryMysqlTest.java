@@ -227,9 +227,9 @@ class ChoiceRepositoryMysqlTest {
         tx.executeWithoutResult(status -> {
             Fixture f = fixtures();
             jdbc.update("UPDATE choice_item SET pending_ai_job_id = ? WHERE choice_item_id = ?", f.job3(), f.story());
-            assertThat(items.findByPendingAiJobIdForUpdate(f.job3())).get()
+            assertThat(items.findByPendingAiJobIdForUpdate(1L, f.job3())).get()
                     .extracting(ChoiceItem::getItemKey).isEqualTo(ChoiceItemKey.BRAND_STORY);
-            assertThat(items.findByPendingAiJobIdForUpdate(f.job1()))
+            assertThat(items.findByPendingAiJobIdForUpdate(1L, f.job1()))
                     .as("replaced/cleared pointer → result not applied").isEmpty();
             status.setRollbackOnly();
         });
@@ -291,7 +291,7 @@ class ChoiceRepositoryMysqlTest {
             return f.job3();
         });
         LockAssertions.assertBlocksCompetingTransaction(tx, jdbc,
-                () -> items.findByPendingAiJobIdForUpdate(job).orElseThrow());
+                () -> items.findByPendingAiJobIdForUpdate(1L, job).orElseThrow());
     }
 
     @Test void candidateLockBlocksCompetingTransaction() throws Exception {

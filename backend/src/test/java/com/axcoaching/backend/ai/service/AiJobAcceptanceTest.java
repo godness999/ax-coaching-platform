@@ -51,23 +51,23 @@ class AiJobAcceptanceTest {
 
     @BeforeEach void setUp() {
         when(transactions.getTransaction(any())).thenReturn(transaction);
-        when(profiles.lockRowById(1L)).thenReturn(Optional.of(1L));
-        acceptance = new AiJobAcceptance(jobs, properties, profiles, transactions);
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.of(1L));
+        acceptance = new AiJobAcceptance(jobs, properties, transactions);
     }
 
     @Test void gateThenReplayThenLimitsInOneTransaction() {
         AiJobAcceptedResponse fresh = new AiJobAcceptedResponse("7", "PRODUCT_DESCRIPTION", "PENDING", "/api/ai-jobs/7", 2000, false);
-        AiJobAcceptedResponse result = acceptance.accept(KEY, HASH, () -> {
+        AiJobAcceptedResponse result = acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
-            assertThat(acceptance.replay(KEY, HASH)).isEmpty();
+            assertThat(acceptance.replay(1L, KEY, HASH)).isEmpty();
             acceptance.requireCapacity(NOW);
             return fresh;
         });
         assertThat(result).isSameAs(fresh);
-        var order = inOrder(transactions, profiles, jobs);
+        var order = inOrder(transactions, jobs);
         order.verify(transactions).getTransaction(any());
-        order.verify(profiles).lockRowById(1L);
-        order.verify(jobs).findByIdempotencyKey(KEY);
+        order.verify(jobs).lockAcceptanceGate();
+        order.verify(jobs).findByProfileAndIdempotencyKey(1L, KEY);
         order.verify(jobs).countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING));
         order.verify(jobs).countCreatedSince(NOW.minusSeconds(60));
         order.verify(transactions).commit(transaction);
@@ -75,35 +75,35 @@ class AiJobAcceptanceTest {
 
     @Test void replayAndLimitsRefuseToRunWithoutTheGate() {
         assertThat(catchThrowable(() -> acceptance.lockGate())).as("outside accept").isInstanceOf(IllegalStateException.class);
-        assertThat(catchThrowable(() -> acceptance.replay(KEY, HASH))).isInstanceOf(IllegalStateException.class);
+        assertThat(catchThrowable(() -> acceptance.replay(1L, KEY, HASH))).isInstanceOf(IllegalStateException.class);
         assertThat(catchThrowable(() -> acceptance.requireCapacity(NOW))).isInstanceOf(IllegalStateException.class);
-        assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
-            acceptance.replay(KEY, HASH);
+        assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
+            acceptance.replay(1L, KEY, HASH);
             return null;
         }))).as("replay before the gate").isInstanceOf(IllegalStateException.class);
-        assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+        assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.requireCapacity(NOW);
             return null;
         }))).as("limits before the gate").isInstanceOf(IllegalStateException.class);
-        assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+        assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
             acceptance.lockGate();
             return null;
         }))).as("the gate once").isInstanceOf(IllegalStateException.class);
-        assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> acceptance.accept(KEY, HASH, () -> null))))
+        assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> acceptance.accept(1L, KEY, HASH, () -> null))))
                 .as("no nested acceptance").isInstanceOf(IllegalStateException.class);
-        verify(jobs, never()).findByIdempotencyKey(any());
+        verify(jobs, never()).findByProfileAndIdempotencyKey(org.mockito.ArgumentMatchers.eq(1L), any());
         verify(jobs, never()).countByStatusIn(any());
         // the thread is clean again after every failure
-        acceptance.accept(KEY, HASH, () -> {
+        acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
             return null;
         });
     }
 
     @Test void missingProfileRowIs503() {
-        when(profiles.lockRowById(1L)).thenReturn(Optional.empty());
-        Throwable thrown = catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.empty());
+        Throwable thrown = catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
             return null;
         }));
@@ -112,15 +112,15 @@ class AiJobAcceptanceTest {
     }
 
     @Test void replayReturnsTheStoredJobsCurrentStateOr409() {
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(job(HASH, AiJobStatus.FAILED)));
-        AiJobAcceptedResponse replay = acceptance.accept(KEY, HASH, () -> {
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(job(HASH, AiJobStatus.FAILED)));
+        AiJobAcceptedResponse replay = acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
-            return acceptance.replay(KEY, HASH).orElseThrow();
+            return acceptance.replay(1L, KEY, HASH).orElseThrow();
         });
         assertThat(replay).isEqualTo(new AiJobAcceptedResponse("900", "ONBOARDING_DIRECTION", "FAILED", "/api/ai-jobs/900", 0, true));
-        Throwable reused = catchThrowable(() -> acceptance.accept(KEY, "b".repeat(64), () -> {
+        Throwable reused = catchThrowable(() -> acceptance.accept(1L, KEY, "b".repeat(64), () -> {
             acceptance.lockGate();
-            return acceptance.replay(KEY, "b".repeat(64)).orElseThrow();
+            return acceptance.replay(1L, KEY, "b".repeat(64)).orElseThrow();
         }));
         assertThat(((ApiException) reused).code()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
     }
@@ -146,29 +146,29 @@ class AiJobAcceptanceTest {
     }
 
     @Test void onlyTheKeyDuplicateIsReReadInANewTransaction() {
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(job(HASH, AiJobStatus.PENDING)));
-        AiJobAcceptedResponse replay = acceptance.accept(KEY, HASH, () -> {
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(job(HASH, AiJobStatus.PENDING)));
+        AiJobAcceptedResponse replay = acceptance.accept(1L, KEY, HASH, () -> {
             throw duplicate(1062, "ai_job.uq_ai_job_idempotency_key");
         });
         assertThat(replay.replayed()).isTrue();
         verify(transactions).rollback(transaction);
         verify(transactions, times(2)).getTransaction(any());
 
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(job("c".repeat(64), AiJobStatus.PENDING)));
-        Throwable reused = catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(job("c".repeat(64), AiJobStatus.PENDING)));
+        Throwable reused = catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
             throw duplicate(1062, "uq_ai_job_idempotency_key");
         }));
         assertThat(((ApiException) reused).code()).as("another request (e.g. D-CH-02 vs EP-WR-05)")
                 .isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
 
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.empty());
-        assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.empty());
+        assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
             throw duplicate(1062, "uq_ai_job_idempotency_key");
         }))).as("never a made-up success").isInstanceOf(IllegalStateException.class);
 
         for (RuntimeException other : List.of(duplicate(1062, "uq_choice_item_pending_job"), duplicate(1452, "fk_ai_job_product"),
                 duplicate(1062, null), new IllegalStateException("x"))) {
-            assertThat(catchThrowable(() -> acceptance.accept(KEY, HASH, () -> {
+            assertThat(catchThrowable(() -> acceptance.accept(1L, KEY, HASH, () -> {
                 throw other;
             }))).isSameAs(other);
         }
@@ -177,7 +177,7 @@ class AiJobAcceptanceTest {
     }
 
     private AiJobAcceptedResponse limited() {
-        return acceptance.accept(KEY, HASH, () -> {
+        return acceptance.accept(1L, KEY, HASH, () -> {
             acceptance.lockGate();
             acceptance.requireCapacity(NOW);
             return null;
@@ -185,7 +185,7 @@ class AiJobAcceptanceTest {
     }
 
     private static AiJob job(String hash, AiJobStatus status) {
-        AiJob job = AiJob.accept(AiJobPurpose.ONBOARDING_DIRECTION, null, KEY, hash, "{}", 1, "v", "mock", "m", NOW);
+        AiJob job = AiJob.accept(1L, AiJobPurpose.ONBOARDING_DIRECTION, null, KEY, hash, "{}", 1, "v", "mock", "m", NOW);
         ReflectionTestUtils.setField(job, "aiJobId", 900L);
         ReflectionTestUtils.setField(job, "status", status);
         return job;

@@ -163,7 +163,7 @@ abstract class ProductDescriptionGenerationMysqlSupport {
         Long id = tx.execute(status -> {
             ContentDocument document = documents.findProductDescriptionById(PROFILE, d.documentId).orElseThrow();
             ProductDescriptionSnapshot snapshot = ProductDescriptionSnapshot.of(document, reader.read(document));
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId, key, "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId, key, "c".repeat(64),
                     snapshot.write(), ProductDescriptionSnapshot.SCHEMA_VERSION, MockProductDescriptionGenerator.PROMPT_VERSION,
                     provider, MockProductDescriptionGenerator.MODEL_NAME, T0));
             jobs.flush();
@@ -184,16 +184,16 @@ abstract class ProductDescriptionGenerationMysqlSupport {
     }
 
     long save(long doc, long version, String body) {
-        return Long.parseLong(service.saveRevision(doc, new RevisionCreateCommand(version, "직접 쓴 제목", body))
+        return Long.parseLong(service.saveRevision(1L, doc, new RevisionCreateCommand(version, "직접 쓴 제목", body))
                 .result().revision().contentRevisionId());
     }
 
     void confirm(long doc, long version, long revision) {
-        service.confirm(doc, new ConfirmRevisionCommand(version, revision));
+        service.confirm(1L, doc, new ConfirmRevisionCommand(version, revision));
     }
 
     long brand(String body) {
-        Long id = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", body,
+        Long id = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", body,
                 "result-v1", T0).revisionId());
         assertThat(id).isNotNull();
         return id;
@@ -201,12 +201,12 @@ abstract class ProductDescriptionGenerationMysqlSupport {
 
     void changeProduct(long work, Long productId) {
         long version = jdbc.queryForObject("SELECT version FROM work_project WHERE work_project_id = ?", Long.class, work);
-        workService.update(work, new WorkPatchCommand(version, PatchValue.absent(), PatchValue.supplied(productId),
+        workService.update(1L, work, new WorkPatchCommand(version, PatchValue.absent(), PatchValue.supplied(productId),
                 PatchValue.absent(), PatchValue.absent(), PatchValue.absent()));
     }
 
     AiJobResponse job(long id) {
-        return aiJobs.get(id);
+        return aiJobs.get(1L, id);
     }
 
     Map<String, Object> documentRow(long doc) {

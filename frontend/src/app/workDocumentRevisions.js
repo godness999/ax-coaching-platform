@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { listDocumentRevisions, revisionPageSizeDefault } from '../services/api/productDescriptions'
+import { useSession } from './authState.js'
+import { revisionPageSizeDefault } from '../services/api/productDescriptions'
 
 // 상품 소개글 전체 버전 기록(EP-WR-06)의 조회 상태. 서버 목록만 쓰며 브라우저 저장소의 자료로 대신하지 않는다.
 // - 한 번에 한 페이지(기본 20개)만 읽는다(전체를 무제한으로 읽지 않음). confirmedOnly=true는 ‘확정 이력’(한 번이라도 확정된 모든 버전)이다.
@@ -8,6 +9,7 @@ import { listDocumentRevisions, revisionPageSizeDefault } from '../services/api/
 // - tick: 편집 상태가 기준 저장본을 바꾸거나 AI 작업 결과를 받을 때마다 오르는 값. 기록을 펼쳐 둔 동안 오르면 같은 조건으로 다시 읽는다
 //   (AI 초안이 이력에만 더해지면 문서 version은 그대로이므로 version만으로 판단하지 않는다).
 export function useRevisionHistory(documentId, tick) {
+  const { listDocumentRevisions } = useSession().api
   const [state, setState] = useState({ open: false, confirmedOnly: false, page: 0, phase: 'idle', data: null, error: '' })
   const stateRef = useRef(state)
   const seq = useRef(0)

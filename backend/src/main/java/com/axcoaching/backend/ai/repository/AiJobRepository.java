@@ -33,8 +33,9 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
      * by owners that map many result rows to their jobs at once, e.g. the {@code sourceChanged} of a page of
      * product description drafts (API B13.7).
      */
-    @Query("select j from AiJob j where j.aiJobId in :aiJobIds")
-    List<AiJob> findAllByAiJobIdIn(@Param("aiJobIds") Collection<Long> aiJobIds);
+    @Query("select j from AiJob j where j.creatorProfileId = :profileId and j.aiJobId in :aiJobIds")
+    List<AiJob> findAllByProfileAndAiJobIdIn(@Param("profileId") long profileId,
+                                           @Param("aiJobIds") Collection<Long> aiJobIds);
 
     /**
      * {@code SELECT ... FOR UPDATE} by primary key: D-AI-02, executor claim, result apply, failure and
@@ -50,8 +51,19 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
      * job with the same key from any endpoint is always visible here; the unique key stays the last line of defence
      * on insert (MySQL 1062, then a re-read in a new transaction).
      */
-    @Query("select j from AiJob j where j.idempotencyKey = :idempotencyKey")
-    Optional<AiJob> findByIdempotencyKey(@Param("idempotencyKey") String idempotencyKey);
+    @Query("select j from AiJob j where j.creatorProfileId = :profileId and j.idempotencyKey = :idempotencyKey")
+    Optional<AiJob> findByProfileAndIdempotencyKey(@Param("profileId") long profileId,
+                                                   @Param("idempotencyKey") String idempotencyKey);
+
+    @Query(nativeQuery = true, value = "SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE")
+    Optional<Long> lockAcceptanceGate();
+
+    @Query("select j from AiJob j where j.creatorProfileId = :profileId and j.aiJobId = :id")
+    Optional<AiJob> findByProfileAndId(@Param("profileId") long profileId, @Param("id") long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from AiJob j where j.creatorProfileId = :profileId and j.aiJobId = :id")
+    Optional<AiJob> findByProfileAndIdForUpdate(@Param("profileId") long profileId, @Param("id") long id);
 
     /** Inserts a new PENDING job (IDENTITY ID, initial version 0). Flush to surface a duplicate key. */
     <S extends AiJob> S save(S job);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { invalidResponse, outcomeUnknown } from '../services/api/client'
-import { confirmDocumentRevision, getDocumentDetail, getDocumentRevision, saveDocumentRevision, selectGeneratedRevision } from '../services/api/productDescriptions'
+import { useSession } from './authState.js'
 import { detailAfterSave, documentFieldErrors, documentFieldKeys, documentFields, sameDocumentFields } from './workDocumentModel'
 import { readDocumentRecovery, writeDocumentRecovery } from './workDocumentRecovery'
 
@@ -21,10 +21,10 @@ const versionOf = (detail) => detail.document.version
 
 // 이 탭의 임시 보관 입력은 같은 문서 version에서 시작한 것만 다시 채우고, 그 뒤 version이 바뀌었으면 '이전 입력'으로 둔다.
 // 이전 입력 자리에 이미 다른 입력이 있으면 둘 중 하나를 버리지 않고, 이어 쓰던 입력을 편집 칸에 채운 채 서버 글이 바뀌었다고 알린다(behind).
-function bootDocument(detail, workTitle) {
+function bootDocument(storage, detail, workTitle) {
   const base = { detail, fields: documentFields(detail, workTitle) }
   const version = versionOf(detail)
-  const recovery = readDocumentRecovery(detail.document.contentDocumentId)
+  const recovery = readDocumentRecovery(storage, detail.document.contentDocumentId)
   if (recovery.kind !== 'entry') return { base, form: base.fields, recovered: null, stale: null, issue: recovery.kind === 'none' ? null : recovery.kind, inputBase: version }
   let { input, stale } = recovery
   if (input && input.baseVersion !== version && (!stale || sameDocumentFields(stale.fields, input.fields))) {
@@ -65,7 +65,8 @@ function selectUnknownReason(error) {
 const draftOf = (revision, jobId) => revision?.sourceType === 'AI_GENERATED' && revision.aiJobId === jobId
 
 export function useWorkDocumentEditor(initialDetail, workTitle) {
-  const [boot] = useState(() => initialDetail ? bootDocument(initialDetail, workTitle) : blank)
+  const { storage, api: { confirmDocumentRevision, getDocumentDetail, getDocumentRevision, saveDocumentRevision, selectGeneratedRevision } } = useSession()
+  const [boot] = useState(() => initialDetail ? bootDocument(storage, initialDetail, workTitle) : blank)
   const [base, setBase] = useState(boot.base)
   const [form, setForm] = useState(boot.form)
   const [recovered, setRecovered] = useState(boot.recovered)
@@ -133,11 +134,11 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   function keepRecovery(nextForm = formRef.current, b = baseRef.current) {
     if (lockRef.current || !b) return
     const input = sameDocumentFields(nextForm, b.fields) ? null : { baseVersion: inputBaseRef.current ?? versionOf(b.detail), fields: pick(nextForm), at: new Date().toISOString() }
-    setIssue(writeDocumentRecovery(b.detail.document.contentDocumentId, { input, stale: staleRef.current }))
+    setIssue(writeDocumentRecovery(storage, b.detail.document.contentDocumentId, { input, stale: staleRef.current }))
   }
 
   function bootInto(detail, title) {
-    const next = detail ? bootDocument(detail, title) : blank
+    const next = detail ? bootDocument(storage, detail, title) : blank
     applyBase(next.base)
     applyForm(next.form)
     applyStale(next.stale)
@@ -774,7 +775,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     const b = baseRef.current
     if (!b) return
     lockRef.current = false
-    const failure = writeDocumentRecovery(b.detail.document.contentDocumentId, {})
+    const failure = writeDocumentRecovery(storage, b.detail.document.contentDocumentId, {})
     setIssue(failure)
     if (!failure) keepRecovery()
   }
@@ -782,7 +783,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   // '저장하지 않고 나가기': 이 문서의 임시 보관 입력만 지운다(보류 중인 이전 입력은 남긴다). 서버 저장본은 건드리지 않는다.
   function discardInput() {
     const b = baseRef.current
-    if (b && !lockRef.current) writeDocumentRecovery(b.detail.document.contentDocumentId, { input: null, stale: staleRef.current })
+    if (b && !lockRef.current) writeDocumentRecovery(storage, b.detail.document.contentDocumentId, { input: null, stale: staleRef.current })
   }
 
   const dirty = !!base && !sameDocumentFields(form, base.fields)

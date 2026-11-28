@@ -1,5 +1,7 @@
 package com.axcoaching.backend.profile.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.profile.dto.CreatorProfileResponse;
 import com.axcoaching.backend.profile.dto.ProfilePatchRequest;
@@ -27,13 +29,13 @@ public class CreatorProfileController {
 
     /** D-PF-01: 200 CreatorProfile; 503 INITIALIZATION_REQUIRED when the ID=1 row is missing. */
     @GetMapping
-    public ApiSuccess<CreatorProfileResponse> get() {
-        return ApiSuccess.of(service.get());
+    public ApiSuccess<CreatorProfileResponse> get(Principal principal) {
+        return ApiSuccess.of(service.get(AuthPrincipal.requireProfileId(principal)));
     }
 
     /** D-PF-02: 200 CreatorProfile (also for a no-op); 400/409/415/422/503 per API.md 3.4. */
     @PatchMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<CreatorProfileResponse> update(@RequestBody ProfilePatchRequest request) {
-        return ApiSuccess.of(service.update(request.toCommand()));
+    public ApiSuccess<CreatorProfileResponse> update(Principal principal, @RequestBody ProfilePatchRequest request) {
+        return ApiSuccess.of(service.update(AuthPrincipal.requireProfileId(principal), request.toCommand()));
     }
 }

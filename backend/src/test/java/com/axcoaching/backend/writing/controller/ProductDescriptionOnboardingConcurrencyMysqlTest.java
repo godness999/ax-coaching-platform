@@ -268,7 +268,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     }
 
     private boolean awaitRootHeld() {
-        return awaitBlocked(() -> progress.findSingletonForUpdate().orElseThrow());
+        return awaitBlocked(() -> progress.findByProfileIdForUpdate(1L).orElseThrow());
     }
 
     /** Bounded poll (no sleep): true once {@code lock} times out (1 s lock wait), i.e. another transaction holds it. */

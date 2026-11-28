@@ -157,7 +157,7 @@ class ProductDescriptionApiMysqlTest {
     }
 
     @Test void onboardingResultDocumentsStayOutOfW1AndW1StaysOutOfResults() throws Exception {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문",
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문",
                 "result-v1", Instant.parse("2026-11-26T01:00:00Z")));
         long resultDocument = jdbc.queryForObject(
                 "SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'", Long.class);

@@ -76,7 +76,7 @@ public class ProductDescriptionSourceChanges {
             return ProductDescriptionSourceChanges::manualOnly;
         }
         Map<Long, String> snapshotHashes = new HashMap<>();
-        for (AiJob job : jobs.findAllByAiJobIdIn(jobIds)) {
+        for (AiJob job : jobs.findAllByProfileAndAiJobIdIn(document.getCreatorProfile().getCreatorProfileId(), jobIds)) {
             snapshotHashes.put(job.getAiJobId(), snapshotHash(job, documentId));
         }
         for (Long jobId : jobIds) {

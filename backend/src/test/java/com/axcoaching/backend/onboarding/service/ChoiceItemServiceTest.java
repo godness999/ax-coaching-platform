@@ -42,8 +42,8 @@ class ChoiceItemServiceTest {
         items = mock(ChoiceItemRepository.class);
         candidates = mock(ChoiceCandidateRepository.class);
         reader = mock(ChoiceInputReader.class);
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         String basis = ChoiceTestFixtures.inputs().basisHash(ChoiceItemKey.BRAND_STORY);
         item = ChoiceTestFixtures.itemWithBundle(ChoiceItemKey.BRAND_STORY, 12L, 5L, 2, basis, 102L, true);
@@ -75,7 +75,7 @@ class ChoiceItemServiceTest {
     }
 
     @Test void selectingAnotherCurrentCandidateReleasesTheApproval() {
-        var result = service.select(select(103));
+        var result = service.select(1L, select(103));
         assertThat(item.getSelectedCandidateId()).isEqualTo(103L);
         assertThat(item.isApproved()).isFalse();
         verify(items).flush();
@@ -85,37 +85,37 @@ class ChoiceItemServiceTest {
         assertThat(result.choiceItem().candidates()).hasSize(3);
         assertThat(result.choiceItem().candidatesStale()).isFalse();
         var order = inOrder(progress, items, candidates);
-        order.verify(progress).findSingletonForUpdate();
+        order.verify(progress).findByProfileIdForUpdate(1L);
         order.verify(items).findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.BRAND_STORY);
         order.verify(candidates).findByItemAndIdForUpdate(12L, 103L);
     }
 
     @Test void selectingTheSameCandidateIsANoOp() {
-        var result = service.select(select(102));
+        var result = service.select(1L, select(102));
         assertThat(item.isApproved()).as("approval kept").isTrue();
         verify(items, never()).flush();
         assertThat(result.choiceItem().approved()).isTrue();
     }
 
     @Test void relationVersionAndBundleChecksInOrder() {
-        var otherItem = apiError(() -> service.select(new SelectionCommand(ChoiceItemKey.BRAND_STORY, 1, 999)));
+        var otherItem = apiError(() -> service.select(1L, new SelectionCommand(ChoiceItemKey.BRAND_STORY, 1, 999)));
         assertThat(otherItem.code()).as("404 before the version check").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        var stale = apiError(() -> service.select(new SelectionCommand(ChoiceItemKey.BRAND_STORY, 4, 103)));
+        var stale = apiError(() -> service.select(1L, new SelectionCommand(ChoiceItemKey.BRAND_STORY, 4, 103)));
         assertThat(stale.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(stale.details()).containsEntry("currentVersion", "5");
-        assertThat(apiError(() -> service.select(select(91))).code()).isEqualTo(ErrorCode.CANDIDATE_NOT_CURRENT);
-        assertThat(apiError(() -> service.edit(edit(91, "x"))).code()).as("past bundle before not-selected")
+        assertThat(apiError(() -> service.select(1L, select(91))).code()).isEqualTo(ErrorCode.CANDIDATE_NOT_CURRENT);
+        assertThat(apiError(() -> service.edit(1L, edit(91, "x"))).code()).as("past bundle before not-selected")
                 .isEqualTo(ErrorCode.CANDIDATE_NOT_CURRENT);
         assertThat(item.getSelectedCandidateId()).isEqualTo(102L);
         verify(items, never()).flush();
 
         when(items.findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.BRAND_VOICE)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.select(new SelectionCommand(ChoiceItemKey.BRAND_VOICE, 0, 1))).code())
+        assertThat(apiError(() -> service.select(1L, new SelectionCommand(ChoiceItemKey.BRAND_VOICE, 0, 1))).code())
                 .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
     }
 
     @Test void editingTheSelectedCandidateReleasesApprovalAndTouchesTheItem() {
-        var result = service.edit(edit(102, "고친 문장"));
+        var result = service.edit(1L, edit(102, "고친 문장"));
         assertThat(c102.getEditedText()).isEqualTo("고친 문장");
         assertThat(item.isApproved()).isFalse();
         assertThat(item.getUpdatedAt()).as("advanced even when the clock did not move").isAfter(ChoiceTestFixtures.UPDATED);
@@ -126,33 +126,33 @@ class ChoiceItemServiceTest {
     }
 
     @Test void editingAnUnselectedCandidateIs422() {
-        assertThat(apiError(() -> service.edit(edit(101, "x"))).code()).isEqualTo(ErrorCode.CANDIDATE_NOT_SELECTED);
+        assertThat(apiError(() -> service.edit(1L, edit(101, "x"))).code()).isEqualTo(ErrorCode.CANDIDATE_NOT_SELECTED);
         assertThat(c101.getEditedText()).isNull();
         verify(items, never()).flush();
     }
 
     @Test void emptyEditIsKeptAndTheSameEditIsANoOp() {
-        assertThat(service.edit(edit(102, "")).choiceItem().text()).isEmpty();
+        assertThat(service.edit(1L, edit(102, "")).choiceItem().text()).isEmpty();
         clearInvocations(items, candidates);
         ReflectionApprove.approve(item);
-        assertThat(service.edit(edit(102, "")).choiceItem().approved()).as("no-op keeps approval").isTrue();
+        assertThat(service.edit(1L, edit(102, "")).choiceItem().approved()).as("no-op keeps approval").isTrue();
         verify(items, never()).flush();
         verify(candidates, never()).flush();
     }
 
     @Test void editsStayWithTheirCandidateAcrossReselection() {
-        service.select(select(101));
-        service.edit(edit(101, "A의 편집"));
-        service.select(select(102));
-        assertThat(service.select(select(101)).choiceItem().text()).isEqualTo("A의 편집");
+        service.select(1L, select(101));
+        service.edit(1L, edit(101, "A의 편집"));
+        service.select(1L, select(102));
+        assertThat(service.select(1L, select(101)).choiceItem().text()).isEqualTo("A의 편집");
         assertThat(c102.getEditedText()).isNull();
     }
 
     @Test void staleCandidatesWhenTheBasisChanged() {
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(
                 ChoiceTestFixtures.inputs(List.of("다른 계기를 적었어요", "", "", "", ""), "새벽공방", ""), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
-        assertThat(service.select(select(102)).choiceItem().candidatesStale()).isTrue();
+        assertThat(service.select(1L, select(102)).choiceItem().candidatesStale()).isTrue();
         verify(candidates, never()).save(any());
     }
 

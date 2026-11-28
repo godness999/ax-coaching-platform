@@ -42,21 +42,32 @@ class OnboardingProgressServiceTest {
     private OnboardingProgress stored() {
         OnboardingProgress root = OnboardingTestEntities.root();
         root.recordProgress("/questions/about?step=2", "?step=2", "?q=1", "?item=0&view=choose", null, false, CREATED);
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(root));
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(root));
         return root;
     }
 
     @Test void missingRootIs503AndNothingIsWritten() {
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.empty());
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.empty());
         var thrown = catchThrowableOfType(ApiException.class,
-                () -> service.update(command("/questions/start", Map.of(), null)));
+                () -> service.update(1L, command("/questions/start", Map.of(), null)));
         assertThat(thrown.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         verify(progress, never()).flush();
     }
 
+    @Test void recordsProgressOnlyInTheRequestedOwnersRoot() {
+        OnboardingProgress first = OnboardingTestEntities.root();
+        OnboardingProgress second = OnboardingTestEntities.root();
+        when(progress.findByProfileIdForUpdate(11L)).thenReturn(Optional.of(first));
+        when(progress.findByProfileIdForUpdate(22L)).thenReturn(Optional.of(second));
+        service.update(11L, command("/questions/start?q=2", Map.of("START", "?q=2"), null));
+        service.update(22L, command("/questions/about?step=2", Map.of("ABOUT", "?step=2"), null));
+        assertThat(first.getLastQuestionPath()).isEqualTo("/questions/start?q=2");
+        assertThat(second.getLastQuestionPath()).isEqualTo("/questions/about?step=2");
+    }
+
     @Test void partialUpdateKeepsOmittedPositionsAndStampsMicroseconds() {
         stored();
-        var saved = service.update(command("/questions/start?q=2", Map.of("START", "?q=2"), null));
+        var saved = service.update(1L, command("/questions/start?q=2", Map.of("START", "?q=2"), null));
         assertThat(saved.lastQuestionPath()).isEqualTo("/questions/start?q=2");
         assertThat(saved.positions().start()).isEqualTo("?q=2");
         assertThat(saved.positions().about()).as("omitted kept").isEqualTo("?step=2");
@@ -69,7 +80,7 @@ class OnboardingProgressServiceTest {
 
     @Test void sameValuesAreANoOpWithoutFlushOrTimestampChange() {
         OnboardingProgress root = stored();
-        var saved = service.update(command("/questions/about?step=2", Map.of("ABOUT", "?step=2", "START", "?q=1"), null));
+        var saved = service.update(1L, command("/questions/about?step=2", Map.of("ABOUT", "?step=2", "START", "?q=1"), null));
         assertThat(saved.positionUpdatedAt()).isEqualTo("2026-11-23T00:00:00.000000Z");
         assertThat(root.getUpdatedAt()).isEqualTo(CREATED);
         verify(progress, never()).flush();
@@ -77,14 +88,14 @@ class OnboardingProgressServiceTest {
 
     @Test void introConfirmationIsMonotonicAndDoesNotTouchPositionTimestamp() {
         OnboardingProgress root = stored();
-        var saved = service.update(command(null, Map.of(), true));
+        var saved = service.update(1L, command(null, Map.of(), true));
         assertThat(saved.brandIntroSeen()).isTrue();
         assertThat(saved.positionUpdatedAt()).as("only positions move this").isEqualTo("2026-11-23T00:00:00.000000Z");
         assertThat(root.getUpdatedAt()).isEqualTo(STORED_NOW);
 
-        var again = service.update(command(null, Map.of(), true));
+        var again = service.update(1L, command(null, Map.of(), true));
         assertThat(again).isEqualTo(saved);
-        var pathOnly = service.update(command("/questions/brand?item=1", Map.of(), null));
+        var pathOnly = service.update(1L, command("/questions/brand?item=1", Map.of(), null));
         assertThat(pathOnly.brandIntroSeen()).as("omitting the flag never resets it").isTrue();
         verify(progress, times(2)).flush();
     }

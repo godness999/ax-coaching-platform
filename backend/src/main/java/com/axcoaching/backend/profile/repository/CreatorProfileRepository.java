@@ -23,6 +23,8 @@ import org.springframework.data.repository.query.Param;
  */
 public interface CreatorProfileRepository extends Repository<CreatorProfile, Long> {
 
+    CreatorProfile save(CreatorProfile profile);
+
     /** Plain read for D-PF-01. Empty means the initial row is missing (503, never created here). */
     Optional<CreatorProfile> findById(Long creatorProfileId);
 

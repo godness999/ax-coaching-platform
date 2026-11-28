@@ -59,6 +59,7 @@ class ProductDescriptionControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service, generation))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -68,7 +69,7 @@ class ProductDescriptionControllerTest {
 
     @Test void firstPreparationIs201WithLocationAndRepeatIs200WithoutReplay() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.prepare(work)).thenReturn(new ProductDescriptionService.PreparedDocument(empty(true), true),
+        when(service.prepare(1L, work)).thenReturn(new ProductDescriptionService.PreparedDocument(empty(true), true),
                 new ProductDescriptionService.PreparedDocument(empty(true), false));
 
         prepare().andExpect(status().isCreated())
@@ -87,24 +88,24 @@ class ProductDescriptionControllerTest {
                 .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
                 .andExpect(jsonPath("$.data.document.contentDocumentId").value(DOC))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(service, times(2)).prepare(work);
+        verify(service, times(2)).prepare(1L, work);
     }
 
     @Test void preparationTakesNoBodyAndNoIdempotencyKey() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.prepare(work)).thenReturn(new ProductDescriptionService.PreparedDocument(empty(true), false));
+        when(service.prepare(1L, work)).thenReturn(new ProductDescriptionService.PreparedDocument(empty(true), false));
         mvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
         mvc.perform(post(path()).header("Idempotency-Key", "not a valid key")) // header is not read
                 .andExpect(status().isOk());
         for (String body : List.of("{}", " ", "{\"expectedVersion\":\"0\"}")) {
             error(mvc.perform(post(path()).contentType(MediaType.APPLICATION_JSON).content(body)), 400, "INVALID_REQUEST");
         }
-        verify(service, times(2)).prepare(work);
+        verify(service, times(2)).prepare(1L, work);
     }
 
     @Test void preparationErrorsKeepTheirCodesFieldErrorsAndDetails() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.prepare(work)).thenThrow(
+        when(service.prepare(1L, work)).thenThrow(
                 new ApiException(ErrorCode.VALIDATION_FAILED, List.of(new ApiError.FieldError("workType",
                         "VALIDATION_FAILED", "상세페이지 작업에서만 상품 소개글을 쓸 수 있어요.")), Map.of()),
                 new ApiException(ErrorCode.PRODUCT_NOT_READY),
@@ -126,7 +127,7 @@ class ProductDescriptionControllerTest {
         Map<String, String> cleared = new LinkedHashMap<>();
         cleared.put("documentProductId", "12");
         cleared.put("workProductId", null);
-        when(service.prepare(work)).thenThrow(
+        when(service.prepare(1L, work)).thenThrow(
                 new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(),
                         Map.of("documentProductId", "12", "workProductId", "99")),
                 new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(), cleared));
@@ -143,7 +144,7 @@ class ProductDescriptionControllerTest {
     /** A-part error shape is unchanged by the nullable detail values (string details, empty map, envelope). */
     @Test void aPartErrorShapeIsUnchanged() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.prepare(work)).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
+        when(service.prepare(1L, work)).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
                 Map.of("resourceType", "WORK_PROJECT", "resourceId", "31", "currentVersion", "4")),
                 new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(prepare(), 409, "VERSION_CONFLICT")
@@ -159,7 +160,7 @@ class ProductDescriptionControllerTest {
 
     @Test void workDocumentIsDocumentOrNullAndReportsAChangedProduct() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.workDocument(work)).thenReturn(new WorkDocumentResponse(WORK, null),
+        when(service.workDocument(1L, work)).thenReturn(new WorkDocumentResponse(WORK, null),
                 new WorkDocumentResponse(WORK, empty(false)));
 
         mvc.perform(get(path())).andExpect(status().isOk())
@@ -172,7 +173,7 @@ class ProductDescriptionControllerTest {
                 .andExpect(jsonPath("$.data.document.document.productMatchesWork").value(false))
                 .andExpect(jsonPath("$.data.document.currentRevision").value((Object) null));
 
-        when(service.workDocument(work)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.workDocument(1L, work)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         error(mvc.perform(get(path())), 404, "RESOURCE_NOT_FOUND");
     }
 
@@ -186,7 +187,7 @@ class ProductDescriptionControllerTest {
                 true, false, null);
         var confirmed = new ContentRevisionResponse("7", DOC, 1, "제목", "본문", "MANUAL_EDIT", null,
                 "2026-11-26T05:00:00.000000Z", TS, false, true, null);
-        when(service.document(doc)).thenReturn(new DocumentDetailResponse(document, current, confirmed));
+        when(service.document(1L, doc)).thenReturn(new DocumentDetailResponse(document, current, confirmed));
 
         mvc.perform(get("/api/documents/" + DOC)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.document.contentDocumentId").value(DOC))
@@ -206,7 +207,7 @@ class ProductDescriptionControllerTest {
                 .andExpect(jsonPath("$.data.confirmedRevision.confirmedAt").value("2026-11-26T05:00:00.000000Z"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"aiJobId\":null")));
 
-        when(service.document(doc)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.document(1L, doc)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         error(mvc.perform(get("/api/documents/" + DOC)), 404, "RESOURCE_NOT_FOUND");
     }
 
@@ -245,13 +246,13 @@ class ProductDescriptionControllerTest {
 
     @Test void commitAndLockFailuresAreNeverSuccess() throws Exception {
         long work = Long.parseLong(WORK);
-        when(service.prepare(work)).thenThrow(new TransactionSystemException("commit failed: secret"));
+        when(service.prepare(1L, work)).thenThrow(new TransactionSystemException("commit failed: secret"));
         error(prepare(), 500, "INTERNAL_ERROR")
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("secret"))));
         reset(service);
-        when(service.prepare(work)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(service.prepare(1L, work)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(prepare(), 503, "SERVICE_UNAVAILABLE");
-        when(service.prepare(anyLong())).thenThrow(new IllegalStateException("version 8 of document 41 is missing"));
+        when(service.prepare(org.mockito.ArgumentMatchers.eq(1L), anyLong())).thenThrow(new IllegalStateException("version 8 of document 41 is missing"));
         error(prepare(), 500, "INTERNAL_ERROR");
     }
 

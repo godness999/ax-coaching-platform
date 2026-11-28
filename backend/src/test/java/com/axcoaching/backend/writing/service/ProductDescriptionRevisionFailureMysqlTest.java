@@ -97,7 +97,7 @@ class ProductDescriptionRevisionFailureMysqlTest {
         assertThat(revisionRows(doc)).isEqualTo(versions);
         assertThat(documentRow(doc)).isEqualTo(before);
 
-        var retry = service.saveRevision(doc, new RevisionCreateCommand(1, "제목", "다시 저장"));
+        var retry = service.saveRevision(1L, doc, new RevisionCreateCommand(1, "제목", "다시 저장"));
         assertThat(retry.created()).isTrue();
         assertThat(retry.result().revision().revisionNo()).as("no number was used by the failed attempts").isEqualTo(2);
         assertThat(documentRow(doc)).containsEntry("version", 2L);
@@ -110,12 +110,12 @@ class ProductDescriptionRevisionFailureMysqlTest {
         Map<String, Object> before = documentRow(doc);
 
         fault = Fault.AFTER_FLUSH;
-        assertThatThrownBy(() -> service.confirm(doc, new ConfirmRevisionCommand(1, v1))).hasMessageContaining("injected");
+        assertThatThrownBy(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1))).hasMessageContaining("injected");
         assertThat(jdbc.queryForObject("SELECT confirmed_at FROM content_revision WHERE content_revision_id = ?",
                 Object.class, v1)).as("confirmed_at rolled back").isNull();
         assertThat(documentRow(doc)).isEqualTo(before);
 
-        var retry = service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        var retry = service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         assertThat(retry.confirmedNow()).as("not mistaken for a repeat").isTrue();
         assertThat(documentRow(doc)).containsEntry("confirmed_revision_id", v1).containsEntry("version", 2L);
     }
@@ -127,13 +127,13 @@ class ProductDescriptionRevisionFailureMysqlTest {
 
         LockAssertions.whileHeld(tx, () -> documents.findProductDescriptionByIdForUpdate(PROFILE, doc).orElseThrow(), () -> {
             assertThatThrownBy(() -> save(doc, 1, "잠금 대기")).isInstanceOf(PessimisticLockingFailureException.class);
-            assertThatThrownBy(() -> service.confirm(doc, new ConfirmRevisionCommand(1, v1)))
+            assertThatThrownBy(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1)))
                     .isInstanceOf(PessimisticLockingFailureException.class);
         });
         assertThat(documentRow(doc)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM content_revision WHERE content_document_id = ?",
                 Integer.class, doc)).isOne();
-        assertThat(service.saveRevision(doc, new RevisionCreateCommand(1, "제목", "잠금 뒤")).created()).isTrue();
+        assertThat(service.saveRevision(1L, doc, new RevisionCreateCommand(1, "제목", "잠금 뒤")).created()).isTrue();
     }
 
     /** D-WK-04 holds the work row: the document write waits on its shared work lock, times out, writes nothing. */
@@ -147,13 +147,13 @@ class ProductDescriptionRevisionFailureMysqlTest {
                 () -> assertThatThrownBy(() -> save(doc, 1, "작업 잠금 대기"))
                         .isInstanceOf(PessimisticLockingFailureException.class));
         assertThat(documentRow(doc)).isEqualTo(before);
-        assertThat(service.saveRevision(doc, new RevisionCreateCommand(1, "제목", "작업 잠금 뒤")).created()).isTrue();
+        assertThat(service.saveRevision(1L, doc, new RevisionCreateCommand(1, "제목", "작업 잠금 뒤")).created()).isTrue();
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------
 
     private long save(long doc, long version, String body) {
-        return Long.parseLong(service.saveRevision(doc, new RevisionCreateCommand(version, "제목", body))
+        return Long.parseLong(service.saveRevision(1L, doc, new RevisionCreateCommand(version, "제목", body))
                 .result().revision().contentRevisionId());
     }
 

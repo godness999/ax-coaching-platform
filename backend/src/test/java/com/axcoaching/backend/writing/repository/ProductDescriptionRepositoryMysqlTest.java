@@ -105,7 +105,7 @@ class ProductDescriptionRepositoryMysqlTest {
         long otherWork = work(product, "doc-repo-work-00000005");
         long w1 = description(work, product);
         tx.executeWithoutResult(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         long resultDoc = documentId("result_source = 'BRAND_DOCUMENT'");
         // A text without a work draft (EP-WR-01 style, a later phase) and, defensively, a FUNDING_STORY row
         // that a later phase may link to a work draft: neither is a W1 document.
@@ -133,7 +133,7 @@ class ProductDescriptionRepositoryMysqlTest {
         long product = product("doc-repo-product-0003");
         description(work(product, "doc-repo-work-00000006"), product);
         tx.executeWithoutResult(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
 
         tx.executeWithoutResult(status -> {
             ContentDocument locked = documents.findResultDocumentForUpdate(PROFILE, ResultSource.BRAND_DOCUMENT).orElseThrow();
@@ -189,7 +189,7 @@ class ProductDescriptionRepositoryMysqlTest {
         long docA = description(workA, product);
         long docB = description(workB, product);
         tx.executeWithoutResult(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         Runnable lockA = () -> documents.findProductDescriptionByIdForUpdate(PROFILE, docA).orElseThrow();
 
         LockAssertions.assertDoesNotBlock(tx, jdbc, lockA,
@@ -236,7 +236,7 @@ class ProductDescriptionRepositoryMysqlTest {
         long product = product("doc-repo-product-0008");
         description(work(product, "doc-repo-work-00000012"), product);
         tx.executeWithoutResult(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         long resultDoc = documentId("result_source = 'BRAND_DOCUMENT'");
 
         LockAssertions.assertBlocks(tx, jdbc,

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.axcoaching.backend.ai.repository.AiJobRepository;
@@ -88,7 +89,7 @@ class ProductDescriptionServiceTest {
         when(products.findByIdAndCreatorProfileIdForShare(PRODUCT, PROFILE)).thenReturn(Optional.of(product));
         when(documents.saveAndFlush(any(ContentDocument.class))).thenAnswer(call -> persisted((ContentDocument) call.getArgument(0), DOCUMENT, 0L));
 
-        var prepared = service.prepare(WORK);
+        var prepared = service.prepare(1L, WORK);
 
         assertThat(prepared.created()).isTrue();
         var document = prepared.document().document();
@@ -123,7 +124,7 @@ class ProductDescriptionServiceTest {
         when(documents.findProductDescriptionByWorkProjectId(PROFILE, WORK)).thenReturn(Optional.of(document));
         when(revisions.findByIdAndDocumentId(7L, DOCUMENT)).thenReturn(Optional.of(confirmed));
 
-        var prepared = service.prepare(WORK);
+        var prepared = service.prepare(1L, WORK);
 
         assertThat(prepared.created()).isFalse();
         assertThat(prepared.document().document().state()).isEqualTo("CONFIRMED");
@@ -140,7 +141,7 @@ class ProductDescriptionServiceTest {
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.of(changed));
         when(documents.findProductDescriptionByWorkProjectId(PROFILE, WORK)).thenReturn(Optional.of(document));
 
-        ApiException error = apiError(() -> service.prepare(WORK));
+        ApiException error = apiError(() -> service.prepare(1L, WORK));
         assertThat(error.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(error.code().status).isEqualTo(409);
         assertThat(error.details()).containsExactly(java.util.Map.entry("documentProductId", "12"),
@@ -148,7 +149,7 @@ class ProductDescriptionServiceTest {
 
         WorkProject cleared = readyWork(WORK, null);
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.of(cleared));
-        ApiException clearedError = apiError(() -> service.prepare(WORK));
+        ApiException clearedError = apiError(() -> service.prepare(1L, WORK));
         assertThat(clearedError.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(clearedError.details()).containsEntry("documentProductId", "12").containsEntry("workProductId", null);
         verify(documents, never()).saveAndFlush(any());
@@ -171,9 +172,18 @@ class ProductDescriptionServiceTest {
 
     @Test void missingWorkDraftIs404AndNothingElseIsRead() {
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.prepare(WORK)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.prepare(1L, WORK)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(documents, never()).findProductDescriptionByWorkProjectId(anyLong(), anyLong());
         verify(transactions).rollback(transaction);
+    }
+
+    @Test void anotherOwnerCannotReadDocumentOrItsRevision() {
+        long otherOwner = 22L;
+        assertThat(apiError(() -> service.document(otherOwner, DOCUMENT)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.revisionDetail(otherOwner, DOCUMENT, 71L)).code())
+                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        verify(documents, times(2)).findProductDescriptionById(otherOwner, DOCUMENT);
+        verifyNoInteractions(revisions, works);
     }
 
     @Test void onlyDetailPageWorkDraftsGetADocumentAndTheProductIsNotLockedFirst() {
@@ -181,7 +191,7 @@ class ProductDescriptionServiceTest {
                 product(PRODUCT, "놋쇠", "1000", null), "작업", "work-key-31-0000000", "a".repeat(64), CREATED), WORK, 0L);
         noDocumentFor(work);
 
-        ApiException error = apiError(() -> service.prepare(WORK));
+        ApiException error = apiError(() -> service.prepare(1L, WORK));
         assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(error.fieldErrors()).extracting(ApiError.FieldError::field).containsExactly("workType");
         verify(products, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
@@ -193,7 +203,7 @@ class ProductDescriptionServiceTest {
         WorkProject noProduct = persisted(new WorkProject(profile, WorkProject.WorkType.DETAIL_PAGE, null, null,
                 "work-key-31-0000000", "a".repeat(64), CREATED), WORK, 0L);
         noDocumentFor(noProduct);
-        assertThat(apiError(() -> service.prepare(WORK)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
+        assertThat(apiError(() -> service.prepare(1L, WORK)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
         verify(products, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
 
         for (Product notReady : List.of(product(PRODUCT, "놋쇠", "1000", NOW), product(PRODUCT, null, "1000", null),
@@ -201,7 +211,7 @@ class ProductDescriptionServiceTest {
             WorkProject work = readyWork(WORK, notReady);
             noDocumentFor(work);
             when(products.findByIdAndCreatorProfileIdForShare(PRODUCT, PROFILE)).thenReturn(Optional.of(notReady));
-            assertThat(apiError(() -> service.prepare(WORK)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
+            assertThat(apiError(() -> service.prepare(1L, WORK)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
         }
         verify(documents, never()).saveAndFlush(any());
     }
@@ -213,7 +223,7 @@ class ProductDescriptionServiceTest {
         noDocumentFor(work);
         when(products.findByIdAndCreatorProfileIdForShare(PRODUCT, PROFILE)).thenReturn(Optional.of(product));
 
-        ApiException error = apiError(() -> service.prepare(WORK));
+        ApiException error = apiError(() -> service.prepare(1L, WORK));
         assertThat(error.code()).isEqualTo(ErrorCode.WORK_STEP_INCOMPLETE);
         assertThat(error.fieldErrors()).extracting(ApiError.FieldError::field)
                 .containsExactly("step", "title", "context", "concept");
@@ -222,7 +232,7 @@ class ProductDescriptionServiceTest {
         WorkProject onlyStepMissing = readyWork(WORK, product);
         onlyStepMissing.changeDraft("작업", product, "이야기", "구성", 2, NOW);
         noDocumentFor(onlyStepMissing);
-        assertThat(apiError(() -> service.prepare(WORK)).fieldErrors()).extracting(ApiError.FieldError::field)
+        assertThat(apiError(() -> service.prepare(1L, WORK)).fieldErrors()).extracting(ApiError.FieldError::field)
                 .containsExactly("step");
         verify(documents, never()).saveAndFlush(any());
     }
@@ -240,7 +250,7 @@ class ProductDescriptionServiceTest {
         when(documents.saveAndFlush(any(ContentDocument.class)))
                 .thenThrow(violation(1062, "content_document.uq_content_document_work_project"));
 
-        var prepared = service.prepare(WORK);
+        var prepared = service.prepare(1L, WORK);
 
         assertThat(prepared.created()).isFalse();
         assertThat(prepared.document().document().contentDocumentId()).isEqualTo("41");
@@ -267,7 +277,7 @@ class ProductDescriptionServiceTest {
                 new PessimisticLockingFailureException("lock wait timeout"));
         for (RuntimeException failure : failures) {
             when(documents.saveAndFlush(any(ContentDocument.class))).thenThrow(failure);
-            assertThat(catchThrowable(() -> service.prepare(WORK))).as(String.valueOf(failure.getCause()))
+            assertThat(catchThrowable(() -> service.prepare(1L, WORK))).as(String.valueOf(failure.getCause()))
                     .isSameAs(failure);
         }
         verify(transactions, times(failures.size())).getTransaction(any());
@@ -282,7 +292,7 @@ class ProductDescriptionServiceTest {
         RuntimeException duplicate = violation(1062, "uq_content_document_work_project");
         when(documents.saveAndFlush(any(ContentDocument.class))).thenThrow(duplicate);
 
-        Throwable thrown = catchThrowable(() -> service.prepare(WORK));
+        Throwable thrown = catchThrowable(() -> service.prepare(1L, WORK));
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasCause(duplicate);
         verify(documents, times(1)).saveAndFlush(any());
         verify(transactions, never()).commit(any());
@@ -295,7 +305,7 @@ class ProductDescriptionServiceTest {
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(documents.findProductDescriptionByWorkProjectId(PROFILE, WORK)).thenReturn(Optional.empty());
 
-        var answer = service.workDocument(WORK);
+        var answer = service.workDocument(1L, WORK);
         assertThat(answer.workProjectId()).isEqualTo("31");
         assertThat(answer.document()).isNull();
         verify(documents, never()).saveAndFlush(any());
@@ -309,7 +319,7 @@ class ProductDescriptionServiceTest {
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(documents.findProductDescriptionByWorkProjectId(PROFILE, WORK)).thenReturn(Optional.of(document));
 
-        var answer = service.workDocument(WORK);
+        var answer = service.workDocument(1L, WORK);
         assertThat(answer.document().document().state()).isEqualTo("EMPTY");
         assertThat(answer.document().document().productMatchesWork()).isFalse();
         assertThat(answer.document().document().productId()).isEqualTo("12");
@@ -317,7 +327,7 @@ class ProductDescriptionServiceTest {
 
     @Test void missingWorkDraftIs404ForTheWorkDocument() {
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.workDocument(WORK)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.workDocument(1L, WORK)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(documents, never()).findProductDescriptionByWorkProjectId(anyLong(), anyLong());
     }
 
@@ -333,7 +343,7 @@ class ProductDescriptionServiceTest {
         when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.of(current));
         when(revisions.findByIdAndDocumentId(7L, DOCUMENT)).thenReturn(Optional.of(confirmed));
 
-        DocumentDetailResponse detail = service.document(DOCUMENT);
+        DocumentDetailResponse detail = service.document(1L, DOCUMENT);
 
         assertThat(detail.document().state()).isEqualTo("DRAFT_WITH_CONFIRMED_VERSION");
         assertThat(detail.currentRevision().contentRevisionId()).isEqualTo("8");
@@ -343,7 +353,7 @@ class ProductDescriptionServiceTest {
 
     @Test void nonW1DocumentsAndUnknownIdsAre404WithoutLocks() {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(apiError(() -> service.document(DOCUMENT)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.document(1L, DOCUMENT)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(documents, never()).findProductDescriptionByIdForUpdate(anyLong(), anyLong());
         verify(works, never()).findByWorkProjectIdAndCreatorProfile_CreatorProfileId(anyLong(), anyLong());
     }
@@ -355,7 +365,7 @@ class ProductDescriptionServiceTest {
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.empty());
 
-        assertThatIllegalStateException().isThrownBy(() -> service.document(DOCUMENT)).withMessageContaining("version 8");
+        assertThatIllegalStateException().isThrownBy(() -> service.document(1L, DOCUMENT)).withMessageContaining("version 8");
     }
 
     /** A draft with a current but no confirmed version answers {@code confirmedRevision: null} (no read of inputs). */
@@ -367,11 +377,11 @@ class ProductDescriptionServiceTest {
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.of(manual));
 
-        var detail = service.document(DOCUMENT);
+        var detail = service.document(1L, DOCUMENT);
         assertThat(detail.currentRevision().contentRevisionId()).isEqualTo("8");
         assertThat(detail.currentRevision().sourceChanged()).isNull();
         assertThat(detail.confirmedRevision()).isNull();
-        verify(jobs, never()).findAllByAiJobIdIn(any());
+        verify(jobs, never()).findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any());
         verify(profiles, never()).findById(anyLong());
     }
 
@@ -384,10 +394,10 @@ class ProductDescriptionServiceTest {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.of(document));
         when(works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(WORK, PROFILE)).thenReturn(Optional.of(work));
         when(revisions.findByIdAndDocumentId(8L, DOCUMENT)).thenReturn(Optional.of(ai));
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of());
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of());
 
         assertThatIllegalStateException().as("no guessed sourceChanged=false")
-                .isThrownBy(() -> service.document(DOCUMENT)).withMessageContaining("AI job 70");
+                .isThrownBy(() -> service.document(1L, DOCUMENT)).withMessageContaining("AI job 70");
     }
 
     // ---- constraint classifier ------------------------------------------------------------------------

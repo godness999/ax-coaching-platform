@@ -114,19 +114,19 @@ class OnboardingQueryServiceMysqlTest {
                     item, no, "후보 " + no, no == 0 ? text : text + " 다른 안 " + no, attributes, job, TS);
             if (no == 0) first = id("SELECT LAST_INSERT_ID()");
         }
-        String basis = tx.execute(status -> inputs.read().inputs().basisHash(key));
+        String basis = tx.execute(status -> inputs.read(1L).inputs().basisHash(key));
         jdbc.update("UPDATE choice_item SET current_generation_no = 1, basis_hash = ? WHERE choice_item_id = ?", basis, item);
-        choices.select(new SelectionCommand(key, version(key), first));
+        choices.select(1L, new SelectionCommand(key, version(key), first));
     }
 
     private void approve(ChoiceItemKey key) {
-        approvals.approve(new ApprovalCommand(key, version(key)));
+        approvals.approve(1L, new ApprovalCommand(key, version(key)));
     }
 
     private void accept(CheckpointStage stage) {
-        String hash = checkpoints.build(stage).checkpoint().inputHash();
+        String hash = checkpoints.build(1L, stage).checkpoint().inputHash();
         long summaryVersion = id("SELECT version FROM onboarding_checkpoint WHERE stage_key = ?", stage.name());
-        checkpoints.accept(new CheckpointAcceptCommand(stage, summaryVersion, hash));
+        checkpoints.accept(1L, new CheckpointAcceptCommand(stage, summaryVersion, hash));
     }
 
     private long insertProduct(String name, String material, String price, String createdAt) {
@@ -150,7 +150,7 @@ class OnboardingQueryServiceMysqlTest {
 
     /** Profile, DIRECTION, 7 brand items, 2 products (one ready, with a photo), 5 design items, 5 summaries. */
     private Products completeEverything() {
-        profiles.update(new ProfilePatchCommand(0, PatchValue.supplied("예시 작가"), PatchValue.supplied("도자"),
+        profiles.update(1L, new ProfilePatchCommand(0, PatchValue.supplied("예시 작가"), PatchValue.supplied("도자"),
                 PatchValue.supplied("그릇"), keep(), PatchValue.supplied("새벽공방"), keep(), keep(), keep(), keep(),
                 keep(), keep()));
         selectedBundle(ChoiceItemKey.DIRECTION, "작은 기쁨을 전하는 공방");
@@ -195,7 +195,7 @@ class OnboardingQueryServiceMysqlTest {
     }
 
     private void assertInitializationRequired() {
-        assertThat(catchThrowable(query::read)).isInstanceOfSatisfying(ApiException.class,
+        assertThat(catchThrowable(() -> query.read(1L))).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
     }
 
@@ -204,8 +204,8 @@ class OnboardingQueryServiceMysqlTest {
     /** New user: startup rows only → empty state, ABOUT NOT_READY; reading twice changes no row. */
     @Test void newUserReadsTheEmptyStateAndChangesNothing() {
         var before = snapshot();
-        OnboardingStateResponse state = query.read();
-        OnboardingStateResponse again = query.read();
+        OnboardingStateResponse state = query.read(1L);
+        OnboardingStateResponse again = query.read(1L);
 
         assertThat(state.progress().lastQuestionPath()).isNull();
         assertThat(state.storyAnswers()).hasSize(5).allSatisfy(a -> assertThat(a.answerText()).isNull());
@@ -241,7 +241,7 @@ class OnboardingQueryServiceMysqlTest {
     @Test void completedFlowReadsCompleteAndAgreesWithTheOtherApis() {
         Products ids = completeEverything();
         var before = snapshot();
-        OnboardingStateResponse state = query.read();
+        OnboardingStateResponse state = query.read(1L);
         assertThat(snapshot()).isEqualTo(before);
 
         assertThat(state.status().complete()).isTrue();
@@ -255,7 +255,7 @@ class OnboardingQueryServiceMysqlTest {
             assertThat(i.candidates()).hasSize(3);
             assertThat(i.candidatesStale()).as(i.itemKey()).isFalse();
         });
-        assertThat(state.profile()).as("same as D-PF-01").isEqualTo(profiles.get());
+        assertThat(state.profile()).as("same as D-PF-01").isEqualTo(profiles.get(1L));
 
         // Products: creation order, representative = first basicReady, photo mapped like the write responses.
         assertThat(state.products()).extracting(ProductResponse::productId)
@@ -268,7 +268,7 @@ class OnboardingQueryServiceMysqlTest {
         assertThat(representative.primaryImageId()).isEqualTo(representative.images().getFirst().productImageId());
 
         // Result heads: one per recorded source, each the latest D-RS-01 version of that source.
-        List<ResultVersionResponse> versions = results.list(new ResultListQuery(0, 100, null, null)).items();
+        List<ResultVersionResponse> versions = results.list(1L, new ResultListQuery(0, 100, null, null)).items();
         Map<String, ResultVersionResponse> latest = versions.stream().collect(Collectors.toMap(
                 ResultVersionResponse::resultSource, v -> v, (a, b) -> a.version() >= b.version() ? a : b));
         assertThat(state.resultHeads()).extracting(ResultHeadResponse::resultSource).containsExactly(
@@ -288,12 +288,12 @@ class OnboardingQueryServiceMysqlTest {
     /** Answer changed after completion: DIRECTION released, START reopens, staleness shows, other stages and results stay. */
     @Test void answerChangeAfterCompletionReopensStartAndKeepsEverythingElse() {
         completeEverything();
-        OnboardingStateResponse complete = query.read();
+        OnboardingStateResponse complete = query.read(1L);
         long answerVersion = id("SELECT version FROM story_answer WHERE question_key = 'ORIGIN'");
 
-        story.patch(new StoryAnswerPatchCommand(StoryQuestionKey.ORIGIN, answerVersion,
+        story.patch(1L, new StoryAnswerPatchCommand(StoryQuestionKey.ORIGIN, answerVersion,
                 PatchValue.supplied("처음 흙을 만진 날이에요"), keep(), keep()));
-        OnboardingStateResponse changed = query.read();
+        OnboardingStateResponse changed = query.read(1L);
 
         assertBlocked(changed, CheckpointStage.START, "NOT_READY");
         assertThat(item(changed, ChoiceItemKey.DIRECTION).approved()).isFalse();
@@ -316,9 +316,9 @@ class OnboardingQueryServiceMysqlTest {
     @Test void profileChangeReopensAboutAndMarksWorkshopNameCandidatesStale() {
         completeEverything();
         long profileVersion = id("SELECT version FROM creator_profile WHERE creator_profile_id = 1");
-        profiles.update(new ProfilePatchCommand(profileVersion, keep(), keep(), keep(), keep(),
+        profiles.update(1L, new ProfilePatchCommand(profileVersion, keep(), keep(), keep(), keep(),
                 PatchValue.supplied("해질녘공방"), keep(), keep(), keep(), keep(), keep(), keep()));
-        OnboardingStateResponse state = query.read();
+        OnboardingStateResponse state = query.read(1L);
 
         assertBlocked(state, CheckpointStage.ABOUT, "NOT_ACCEPTED");
         assertThat(summary(state, CheckpointStage.ABOUT).status()).isEqualTo("NEEDS_RECHECK");
@@ -326,7 +326,7 @@ class OnboardingQueryServiceMysqlTest {
         assertThat(item(state, ChoiceItemKey.DESIGN_LOGO).candidatesStale()).isTrue();
         assertThat(item(state, ChoiceItemKey.DESIGN_PALETTE).candidatesStale()).isFalse();
         assertThat(item(state, ChoiceItemKey.DIRECTION).approved()).as("profile change releases nothing").isTrue();
-        assertThat(state.profile()).isEqualTo(profiles.get());
+        assertThat(state.profile()).isEqualTo(profiles.get(1L));
     }
 
     /**
@@ -336,16 +336,16 @@ class OnboardingQueryServiceMysqlTest {
     @Test void representativeProductChangeReopensProductsAndMatchesTheWriteResponse() {
         Products ids = completeEverything();
         long draftVersion = id("SELECT version FROM product WHERE product_id = ?", ids.draft());
-        ProductResponse draft = products.update(ids.draft(), new ProductPatchCommand(draftVersion, keep(), keep(), keep(),
+        ProductResponse draft = products.update(1L, ids.draft(), new ProductPatchCommand(draftVersion, keep(), keep(), keep(),
                 keep(), keep(), PatchValue.supplied("아직 준비 중")));
-        OnboardingStateResponse afterDraft = query.read();
+        OnboardingStateResponse afterDraft = query.read(1L);
         assertThat(afterDraft.status().complete()).as("a non-representative product is not in the signature").isTrue();
         assertThat(afterDraft.products().getFirst()).isEqualTo(draft);
 
         long repVersion = id("SELECT version FROM product WHERE product_id = ?", ids.representative());
-        ProductResponse rep = products.update(ids.representative(), new ProductPatchCommand(repVersion, keep(), keep(),
+        ProductResponse rep = products.update(1L, ids.representative(), new ProductPatchCommand(repVersion, keep(), keep(),
                 PatchValue.supplied(new BigDecimal("130000")), keep(), keep(), keep()));
-        OnboardingStateResponse afterRep = query.read();
+        OnboardingStateResponse afterRep = query.read(1L);
         assertBlocked(afterRep, CheckpointStage.PRODUCTS, "NOT_ACCEPTED");
         assertThat(summary(afterRep, CheckpointStage.PRODUCTS).status()).isEqualTo("NEEDS_RECHECK");
         assertThat(afterRep.products().get(1)).as("same as the D-PD-04 response").isEqualTo(rep);
@@ -353,10 +353,10 @@ class OnboardingQueryServiceMysqlTest {
 
         // Accept again, then a photo file swapped under the same file name still reopens it (storage key in signature).
         accept(CheckpointStage.PRODUCTS);
-        assertThat(query.read().status().complete()).isTrue();
+        assertThat(query.read(1L).status().complete()).isTrue();
         jdbc.update("UPDATE product_image SET storage_key = 'query/representative-front-v2' WHERE product_id = ?",
                 ids.representative());
-        assertThat(summary(query.read(), CheckpointStage.PRODUCTS).status()).isEqualTo("NEEDS_RECHECK");
+        assertThat(summary(query.read(1L), CheckpointStage.PRODUCTS).status()).isEqualTo("NEEDS_RECHECK");
     }
 
     /** The read takes no locks: it completes while another transaction holds every row of every table. */
@@ -364,6 +364,6 @@ class OnboardingQueryServiceMysqlTest {
         completeEverything();
         LockAssertions.assertDoesNotBlock(tx, jdbc,
                 () -> TABLES.forEach(table -> jdbc.queryForList("SELECT * FROM " + table + " FOR UPDATE")),
-                () -> assertThat(query.read().status().complete()).isTrue());
+                () -> assertThat(query.read(1L).status().complete()).isTrue());
     }
 }

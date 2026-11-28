@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useServerRead } from '../../app/serverRead'
-import { readResultHistory } from '../../services/api/results'
+import { useSession } from '../../app/authState.js'
 import { useOnboarding } from '../../app/onboardingState'
 import { confirmedPalette, firstLine, workshopProfile } from '../../app/studioModel'
 import Button from '../../components/common/Button'
@@ -28,6 +28,7 @@ function Cover({ result, index, profile, palette }) {
 }
 
 export default function ResultsPage({ exportMode = false }) {
+  const { readResultHistory } = useSession().api
   const { data } = useOnboarding()
   const { value, loading, error, retry } = useServerRead(readResultHistory, data.resultHeads)
   const { results = [], heads = [] } = value ?? {}

@@ -104,7 +104,7 @@ class BazeChoiceFlowMysqlTest {
 
     private long generate(String idempotencyKey) {
         long v = version();
-        long id = Long.parseLong(generation.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, idempotencyKey,
+        long id = Long.parseLong(generation.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, idempotencyKey,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, v))).aiJobId());
         assertThat(execution.run(id)).isTrue();
         return id;
@@ -123,7 +123,7 @@ class BazeChoiceFlowMysqlTest {
 
     @Test void bazeJobKeepsItsAcceptedModelAndStoresCandidatesWithTokens() {
         long v = version();
-        long id = Long.parseLong(generation.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v,
+        long id = Long.parseLong(generation.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v,
                 "baze-flow-key-000001", ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, v))).aiJobId());
         useBaze("test-model-b");   // settings change while the job waits
 
@@ -135,7 +135,7 @@ class BazeChoiceFlowMysqlTest {
         assertThat(requests).singleElement().satisfies(body ->
                 assertThat(JSON.readTree(body).path("model").asString()).isEqualTo("test-model-a"));
         assertThat(currentCandidates()).hasSize(3);
-        var status = aiJobs.get(id);
+        var status = aiJobs.get(1L, id);
         assertThat(status.simulated()).isFalse();
         assertThat(status.modelName()).isEqualTo("test-model-a");
     }
@@ -144,8 +144,8 @@ class BazeChoiceFlowMysqlTest {
         properties.setProvider("mock");
         generate("baze-flow-mock-00001");
         List<Long> bundle = currentCandidates();
-        choices.select(new SelectionCommand(ChoiceItemKey.DIRECTION, version(), bundle.get(1)));
-        choices.edit(new CandidateEditCommand(ChoiceItemKey.DIRECTION, bundle.get(1), version(), "작가가 고친 문장"));
+        choices.select(1L, new SelectionCommand(ChoiceItemKey.DIRECTION, version(), bundle.get(1)));
+        choices.edit(1L, new CandidateEditCommand(ChoiceItemKey.DIRECTION, bundle.get(1), version(), "작가가 고친 문장"));
         long versionBefore = version();
         useBaze("test-model-a");
 

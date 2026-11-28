@@ -1,3 +1,4 @@
+import LogoutButton from '../../pages/auth/LogoutButton.jsx'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { getQuestionStage, questionStages, questionWelcomePath } from '../../app/navigation'
@@ -105,6 +106,7 @@ export default function QuestionLayout() {
       {store.choices().map((sync) => <ChoiceAlert key={sync.itemKey} sync={sync} pathname={pathname} search={search} />)}
       <ProgressAlert progress={progress} />
       <Outlet />
+      <LogoutButton />
     </main>
   </div>
 }

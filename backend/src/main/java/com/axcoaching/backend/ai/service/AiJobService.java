@@ -35,15 +35,15 @@ public class AiJobService {
 
     /** D-AI-01: 200 for every status; an unknown ID is 404 (never created). */
     @Transactional(readOnly = true)
-    public AiJobResponse get(long aiJobId) {
-        AiJob job = jobs.findById(aiJobId).orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+    public AiJobResponse get(long profileId, long aiJobId) {
+        AiJob job = jobs.findByProfileAndId(profileId, aiJobId).orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         return response(job);
     }
 
     /** D-AI-02: 200 with the job after the cancellation request (or unchanged when already finished). */
     @Transactional
-    public AiJobResponse cancel(long aiJobId) {
-        AiJob job = jobs.findByIdForUpdate(aiJobId).orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+    public AiJobResponse cancel(long profileId, long aiJobId) {
+        AiJob job = jobs.findByProfileAndIdForUpdate(profileId, aiJobId).orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         Instant now = clock.instant();
         AiJob.CancelOutcome outcome = job.requestCancellation(now);
         if (outcome == AiJob.CancelOutcome.CANCELLED || outcome == AiJob.CancelOutcome.CANCEL_REQUESTED) {

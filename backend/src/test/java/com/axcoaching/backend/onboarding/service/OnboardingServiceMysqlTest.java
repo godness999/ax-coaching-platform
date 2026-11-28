@@ -117,12 +117,12 @@ class OnboardingServiceMysqlTest {
         assertThat(root.get("brand_intro_seen")).isEqualTo(false);
         assertThat(root.get("position_updated_at")).isNull();
 
-        progressService.update(mapper.readValue("""
+        progressService.update(1L, mapper.readValue("""
                 {"lastQuestionPath":"/questions/start?q=1","positions":{"START":"?q=1"},"brandIntroSeen":true}""",
                 ProgressUpdateRequest.class).toCommand());
-        storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날\",\"skipped\":true}"));
-        storyService.summarize(ORIGIN, 1);
-        storyService.recordFollowup(ORIGIN, 2);
+        storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날\",\"skipped\":true}"));
+        storyService.summarize(1L, ORIGIN, 1);
+        storyService.recordFollowup(1L, ORIGIN, 2);
         var answersBefore = jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order");
         var rootBefore = jdbc.queryForMap("SELECT * FROM onboarding_progress");
 
@@ -135,7 +135,7 @@ class OnboardingServiceMysqlTest {
     }
 
     @Test void initializerAddsOnlyMissingAnswerRows() {
-        storyService.patch(patch(PRINCIPLE, "{\"expectedVersion\":\"0\",\"answerText\":\"지키는 생각이에요\"}"));
+        storyService.patch(1L, patch(PRINCIPLE, "{\"expectedVersion\":\"0\",\"answerText\":\"지키는 생각이에요\"}"));
         var kept = row(PRINCIPLE);
         jdbc.update("DELETE FROM story_answer WHERE question_key IN ('ORIGIN', 'MONTHLY_GOAL')");
         initializer.afterSingletonsInstantiated();
@@ -148,11 +148,11 @@ class OnboardingServiceMysqlTest {
         IsolatedRows.deleteOnboarding(jdbc);
         var progress = mapper.readValue("{\"lastQuestionPath\":\"/questions/start\"}", ProgressUpdateRequest.class)
                 .toCommand();
-        assertThat(apiError(() -> progressService.update(progress)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
-        assertThat(apiError(() -> storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"skipped\":true}")))
+        assertThat(apiError(() -> progressService.update(1L, progress)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(apiError(() -> storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"skipped\":true}")))
                 .code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
-        assertThat(apiError(() -> storyService.summarize(ORIGIN, 0)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
-        assertThat(apiError(() -> storyService.recordFollowup(ORIGIN, 0)).code())
+        assertThat(apiError(() -> storyService.summarize(1L, ORIGIN, 0)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(apiError(() -> storyService.recordFollowup(1L, ORIGIN, 0)).code())
                 .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(count("onboarding_progress")).isZero();
         assertThat(count("story_answer")).isZero();
@@ -160,7 +160,7 @@ class OnboardingServiceMysqlTest {
         // Root present but an answer row missing: still 503, nothing created.
         initializer.afterSingletonsInstantiated();
         jdbc.update("DELETE FROM story_answer WHERE question_key = 'CUSTOMER'");
-        assertThat(apiError(() -> storyService.patch(patch(CUSTOMER, "{\"expectedVersion\":\"0\",\"skipped\":true}")))
+        assertThat(apiError(() -> storyService.patch(1L, patch(CUSTOMER, "{\"expectedVersion\":\"0\",\"skipped\":true}")))
                 .code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(count("story_answer")).isEqualTo(4);
         assertThat(direction()).as("DIRECTION never touched").containsEntry("version", 0L);
@@ -169,7 +169,7 @@ class OnboardingServiceMysqlTest {
     // ---- D-ON-02 ----
 
     @Test void progressSavesPartiallyIsNoOpOnSameValuesAndLastWriteWinsWithoutVersion() {
-        var saved = progressService.update(mapper.readValue("""
+        var saved = progressService.update(1L, mapper.readValue("""
                 {"lastQuestionPath":"/questions/brand?item=2&view=choose","positions":{"BRAND":"?item=2&view=choose","ABOUT":"?step=6"}}""",
                 ProgressUpdateRequest.class).toCommand());
         var stored = jdbc.queryForMap("SELECT * FROM onboarding_progress");
@@ -179,13 +179,13 @@ class OnboardingServiceMysqlTest {
         assertThat(stored.get("start_position")).isNull();
         assertThat(saved.positionUpdatedAt()).isNotNull();
 
-        var same = progressService.update(mapper.readValue("{\"positions\":{\"ABOUT\":\"?step=6\"}}",
+        var same = progressService.update(1L, mapper.readValue("{\"positions\":{\"ABOUT\":\"?step=6\"}}",
                 ProgressUpdateRequest.class).toCommand());
         assertThat(same).isEqualTo(saved);
         assertThat(jdbc.queryForMap("SELECT * FROM onboarding_progress")).as("no-op writes nothing").isEqualTo(stored);
 
-        progressService.update(mapper.readValue("{\"brandIntroSeen\":true}", ProgressUpdateRequest.class).toCommand());
-        var other = progressService.update(mapper.readValue("{\"lastQuestionPath\":\"/questions/design?item=0\"}",
+        progressService.update(1L, mapper.readValue("{\"brandIntroSeen\":true}", ProgressUpdateRequest.class).toCommand());
+        var other = progressService.update(1L, mapper.readValue("{\"lastQuestionPath\":\"/questions/design?item=0\"}",
                 ProgressUpdateRequest.class).toCommand());
         assertThat(other.lastQuestionPath()).as("later write wins, no version").isEqualTo("/questions/design?item=0");
         assertThat(other.positions().brand()).isEqualTo("?item=2&view=choose");
@@ -197,7 +197,7 @@ class OnboardingServiceMysqlTest {
 
     @Test void patchSavesDraftsSkipsWithoutLosingTextAndReleasesInTheSameTransaction() {
         approvedDirection();
-        var first = storyService.patch(patch(ORIGIN,
+        var first = storyService.patch(1L, patch(ORIGIN,
                 "{\"expectedVersion\":\"0\",\"answerText\":\"짧음\",\"detailText\":\"보충\"}"));
         assertThat(first.storyAnswer().version()).isEqualTo("1");
         assertThat(first.storyAnswer().valid()).as("4-char draft is saved but invalid").isFalse();
@@ -207,14 +207,14 @@ class OnboardingServiceMysqlTest {
         assertThat(direction()).containsEntry("approved_at", null).containsEntry("version", 1L);
         var released = direction();
 
-        var skipped = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"1\",\"skipped\":true}"));
+        var skipped = storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"1\",\"skipped\":true}"));
         assertThat(skipped.storyAnswer().version()).isEqualTo("2");
         assertThat(skipped.directionReleased()).as("nothing approved any more").isFalse();
         assertThat(skipped.directionItem()).isNull();
         assertThat(row(ORIGIN)).containsEntry("answer_text", "짧음").containsEntry("detail_text", "보충")
                 .containsEntry("skipped", true);
 
-        var cleared = storyService.patch(patch(ORIGIN,
+        var cleared = storyService.patch(1L, patch(ORIGIN,
                 "{\"expectedVersion\":\"2\",\"detailText\":null,\"answerText\":\"  처음 배운 날  \"}"));
         assertThat(cleared.storyAnswer().detailText()).isNull();
         assertThat(cleared.storyAnswer().answerText()).as("non-blank kept verbatim").isEqualTo("  처음 배운 날  ");
@@ -222,7 +222,7 @@ class OnboardingServiceMysqlTest {
         assertThat(direction()).as("already released: item not written again").isEqualTo(released);
 
         var before = row(ORIGIN);
-        var noOp = storyService.patch(patch(ORIGIN,
+        var noOp = storyService.patch(1L, patch(ORIGIN,
                 "{\"expectedVersion\":\"3\",\"answerText\":\"  처음 배운 날  \",\"detailText\":\"   \",\"skipped\":true}"));
         assertThat(noOp.storyAnswer()).isEqualTo(cleared.storyAnswer());
         assertThat(noOp.directionReleased()).isFalse();
@@ -231,10 +231,10 @@ class OnboardingServiceMysqlTest {
     }
 
     @Test void noOpLeavesAnApprovedDirectionApproved() {
-        storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
+        storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
         approvedDirection();
         var approved = direction();
-        var noOp = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"1\",\"answerText\":\"처음 배운 날이에요\","
+        var noOp = storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"1\",\"answerText\":\"처음 배운 날이에요\","
                 + "\"detailText\":\"  \",\"skipped\":false}"));
         assertThat(noOp.directionItem()).isNull();
         assertThat(noOp.storyAnswer().version()).isEqualTo("1");
@@ -244,10 +244,10 @@ class OnboardingServiceMysqlTest {
     @Test void resentPatchAfterSuccessIs409AndIsNotAppliedTwice() {
         approvedDirection();
         String request = "{\"expectedVersion\":\"0\",\"answerText\":\"선물하는 분들이에요\"}";
-        var saved = storyService.patch(patch(CUSTOMER, request));
+        var saved = storyService.patch(1L, patch(CUSTOMER, request));
         assertThat(saved.directionReleased()).isTrue();
         var released = direction();
-        var error = apiError(() -> storyService.patch(patch(CUSTOMER, request)));
+        var error = apiError(() -> storyService.patch(1L, patch(CUSTOMER, request)));
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("resourceType", "STORY_ANSWER")
                 .containsEntry("resourceId", saved.storyAnswer().storyAnswerId()).containsEntry("currentVersion", "1");
@@ -256,7 +256,7 @@ class OnboardingServiceMysqlTest {
     }
 
     @Test void releaseFailureRollsBackTheAnswerChange() throws Exception {
-        storyService.patch(patch(IMPRESSION, "{\"expectedVersion\":\"0\",\"answerText\":\"따뜻한 인상이에요\"}"));
+        storyService.patch(1L, patch(IMPRESSION, "{\"expectedVersion\":\"0\",\"answerText\":\"따뜻한 인상이에요\"}"));
         approvedDirection();
         var answerBefore = row(IMPRESSION);
         var directionBefore = direction();
@@ -266,7 +266,7 @@ class OnboardingServiceMysqlTest {
         // change, then times out at the DIRECTION lock. The whole transaction rolls back.
         LockAssertions.whileHeld(tx,
                 () -> jdbc.queryForList("SELECT * FROM choice_item WHERE item_key = 'DIRECTION' FOR UPDATE"),
-                () -> assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc, () -> storyService.patch(change)))
+                () -> assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc, () -> storyService.patch(1L, change)))
                         .isInstanceOf(PessimisticLockingFailureException.class));
         assertThat(row(IMPRESSION)).as("answer, skipped, version, updated_at rolled back").isEqualTo(answerBefore);
         assertThat(direction()).as("approval kept").isEqualTo(directionBefore);
@@ -275,13 +275,13 @@ class OnboardingServiceMysqlTest {
         jdbc.update("UPDATE choice_item SET approved_at = NULL, selected_candidate_id = NULL WHERE item_key = 'DIRECTION'");
         jdbc.update("DELETE FROM choice_candidate");
         jdbc.update("DELETE FROM choice_item WHERE item_key = 'DIRECTION'");
-        assertThat(apiError(() -> storyService.patch(change)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(apiError(() -> storyService.patch(1L, change)).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(row(IMPRESSION)).isEqualTo(answerBefore);
         assertThat(count("choice_item")).as("never re-created by a write").isEqualTo(12);
 
         // Once the cause is gone the same request succeeds.
         initializer.afterSingletonsInstantiated();
-        assertThat(storyService.patch(change).storyAnswer().version()).isEqualTo("2");
+        assertThat(storyService.patch(1L, change).storyAnswer().version()).isEqualTo("2");
     }
 
     @Test void lockOrderIsRootThenAnswerThenDirection() throws Exception {
@@ -289,7 +289,7 @@ class OnboardingServiceMysqlTest {
         // Root held elsewhere: D-ST-01 waits at its first lock (nothing locked or written yet).
         LockAssertions.assertBlocks(tx, jdbc,
                 () -> jdbc.queryForList("SELECT * FROM onboarding_progress FOR UPDATE"),
-                () -> storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"skipped\":true}")));
+                () -> storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"skipped\":true}")));
         assertThat(direction()).as("the competitor's final run released").containsEntry("approved_at", null);
 
         // A DIRECTION-only holder (e.g. a choice write that has not reached the answers) does not stop
@@ -301,7 +301,7 @@ class OnboardingServiceMysqlTest {
                 () -> jdbc.queryForList("SELECT * FROM choice_item WHERE item_key = 'DIRECTION' FOR UPDATE"),
                 () -> {
                     assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc,
-                            () -> storyService.patch(patch(PRINCIPLE, "{\"expectedVersion\":\"0\",\"skipped\":true}"))))
+                            () -> storyService.patch(1L, patch(PRINCIPLE, "{\"expectedVersion\":\"0\",\"skipped\":true}"))))
                             .isInstanceOf(PessimisticLockingFailureException.class);
                     // While the DIRECTION holder still runs, the root and the answer row are free again.
                     LockAssertions.withShortLockWait(tx, jdbc, () -> {
@@ -318,7 +318,7 @@ class OnboardingServiceMysqlTest {
     }
 
     @Test void databaseRejectionAtFlushRollsBackWithoutRelease() {
-        storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
+        storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"처음 배운 날이에요\"}"));
         approvedDirection();
         var before = row(ORIGIN);
         var directionBefore = direction();
@@ -326,7 +326,7 @@ class OnboardingServiceMysqlTest {
         // which strict mode rejects at flush, before the DIRECTION release would run.
         var tooLong = new StoryAnswerPatchCommand(ORIGIN, 1, PatchValue.supplied("가".repeat(23_334)),
                 PatchValue.absent(), PatchValue.supplied(true));
-        assertThatThrownBy(() -> storyService.patch(tooLong)).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> storyService.patch(1L, tooLong)).isInstanceOf(DataAccessException.class);
         assertThat(direction()).isEqualTo(directionBefore);
         assertThat(row(ORIGIN)).isEqualTo(before);
     }
@@ -340,7 +340,7 @@ class OnboardingServiceMysqlTest {
             for (String text : new String[]{"첫째 탭 답변", "둘째 탭 답변"}) {
                 results.add(pool.submit(() -> {
                     start.await(10, TimeUnit.SECONDS);
-                    return storyService.patch(patch(PRINCIPLE,
+                    return storyService.patch(1L, patch(PRINCIPLE,
                             "{\"expectedVersion\":\"0\",\"answerText\":\"" + text + "\"}"));
                 }));
             }
@@ -373,29 +373,29 @@ class OnboardingServiceMysqlTest {
     // ---- D-ST-02 / D-ST-03 ----
 
     @Test void summaryRequiresAValidAnswerIsIdempotentAndBecomesStaleAfterAnAnswerChange() {
-        storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"짧음\"}"));
-        var invalid = apiError(() -> storyService.summarize(ORIGIN, 1));
+        storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"0\",\"answerText\":\"짧음\"}"));
+        var invalid = apiError(() -> storyService.summarize(1L, ORIGIN, 1));
         assertThat(invalid.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(row(ORIGIN).get("summary_text")).isNull();
-        assertThat(apiError(() -> storyService.summarize(ORIGIN, 0)).code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
+        assertThat(apiError(() -> storyService.summarize(1L, ORIGIN, 0)).code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
 
-        storyService.patch(patch(ORIGIN,
+        storyService.patch(1L, patch(ORIGIN,
                 "{\"expectedVersion\":\"1\",\"answerText\":\"처음 배운 날이에요\",\"detailText\":\"할머니 공방\"}"));
         approvedDirection();
         var directionBefore = direction();
-        var summary = storyService.summarize(ORIGIN, 2);
+        var summary = storyService.summarize(1L, ORIGIN, 2);
         assertThat(summary.summaryText()).isEqualTo("처음 배운 날이에요\n할머니 공방");
         assertThat(summary.summaryCurrent()).isTrue();
         assertThat(summary.version()).isEqualTo("3");
         var stored = row(ORIGIN);
         assertThat(stored.get("summarized_at")).isNotNull();
 
-        var again = storyService.summarize(ORIGIN, 3);
+        var again = storyService.summarize(1L, ORIGIN, 3);
         assertThat(again).isEqualTo(summary);
         assertThat(row(ORIGIN)).as("same summary is a no-op").isEqualTo(stored);
         assertThat(direction()).as("summary never touches DIRECTION").isEqualTo(directionBefore);
 
-        var changed = storyService.patch(patch(ORIGIN, "{\"expectedVersion\":\"3\",\"detailText\":\"첫 작품\"}"));
+        var changed = storyService.patch(1L, patch(ORIGIN, "{\"expectedVersion\":\"3\",\"detailText\":\"첫 작품\"}"));
         assertThat(changed.storyAnswer().summaryText()).as("kept").isEqualTo("처음 배운 날이에요\n할머니 공방");
         assertThat(changed.storyAnswer().summaryCurrent()).isFalse();
         assertThat(changed.directionReleased()).as("the answer change releases it").isTrue();
@@ -404,15 +404,15 @@ class OnboardingServiceMysqlTest {
     @Test void followupStoresFixedTextOnceForSupportedQuestionsOnly() {
         approvedDirection();
         var directionBefore = direction();
-        var saved = storyService.recordFollowup(PRINCIPLE, 0);
+        var saved = storyService.recordFollowup(1L, PRINCIPLE, 0);
         assertThat(saved.followupText()).isEqualTo("재료를 고르거나 마무리할 때 특히 신경 쓰는 부분이 있나요?");
         assertThat(saved.version()).isEqualTo("1");
         assertThat(saved.answerText()).isNull();
         var stored = row(PRINCIPLE);
-        assertThat(storyService.recordFollowup(PRINCIPLE, 1)).isEqualTo(saved);
+        assertThat(storyService.recordFollowup(1L, PRINCIPLE, 1)).isEqualTo(saved);
         assertThat(row(PRINCIPLE)).isEqualTo(stored);
 
-        assertThat(apiError(() -> storyService.recordFollowup(MONTHLY_GOAL, 0)).code())
+        assertThat(apiError(() -> storyService.recordFollowup(1L, MONTHLY_GOAL, 0)).code())
                 .isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(row(MONTHLY_GOAL).get("followup_text")).isNull();
         assertThat(direction()).as("followup never touches DIRECTION").isEqualTo(directionBefore);

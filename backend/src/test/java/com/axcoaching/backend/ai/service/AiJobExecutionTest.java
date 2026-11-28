@@ -69,7 +69,7 @@ class AiJobExecutionTest {
     }
 
     private AiJob stored(long id, Instant createdAt) {
-        AiJob job = AiJob.accept(AiJobPurpose.BRAND_LAYER, null, "019a52d0-0000-7000-8000-00000000010" + id,
+        AiJob job = AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, "019a52d0-0000-7000-8000-00000000010" + id,
                 "a".repeat(64), "{}", 1, "v", "mock", "m", createdAt);
         ReflectionTestUtils.setField(job, "aiJobId", id);
         when(jobs.findByIdForUpdate(id)).thenReturn(Optional.of(job));

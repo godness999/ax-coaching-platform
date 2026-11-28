@@ -53,7 +53,7 @@ class AiJobRepositoryMysqlTest {
     }
 
     private static AiJob newJob(String key) {
-        return AiJob.accept(AiJobPurpose.BRAND_LAYER, null, key, "a".repeat(64),
+        return AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, key, "a".repeat(64),
                 "{\"schemaVersion\":1,\"target\":{\"choiceItemId\":\"5\"}}", 1,
                 "depth-template-v1", "mock", "depth-template-v1", T0);
     }
@@ -128,10 +128,10 @@ class AiJobRepositoryMysqlTest {
         tx.executeWithoutResult(status -> {
             AiJob job = jobs.save(newJob(KEY));
             jobs.flush();
-            assertThat(jobs.findByIdempotencyKey(KEY)).get().extracting(AiJob::getAiJobId).isEqualTo(job.getAiJobId());
-            assertThat(jobs.findByIdempotencyKey(KEY.toLowerCase())).as("ASCII binary: case-sensitive").isEmpty();
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY)).get().extracting(AiJob::getAiJobId).isEqualTo(job.getAiJobId());
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY.toLowerCase())).as("ASCII binary: case-sensitive").isEmpty();
             insertJob(KEY.toLowerCase(), "PENDING", "2026-11-23 04:00:00", null, null, null);
-            assertThat(jobs.findByIdempotencyKey(KEY.toLowerCase())).isPresent();
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY.toLowerCase())).isPresent();
             rejects("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
                     + "provider, model_name, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('b', 64), '{}', "
                     + "'v1', 'mock', 'm', NOW(6), NOW(6))", KEY);

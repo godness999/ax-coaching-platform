@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface ProductRepository extends Repository<Product, Long> {
 
     /** Reads by the globally unique creation key without locking the row. */
-    Optional<Product> findByCreationIdempotencyKey(String creationIdempotencyKey);
+    Optional<Product> findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(long profileId, String creationIdempotencyKey);
 
     /** Checks ownership without taking a write lock, including before starting an upload. */
     Optional<Product> findByProductIdAndCreatorProfile_CreatorProfileId(Long productId, Long creatorProfileId);

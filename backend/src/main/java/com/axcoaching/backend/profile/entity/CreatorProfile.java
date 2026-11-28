@@ -3,6 +3,8 @@ package com.axcoaching.backend.profile.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -31,6 +33,7 @@ public class CreatorProfile {
     public static final long SINGLETON_ID = 1L;
 
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "creator_profile_id", nullable = false, updatable = false)
     private Long creatorProfileId;
 
@@ -83,6 +86,13 @@ public class CreatorProfile {
 
     protected CreatorProfile() {
         // JPA only.
+    }
+
+    public static CreatorProfile empty(Instant now) {
+        CreatorProfile profile = new CreatorProfile();
+        profile.createdAt = storagePrecision(now);
+        profile.updatedAt = profile.createdAt;
+        return profile;
     }
 
     /** Truncates to the DATETIME(6) precision so stored and re-read values are identical. */

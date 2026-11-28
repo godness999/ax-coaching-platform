@@ -6,6 +6,7 @@ import { useServerPhoto } from '../../app/serverPhoto'
 import { brandLayerNames } from '../../app/questionContent'
 import { brandLayerText, brandSlogan, brandStatus, confirmedPalette, firstLine, workshopProfile } from '../../app/studioModel'
 import Button from '../../components/common/Button'
+import LogoutButton from '../auth/LogoutButton.jsx'
 import BrandExportDialog from '../../components/questions/BrandExportDialog'
 import Dialog from '../../components/questions/Dialog'
 import PublishCalendar from '../../components/studio/PublishCalendar'
@@ -61,6 +62,7 @@ function SettingsDialog({ profile, onClose }) {
       <Link to="/settings/billing"><span><strong>요금제와 문자 잔액</strong><small>결제와 연결하지 않았어요.</small></span><b aria-hidden="true">↗</b></Link>
       <button type="button" disabled aria-describedby="workshop-backup-note"><span><strong>공방 자료 백업</strong><small id="workshop-backup-note">공방 자료 파일 백업은 아직 준비 중이에요. 확정 결과물은 버전별로 내보낼 수 있어요.</small></span></button>
     </div>
+    <LogoutButton />
   </Dialog>
 }
 

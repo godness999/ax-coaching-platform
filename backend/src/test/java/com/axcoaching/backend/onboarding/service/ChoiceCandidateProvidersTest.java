@@ -31,7 +31,7 @@ class ChoiceCandidateProvidersTest {
     }
 
     static AiJob job(String provider, String promptVersion, String model) {
-        return AiJob.accept(AiJobPurpose.ONBOARDING_DIRECTION, null, "019a52d0-0000-7000-8000-000000000901",
+        return AiJob.accept(1L, AiJobPurpose.ONBOARDING_DIRECTION, null, "019a52d0-0000-7000-8000-000000000901",
                 "a".repeat(64), "{}", 1, promptVersion, provider, model, Instant.parse("2026-11-25T00:00:00Z"));
     }
 

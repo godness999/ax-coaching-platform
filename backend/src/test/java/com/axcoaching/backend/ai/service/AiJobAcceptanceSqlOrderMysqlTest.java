@@ -59,7 +59,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
         String key = "sql-order-key-00000001";
 
         RecordingStatementInspector.start();
-        AiJobAcceptedResponse accepted = choices.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, version, key,
+        AiJobAcceptedResponse accepted = choices.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, version, key,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, version)));
         List<String> sql = RecordingStatementInspector.stop();
 
@@ -81,7 +81,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
         String key = "sql-order-key-00000002";
 
         RecordingStatementInspector.start();
-        AiJobAcceptedResponse accepted = generation.accept(new ProductDescriptionGenerationCommand(doc, 0, key,
+        AiJobAcceptedResponse accepted = generation.accept(1L, new ProductDescriptionGenerationCommand(doc, 0, key,
                 ProductDescriptionGenerationRequest.requestHash(doc, 0)));
         List<String> sql = RecordingStatementInspector.stop();
 
@@ -114,7 +114,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
                 product, TS, TS);
         long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = 'sql-order-work-0001'",
                 Long.class);
-        return Long.parseLong(documents.prepare(work).document().document().contentDocumentId());
+        return Long.parseLong(documents.prepare(1L, work).document().document().contentDocumentId());
     }
 
     private static boolean isLocking(String sql) {

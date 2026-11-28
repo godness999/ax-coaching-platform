@@ -279,7 +279,7 @@ class ProductDescriptionRevisionApiMysqlTest {
     // ---- 11.5 A part and W1-1 ---------------------------------------------------------------------------------
 
     @Test void onboardingResultsAreNotW1DocumentsAndW1ConfirmationsAreNotResults() throws Exception {
-        var result = tx.execute(s -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "브랜드 본문",
+        var result = tx.execute(s -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "브랜드 본문",
                 "result-v1", Instant.parse("2026-11-27T01:00:00Z")));
         assertThat(result).isNotNull();
         String resultDoc = jdbc.queryForObject("SELECT content_document_id FROM content_document WHERE result_source = "

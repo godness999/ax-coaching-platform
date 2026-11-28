@@ -1,6 +1,5 @@
-import { getJson, sendJson } from './client'
-import { cancelAiJob, descriptionPurposes, getAiJob, validAccepted } from './aiJobs'
-import { id, requireField, validLong } from './onboarding'
+import { cancelAiJob, descriptionPurposes, getAiJob, validAccepted } from './aiJobs.js'
+import { id, requireField, validLong } from './onboarding.js'
 
 // API.md B13장(W1): 제작 작업 하나에 속한 상품 소개글 문서(documentType=PRODUCT_DESCRIPTION).
 // 문답 결과 문서(D-RS-01·resultHeads, services/api/results.js)와 다른 자원이다. 서버도 서로의 경로에서 404로 거른다.
@@ -58,8 +57,8 @@ const workPath = (workProjectId) => {
 
 // EP-WR-12. 본문·Idempotency-Key 없음: 작업당 1문서 UNIQUE가 자연 키라 연속 클릭·응답 유실 재전송이 같은 문서를 돌려받는다.
 // 201(새로 만듦, EMPTY)과 200(기존 문서)이 모두 성공이다. 상품이 바뀐 작업의 기존 문서는 409 WORK_PRODUCT_CHANGED로 온다.
-export async function prepareWorkDocument(workProjectId) {
-  const { data, status } = await sendJson('POST', workPath(workProjectId), undefined, { accepted: [200, 201] })
+export async function prepareWorkDocument(transport, workProjectId) {
+  const { data, status } = await transport.sendJson('POST', workPath(workProjectId), undefined, { accepted: [200, 201] })
   const detail = detailView(data)
   requireField(detail.document.workProjectId === workProjectId && detail.document.productMatchesWork &&
     (status === 200 || detail.document.state === 'EMPTY'))
@@ -67,8 +66,8 @@ export async function prepareWorkDocument(workProjectId) {
 }
 
 // EP-WR-13. document: null은 '아직 본문 단계에 들어가지 않음'(정상)이다. 조회 실패는 예외로 올려 문서 없음과 섞지 않는다.
-export async function getWorkDocument(workProjectId) {
-  const { data } = await getJson(workPath(workProjectId))
+export async function getWorkDocument(transport, workProjectId) {
+  const { data } = await transport.getJson(workPath(workProjectId))
   requireField(data?.workProjectId === workProjectId && data.document !== undefined)
   if (data.document === null) return null
   const detail = detailView(data.document)
@@ -77,9 +76,9 @@ export async function getWorkDocument(workProjectId) {
 }
 
 // EP-WR-03. 작업 경로가 아닌 문서 ID로 같은 DocumentDetail을 읽는다(W1 문서가 아니면 404).
-export async function getDocumentDetail(documentId) {
+export async function getDocumentDetail(transport, documentId) {
   requireField(id(documentId))
-  const detail = detailView((await getJson('/api/documents/' + documentId)).data)
+  const detail = detailView((await transport.getJson('/api/documents/' + documentId)).data)
   requireField(detail.document.contentDocumentId === documentId)
   return detail
 }
@@ -88,9 +87,9 @@ export async function getDocumentDetail(documentId) {
 // 201: 새 MANUAL_EDIT 버전이 현재 글(version +1), 200: 현재 글과 제목·본문이 같아 아무것도 쓰지 않음(version 그대로).
 // 두 경우 모두 revision은 저장 뒤의 현재 글이며, 보낸 제목·본문과 글자 그대로 같아야 한다(앞뒤 공백·줄바꿈 포함).
 // 확정 포인터는 이 저장으로 바뀌지 않는다. 멱등 키가 없으므로 응답이 유실되면 다시 보내지 않고 EP-WR-03으로 확인한다(B13.4).
-export async function saveDocumentRevision(documentId, expectedVersion, { title, body }) {
+export async function saveDocumentRevision(transport, documentId, expectedVersion, { title, body }) {
   requireField(id(documentId) && validLong(expectedVersion) && string(title) && string(body))
-  const { data, status } = await sendJson('POST', '/api/documents/' + documentId + '/revisions', { expectedVersion, title, body }, { accepted: [200, 201] })
+  const { data, status } = await transport.sendJson('POST', '/api/documents/' + documentId + '/revisions', { expectedVersion, title, body }, { accepted: [200, 201] })
   const document = data?.document
   const revision = data?.revision
   requireField(validDocument(document) && document.contentDocumentId === documentId && validRevision(revision, documentId) &&
@@ -105,9 +104,9 @@ export async function saveDocumentRevision(documentId, expectedVersion, { title,
 // EP-WR-07. 버전 하나. 경로는 검증한 문서 ID·버전 ID로만 만든다(작업 결과의 url을 그대로 부르지 않는다).
 // 응답은 요청한 문서·버전이어야 하며, sourceChanged는 조회할 때마다 서버가 다시 계산한 값이다(B13.7, 초안 보기 때 최신 값을 쓴다).
 // 작업과의 관계(aiJobId가 추적한 작업인지)는 호출부가 확인한다.
-export async function getDocumentRevision(documentId, revisionId) {
+export async function getDocumentRevision(transport, documentId, revisionId) {
   requireField(id(documentId) && id(revisionId))
-  const { data } = await getJson('/api/documents/' + documentId + '/revisions/' + revisionId)
+  const { data } = await transport.getJson('/api/documents/' + documentId + '/revisions/' + revisionId)
   requireField(validRevision(data, documentId) && data.contentRevisionId === revisionId)
   return data
 }
@@ -121,11 +120,11 @@ const maxOffset = 2147483647n
 // confirmedOnly=true는 이 문서에서 한 번이라도 확정된 모든 버전(confirmedAt 있음, 과거 확정본 포함)이며 최신 확정본(isLatestConfirmed) 하나가 아니다.
 // 조회 실패는 예외로 올려 빈 목록과 섞지 않는다. 각 항목이 이 문서의 버전인지·페이지 구조·정렬·플래그가 계약과 맞는지 확인한다.
 // 목록의 isCurrent·isLatestConfirmed는 목록을 읽은 시점의 값이다(문서 상세와 다른 시점일 수 있어 호출부가 따로 비교한다).
-export async function listDocumentRevisions(documentId, { page = 0, size = revisionPageSizeDefault, confirmedOnly = false } = {}) {
+export async function listDocumentRevisions(transport, documentId, { page = 0, size = revisionPageSizeDefault, confirmedOnly = false } = {}) {
   requireField(id(documentId) && Number.isSafeInteger(page) && page >= 0 && Number.isInteger(size) && size >= 1 && size <= revisionPageSizeMax &&
     BigInt(page) * BigInt(size) <= maxOffset && typeof confirmedOnly === 'boolean')
   const query = '?page=' + page + '&size=' + size + (confirmedOnly ? '&confirmedOnly=true' : '')
-  const { data } = await getJson('/api/documents/' + documentId + '/revisions' + query)
+  const { data } = await transport.getJson('/api/documents/' + documentId + '/revisions' + query)
   requireField(data?.page === page && data.size === size && validLong(data.totalElements) && Number.isSafeInteger(data.totalPages) && data.totalPages >= 0 &&
     BigInt(data.totalPages) === (BigInt(data.totalElements) + BigInt(size) - 1n) / BigInt(size) && data.hasNext === (page + 1 < data.totalPages) &&
     Array.isArray(data.items) && data.items.length <= size)
@@ -154,9 +153,9 @@ export async function listDocumentRevisions(documentId, { page = 0, size = revis
 // (요청 직전에 읽은 다른 version·버전 ID로 바꾸지 않는다). 200 DocumentDetail: 확정 포인터가 현재 글(요청한 버전)로 옮겨지고(version +1),
 // 이미 같은 버전이 현재 글이자 확정본이면 반복 응답(기록 없음, version 그대로이며 오래된 expectedVersion이어도 200)이다.
 // 확정은 새 버전을 만들지 않는다. 멱등 키가 없으므로 응답을 모르면 자동으로 다시 보내지 않고 EP-WR-03으로 확정 여부를 확인한다.
-export async function confirmDocumentRevision(documentId, expectedVersion, contentRevisionId) {
+export async function confirmDocumentRevision(transport, documentId, expectedVersion, contentRevisionId) {
   requireField(id(documentId) && validLong(expectedVersion) && id(contentRevisionId))
-  const { data } = await sendJson('PUT', '/api/documents/' + documentId + '/confirmation', { expectedVersion, contentRevisionId })
+  const { data } = await transport.sendJson('PUT', '/api/documents/' + documentId + '/confirmation', { expectedVersion, contentRevisionId })
   const detail = detailView(data)
   const { document, currentRevision, confirmedRevision } = detail
   requireField(document.contentDocumentId === documentId && document.state === 'CONFIRMED' &&
@@ -169,9 +168,9 @@ export async function confirmDocumentRevision(documentId, expectedVersion, conte
 // EP-WR-09. 이력의 AI 초안을 현재 글로 선택. 요청은 SelectGeneratedRevision {expectedVersion(문서 version), contentRevisionId}뿐이다.
 // 200 DocumentDetail: 새 버전을 만들지 않고 current 포인터만 옮긴다(version +1). 이미 current였으면 no-op(version 그대로).
 // 확정 포인터는 바뀌지 않으므로 호출부가 기준 문서와 비교한다. 멱등 키가 없으므로 응답을 모르면 다시 보내지 않고 EP-WR-03으로 확인한다.
-export async function selectGeneratedRevision(documentId, expectedVersion, contentRevisionId) {
+export async function selectGeneratedRevision(transport, documentId, expectedVersion, contentRevisionId) {
   requireField(id(documentId) && validLong(expectedVersion) && id(contentRevisionId))
-  const { data } = await sendJson('PUT', '/api/documents/' + documentId + '/current-revision', { expectedVersion, contentRevisionId })
+  const { data } = await transport.sendJson('PUT', '/api/documents/' + documentId + '/current-revision', { expectedVersion, contentRevisionId })
   const detail = detailView(data)
   const { document, currentRevision } = detail
   requireField(document.contentDocumentId === documentId && document.currentRevisionId === contentRevisionId &&
@@ -183,9 +182,9 @@ export async function selectGeneratedRevision(documentId, expectedVersion, conte
 // EP-WR-05. AI 초안 생성 접수. 요청은 GenerationRequest {expectedVersion}(문서 version)뿐이다(그 밖의 필드는 서버가 400).
 // 202는 접수일 뿐 생성 완료가 아니다. 같은 사용자 행동의 재전송은 같은 키·같은 expectedVersion을 보낸다(3.6절). 응답에 문서 version이 없고
 // 접수는 문서를 바꾸지 않는다(B13.4). 같은 키로 이미 접수된 작업은 그 작업의 현재 상태(종료 상태 포함)로 202 replayed=true다.
-export async function requestDescriptionGeneration(documentId, expectedVersion, idempotencyKey) {
+export async function requestDescriptionGeneration(transport, documentId, expectedVersion, idempotencyKey) {
   requireField(id(documentId) && validLong(expectedVersion))
-  const { data } = await sendJson('POST', '/api/documents/' + documentId + '/generations', { expectedVersion },
+  const { data } = await transport.sendJson('POST', '/api/documents/' + documentId + '/generations', { expectedVersion },
     { accepted: [202], headers: { 'Idempotency-Key': idempotencyKey } })
   requireField(validAccepted(data, descriptionPurposes))
   return data
@@ -199,10 +198,10 @@ function descriptionJob(job, expected) {
   return job
 }
 
-export async function getDescriptionJob(jobId, expected) {
-  return descriptionJob(await getAiJob(jobId, descriptionPurposes), expected)
+export async function getDescriptionJob(transport, jobId, expected) {
+  return descriptionJob(await getAiJob(transport, jobId, descriptionPurposes), expected)
 }
 
-export async function cancelDescriptionJob(jobId, expected) {
-  return descriptionJob(await cancelAiJob(jobId, descriptionPurposes), expected)
+export async function cancelDescriptionJob(transport, jobId, expected) {
+  return descriptionJob(await cancelAiJob(transport, jobId, descriptionPurposes), expected)
 }
