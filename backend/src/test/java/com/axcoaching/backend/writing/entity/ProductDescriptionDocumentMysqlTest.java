@@ -61,10 +61,10 @@ class ProductDescriptionDocumentMysqlTest {
         initializer.afterSingletonsInstantiated();
     }
 
-    /** ERD-49: V8 is the latest applied migration and adds exactly the contracted column, UNIQUE and FK. */
+    /** ERD-49의 V8 컬럼·UNIQUE·FK가 V9 적용 후에도 유지되는지 검증한다. */
     @Test void migrationV8AddsANullableUniqueRestrictWorkDraftReference() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 "
-                + "ORDER BY installed_rank", String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                + "ORDER BY installed_rank", String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(jdbc.queryForMap("SELECT DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS "
                 + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'content_document' AND COLUMN_NAME = 'work_project_id'"))
                 .containsEntry("DATA_TYPE", "bigint").containsEntry("IS_NULLABLE", "YES").containsEntry("COLUMN_DEFAULT", null);
@@ -79,16 +79,14 @@ class ProductDescriptionDocumentMysqlTest {
     }
 
     /**
-     * W1-1-6, read-only: the applied history of the isolated schema is exactly V1~V8, all successful, nothing
-     * pending, and every stored checksum matches the migration file now on the classpath (Flyway validate).
-     * Applying V1~V8 to an empty schema is not done here: the isolated profile forbids clean/drop/schema
-     * creation and tests may only reset rows.
+     * 공유 격리 DB의 V1~V9 체크섬과 성공 상태를 읽기 전용으로 검증한다.
+     * 완전한 신규 설치는 별도의 빈 스키마 테스트에서 다룬다.
      */
-    @Test void appliedHistoryIsV1ToV8WithMatchingChecksums() {
+    @Test void appliedHistoryIsV1ToV9WithMatchingChecksums() {
         var validation = flyway.validateWithResult();
         assertThat(validation.validationSuccessful).as(String.valueOf(validation.invalidMigrations)).isTrue();
         assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(flyway.info().applied()).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
         assertThat(flyway.info().pending()).isEmpty();
         for (MigrationInfo info : flyway.info().applied()) {

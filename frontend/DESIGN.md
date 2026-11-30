@@ -198,9 +198,9 @@ W1-4-3 구현 상태(같은 브랜치, develop 병합 전; 계약·백엔드 변
 - 미저장 본문 임시 보관: 제작 초안과 같은 방식으로 이 탭의 sessionStorage `ax-coaching-platform:depth:work-document-recovery:<문서 ID>`에 `{ version: 1, documentId, input, stale }`(`input`·`stale` = `{ baseVersion, fields: { title, body }, at }`)를 보관한다. `baseVersion`이 지금 문서 version과 같을 때만 다시 채우고, 다르면 ‘이전 입력’으로 바꾸기·버리기를 고르게 한다. 이탈 대화상자·`beforeunload` 규칙도 제작 초안과 같다.
 - 브라우저 시연 저장(IndexedDB 제작 초안)에는 4단계 이후 자료를 만들지 않는다. 서버 연동 화면만 이 기능을 쓴다.
 
-### 제작 5단계 AI 검토·개선 제안 (W2 계약 작성됨, 미구현)
+### 제작 5단계 AI 검토·개선 제안 (W2 계약 작성됨, 프론트 미구현)
 
-서버 계약은 [API.md B14장](../backend/API.md#writing-w2)(W2: EP-RV-01~05, D-AI-01·02, `REVIEW_APPLIED`)이다. 아래는 W2-5A(응답 호환)·W2-5B(검토 화면) 프론트 연결 때 지킬 화면 규칙이다. 아직 코드는 없다. 결정 사항(RU-01~06, 2026-11-27 사용자 확정)은 API.md B14.12절, 확정·비동기 결과 보호는 B14.13절, 단계별 병합 순서는 B14.14절이다.
+서버 계약은 [API.md B14장](../backend/API.md#writing-w2)(W2: EP-RV-01~05, D-AI-01·02, `REVIEW_APPLIED`)이다. 아래는 W2-5A(응답 호환)·W2-5B(검토 화면) 프론트 연결 때 지킬 화면 규칙이다. 아직 프론트 코드는 없다(서버는 W2-1 저장 기반(V9·Entity·Repository)만 `feat/api-content-review-foundation`에서 구현했고 develop 병합 전이며, 화면이 쓸 EP-RV-01~05는 없다; API.md B14.15절). 결정 사항(RU-01~06, 2026-11-27 사용자 확정)은 API.md B14.12절, 확정·비동기 결과 보호는 B14.13절, 단계별 병합 순서는 B14.14절이다.
 
 **원본 동작(`task-flows.js` 5단계·`actions.js`)**: 5단계 ‘내용이 실제 상품과 맞나요?’의 본문 아래 접힌 영역 ‘추가 검토와 수정 의견’에 ‘문맥 검토 받기’(진행 대화상자 ‘문맥 검토·수정안’)가 있고, 의견마다 ‘적용’(적용됨)·‘보류’(보류됨) 버튼이 있다. 원본 의견은 고정 예시 문장 3개이고 ‘적용’은 의견을 본문 끝에 ‘확인 메모’로 덧붙인다. 다음 버튼은 ‘확인한 내용으로 저장’이며 검토 없이도 누를 수 있다.
 
