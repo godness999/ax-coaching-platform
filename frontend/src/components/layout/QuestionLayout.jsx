@@ -85,6 +85,7 @@ export default function QuestionLayout() {
   const notice = location.state?.questionNotice
   return <div className={styles.shell}>
     <a className="skip-link" href="#main-content">본문으로 이동</a>
+    <div className={styles.sessionActions}><LogoutButton /></div>
     {!welcome && <header className={styles.header}>
       <nav className={styles.progress} aria-label="브랜드 준비 과정">
         {questionStages.map(({ path: stagePath, title }, index) => <Link key={stagePath} to={stagePath} className={styles.stage} aria-label={(index + 1) + '번째 과정: ' + title} aria-current={index === stageIndex ? 'step' : undefined}>
@@ -106,7 +107,6 @@ export default function QuestionLayout() {
       {store.choices().map((sync) => <ChoiceAlert key={sync.itemKey} sync={sync} pathname={pathname} search={search} />)}
       <ProgressAlert progress={progress} />
       <Outlet />
-      <LogoutButton />
     </main>
   </div>
 }

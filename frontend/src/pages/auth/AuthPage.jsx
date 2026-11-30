@@ -75,10 +75,10 @@ export default function AuthPage({ signup = false }) {
     {!signup && routeState?.signupComplete && <p className={styles.notice} role="status">가입했어요. 새 아이디로 로그인해 주세요.</p>}
     <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
       <FormField {...field('loginId')} label="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false}
-        help={signup ? '영문, 숫자, 밑줄, 하이픈 4~32자' : undefined} />
+        help={signup ? '영문, 숫자, 밑줄, 하이픈 4자 이상' : undefined} />
       <div className={styles.password}>
         <FormField {...field('password')} id="auth-password" label="비밀번호" type={shown ? 'text' : 'password'}
-          autoComplete={signup ? 'new-password' : 'current-password'} help={signup ? '15~128자' : undefined} />
+          autoComplete={signup ? 'new-password' : 'current-password'} help={signup ? '15자 이상 입력해 주세요.' : undefined} />
         {!signup && <Button variant="secondary" size="small" aria-controls="auth-password" aria-pressed={shown}
           onClick={() => setShown(value => !value)}>{shown ? '숨기기' : '보기'}</Button>}
       </div>

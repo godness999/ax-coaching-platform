@@ -1,4 +1,4 @@
-import { isConflict, isValidation, outcomeUnknown } from '../services/api/client'
+import { isConflict, isValidation, outcomeUnknown } from '../services/api/client.js'
 
 // 서버 자원 하나(작가 프로필, 이야기 답 하나)의 저장 대기 입력과 저장 큐.
 // - 서버 성공 저장본(version·values)과 아직 저장하지 않은 입력(draft)을 나눈다.
@@ -68,7 +68,7 @@ export function createServerDraft({ session, resource, fields, dto: initialDto, 
   // 그 뒤 저장본이 바뀌었으면 '이전 입력'으로만 보여준다(자동으로 저장하거나 덮어쓰지 않음).
   function initial(dto) {
     const base = read(dto)
-    const { storage, record } = readRecord(storage, key)
+    const { storage: storageStatus, record } = readRecord(storage, key)
     let draft = {}
     let previous = null
     if (record) {
@@ -81,7 +81,7 @@ export function createServerDraft({ session, resource, fields, dto: initialDto, 
       }
     }
     return {
-      version: base.version, values: base.values, draft, previous, storage,
+      version: base.version, values: base.values, draft, previous, storage: storageStatus,
       phase: Object.keys(draft).length ? 'dirty' : 'idle', restored: Object.keys(draft).length > 0,
       message: '', fieldErrors: {}, savedAt: null, latestUnavailable: false,
     }

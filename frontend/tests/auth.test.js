@@ -4,6 +4,7 @@ import { validateAuthInput } from '../src/app/authInputs.js'
 import { sessionRoute } from '../src/app/authRoutes.js'
 import { createAuthStore } from '../src/app/authState.js'
 import { createAiJobTracker } from '../src/app/aiJobTracker.js'
+import { createServerDraft, draftStoragePrefix } from '../src/app/serverDraft.js'
 import { createAccountStorage, createSessionTransport } from '../src/services/api/session.js'
 
 const alice = { accountId: '11', loginId: 'alice', creatorProfileId: '21', sessionContext: '11111111-1111-1111-1111-111111111111' }
@@ -53,6 +54,56 @@ test('recovery storage scopes entries and scans, skips legacy keys and stops wri
   a.setItem('draft', 'late A')
   assert.equal(rows.get('ax-coaching-platform:account:11:draft'), 'A')
   assert.equal(rows.get('draft'), 'legacy')
+})
+
+test('server drafts initialize, persist, and recover within the active account', async (t) => {
+  const resource = 'creator-profile'
+  const key = draftStoragePrefix + resource
+  const rows = new Map([[key, JSON.stringify({
+    v: 1, resource, baseVersion: '1', fields: { creatorName: 'Legacy draft' }, previous: null,
+  })]])
+  const area = {
+    getItem: (key) => rows.get(key) ?? null,
+    setItem: (key, value) => rows.set(key, value),
+    removeItem: (key) => rows.delete(key),
+  }
+  const openSession = (accountId) => {
+    const { signal } = new AbortController()
+    return { signal, storage: createAccountStorage(accountId, signal, () => area) }
+  }
+  const aliceSession = openSession(alice.accountId)
+  const bobbySession = openSession(bobby.accountId)
+  const send = t.mock.fn(async (_, values) => ({ version: '2', values }))
+  const openDraft = (session, version = '1') => createServerDraft({
+    session, resource, fields: { creatorName: {} },
+    dto: { version, values: { creatorName: 'Saved name' } },
+    read: (dto) => dto, normalize: (_, value) => value,
+    validate: () => null, send, onServer: () => {},
+  })
+
+  const original = openDraft(aliceSession)
+  assert.equal(original.getSnapshot().phase, 'idle')
+  assert.equal(original.value('creatorName'), 'Saved name')
+  original.edit({ creatorName: 'Alice draft' })
+  original.retire()
+
+  const reopened = openDraft(aliceSession)
+  assert.equal(reopened.getSnapshot().restored, true)
+  assert.equal(reopened.value('creatorName'), 'Alice draft')
+
+  const newer = openDraft(aliceSession, '2')
+  assert.equal(newer.value('creatorName'), 'Saved name')
+  assert.deepEqual(newer.getSnapshot().previous, { baseVersion: '1', fields: { creatorName: 'Alice draft' } })
+
+  const other = openDraft(bobbySession)
+  assert.equal(other.getSnapshot().restored, false)
+  assert.equal(other.value('creatorName'), 'Saved name')
+  assert.equal(send.mock.callCount(), 0)
+
+  assert.equal(await reopened.flush(), true)
+  assert.deepEqual(send.mock.calls[0].arguments, ['1', { creatorName: 'Alice draft' }])
+  assert.equal(aliceSession.storage.getItem(key), null)
+  assert.ok(rows.has(key))
 })
 
 test('business transport authenticates JSON, multipart and images and drops late responses', async (t) => {
