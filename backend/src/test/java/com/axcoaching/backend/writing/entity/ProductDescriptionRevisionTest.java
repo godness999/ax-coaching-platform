@@ -14,11 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * W1-2-1 / W1-3-1 DB-free entity rules of product description versions (API B13.3/B13.4 EP-WR-08/10, B13.6,
- * ERD 4.9/4.10): the MANUAL_EDIT and AI_GENERATED factories, the independent current/confirmed pointers, the
- * one-time {@code confirmed_at}, and
- * that onboarding result documents keep {@code forResult}/{@code recordComposed}/{@code composed}. Mapping,
- * constraints and persisted values are {@code ProductDescriptionRevisionMysqlTest}.
+ * DB 연결 없이 상품 소개글의 직접 수정·AI 초안·검토 제안 반영 버전 생성을 검증한다(API B13·B14, ERD 4.9·4.10).
+ * 현재 글과 확정본 포인터가 따로 이동하고 각 버전이 최초 확정 시각을 보존하는지, 문답 결과의 조합·기록 규칙도
+ * 유지되는지 확인한다. 실제 영속화와 DB 제약은 MySQL 통합 테스트의 범위다.
  */
 class ProductDescriptionRevisionTest {
     private static final Instant T0 = Instant.parse("2026-11-27T01:00:00.123456789Z");
@@ -26,6 +24,7 @@ class ProductDescriptionRevisionTest {
     private static final Instant T1 = Instant.parse("2026-11-27T01:00:01Z");
     private static final Instant T2 = Instant.parse("2026-11-27T01:00:02Z");
     private static final Instant T3 = Instant.parse("2026-11-27T01:00:03Z");
+    private static final Instant T4 = Instant.parse("2026-11-27T01:00:04Z");
 
     // ---- MANUAL_EDIT factory ---------------------------------------------------------------------------
 
@@ -144,6 +143,72 @@ class ProductDescriptionRevisionTest {
                 .isThrownBy(() -> ContentRevision.composed(description(41L), 1, "제목", "본문", "result-v1", T0));
     }
 
+    /** 검토 제안 반영 버전은 받은 텍스트 그대로 생성하고, 생성 자체로는 문서나 이전 버전이 바뀌지 않는다. */
+    @Test void reviewAppliedPreservesTextAndDoesNotMoveDocumentPointers() {
+        ContentDocument document = description(41L);
+        ContentRevision previous = current(document, 1, 7L);
+        document.confirmCurrent(previous, T0);
+        String title = "  유기 그릇\t";
+        String body = "\r\n두드려 만든 결\n\n  둘째 문단  \n";
+
+        ContentRevision revision = ContentRevision.reviewApplied(document, 2, title, body, T0);
+
+        assertThat(revision.getContentRevisionId()).isNull();
+        assertThat(revision.getContentDocument()).isSameAs(document);
+        assertThat(revision.getRevisionNo()).isEqualTo(2);
+        assertThat(revision.getTitle()).isEqualTo(title);
+        assertThat(revision.getBody()).isEqualTo(body);
+        assertThat(revision.getSourceType()).isEqualTo(RevisionSourceType.REVIEW_APPLIED);
+        assertThat(revision.getAiJobId()).isNull();
+        assertThat(revision.getCompositionVersion()).isNull();
+        assertThat(revision.getConfirmedAt()).isNull();
+        assertThat(revision.getCreatedAt()).isEqualTo(T0_STORED);
+        assertThat(document.getCurrentRevisionId()).isEqualTo(7L);
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(7L);
+        assertThat(previous.getConfirmedAt()).isEqualTo(T0_STORED);
+    }
+
+    /** 상품 소개글 문서와 1 이상의 번호만 공통 팩터리 검증을 통과한다. */
+    @Test void reviewAppliedRejectsResultDocumentsAndInvalidRevisionNumbers() {
+        ContentDocument document = description(41L);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 0, "제목", "본문", T0));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, -1, "제목", "본문", T0));
+        for (ResultSource source : ResultSource.values()) {
+            ContentDocument result = ContentDocument.forResult(profile(), source, T0);
+            assertThatIllegalArgumentException().as(source.name())
+                    .isThrownBy(() -> ContentRevision.reviewApplied(result, 1, "제목", "본문", T0));
+        }
+    }
+
+    /** 버전 생성에 필요한 문서·제목·본문·시각의 null을 거절한다. */
+    @Test void reviewAppliedRejectsMissingRequiredValues() {
+        ContentDocument document = description(41L);
+        assertThatNullPointerException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(null, 1, "제목", "본문", T0));
+        assertThatNullPointerException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 1, null, "본문", T0));
+        assertThatNullPointerException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 1, "제목", null, T0));
+        assertThatNullPointerException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 1, "제목", "본문", null));
+    }
+
+    /** 제목은 기존 VARCHAR 길이, 본문은 UTF-8 바이트 기준 MEDIUMTEXT 용량으로 검사한다. */
+    @Test void reviewAppliedRejectsTextOverColumnCapacity() {
+        ContentDocument document = description(41L);
+        String oversizedTitle = "가".repeat(ContentRevision.TITLE_MAX_LENGTH + 1);
+        String oversizedBody = "가".repeat(ContentRevision.BODY_MAX_UTF8_BYTES / 3 + 1);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 1, oversizedTitle, "본문", T0))
+                .withMessageContaining("title exceeds");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ContentRevision.reviewApplied(document, 1, "제목", oversizedBody, T0))
+                .withMessageContaining("body exceeds MEDIUMTEXT");
+    }
+
     // ---- current pointer -----------------------------------------------------------------------------
 
     @Test void firstVersionBecomesCurrentAndLaterEditsMoveOnlyTheCurrentPointer() {
@@ -166,6 +231,7 @@ class ProductDescriptionRevisionTest {
         assertThat(v1.getConfirmedAt()).isEqualTo(T2);
     }
 
+    /** 검토 반영을 허용한 뒤에도 COMPOSED와 소속·저장 조건에 맞지 않는 버전은 거절한다. */
     @Test void currentPointerAcceptsOnlyPersistedOwnProductTextVersions() {
         ContentDocument document = description(41L);
         ContentDocument other = description(42L);
@@ -173,14 +239,40 @@ class ProductDescriptionRevisionTest {
                 .isThrownBy(() -> document.moveCurrent(persisted(ContentRevision.manualEdit(other, 1, "제목", "본문", T0), 9L), T1));
         assertThatIllegalStateException().as("not inserted yet")
                 .isThrownBy(() -> document.moveCurrent(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), T1));
-        for (RevisionSourceType type : new RevisionSourceType[] {RevisionSourceType.COMPOSED, RevisionSourceType.REVIEW_APPLIED}) {
-            ContentRevision foreignType = persisted(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 7L);
-            ReflectionTestUtils.setField(foreignType, "sourceType", type);
-            assertThatIllegalArgumentException().as(type.name()).isThrownBy(() -> document.moveCurrent(foreignType, T1));
-        }
+        ContentRevision composedType = persisted(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 7L);
+        ReflectionTestUtils.setField(composedType, "sourceType", RevisionSourceType.COMPOSED);
+        assertThatIllegalArgumentException().as("COMPOSED").isThrownBy(() -> document.moveCurrent(composedType, T1));
         ContentRevision aiDraft = persisted(ContentRevision.aiGenerated(document, 1, "제목", "본문", 55L, T0), 7L);
         assertThat(document.moveCurrent(aiDraft, T1)).as("W1-3 AI drafts use the same pointer move").isTrue();
         assertThat(document.getCurrentRevisionId()).isEqualTo(7L);
+    }
+
+    /** 확정본이 없어도 반영 버전을 현재 글로 지정하며 같은 ID를 다시 지정하면 수정 시각을 보존한다. */
+    @Test void reviewAppliedCanBecomeCurrentWithoutAConfirmedVersionAndRepeatIsANoOp() {
+        ContentDocument document = description(41L);
+        ContentDocument sameId = description(41L);
+        ContentRevision revision = persisted(ContentRevision.reviewApplied(sameId, 1, "제목", "반영 본문", T0), 7L);
+
+        assertThat(document.moveCurrent(revision, T1)).isTrue();
+        assertThat(document.getCurrentRevisionId()).isEqualTo(7L);
+        assertThat(document.getConfirmedRevisionId()).isNull();
+        assertThat(revision.getConfirmedAt()).isNull();
+        assertThat(document.getUpdatedAt()).isEqualTo(T1);
+        assertThat(document.moveCurrent(revision, T2)).isFalse();
+        assertThat(document.getUpdatedAt()).isEqualTo(T1);
+    }
+
+    /** 현재 글 지정은 저장된 자기 문서 버전에만 허용한다. */
+    @Test void currentPointerRejectsNullUnsavedAndForeignReviewAppliedVersions() {
+        ContentDocument document = description(41L);
+        ContentRevision unsaved = ContentRevision.reviewApplied(document, 1, "제목", "본문", T0);
+        ContentRevision foreign = persisted(ContentRevision.reviewApplied(description(42L), 1, "제목", "본문", T0), 8L);
+
+        assertThatNullPointerException().isThrownBy(() -> document.moveCurrent(null, T1));
+        assertThatIllegalStateException().isThrownBy(() -> document.moveCurrent(unsaved, T1));
+        assertThatIllegalArgumentException().isThrownBy(() -> document.moveCurrent(foreign, T1));
+        assertThat(document.getCurrentRevisionId()).isNull();
+        assertThat(document.getUpdatedAt()).isEqualTo(T0_STORED);
     }
 
     // ---- confirmation --------------------------------------------------------------------------------
@@ -232,6 +324,80 @@ class ProductDescriptionRevisionTest {
         ContentRevision foreign = current(other, 1, 8L);
         assertThatIllegalArgumentException().as("same ID, other document").isThrownBy(() -> document.confirmCurrent(foreign, T1));
         assertThat(document.confirmCurrent(v2, T1)).isTrue();
+    }
+
+    /** 이전 글과 다른 문서의 반영 버전은 확정 대상이 될 수 없다. */
+    @Test void confirmationRejectsNonCurrentAndForeignReviewAppliedVersions() {
+        ContentDocument document = description(41L);
+        ContentRevision older = persisted(ContentRevision.reviewApplied(document, 1, "제목", "이전 본문", T0), 7L);
+        document.moveCurrent(older, T0);
+        current(document, 2, 8L);
+        ContentRevision foreign = persisted(ContentRevision.reviewApplied(description(42L), 1, "제목", "외부 본문", T0), 8L);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> document.confirmCurrent(older, T1));
+        assertThatIllegalArgumentException().isThrownBy(() -> document.confirmCurrent(foreign, T1));
+        assertThat(older.getConfirmedAt()).isNull();
+        assertThat(foreign.getConfirmedAt()).isNull();
+        assertThat(document.getConfirmedRevisionId()).isNull();
+        assertThat(document.getUpdatedAt()).isEqualTo(T0_STORED);
+    }
+
+    /** 내부 포인터 이동으로 이전 반영 버전을 다시 확정해도 그 버전의 최초 확정 시각을 보존한다. */
+    @Test void reconfirmingReviewAppliedAfterAnotherConfirmationPreservesItsOriginalTime() {
+        ContentDocument document = description(41L);
+        ContentRevision review = persisted(ContentRevision.reviewApplied(document, 1, "제목", "반영 본문", T0), 7L);
+        document.moveCurrent(review, T0);
+        document.confirmCurrent(review, T1);
+        ContentRevision manual = persisted(ContentRevision.manualEdit(document, 2, "제목", "직접 수정한 본문", T2), 8L);
+        document.moveCurrent(manual, T2);
+        document.confirmCurrent(manual, T2);
+
+        assertThat(document.moveCurrent(review, T3)).isTrue();
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(8L);
+        assertThat(document.confirmCurrent(review, T4)).isTrue();
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(7L);
+        assertThat(document.getUpdatedAt()).isEqualTo(T4);
+        assertThat(review.getConfirmedAt()).isEqualTo(T1);
+        assertThat(manual.getConfirmedAt()).isEqualTo(T2);
+    }
+
+    /** AI 초안 확정, 제안 반영과 확정, 직접 수정 순으로 진행해도 이전 버전의 내용과 시각을 보존한다. */
+    @Test void aiGeneratedReviewAppliedAndManualEditKeepIndependentPointersAndHistory() {
+        ContentDocument document = description(41L);
+        ContentRevision v1 = persisted(ContentRevision.aiGenerated(document, 1, "유기 그릇", "AI 초안", 55L, T0), 7L);
+        document.moveCurrent(v1, T0);
+        assertThat(document.confirmCurrent(v1, T1)).isTrue();
+
+        ContentRevision v2 = persisted(ContentRevision.reviewApplied(document, 2, "유기 그릇", "검토 반영 본문", T2), 8L);
+        assertThat(document.moveCurrent(v2, T2)).isTrue();
+        assertThat(document.getCurrentRevisionId()).isEqualTo(8L);
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(7L);
+        assertThat(document.getUpdatedAt()).isEqualTo(T2);
+        assertThat(v1.getConfirmedAt()).isEqualTo(T1);
+        assertThat(v2.getConfirmedAt()).isNull();
+
+        assertThat(document.confirmCurrent(v2, T3)).isTrue();
+        assertThat(document.getCurrentRevisionId()).isEqualTo(8L);
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(8L);
+        assertThat(v1.getConfirmedAt()).isEqualTo(T1);
+        assertThat(v2.getConfirmedAt()).isEqualTo(T3);
+        assertThat(document.getUpdatedAt()).isEqualTo(T3);
+        assertThat(document.confirmCurrent(v2, T4)).isFalse();
+        assertThat(v2.getConfirmedAt()).isEqualTo(T3);
+        assertThat(document.getUpdatedAt()).isEqualTo(T3);
+
+        ContentRevision v3 = persisted(ContentRevision.manualEdit(document, 3, "유기 그릇", "직접 수정한 본문", T4), 9L);
+        assertThat(document.moveCurrent(v3, T4)).isTrue();
+        assertThat(document.getCurrentRevisionId()).isEqualTo(9L);
+        assertThat(document.getConfirmedRevisionId()).isEqualTo(8L);
+        assertThat(v2.getConfirmedAt()).isEqualTo(T3);
+        assertThat(v3.getConfirmedAt()).isNull();
+        assertThat(v1.getTitle()).isEqualTo("유기 그릇");
+        assertThat(v1.getBody()).isEqualTo("AI 초안");
+        assertThat(v1.getCreatedAt()).isEqualTo(T0_STORED);
+        assertThat(v2.getTitle()).isEqualTo("유기 그릇");
+        assertThat(v2.getBody()).isEqualTo("검토 반영 본문");
+        assertThat(v2.getCreatedAt()).isEqualTo(T2);
     }
 
     // ---- onboarding result documents keep their rules -------------------------------------------------------

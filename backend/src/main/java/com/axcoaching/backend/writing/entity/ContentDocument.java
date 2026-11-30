@@ -25,31 +25,24 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * ERD 4.9, Flyway V7 + V8: a text document and its current/confirmed version pointers. Two kinds exist,
- * each with its own factory and never converted into the other:
+ * 본문 문서와 그 문서의 현재 글·확정본 포인터다(ERD 4.9, Flyway V7·V8). 문서 유형은 생성 시 고정한다.
  * <ul>
- *   <li><b>onboarding result documents</b> ({@link #forResult}): {@code result_source} not null, no product,
- *   no funding plan, no work draft, one per {@code (creator_profile_id, result_source)};</li>
- *   <li><b>work draft product descriptions</b> (W1, API B13.3, {@link #forProductDescription}):
- *   {@code PRODUCT_DESCRIPTION}, {@code result_source} NULL, the work draft's product, one per work draft
- *   ({@code work_project_id} UNIQUE, V8). Created empty; the author's versions are added with
- *   {@link ContentRevision#manualEdit} + {@link #moveCurrent}, and the current text is confirmed with
- *   {@link #confirmCurrent} (W1-2). Here the two pointers move independently.</li>
+ *   <li><b>문답 결과 문서</b>({@link #forResult})는 상품·펀딩 계획·제작 작업에 연결하지 않으며,
+ *   {@code (creator_profile_id, result_source)}마다 하나다.</li>
+ *   <li><b>제작 작업의 상품 소개글</b>({@link #forProductDescription})은 {@code PRODUCT_DESCRIPTION}과
+ *   {@code result_source} NULL로 작업당 하나를 만들고, 생성 시 작업에 연결된 상품을 참조한다.
+ *   빈 문서로 시작해 직접 수정·AI 초안 선택·검토 제안 반영 시 {@link #moveCurrent}로 현재 글을 옮긴다.
+ *   확정본은 작가가 현재 글을 확인하고 {@link #confirmCurrent}를 호출하는 흐름에서 갱신한다.</li>
  * </ul>
- * The rules that involve FK columns (type ⇔ product / work draft / source) are service invariants, not DB
- * CHECKs (ERD 2.2, 4.9); the factories are the entity-level guard.
+ * 외래 키가 관여하는 문서 유형과 상품·작업·출처의 조합은 엔티티 팩터리와 서비스에서 검사한다(ERD 2.2·4.9).
  *
- * <p>Pointers are plain revision IDs (ERD 6.2 allows ID mapping so {@code content_document_id} is not
- * written twice); the physical composite FKs {@code (content_document_id, current_revision_id)} /
- * {@code (content_document_id, confirmed_revision_id)} guarantee they point to this document's own
- * versions. {@code funding_plan_id} is a plain column whose FK arrives with the funding unit.
+ * <p>포인터는 버전 ID로 매핑한다(ERD 6.2). 현재·확정 포인터의 복합 외래 키가 각 버전의 문서 소속을
+ * 보장한다. {@code funding_plan_id}의 외래 키는 펀딩 구현 단계에 추가한다.
  *
- * <p>A result document is created on its source's first record in one transaction: INSERT with NULL
- * pointers → INSERT the first {@link ContentRevision} → {@link #recordComposed} moves both pointers. Every
- * later record moves both pointers together, so for a result document the confirmed pointer is always that
- * source's previous confirmed version (the comparison base for "same body again"). {@code version} is the
- * optimistic lock of the row; moving the pointers increments it (the first record ends at version 1).
- * Result documents are never archived.
+ * <p>문답 결과 문서는 한 트랜잭션에서 빈 포인터로 생성하고 첫 버전을 저장한 뒤 {@link #recordComposed}로
+ * 두 포인터를 함께 옮긴다. 이후 기록에서도 두 포인터가 함께 움직이며, 확정 포인터는 본문 동일 여부를
+ * 비교할 직전 확정본을 가리킨다. 문답 결과 문서는 숨김 처리하지 않는다. Hibernate가 포인터 변경을
+ * 저장할 때 낙관적 잠금용 {@code version}을 증가시킨다(첫 문답 결과 기록은 version 1).
  */
 @Entity
 @Table(name = "content_document", uniqueConstraints = {
@@ -197,17 +190,14 @@ public class ContentDocument {
     }
 
     /**
-     * W1 EP-WR-08 (and EP-WR-09 in W1-3): makes {@code revision}, a persisted version of this work draft's
-     * product description, the current text. The confirmed pointer is not touched, so a confirmed version stays
-     * confirmed while the author edits (state DRAFT_WITH_CONFIRMED_VERSION). Returns false and changes nothing
-     * when it already is the current version (the caller's no-op); otherwise the pointer and {@code updatedAt}
-     * change and the next flush increments {@code version} (the row's optimistic lock). Version checks, the
-     * "same product" rule and the row lock are the caller's (API B13.4).
+     * 이 상품 소개글 문서에 저장된 버전을 현재 글로 지정한다(EP-WR-08·09, EP-RV-05).
+     * 검토 제안을 반영한 글은 작가가 다시 확인한 뒤 별도로 확정하므로, 여기서는 확정 포인터와 각 버전의
+     * 확정 시각을 보존한다. 이미 현재 글이면 {@code false}를 반환하고 현재 포인터와 {@code updatedAt}을
+     * 유지한다. 실제로 이동하면 {@code updatedAt}을 기록하며, Hibernate가 저장 시 {@code version}을
+     * 증가시킨다. 작업 상품 일치, 요청 버전 검사, 문서 잠금과 사용자가 선택할 수 있는 유형은 서비스가 판단한다.
      *
-     * @throws IllegalStateException    on an onboarding result document (those move both pointers through
-     *                                  {@link #recordComposed}) or for a version without an ID
-     * @throws IllegalArgumentException for a version of another document or a source type W1 does not use as
-     *                                  text ({@code COMPOSED}, {@code REVIEW_APPLIED})
+     * @throws IllegalStateException    상품 소개글 문서가 아니거나 버전에 ID가 없는 경우
+     * @throws IllegalArgumentException 다른 문서 소속 버전이거나 상품 소개글에 허용되지 않는 출처인 경우
      */
     public boolean moveCurrent(ContentRevision revision, Instant movedAt) {
         Long revisionId = requireOwnProductTextVersion(revision);
@@ -220,17 +210,14 @@ public class ContentDocument {
     }
 
     /**
-     * W1 EP-WR-10: confirms the current text. {@code revision} must be the version the current pointer names.
-     * Its {@code confirmed_at} is set only if it has none yet (an earlier confirmation of the same version is
-     * kept) and the confirmed pointer moves to it; earlier confirmed versions keep their {@code confirmed_at}.
-     * Returns false and changes nothing when this version already is the confirmed one and has its
-     * confirmation time (the repeated confirmation); otherwise the next flush increments {@code version}.
-     * {@code expectedVersion}, error codes and the "repeat first" decision order are the caller's (API B13.4).
+     * 현재 포인터가 가리키는 글을 확정한다(EP-WR-10). 검토 제안 반영 버전에도 같은 규칙을 적용한다.
+     * {@link ContentRevision#confirmOnce}로 최초 확정 시각을 기록하고 확정 포인터를 옮긴다. 이전에
+     * 확정된 각 버전은 최초 시각을 보존한다. 현재 글이 이미 확정 포인터의 대상이고 확정 시각도 있으면
+     * {@code false}를 반환하고 {@code updatedAt}을 유지한다. 서비스가 {@code expectedVersion}, 오류 코드,
+     * 반복 요청 판정 순서를 처리하며, Hibernate가 실제 변경 저장 시 {@code version}을 증가시킨다.
      *
-     * @throws IllegalStateException    on an onboarding result document, an EMPTY document (no current
-     *                                  version), or a version without an ID
-     * @throws IllegalArgumentException for a version of another document, a version that is not the current
-     *                                  one, or a source type W1 does not confirm
+     * @throws IllegalStateException    상품 소개글 문서가 아니거나 현재 글이 없거나 버전에 ID가 없는 경우
+     * @throws IllegalArgumentException 다른 문서 소속, 현재 글이 아닌 버전 또는 허용되지 않는 출처인 경우
      */
     public boolean confirmCurrent(ContentRevision revision, Instant confirmedNow) {
         requireProductDescription();
@@ -254,12 +241,14 @@ public class ContentDocument {
         }
     }
 
+    /** 현재·확정 포인터에 지정할 버전의 문서 소속, 출처 유형과 저장 여부를 검사한다. */
     private Long requireOwnProductTextVersion(ContentRevision revision) {
         requireProductDescription();
         Objects.requireNonNull(revision, "revision");
         if (!belongsHere(revision)) throw new IllegalArgumentException("revision belongs to another document");
         RevisionSourceType type = revision.getSourceType();
-        if (type != RevisionSourceType.MANUAL_EDIT && type != RevisionSourceType.AI_GENERATED) {
+        if (type != RevisionSourceType.MANUAL_EDIT && type != RevisionSourceType.AI_GENERATED
+                && type != RevisionSourceType.REVIEW_APPLIED) {
             throw new IllegalArgumentException(type + " versions are not product description text");
         }
         Long revisionId = revision.getContentRevisionId();
