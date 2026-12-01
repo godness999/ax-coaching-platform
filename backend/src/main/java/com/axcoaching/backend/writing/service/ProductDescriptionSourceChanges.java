@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,23 @@ public class ProductDescriptionSourceChanges {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Changes of(ContentDocument document, Collection<ContentRevision> revisions) {
+        return of(document, revisions, () -> currentInputHash(document));
+    }
+
+    /**
+     * W2-2-3: {@link #of(ContentDocument, Collection)}와 같은 계산이되, 같은 요청에서 이미 계산한 현재 입력 해시를 다시
+     * 계산하지 않고 쓴다(EP-RV-03 상세는 검토의 {@code sourceChanged}와 원문 AI 초안의 {@code sourceChanged}가 같은 현재 입력
+     * 해시를 비교 기준으로 쓴다). 값은 호출자 트랜잭션에서 {@link #currentInputHash}로 얻은 것이어야 한다. AI 초안이 없으면
+     * 이 값도 쓰지 않는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Changes of(ContentDocument document, Collection<ContentRevision> revisions, String currentInputHash) {
+        Objects.requireNonNull(currentInputHash, "currentInputHash");
+        return of(document, revisions, () -> currentInputHash);
+    }
+
+    /** 두 공개 형태가 공유하는 본체다. 현재 입력 해시는 AI 초안이 있고 모든 작업 스냅샷을 검증한 뒤에만 한 번 얻는다. */
+    private Changes of(ContentDocument document, Collection<ContentRevision> revisions, Supplier<String> currentHash) {
         Objects.requireNonNull(document, "document");
         Long documentId = Objects.requireNonNull(document.getContentDocumentId(), "document must be persisted");
         Set<Long> jobIds = new LinkedHashSet<>();
@@ -93,7 +111,7 @@ public class ProductDescriptionSourceChanges {
                 throw new IllegalStateException("AI job " + jobId + " of document " + documentId + " is missing");
             }
         }
-        String current = currentInputHash(document);   // once, after every job snapshot was validated
+        String current = currentHash.get();   // once, after every job snapshot was validated
         Map<Long, Boolean> changedByJob = new HashMap<>();
         for (Long jobId : jobIds) {
             changedByJob.put(jobId, !snapshotHashes.get(jobId).equals(current));
