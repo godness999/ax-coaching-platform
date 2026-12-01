@@ -2,6 +2,7 @@ package com.axcoaching.backend.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.support.IsolatedMysqlServerConfiguration;
 import java.io.File;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -40,7 +41,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * W1-3-6B: Flyway V1~V8 from an <b>empty</b> schema, then the real application on it (API B13.10, ERD 4.9).
+ * 독립된 빈 스키마에 Flyway V1~V9를 적용하고 A부·W1 서버 회귀와 V9 정의를 확인한다.
  *
  * <p>Target: a dedicated, separately created schema {@value #SCHEMA} (never the development schema, never the shared
  * isolated schema). It runs only when {@code EMPTY_SCHEMA_TEST_DB_URL} names exactly
@@ -50,8 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
  * a second run needs the schema to be recreated by the administrator.
  *
  * <p>Steps (ordered, sharing one schema): (1) the application started as a separate JVM from the main classes only
- * (test classes off the classpath, working directory under {@code build/tmp} whose parent holds an empty {@code .env},
- * so the real {@code .env} is never read; mock provider, worker on, BAZE settings blank) applies V1..V8 in order
+ * (test classes off the classpath, isolated configuration only; mock provider, worker on for the existing
+ * HTTP flow, BAZE settings blank) applies V1..V9 in order
  * with Hibernate {@code validate}; (2) the fresh schema has exactly the tables, columns, keys, CHECKs and FK rules of
  * the isolated schema that got the same files incrementally; (3) the start-up initializers created the profile ID=1
  * and the onboarding root; (4) a minimal HTTP flow over product, work draft, document, AI job (worker, mock) and the
@@ -61,7 +62,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("mysql")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class FlywayEmptySchemaServerMysqlTest {
-    static final String SCHEMA = "ax_coaching_flyway_empty_test";
+    // 신규 설치 전용 스키마. 이전 신규 설치 스키마(ax_coaching_flyway_empty_test)는 V8 → V9 업그레이드 증거로 보존하고
+    // FlywayV9UpgradeMysqlTest만 그 이름을 사용한다.
+    static final String SCHEMA = "ax_coaching_flyway_fresh_test";
     private static final String ISOLATED = "ax_coaching_isolated_test";
     private static final List<String> MIGRATIONS = List.of(
             "V1__create_creator_profile.sql",
@@ -71,13 +74,15 @@ class FlywayEmptySchemaServerMysqlTest {
             "V5__create_product_images.sql",
             "V6__create_work_project.sql",
             "V7__create_content_documents_and_checkpoints.sql",
-            "V8__add_work_project_to_content_document.sql");
+            "V8__add_work_project_to_content_document.sql",
+            "V9__create_content_reviews.sql");
     private static final long WAIT_SECONDS = 60;
 
     private static String url;
     private static String user;
     private static String password;
     private static Path home;
+    private static String isolatedConfig;
     private static Process server;
     private static int port;
     private static List<Map<String, Object>> firstHistory;
@@ -89,6 +94,7 @@ class FlywayEmptySchemaServerMysqlTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
+    /** 전용 계정의 로컬 스키마와 실제 catalog가 일치하고 테이블이 전혀 없을 때만 시작한다. */
     @BeforeAll static void requireEmptyDedicatedSchema() throws Exception {
         url = System.getenv("EMPTY_SCHEMA_TEST_DB_URL");
         Assumptions.assumeTrue(url != null && !url.isBlank(),
@@ -102,6 +108,7 @@ class FlywayEmptySchemaServerMysqlTest {
         }
         try (Connection c = connect()) {
             assertThat(single(c, "SELECT DATABASE()")).isEqualTo(SCHEMA);
+            assertThat(c.getCatalog()).isEqualTo(SCHEMA);
             assertThat(c.getMetaData().getDatabaseProductName()).isEqualTo("MySQL");
             long tables = Long.parseLong(single(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '"
                     + SCHEMA + "'"));
@@ -114,7 +121,7 @@ class FlywayEmptySchemaServerMysqlTest {
         }
         home = Files.createTempDirectory(Path.of("build", "tmp").toAbsolutePath(), "empty-schema-server-");
         Files.createDirectory(home.resolve("work"));
-        Files.writeString(home.resolve(".env"), "");
+        isolatedConfig = IsolatedMysqlServerConfiguration.copyTo(home);
     }
 
     @AfterAll static void stop() throws Exception {
@@ -129,8 +136,9 @@ class FlywayEmptySchemaServerMysqlTest {
         }
     }
 
-    @Test @Order(1) void firstStartAppliesV1ToV8InOrderOnTheEmptySchema() throws Exception {
-        startServer();
+    /** 새 스키마 최초 시작은 mock·워커 비활성으로 V1~V9와 Hibernate validate를 실행한다. */
+    @Test @Order(1) void firstStartAppliesV1ToV9InOrderOnTheEmptySchema() throws Exception {
+        startServer(false);
         try (Connection c = connect()) {
             firstHistory = history(c, SCHEMA);
         }
@@ -142,13 +150,14 @@ class FlywayEmptySchemaServerMysqlTest {
             assertThat(row.get("success")).isEqualTo("1");
             assertThat(row.get("checksum")).isNotNull();
         }
-        // The files on the classpath are exactly these eight, nothing pending
+        // 클래스 경로의 9개 파일이 모두 적용되었고 체크섬도 일치해야 한다.
         Flyway flyway = flyway();
         assertThat(Arrays.stream(flyway.info().all()).map(info -> info.getScript()).toList()).containsExactlyElementsOf(MIGRATIONS);
         assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
 
-    /** The fresh schema is the incrementally migrated isolated schema, column by column and constraint by constraint. */
+    /** 신규 설치와 증분 적용의 실제 컬럼·제약이 같고 V9의 두 테이블과 FK도 존재하는지 확인한다. */
     @Test @Order(2) void freshSchemaEqualsTheIncrementallyMigratedIsolatedSchema() throws Exception {
         try (Connection c = connect()) {
             assertThat(tables(c, SCHEMA)).isEqualTo(tables(c, ISOLATED));
@@ -170,9 +179,18 @@ class FlywayEmptySchemaServerMysqlTest {
                     .anyMatch(name -> name.startsWith("content_revision."));
             assertThat(foreignKeys(c, SCHEMA).get("content_document.fk_content_document_work_project"))
                     .isEqualTo("work_project RESTRICT/RESTRICT");
+            assertThat(tables(c, SCHEMA)).contains("content_review", "content_review_suggestion");
+            assertThat(constraints).containsEntry("content_review.uq_content_review_ai_job", "UNIQUE")
+                    .containsEntry("content_review_suggestion.uq_content_review_suggestion_review_no", "UNIQUE");
+            assertThat(foreignKeys(c, SCHEMA))
+                    .containsEntry("content_review.fk_content_review_revision", "content_revision RESTRICT/RESTRICT")
+                    .containsEntry("content_review.fk_content_review_ai_job", "ai_job RESTRICT/RESTRICT")
+                    .containsEntry("content_review_suggestion.fk_content_review_suggestion_review", "content_review RESTRICT/RESTRICT")
+                    .containsEntry("content_review_suggestion.fk_content_review_suggestion_applied_revision", "content_revision RESTRICT/RESTRICT");
         }
     }
 
+    /** 기존 시작 데이터는 복원되고 W1·V9 업무 테이블은 비어 있는 상태로 시작한다. */
     @Test @Order(3) void startUpInitializersCreatedOnlyTheSingletonRows() throws Exception {
         try (Connection c = connect()) {
             assertThat(single(c, "SELECT COUNT(*) FROM creator_profile")).isEqualTo("1");
@@ -180,14 +198,16 @@ class FlywayEmptySchemaServerMysqlTest {
                     + "FROM creator_profile")).isEqualTo("1:0:NULL");
             assertThat(single(c, "SELECT COUNT(*) FROM onboarding_progress")).isEqualTo("1");
             for (String table : List.of("product", "work_project", "content_document", "content_revision", "ai_job",
-                    "product_image")) {
+                    "product_image", "content_review", "content_review_suggestion")) {
                 assertThat(single(c, "SELECT COUNT(*) FROM " + table)).as(table).isEqualTo("0");
             }
         }
     }
 
-    /** Product → work draft → document → AI job run by the worker (mock) → manual edit → confirmation, over HTTP. */
+    /** 기존 W1 HTTP 회귀 단계에서만 mock 워커를 켜고 생성·편집·확정을 검증한다. */
     @Test @Order(4) void minimalFlowOverHttpOnTheFreshSchema() throws Exception {
+        stopServer();
+        startServer(true);
         JsonNode product = data(send("POST", "/api/products", key(),
                 "{\"name\":\"빈 스키마 유기 그릇\",\"material\":\"놋쇠\",\"price\":\"38000\",\"productionMethod\":\"방짜\"}", 201));
         String productId = product.get("productId").asString();
@@ -242,10 +262,10 @@ class FlywayEmptySchemaServerMysqlTest {
         }
     }
 
-    /** A second start and explicit Flyway calls apply nothing; validate passes; the data and singletons are kept. */
+    /** 워커를 끈 재시작과 명시적 migrate가 이력과 기존 데이터를 다시 쓰지 않는지 확인한다. */
     @Test @Order(5) void repeatedStartAndMigrateApplyNothingAndValidate() throws Exception {
         stopServer();
-        startServer();
+        startServer(false);
         try (Connection c = connect()) {
             assertThat(history(c, SCHEMA)).isEqualTo(firstHistory);
         }
@@ -274,7 +294,8 @@ class FlywayEmptySchemaServerMysqlTest {
 
     // ---- server ------------------------------------------------------------------------------------------------
 
-    private static void startServer() throws Exception {
+    /** 테스트 전용 properties만 사용하며 값은 검증한 스키마를 가리키는 자식 환경으로 전달한다. */
+    private static void startServer(boolean mockWorkerEnabled) throws Exception {
         List<String> classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .map(entry -> entry.replace('\\', '/').replaceAll("/+", "/"))
                 .filter(entry -> !entry.endsWith("classes/java/test") && !entry.endsWith("resources/test")
@@ -288,21 +309,13 @@ class FlywayEmptySchemaServerMysqlTest {
         }
         ProcessBuilder builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "@" + argfile, "com.axcoaching.backend.BackendApplication",
-                "--server.address=127.0.0.1", "--server.port=" + port, "--ai.worker-enabled=true",
+                "--server.address=127.0.0.1", "--server.port=" + port, "--ai.worker-enabled=" + mockWorkerEnabled,
+                isolatedConfig,
                 "--spring.main.banner-mode=off")
                 .directory(home.resolve("work").toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(home.resolve("server.log").toFile()));
-        Map<String, String> env = builder.environment();
-        env.keySet().removeIf(name -> name.startsWith("BAZE_") || name.startsWith("AI_") || name.startsWith("DB_")
-                || name.startsWith("SPRING_") || name.startsWith("TEST_DB_") || name.startsWith("EMPTY_SCHEMA_")
-                || name.equals("PRODUCT_IMAGE_STORAGE_ROOT"));
-        env.put("DB_URL", url);
-        env.put("DB_USERNAME", user);
-        env.put("DB_PASSWORD", password);
-        env.put("AI_PROVIDER", "mock");
-        env.put("BAZE_API_KEY", "");
-        env.put("BAZE_MODEL", "");
+        IsolatedMysqlServerConfiguration.configureEnvironment(builder, SCHEMA, url, user, password);
         server = builder.start();
         HttpClient client = HttpClient.newHttpClient();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);

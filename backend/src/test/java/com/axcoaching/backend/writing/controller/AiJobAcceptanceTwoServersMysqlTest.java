@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
+import com.axcoaching.backend.support.IsolatedMysqlServerConfiguration;
 import com.axcoaching.backend.support.IsolatedRows;
 import java.io.File;
 import java.io.IOException;
@@ -44,10 +45,9 @@ import tools.jackson.databind.json.JsonMapper;
  * W1-3-6A: two server processes on one database. Server A is this test's embedded Tomcat; server B is a second JVM
  * started from the application's main classes and dependencies only (test classes are left off its classpath) with
  * {@code BackendApplication}, pointed at the same isolated {@code ax_coaching_isolated_test} schema and account through
- * environment variables, {@code AI_PROVIDER=mock}, the BAZE key and model blanked, worker off, 127.0.0.1 and a free
- * port. Its working directory is a fresh temporary directory whose parent holds an empty {@code .env}, so the real
- * {@code .env} (development database, keys) is never read. No JVM-local lock can serialize the two processes: only the
- * database gate can. Observations of these runs, not a proof for every schedule.
+ * environment variables and the isolated properties only. 자식 JVM도 mock·워커 비활성으로 실행하고
+ * V9 Flyway 대상을 공유 격리 스키마로 고정한다. No JVM-local lock can serialize the two processes:
+ * only the database gate can. Observations of these runs, not a proof for every schedule.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
 @Tag("mysql")
@@ -69,11 +69,12 @@ class AiJobAcceptanceTwoServersMysqlTest {
     private ExecutorService pool;
     private int keys;
 
+    /** 두 번째 JVM에도 격리 URL 검사를 적용하고 테스트 설정만 전달한다. */
     @BeforeAll static void startSecondServer() throws Exception {
         String url = System.getenv("TEST_DB_URL");
         String user = System.getenv("TEST_DB_USERNAME");
-        assertThat(url).as("isolated schema only").startsWith("jdbc:mysql://127.0.0.1:").contains("/" + IsolatedMysqlInitializer.SCHEMA);
-        assertThat(user).matches("[a-zA-Z0-9_]+_test");
+        String password = System.getenv("TEST_DB_PASSWORD");
+        IsolatedMysqlInitializer.validateTarget(url, user, password);
 
         // Gradle hands the worker its entries with doubled backslashes on Windows: normalize to single slashes
         List<String> classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
@@ -84,7 +85,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
 
         secondHome = Files.createTempDirectory(Path.of("build", "tmp").toAbsolutePath(), "second-server-");
         Path work = Files.createDirectory(secondHome.resolve("work"));
-        Files.writeString(secondHome.resolve(".env"), "");   // what ../.env resolves to for server B: empty
+        String isolatedConfig = IsolatedMysqlServerConfiguration.copyTo(secondHome);
         Path argfile = secondHome.resolve("classpath.args");
         Files.writeString(argfile, "-cp \"" + String.join(File.pathSeparator, classpath) + "\"\n", StandardCharsets.UTF_8);
         try (ServerSocket socket = new ServerSocket(0)) {
@@ -93,19 +94,11 @@ class AiJobAcceptanceTwoServersMysqlTest {
         ProcessBuilder builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "@" + argfile, "com.axcoaching.backend.BackendApplication",
                 "--server.address=127.0.0.1", "--server.port=" + secondPort, "--ai.worker-enabled=false",
-                "--spring.main.banner-mode=off")
+                isolatedConfig, "--spring.main.banner-mode=off")
                 .directory(work.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(secondHome.resolve("server-b.log").toFile());
-        Map<String, String> env = builder.environment();
-        env.keySet().removeIf(name -> name.startsWith("BAZE_") || name.startsWith("AI_") || name.startsWith("DB_")
-                || name.startsWith("SPRING_") || name.equals("PRODUCT_IMAGE_STORAGE_ROOT"));
-        env.put("DB_URL", url);
-        env.put("DB_USERNAME", user);
-        env.put("DB_PASSWORD", System.getenv("TEST_DB_PASSWORD"));
-        env.put("AI_PROVIDER", "mock");
-        env.put("BAZE_API_KEY", "");
-        env.put("BAZE_MODEL", "");
+        IsolatedMysqlServerConfiguration.configureEnvironment(builder, IsolatedMysqlInitializer.SCHEMA, url, user, password);
         second = builder.start();
 
         HttpClient client = HttpClient.newHttpClient();

@@ -22,22 +22,19 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * ERD 4.10, Flyway V7: one immutable body version of a {@link ContentDocument}. For an onboarding result
- * document one row is one confirmed result version (API {@code ResultVersion}, {@code resultId} = this ID,
- * {@code version} = {@link #revisionNo}).
+ * 문서의 제목과 본문을 보존하는 불변 버전이다(ERD 4.10, Flyway V7). 문답 결과 문서의 한 행은
+ * 확정 결과물 한 버전이며, API {@code ResultVersion}의 {@code resultId}는 행 ID, {@code version}은
+ * {@link #revisionNo}다.
  *
- * <p>Every column is insert-only: title, body and source are never UPDATEd and a change is a new row, so
- * earlier confirmed versions stay as they were (A → B → A is three rows). There is no version column.
- * {@code revision_no} is {@code MAX(revision_no)+1} computed by the service under the document row lock;
- * {@code (content_document_id, revision_no)} UNIQUE is the last line of defence. {@code ai_job_id} is a
- * plain ID (the ai domain owns the job). Onboarding results use {@link #composed} (confirmed when
- * inserted); W1 product descriptions (API B13.3) use {@link #manualEdit} and {@link #aiGenerated} (W1-3, one
- * version per AI job; both unconfirmed when inserted). {@code REVIEW_APPLIED} has no factory yet.
+ * <p>제목·본문·출처를 수정하면 새 행을 추가한다(A → B → A도 세 행). 서비스가 문서 행을 잠근 뒤
+ * {@code MAX(revision_no)+1}을 구하며, {@code (content_document_id, revision_no)} UNIQUE가 중복을 막는다.
+ * 버전 행 자체에는 낙관적 잠금 컬럼이 없다. 문답 결과는 {@link #composed}에서 생성과 함께 확정된다.
+ * 상품 소개글은 {@link #manualEdit}, {@link #aiGenerated}, {@link #reviewApplied}에서 미확정 버전으로
+ * 생성된다. {@code ai_job_id}는 ai 도메인이 소유한 생성 작업의 ID이며 AI 초안 작업당 한 버전에만 기록한다.
  *
- * <p>The single exception to "insert-only" is {@code confirmed_at} of a product-description version: it is
- * written once, when the author first confirms the version ({@link #confirmOnce}, called only by
- * {@link ContentDocument#confirmCurrent}); it is never cleared or overwritten, and the version keeps it after
- * the document's confirmed pointer moves on. Every other column stays {@code updatable = false}.
+ * <p>상품 소개글 버전에서 갱신 가능한 값은 {@code confirmed_at}뿐이다. 작가가 처음 확정할 때
+ * {@link ContentDocument#confirmCurrent}가 {@link #confirmOnce}로 기록하며, 이후 확정 포인터가 다른
+ * 버전으로 옮겨도 각 버전은 최초 확정 시각을 보존한다.
  */
 @Entity
 @Table(name = "content_revision", uniqueConstraints = {
@@ -177,7 +174,23 @@ public class ContentRevision {
         return productText(document, RevisionSourceType.AI_GENERATED, revisionNo, title, body, aiJobId, createdAt);
     }
 
-    /** Shared W1 product-description version: document kind, number and column-capacity checks. */
+    /**
+     * 사용자가 선택한 검토 제안을 본문에 반영한 새 미확정 버전을 만든다(API B14.3, ERD 4.10·4.14).
+     * {@code ai_job_id}는 AI 초안 생성에 쓰이므로 이 버전에는 null을 저장한다. 검토 작업은
+     * {@code content_review_suggestion.applied_revision_id}에서 {@code content_review}를 거쳐
+     * {@code ai_job}으로 추적한다. 조합 템플릿과 최초 확정 시각도 생성 시에는 비워 둔다.
+     *
+     * <p>상품 소개글 버전의 컬럼 제약과 시각 정밀도를 일관되게 적용하기 위해 {@link #productText}를
+     * 사용한다. 서비스가 원문과 제안의 자격을 검증하고, 문서 잠금 아래 번호를 정해 원래 제목과
+     * 치환한 본문을 전달한다. 이 팩터리는 전달된 텍스트를 그대로 기록하고 두 포인터와 이전 버전을
+     * 건드리지 않는다.
+     */
+    public static ContentRevision reviewApplied(ContentDocument document, int revisionNo, String title, String body,
+                                                Instant createdAt) {
+        return productText(document, RevisionSourceType.REVIEW_APPLIED, revisionNo, title, body, null, createdAt);
+    }
+
+    /** 상품 소개글 버전의 문서 유형, 버전 번호, 컬럼 용량을 검사하고 생성 시각을 마이크로초로 맞춘다. */
     private static ContentRevision productText(ContentDocument document, RevisionSourceType type, int revisionNo,
                                                String title, String body, Long aiJobId, Instant createdAt) {
         Objects.requireNonNull(document, "document");
