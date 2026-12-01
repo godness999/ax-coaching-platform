@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { invalidResponse, outcomeUnknown } from '../services/api/client'
-import { confirmDocumentRevision, getDocumentDetail, getDocumentRevision, saveDocumentRevision, selectGeneratedRevision } from '../services/api/productDescriptions'
+import { confirmDocumentRevision, getDocumentDetail, getDocumentRevision, readOnlyRevisionSources, saveDocumentRevision, selectGeneratedRevision } from '../services/api/productDescriptions'
 import { detailAfterSave, documentFieldErrors, documentFieldKeys, documentFields, sameDocumentFields } from './workDocumentModel'
 import { readDocumentRecovery, writeDocumentRecovery } from './workDocumentRecovery'
 
@@ -61,8 +61,13 @@ function selectUnknownReason(error) {
   return error?.message || '서버 응답을 받지 못했어요.'
 }
 
-// 생성 결과의 현재 글이 그 작업의 AI 초안인지(다른 작업·직접 수정본이 아님)
+// 생성 결과의 현재 글이 그 작업의 AI 초안인지(다른 작업·직접 수정본·검토 반영본이 아님)
 const draftOf = (revision, jobId) => revision?.sourceType === 'AI_GENERATED' && revision.aiJobId === jobId
+
+// 미리보기(draftView)가 EP-WR-09로 고를 수 있는 AI 초안인지. ‘MANUAL_EDIT가 아니면 AI 초안’ 같은 부정 조건을 쓰지 않는다:
+// W2의 REVIEW_APPLIED도 MANUAL_EDIT가 아니지만 AI 초안이 아니며 서버도 422로 거절한다(B14.9). 작업 ID로 연 AI 초안이고
+// 받은 버전이 그 작업의 AI_GENERATED일 때만 true다.
+const selectableDraft = (view) => view?.jobId != null && view.expectedType === 'AI_GENERATED' && draftOf(view.revision, view.jobId)
 
 export function useWorkDocumentEditor(initialDetail, workTitle) {
   const [boot] = useState(() => initialDetail ? bootDocument(initialDetail, workTitle) : blank)
@@ -482,19 +487,25 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   }
 
   // ‘초안 보기’·버전 기록의 ‘내용 보기’(EP-WR-07). 미리보기는 읽기만 하며 문서 포인터·편집 칸·문서 version을 바꾸지 않는다.
-  // jobId가 있으면(AI 초안) 응답이 그 작업의 AI 초안일 때만 보인다. jobId가 null이면(버전 기록의 직접 작성본) 이 문서의 직접 작성본일 때만 보인다(소속은 API가 확인).
+  // jobId가 있으면(AI 초안) 응답이 그 작업의 AI 초안일 때만 보인다. jobId가 null이면 버전 기록에서 읽기 전용으로 여는 버전이며,
+  // 목록에서 본 출처(sourceType: MANUAL_EDIT 또는 W2의 REVIEW_APPLIED)와 응답의 출처가 같을 때만 보인다(소속은 API가 확인).
+  // REVIEW_APPLIED는 aiJobId가 null이라 jobId로 AI 초안과 구분된다. 출처 일치를 요구하는 이유: 목록과 다른 종류가 오면 화면이 그 버전을
+  // 잘못 설명하게 되므로(예: 검토 반영본을 직접 작성본으로) 보여주지 않고 다시 불러오게 한다.
   // origin: 'notice'(AI 작업 결과 안내에서) | 'history'(버전 기록에서)
-  async function openDraft(jobId, revisionId, origin = 'notice') {
+  // sourceType: jobId가 null일 때 목록에서 확인한 출처. 생략하면 이전 호출과 같이 MANUAL_EDIT로 본다. 읽기 전용 출처가 아니면 요청하지 않는다.
+  async function openDraft(jobId, revisionId, origin = 'notice', sourceType = 'MANUAL_EDIT') {
     const b = baseRef.current
     if (!b) return
+    const expectedType = jobId === null ? sourceType : 'AI_GENERATED'
+    if (jobId === null && !readOnlyRevisionSources.includes(expectedType)) return
     const documentId = b.detail.document.contentDocumentId
     const token = ++viewSeq.current
-    const view = { jobId, revisionId, documentId, origin, phase: 'loading', revision: null, message: '', outcome: null }
+    const view = { jobId, revisionId, documentId, origin, expectedType, phase: 'loading', revision: null, message: '', outcome: null }
     applyDraftView(view)
     let next
     try {
       const revision = await getDocumentRevision(documentId, revisionId)
-      const fits = jobId === null ? revision.sourceType === 'MANUAL_EDIT' : draftOf(revision, jobId)
+      const fits = jobId === null ? revision.sourceType === expectedType : draftOf(revision, jobId)
       next = fits ? { ...view, phase: 'ready', revision }
         : { ...view, phase: 'failed', message: jobId === null ? '서버가 돌려준 버전의 종류가 버전 기록과 달라 보여드리지 않았어요. 버전 기록을 다시 불러와 주세요.'
           : '서버가 돌려준 버전이 이 초안 작업의 결과가 아니라 보여드리지 않았어요.' }
@@ -544,9 +555,12 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   // mode: 'save'(고친 본문을 EP-WR-08로 먼저 저장하고, 저장 응답의 최신 version으로 고른다) | 'keep'(고친 본문은 이전 본문으로 남긴다) | 'plain'(미저장 입력 없음)
   // recheck: 반영 여부를 모르는 선택을 같은 요청 없이 EP-WR-03으로만 확인한다.
   // 성공하면 새 버전을 만들지 않은 DocumentDetail을 기준으로 삼는다(확정 포인터는 그대로여야 한다). 실패하면 편집 칸·기준 저장본을 바꾸지 않는다.
+  // 고를 수 있는 것은 AI_GENERATED 초안뿐이다. 화면 버튼이 숨겨져도 이 계층에서 한 번 더 막아, 직접 작성본·검토 반영본(REVIEW_APPLIED)으로는
+  // 먼저 저장(EP-WR-08)하거나 EP-WR-09를 보내는 일이 없게 한다(요청 전 차단, 편집 칸·기준 저장본 불변).
   async function selectDraft(mode = 'plain', title) {
     const view = draftViewRef.current
     if (!view || view.phase !== 'ready' || savingRef.current || documentStopKinds.includes(errorRef.current?.kind)) return false
+    if (!selectableDraft(view)) return false
     const revisionId = view.revisionId
     const update = (patch) => {
       if (mounted.current && draftViewRef.current?.revisionId === revisionId) applyDraftView({ ...draftViewRef.current, ...patch })
@@ -584,7 +598,8 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   async function recheckSelect(title) {
     const view = draftViewRef.current
     const b = baseRef.current
-    if (!view?.outcome?.unknown || !b || savingRef.current) return false
+    // 반영 여부 확인은 AI 초안 선택(EP-WR-09) 뒤에만 생긴다. 고를 수 없는 버전의 미리보기에서는 확인도 하지 않는다.
+    if (!view?.outcome?.unknown || !b || savingRef.current || !selectableDraft(view)) return false
     const outcome = await run('select', () => verifySelect(b, view.revisionId, view.outcome.unknown))
     return finishSelect(outcome, b, view.revisionId, title)
   }

@@ -628,10 +628,12 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     doc.openDraft(jobId, revisionId)
   }
 
-  // 버전 기록의 ‘내용 보기’(EP-WR-07). AI 초안은 그 작업 ID로 열어 기존 ‘이 초안 쓰기’(EP-WR-09)를 쓰고, 직접 작성본은 읽기만 한다.
+  // 버전 기록의 ‘내용 보기’(EP-WR-07). AI 초안은 그 작업 ID로 열어 기존 ‘이 초안 쓰기’(EP-WR-09)를 쓰고,
+  // 직접 작성본(MANUAL_EDIT)·검토 반영본(REVIEW_APPLIED)은 작업 ID 없이 목록의 출처를 넘겨 읽기만 한다(상세 응답의 출처와 같아야 보인다).
   function viewRevision(row) {
     if (busy()) return
-    doc.openDraft(row.sourceType === 'AI_GENERATED' ? row.aiJobId : null, row.contentRevisionId, 'history')
+    const ai = row.sourceType === 'AI_GENERATED'
+    doc.openDraft(ai ? row.aiJobId : null, row.contentRevisionId, 'history', ai ? undefined : row.sourceType)
   }
 
   // ‘이 초안 쓰기’(EP-WR-09). 고친 본문을 먼저 저장하는 경우 기존 저장 함수(EP-WR-08)를 쓴다. 고르면 그 작업의 결과는 처리가 끝난 것이다.
@@ -915,7 +917,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     }} />}
     {descriptionDoc && doc.draftView && <GeneratedDraftDialog view={doc.draftView} dirty={doc.dirty} staleBlocks={doc.staleBlocks}
       busy={doc.saving !== null || saving} blocked={selectBlocked} onSelect={selectDraft} onRecheck={recheckSelect}
-      onRetry={() => doc.openDraft(doc.draftView.jobId, doc.draftView.revisionId, doc.draftView.origin)} onClose={doc.closeDraft} />}
+      onRetry={() => doc.openDraft(doc.draftView.jobId, doc.draftView.revisionId, doc.draftView.origin, doc.draftView.expectedType)} onClose={doc.closeDraft} />}
     {exporting && descriptionDoc?.confirmedRevision && <DescriptionExportDialog documentId={descriptionDoc.document.contentDocumentId} workId={saved.id}
       shown={descriptionDoc.confirmedRevision} onServerRead={noteServerRead} onClose={() => setExporting(false)} />}
     {draftPrompt && <Dialog title="초안을 받기 전에 확인해 주세요" onClose={() => { if (!drafting) setDraftPrompt(false) }}
