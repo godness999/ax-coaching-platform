@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,10 +25,12 @@ import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.entity.ResultSource;
+import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -159,6 +163,75 @@ class ProductDescriptionSourceChangesTest {
                 .withMessageContaining("another document");
     }
 
+    /**
+     * W2-2-1(API B14.9): {@code MANUAL_EDIT}·{@code REVIEW_APPLIED}만 있으면 작업 조회와 현재 입력 해시 계산 없이 null이다.
+     * 반영 버전은 자기 생성 작업 스냅샷이 없어 비교할 대상이 없다.
+     */
+    @Test void reviewAppliedVersionsAreNullWithoutReadingAnything() {
+        ContentRevision manual = revision(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 100L);
+        ContentRevision applied = applied(103L, 2);
+
+        assertThat(changes.of(document, applied)).isNull();
+        ProductDescriptionSourceChanges.Changes result = changes.of(document, List.of(applied, manual));
+        assertThat(result.of(applied)).isNull();
+        assertThat(result.of(manual)).isNull();
+        verifyNoInteractions(profiles, products, works, revisions, jobs);
+    }
+
+    /**
+     * W2-2-1: 반영 버전과 AI 초안이 한 목록에 섞여도 작업 조회는 AI 초안의 작업 ID로만 한 번, 현재 입력 읽기도 한 번이다.
+     * AI 초안의 스냅샷 해시 비교 결과는 반영 버전이 섞이기 전과 같다.
+     */
+    @Test void reviewAppliedMixedWithAiDraftsLooksUpOnlyTheDraftJobsOnce() {
+        String before = snapshotNow();
+        ReflectionTestUtils.setField(product, "material", "청동");
+        String after = snapshotNow();
+        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job(70L, before), job(71L, after)));
+        ContentRevision manual = revision(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 100L);
+        ContentRevision old = ai(101L, 2, 70L);
+        ContentRevision appliedToOld = applied(103L, 3);
+        ContentRevision fresh = ai(102L, 4, 71L);
+        ContentRevision appliedToFresh = applied(104L, 5);
+        clearInvocations(profiles, products, works, revisions, jobs);
+
+        ProductDescriptionSourceChanges.Changes result =
+                changes.of(document, List.of(appliedToFresh, fresh, appliedToOld, old, manual));
+
+        assertThat(result.of(old)).as("재료가 바뀌기 전 스냅샷").isTrue();
+        assertThat(result.of(fresh)).isFalse();
+        assertThat(result.of(appliedToOld)).isNull();
+        assertThat(result.of(appliedToFresh)).isNull();
+        assertThat(result.of(manual)).isNull();
+        verify(jobs, times(1)).findAllByAiJobIdIn(argThat(ids -> Set.copyOf(ids).equals(Set.of(70L, 71L))));
+        verify(profiles, times(1)).findById(1L);
+        verify(products, times(1)).findByProductIdAndCreatorProfile_CreatorProfileId(12L, 1L);
+        verify(revisions, times(1)).findLatestConfirmedResult(1L, ResultSource.BRAND_DOCUMENT);
+    }
+
+    /**
+     * W2-2-1: 상품 소개글이 아닌 {@code COMPOSED}는 반영 버전 허용 뒤에도 오류다. AI 초안과 함께 평가해도 같고, 반영 버전에 잘못
+     * 저장된 작업 ID는 작업 조회를 일으키지 않는다(그 불일치는 응답 변환이 거절한다).
+     */
+    @Test void composedStaysAnErrorAndAStrayJobOnAReviewAppliedVersionIsNotLookedUp() {
+        ContentRevision composed = revision(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 100L);
+        ReflectionTestUtils.setField(composed, "sourceType", RevisionSourceType.COMPOSED);
+        assertThatIllegalStateException().as("without AI drafts").isThrownBy(() -> changes.of(document, composed))
+                .withMessageContaining("COMPOSED");
+
+        // 스냅샷은 mock 저장소를 읽으므로 when(...) 안에서 만들지 않고 먼저 만든다.
+        AiJob current = job(70L, snapshotNow());
+        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(current));
+        ProductDescriptionSourceChanges.Changes withAi = changes.of(document, List.of(ai(101L, 2, 70L), composed));
+        assertThatIllegalStateException().as("with AI drafts").isThrownBy(() -> withAi.of(composed))
+                .withMessageContaining("COMPOSED");
+
+        ContentRevision stray = applied(103L, 3);
+        ReflectionTestUtils.setField(stray, "aiJobId", 99L);
+        clearInvocations(jobs);
+        assertThat(changes.of(document, stray)).isNull();
+        verify(jobs, never()).findAllByAiJobIdIn(any());
+    }
+
     @Test void versionsOfAnotherDocumentAreRejected() {
         ContentDocument other = ContentDocument.forProductDescription(work, product, T0);
         ReflectionTestUtils.setField(other, "contentDocumentId", 22L);
@@ -189,6 +262,11 @@ class ProductDescriptionSourceChangesTest {
 
     private ContentRevision ai(long id, int no, long jobId) {
         return revision(ContentRevision.aiGenerated(document, no, "초안", "본문", jobId, T0), id);
+    }
+
+    /** W2-2-1: 운영 코드와 같은 {@link ContentRevision#reviewApplied} 팩터리로 만든 반영 버전(작업 ID 없음)이다. */
+    private ContentRevision applied(long id, int no) {
+        return revision(ContentRevision.reviewApplied(document, no, "반영 제목", "반영 본문", T0), id);
     }
 
     private ContentRevision brand(long id, int no, String body) {

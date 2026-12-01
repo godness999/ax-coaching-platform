@@ -30,6 +30,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Runs in the caller's transaction ({@code MANDATORY}) so the versions, the jobs and the current inputs come
  * from one snapshot (see {@link ProductDescriptionInputReader}).
+ *
+ * <p>W2-2-1(API B14.9): {@code REVIEW_APPLIED}(AI 검토 제안 반영 버전)도 {@code MANUAL_EDIT}처럼 null이다. 반영 버전은
+ * 자기 생성 작업 스냅샷이 없으므로 비교 대상이 없고, 반영 당시 근거 일치는 검토 반영 API가 따로 보장한다. 그래서
+ * {@code MANUAL_EDIT}·{@code REVIEW_APPLIED}만 있는 호출은 작업 조회와 현재 입력 해시 계산을 하지 않는다.
+ * {@code AI_GENERATED}가 섞이면 그 초안들의 작업만 한 번에 읽고 현재 입력도 한 번만 계산한다(기존 규칙 그대로).
+ * 문답 결과용 {@code COMPOSED}는 계속 오류다.
  */
 @Component
 public class ProductDescriptionSourceChanges {
@@ -44,7 +50,7 @@ public class ProductDescriptionSourceChanges {
     /** {@code sourceChanged} per version of one document. */
     public interface Changes {
         /**
-         * Null for {@code MANUAL_EDIT}, the computed value for {@code AI_GENERATED}.
+         * Null for {@code MANUAL_EDIT} and {@code REVIEW_APPLIED}, the computed value for {@code AI_GENERATED}.
          *
          * @throws IllegalStateException for an AI version that was not evaluated by this call, or a source type
          *                               W1 does not use
@@ -55,6 +61,9 @@ public class ProductDescriptionSourceChanges {
     /**
      * Evaluates every given version of {@code document} (versions of other documents are rejected). Without AI
      * versions nothing is read.
+     *
+     * <p>작업 ID는 {@code AI_GENERATED}에서만 모은다. {@code REVIEW_APPLIED}는 작업이 없는 버전이므로 조회 대상에 넣지 않으며,
+     * 잘못 저장된 작업 ID가 있더라도 응답 변환({@code ContentRevisionResponse})이 유형과 맞지 않는 값으로 거절한다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Changes of(ContentDocument document, Collection<ContentRevision> revisions) {
@@ -73,7 +82,7 @@ public class ProductDescriptionSourceChanges {
             }
         }
         if (jobIds.isEmpty()) {
-            return ProductDescriptionSourceChanges::manualOnly;
+            return ProductDescriptionSourceChanges::withoutGenerationJob;
         }
         Map<Long, String> snapshotHashes = new HashMap<>();
         for (AiJob job : jobs.findAllByAiJobIdIn(jobIds)) {
@@ -91,7 +100,7 @@ public class ProductDescriptionSourceChanges {
         }
         return revision -> {
             if (revision.getSourceType() != RevisionSourceType.AI_GENERATED) {
-                return manualOnly(revision);
+                return withoutGenerationJob(revision);
             }
             Boolean changed = changedByJob.get(revision.getAiJobId());
             if (changed == null) {
@@ -133,9 +142,13 @@ public class ProductDescriptionSourceChanges {
         return snapshot.inputHash();
     }
 
-    private static Boolean manualOnly(ContentRevision revision) {
+    /**
+     * 생성 작업이 없는 상품 소개글 버전({@code MANUAL_EDIT}·{@code REVIEW_APPLIED})의 {@code sourceChanged}를 null로 돌려준다.
+     * 이 호출에서 평가하지 않은 {@code AI_GENERATED}와 상품 소개글이 아닌 유형({@code COMPOSED})은 추측하지 않고 오류로 알린다.
+     */
+    private static Boolean withoutGenerationJob(ContentRevision revision) {
         RevisionSourceType type = revision.getSourceType();
-        if (type == RevisionSourceType.MANUAL_EDIT) return null;
+        if (type == RevisionSourceType.MANUAL_EDIT || type == RevisionSourceType.REVIEW_APPLIED) return null;
         if (type == RevisionSourceType.AI_GENERATED) {
             throw new IllegalStateException("AI version " + revision.getContentRevisionId() + " was not evaluated");
         }
