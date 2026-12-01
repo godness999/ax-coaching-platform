@@ -1,17 +1,29 @@
 package com.axcoaching.backend.coaching.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.axcoaching.backend.global.error.ApiException;
+import com.axcoaching.backend.global.error.ErrorCode;
+import com.axcoaching.backend.product.dto.ProductCreateRequest;
+import com.axcoaching.backend.writing.dto.RevisionCreateRequest;
+import com.axcoaching.backend.writing.entity.ContentDocument;
+import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.service.ProductDescriptionInputs;
 import com.axcoaching.backend.writing.service.ProductDescriptionInputs.BrandResult;
 import com.axcoaching.backend.writing.service.ProductDescriptionInputs.Source;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -165,7 +177,72 @@ class ContentReviewSnapshotTest {
                 .withMessageContaining("stored snapshot exceeds");
     }
 
+    /** 유효한 W1 본문·상품 설명에서도 한글·이모지·이스케이프가 합쳐진 정규 262,144바이트가 접수의 마지막 허용 값이다. */
+    @Test void captureUsesTheCanonicalUtf8BoundaryForLegalStoredInputs() {
+        var original = inputs(MATERIAL);
+        var description = new ProductCreateRequest(null, null, null, null, null, "상품".repeat(1500))
+                .toContent().description();
+        var values = new LinkedHashMap<>(original.product().values());
+        values.put("description", description);
+        var inputs = new ProductDescriptionInputs(new Source(12, 7, values), original.creatorProfile(),
+                original.workProject(), original.brandDocument());
+        var document = persistedDocument();
+        String prefix = "한글🪴\"\\\n";
+        var small = ContentReviewSnapshot.of(document, storedManual(document, prefix), inputs);
+        assertThat(small.canonicalJson()).contains("한글🪴\\\"\\\\\\n");
+        assertThat(bytes(prefix)).isEqualTo(13);
+
+        // U+0001 한 글자는 UTF-8 1바이트이고 정규 JSON에서는 6바이트로 이스케이프된다.
+        int remaining = 262_144 - bytes(small.canonicalJson());
+        String exactBody = prefix + "\u0001".repeat(remaining / 6) + "a".repeat(remaining % 6);
+        String overBody = exactBody + "a";
+        assertThat(overBody.length()).isLessThanOrEqualTo(50_000);
+        assertThat(new RevisionCreateRequest("5", " 제목 ", exactBody).toCommand().body()).isEqualTo(exactBody);
+        assertThat(new RevisionCreateRequest("5", " 제목 ", overBody).toCommand().body()).isEqualTo(overBody);
+
+        var exact = ContentReviewSnapshot.of(document, storedManual(document, exactBody), inputs);
+        assertThat(bytes(exact.canonicalJson())).isEqualTo(262_144);
+        assertThat(ContentReviewSnapshot.parse(exact.canonicalJson())).isEqualTo(exact);
+        String overJson = new ContentReviewSnapshot(exact.target(),
+                new ContentReviewSnapshot.Text(104, 4, RevisionSourceType.MANUAL_EDIT, " 제목 ", overBody),
+                inputs, exact.inputHash()).canonicalJson();
+        assertThat(bytes(overJson)).isEqualTo(262_145);
+        assertThatExceptionOfType(ApiException.class)
+                .isThrownBy(() -> ContentReviewSnapshot.of(document, storedManual(document, overBody), inputs))
+                .satisfies(e -> assertThat(e.code()).isEqualTo(ErrorCode.INPUT_TOO_LARGE));
+        assertThatIllegalStateException().isThrownBy(() -> ContentReviewSnapshot.parse(overJson))
+                .withMessageContaining("262145");
+    }
+
+    /** 직렬화 자체가 실패한 원문은 크기 초과 API 오류로 바뀌지 않는다. */
+    @Test void capturePreservesNonSizeSerializationErrors() {
+        var document = persistedDocument();
+        var invalidRevision = storedManual(document, "본문\uD800");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ContentReviewSnapshot.of(document, invalidRevision, inputs(MATERIAL)))
+                .withMessageContaining("unpaired surrogates");
+    }
+
     // ---- fixtures --------------------------------------------------------------------------------------
+
+    /** DB가 부여하는 ID와 JPA version을 갖춘 W1 문서로 용량 테스트의 고정 대상을 만든다. */
+    private static ContentDocument persistedDocument() {
+        var document = mock(ContentDocument.class);
+        when(document.isWorkProductDescription()).thenReturn(true);
+        when(document.getContentDocumentId()).thenReturn(20L);
+        when(document.getWorkProjectId()).thenReturn(31L);
+        when(document.getProductId()).thenReturn(12L);
+        when(document.getVersion()).thenReturn(5L);
+        return document;
+    }
+
+    /** W1 원문 엔티티에 저장 시 부여되는 버전 ID를 채운다. */
+    private static ContentRevision storedManual(ContentDocument document, String body) {
+        var revision = ContentRevision.manualEdit(document, 4, " 제목 ", body, Instant.EPOCH);
+        ReflectionTestUtils.setField(revision, "contentRevisionId", 104L);
+        return revision;
+    }
 
     /** 문서 20·작업 31·상품 12, 문서 version 5, 원문 104(번호 4)의 정상 스냅샷. */
     private static ContentReviewSnapshot snapshot(RevisionSourceType type, String body) {

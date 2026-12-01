@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 저장소를 직접 주입하지 않고 이 클래스만 쓴다. writing은 coaching을 알지 못한다(이 클래스도 coaching 타입을 쓰지 않음).
  *
  * <p>제공하는 것: W1 문서 일반 조회와 자격 확인(문답 결과 문서·작업 없는 문서·없는 ID는 404), 지정 버전의 문서 소속 확인(아니면
- * 404), 버전 ID로 소속 문서 ID 찾기, 한 문서의 여러 버전 일괄 조회, 현재 입력 해시(B13.5), W1 {@link ContentRevisionResponse}
+ * 404), 버전 ID로 소속 문서 ID 찾기, 한 문서의 여러 버전 일괄 조회, 현재 입력과 해시(B13.5), W1 {@link ContentRevisionResponse}
  * 만들기. 작업의 상품이 바뀐 문서도 읽을 수 있다(읽기는 상품 일치를 따지지 않음, B13.3). 잠금 조회와 버전 기록·current 이동
  * 같은 쓰기 계약은 W2-4에서 더한다.
  *
@@ -37,13 +37,17 @@ public class ProductDescriptionReviewSupport {
     private final ContentDocumentRepository documents;
     private final ContentRevisionRepository revisions;
     private final ProductDescriptionSourceChanges sourceChanges;
+    /** 검토 스냅샷에도 상품 소개글 초안과 같은 저장 출처를 제공한다. */
+    private final ProductDescriptionInputReader inputReader;
 
-    /** writing 내부 저장소와 W1 파생값 계산기를 묶는다. 외부(coaching)는 이 생성자의 의존성을 알 필요가 없다. */
+    /** writing 내부 저장소와 W1 출처 조회 및 파생값 계산기를 연결한다. */
     public ProductDescriptionReviewSupport(ContentDocumentRepository documents, ContentRevisionRepository revisions,
-                                           ProductDescriptionSourceChanges sourceChanges) {
+                                           ProductDescriptionSourceChanges sourceChanges,
+                                           ProductDescriptionInputReader inputReader) {
         this.documents = documents;
         this.revisions = revisions;
         this.sourceChanges = sourceChanges;
+        this.inputReader = inputReader;
     }
 
     /** W1 문서 일반 조회(EP-WR-03과 같은 자격 조건). W1 문서가 아니거나 없으면 빈 값이다. */
@@ -96,6 +100,12 @@ public class ProductDescriptionReviewSupport {
     @Transactional(propagation = Propagation.MANDATORY)
     public String currentInputHash(ContentDocument document) {
         return sourceChanges.currentInputHash(document);
+    }
+
+    /** 호출자의 트랜잭션에서 W1과 같은 출처를 읽는다. 상품명 등 생성용 최소 입력 조건은 적용하지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProductDescriptionInputs currentInputs(ContentDocument document) {
+        return inputReader.read(document);
     }
 
     /**
