@@ -25,12 +25,30 @@ function validDocument(d) {
     typeof d.productMatchesWork === 'boolean' && validLong(d.version) && time(d.createdAt) && time(d.updatedAt)
 }
 
-// B13.7 ContentRevision(W1). AI 초안만 aiJobId·sourceChanged(boolean)가 있고, 직접 수정본은 둘 다 null이다.
+// B13.7·B14.9 ContentRevision의 출처(sourceType)별 aiJobId·sourceChanged 계약. 표에 없는 유형은 모두 거절한다.
+// - AI_GENERATED: 그 버전을 만든 AI 초안 작업 ID와, 그 작업의 입력 스냅샷과 지금 입력의 비교 결과(boolean)가 있다.
+// - MANUAL_EDIT: 작가가 직접 저장한 글이라 작업도 생성 스냅샷도 없어 둘 다 null이다.
+// - REVIEW_APPLIED(W2): AI 검토 제안을 반영한 버전이다. 서버는 검토 작업 ID를 aiJobId에 넣지 않고(null), 자기 생성 스냅샷이 없어 sourceChanged도 null이다.
+//   aiJobId는 ‘이 버전 = 그 작업의 AI 초안’을 가리키는 값이라(EP-WR-09 선택·AI 초안 결과 반영 판정이 이 값을 쓴다) 검토 반영본을 AI 초안으로 섞지 않으려면
+//   REVIEW_APPLIED에서 null이 아닌 값이 오면 형식 오류로 막아야 한다. 필드 누락(undefined)은 null로 보지 않는다(=== null로만 비교).
+const revisionSources = {
+  AI_GENERATED: (r) => id(r.aiJobId) && typeof r.sourceChanged === 'boolean',
+  MANUAL_EDIT: (r) => r.aiJobId === null && r.sourceChanged === null,
+  REVIEW_APPLIED: (r) => r.aiJobId === null && r.sourceChanged === null,
+}
+
+// 버전 기록의 ‘저장된 버전 보기’에서 읽기만 할 수 있는 출처. EP-WR-09(이 초안 쓰기)는 AI_GENERATED에만 있고 범용 복원 API가 아니다(B14.9).
+export const readOnlyRevisionSources = ['MANUAL_EDIT', 'REVIEW_APPLIED']
+
+// 출처 계약 검사. Object.hasOwn으로 표의 키만 받는다('toString' 같은 상속 속성 이름을 유형으로 받아들이지 않기 위함).
+function validSource(r) {
+  return typeof r.sourceType === 'string' && Object.hasOwn(revisionSources, r.sourceType) && revisionSources[r.sourceType](r)
+}
+
+// B13.7 ContentRevision(W1, W2에서 REVIEW_APPLIED 추가). ID·문서 소속·번호·날짜·현재/확정 플래그 검사는 출처와 관계없이 그대로다.
 function validRevision(r, documentId) {
-  const ai = r?.sourceType === 'AI_GENERATED'
   return id(r?.contentRevisionId) && r.contentDocumentId === documentId && Number.isInteger(r.revisionNo) && r.revisionNo > 0 &&
-    string(r.title) && string(r.body) && (ai || r.sourceType === 'MANUAL_EDIT') &&
-    (ai ? id(r.aiJobId) && typeof r.sourceChanged === 'boolean' : r.aiJobId === null && r.sourceChanged === null) &&
+    string(r.title) && string(r.body) && validSource(r) &&
     (r.confirmedAt === null || time(r.confirmedAt)) && time(r.createdAt) &&
     typeof r.isCurrent === 'boolean' && typeof r.isLatestConfirmed === 'boolean'
 }
@@ -87,6 +105,8 @@ export async function getDocumentDetail(documentId) {
 // EP-WR-08. 직접 수정 저장. 요청은 RevisionCreate {expectedVersion, title, body}뿐이다(expectedCurrentRevisionId 등은 서버가 400).
 // 201: 새 MANUAL_EDIT 버전이 현재 글(version +1), 200: 현재 글과 제목·본문이 같아 아무것도 쓰지 않음(version 그대로).
 // 두 경우 모두 revision은 저장 뒤의 현재 글이며, 보낸 제목·본문과 글자 그대로 같아야 한다(앞뒤 공백·줄바꿈 포함).
+// 출처: 201은 이 요청이 새로 만든 MANUAL_EDIT만 받는다. 200 no-op은 쓰지 않고 기존 현재 글을 돌려주므로 그 글의 출처(AI_GENERATED·MANUAL_EDIT·
+// W2의 REVIEW_APPLIED)를 그대로 받는다(B14.9: 현재 글이 검토 반영본이어도 제목·본문이 같으면 no-op 200).
 // 확정 포인터는 이 저장으로 바뀌지 않는다. 멱등 키가 없으므로 응답이 유실되면 다시 보내지 않고 EP-WR-03으로 확인한다(B13.4).
 export async function saveDocumentRevision(documentId, expectedVersion, { title, body }) {
   requireField(id(documentId) && validLong(expectedVersion) && string(title) && string(body))
@@ -174,6 +194,7 @@ export async function selectGeneratedRevision(documentId, expectedVersion, conte
   const { data } = await sendJson('PUT', '/api/documents/' + documentId + '/current-revision', { expectedVersion, contentRevisionId })
   const detail = detailView(data)
   const { document, currentRevision } = detail
+  // 선택 결과의 현재 글은 AI_GENERATED여야 한다. validRevision이 REVIEW_APPLIED를 받게 됐어도 이 검사는 넓히지 않는다(B14.9 EP-WR-09 변경 없음).
   requireField(document.contentDocumentId === documentId && document.currentRevisionId === contentRevisionId &&
     currentRevision.sourceType === 'AI_GENERATED' &&
     (document.version === expectedVersion || document.version === String(BigInt(expectedVersion) + 1n)))

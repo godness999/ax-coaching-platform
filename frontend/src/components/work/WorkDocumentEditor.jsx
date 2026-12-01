@@ -11,7 +11,14 @@ const stateLabels = {
   DRAFT_WITH_CONFIRMED_VERSION: '확정본 뒤에 고친 글 있음',
   CONFIRMED: '확정됨',
 }
-const sourceLabels = { MANUAL_EDIT: '직접 작성', AI_GENERATED: 'AI 초안' }
+// W2 검토 반영 버전(REVIEW_APPLIED)의 화면 표시 이름(DESIGN.md ‘제작 5단계 AI 검토·개선 제안’). 4·5·7단계·버전 기록·버전 보기가 같은 이름을 쓰도록
+// 이 상수 하나를 공유한다. AI_GENERATED·MANUAL_EDIT는 화면마다 문구가 달라(‘직접 작성’·‘직접 작성·수정’, ‘AI 초안’·‘AI 초안(사실 확인 전)’) 각 파일의 맵에 그대로 둔다.
+export const reviewAppliedLabel = '검토 제안 반영'
+// 검토 반영 버전의 사실 확인 안내. 서버는 반영 버전의 sourceChanged를 null로 주는데(자기 생성 스냅샷이 없음, API.md B14.9), 이는 ‘근거가 최신’이라는 뜻이 아니다.
+// 그래서 sourceChanged 값과 관계없이 바뀐 문장의 사실 확인을 늘 요청한다. AI 초안 안내(draftCaution)와 섞지 않는다(검토 반영본은 AI 초안이 아님).
+export const reviewAppliedNote = 'AI 검토 제안을 반영한 글이에요. 바뀐 문장의 사실을 직접 확인해 주세요.'
+// 4단계(현재 글·확정본 요약, 충돌 때 ‘서버의 현재 글’) 출처 이름. 기존 W1 문구는 그대로 두고 REVIEW_APPLIED만 더했다(빈 칸·undefined 방지).
+const sourceLabels = { MANUAL_EDIT: '직접 작성', AI_GENERATED: 'AI 초안', REVIEW_APPLIED: reviewAppliedLabel }
 const issueMessages = {
   quota: '저장하지 않은 본문을 이 탭에 임시 보관하지 못했어요(브라우저 저장 공간 부족). 지금 저장하지 않으면 뒤로 가기·새로고침 때 본문 입력이 사라질 수 있어요.',
   failed: '저장하지 않은 본문을 이 탭에 임시 보관하지 못했어요. 지금 저장하지 않으면 뒤로 가기·새로고침 때 본문 입력이 사라질 수 있어요.',
@@ -45,7 +52,8 @@ export function DocumentStep({ doc, locked, onField, titleRef, bodyRef, draft })
     <Summary rows={[
       ['문서 상태', stateLabels[detail.document.state]],
       ['현재 글', current ? 'v' + current.revisionNo + ' · ' + sourceLabels[current.sourceType] : ''],
-      ['확정본', confirmed ? 'v' + confirmed.revisionNo + ' · ' + formatSavedAt(confirmed.confirmedAt) + ' 확정' : ''],
+      // 확정본에도 그 버전의 출처를 붙인다: 현재 글과 확정본이 다를 때(확정 뒤 수정·반영) 현재 글의 출처를 확정본의 출처로 오해하지 않게 한다.
+      ['확정본', confirmed ? 'v' + confirmed.revisionNo + ' · ' + sourceLabels[confirmed.sourceType] + ' · ' + formatSavedAt(confirmed.confirmedAt) + ' 확정' : ''],
     ]} />
     {confirmed && <p className={focus.notice}>{separateConfirmed
       ? '확정본 v' + confirmed.revisionNo + '은 그대로 보관돼 있어요. 아래 글은 확정 뒤에 고친 글이며 아직 확정하지 않았어요.'
@@ -57,6 +65,8 @@ export function DocumentStep({ doc, locked, onField, titleRef, bodyRef, draft })
       </article>
     </More>}
     {current?.sourceType === 'AI_GENERATED' && <p className={focus.notice}>현재 글(v{current.revisionNo})은 AI 초안이에요. {draftCaution}{current.sourceChanged ? ' ' + sourceChangedNote : ''}</p>}
+    {/* 현재 글이 검토 반영본이면 AI 초안 안내 대신 사실 확인 안내를 보인다(sourceChanged가 null이어도 늘 보임). */}
+    {current?.sourceType === 'REVIEW_APPLIED' && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
     {!current && <p className={focus.notice}>아직 저장한 본문이 없어요. 직접 작성해 저장하면 이 작업의 첫 버전으로 서버에 저장돼요. 제목은 작업 이름으로 채워 두었고, 바꿔도 작업 이름은 그대로예요.</p>}
     <CountedField id="work-document-title" label="소개글 제목" value={form.title} max={documentTitleMax} readOnly={locked} error={fieldErrors.title}
       onChange={(value) => onField('title', value)} inputRef={titleRef} />

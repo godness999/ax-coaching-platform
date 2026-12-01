@@ -2,13 +2,14 @@ import { formatSavedAt } from '../../app/workDraftModel'
 import Button from '../common/Button'
 import { More, Summary } from './WorkFocusParts'
 import WorkIcon from './WorkIcons'
-import { draftCaution, sourceChangedNote } from './WorkDocumentEditor'
+import { draftCaution, reviewAppliedLabel, reviewAppliedNote, sourceChangedNote } from './WorkDocumentEditor'
 import focus from './WorkFocus.module.css'
 
 // 제작 5단계(내용 확인·확정)와 6단계(활용, 최소 화면). 확인·확정 상태는 app/workDocumentEditor.js(review·confirmIssue)가 가진다.
 // 5단계는 4단계에서 고정한 확인 대상(사용자가 실제로 본 버전)만 보이며, 화면 기준 문서가 그 뒤 바뀌어도 내용을 몰래 바꾸지 않고 무효를 알린다.
 
-const sourceLabels = { MANUAL_EDIT: '직접 작성·수정', AI_GENERATED: 'AI 초안' }
+// 5단계 ‘확인할 글’과 7단계 확정본·현재 글의 출처 이름. 기존 W1 문구는 그대로이고, 검토 반영본은 공통 표시 이름을 쓴다(undefined 방지).
+const sourceLabels = { MANUAL_EDIT: '직접 작성·수정', AI_GENERATED: 'AI 초안', REVIEW_APPLIED: reviewAppliedLabel }
 const missing = '입력하지 않았어요'
 // 가격은 10진 문자열 그대로 자리 구분만 한다(Number로 바꾸지 않음). 입력하지 않았으면 채우지 않는다.
 const priceText = (value) => /^\d+$/.test(value ?? '') && /[1-9]/.test(value) ? value.replace(/^0+/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원' : missing
@@ -46,6 +47,8 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
   </div>
   const { revision, product } = review
   const ai = revision.sourceType === 'AI_GENERATED'
+  // 검토 반영본은 AI 초안 안내(draftCaution·sourceChangedNote) 대신 사실 확인 안내를 보인다. 출처는 고정한 확인 대상(review.revision)의 값이다.
+  const reviewApplied = revision.sourceType === 'REVIEW_APPLIED'
   return <>
     {!valid && <div className={focus.alert} role="alert">
       <p>확인하는 동안 서버의 상품 소개글이 바뀌었어요{current ? '(지금 현재 글 v' + current.revisionNo + ')' : ''}. 이 확인으로는 확정하지 않아요. 본문 단계에서 최신 글을 다시 보고 확인해 주세요.</p>
@@ -61,6 +64,7 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
     <p className={focus.notice}>입력하지 않은 경력·수상·효능·함량이 들어 있지 않은지 확인해 주세요. 서비스는 글의 사실 여부를 확인하지 않아요. 위 상품 정보는 서버에 저장된 값이며, 입력하지 않은 칸은 채우지 않았어요.</p>
     {ai && <p className={focus.notice}>이 글은 AI 초안이에요. {draftCaution}</p>}
     {ai && revision.sourceChanged && <p className={focus.alert} role="note">{sourceChangedNote}</p>}
+    {reviewApplied && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
     <article className={focus.copy} aria-label="확인할 상품 소개글">
       <h2>{revision.title}</h2>
       <p>{revision.body}</p>
@@ -123,9 +127,12 @@ export function DoneStep({ work, detail, actions, history }) {
       ['결과물', work.type + ' · 상품 소개글'],
       ['확정 글 제목', confirmed.title],
       ['확정 버전', 'v' + confirmed.revisionNo],
+      // 확정본(confirmedRevision)의 출처만 쓴다. 현재 글이 따로 있어도(DRAFT_WITH_CONFIRMED_VERSION) 그 출처를 여기에 쓰지 않는다.
+      ['확정 글 출처', sourceLabels[confirmed.sourceType]],
       ['확정 시각', formatSavedAt(confirmed.confirmedAt)],
     ]} />
-    {current && <p className={focus.notice} role="note">확정한 뒤 저장한 현재 글 v{current.revisionNo}이 있어요. 아직 확정하지 않은 글이라 이 화면과 내보내기에는 확정본 v{confirmed.revisionNo}만 써요. 다시 확정하려면 ‘본문 수정하기’에서 ‘내용 확인하기’를 눌러 주세요.</p>}
+    {/* 확정 뒤의 현재 글은 그 버전 자신의 출처로 구분해 알린다(확정본 출처와 섞지 않음). */}
+    {current && <p className={focus.notice} role="note">확정한 뒤 저장한 현재 글 v{current.revisionNo}({sourceLabels[current.sourceType]})이 있어요. 아직 확정하지 않은 글이라 이 화면과 내보내기에는 확정본 v{confirmed.revisionNo}만 써요. 다시 확정하려면 ‘본문 수정하기’에서 ‘내용 확인하기’를 눌러 주세요.</p>}
     <article className={focus.copy} aria-label="확정한 상품 소개글">
       <h2>{confirmed.title}</h2>
       <p>{confirmed.body}</p>

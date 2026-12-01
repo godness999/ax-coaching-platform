@@ -1,13 +1,16 @@
 import { useId } from 'react'
 import { useRevisionHistory } from '../../app/workDocumentRevisions'
 import { formatSavedAt } from '../../app/workDraftModel'
+import { reviewAppliedLabel } from './WorkDocumentEditor'
 import focus from './WorkFocus.module.css'
 
 // 상품 소개글 전체 버전 기록(EP-WR-06). 상태는 app/workDocumentRevisions.js. 호출부는 문서 ID를 key로 넘겨 문서가 바뀌면 새로 만든다.
 // 표시는 목록을 읽은 시점의 서버 값(isCurrent·isLatestConfirmed·confirmedAt·sourceChanged)만 쓴다. 가장 큰 번호를 현재 글로 보지 않는다.
 // 화면이 기준으로 삼는 문서(detail)와 목록의 포인터가 다르면(서로 다른 시점의 응답) 섞지 않고 다시 불러오기를 안내한다.
 // props: documentId · detail(화면 기준 DocumentDetail) · tick(다시 읽을 신호) · onView(row) · viewDisabled
-const sourceText = { AI_GENERATED: 'AI 초안(사실 확인 전)', MANUAL_EDIT: '직접 작성·수정' }
+// 버전 기록 항목의 출처 이름. 기존 W1 문구는 그대로이고, 검토 반영본(REVIEW_APPLIED)은 공통 표시 이름을 쓴다(빈 출처 칸 방지).
+// 현재 글·최신 확정본 꼬리표는 출처가 아니라 서버 값 isCurrent·isLatestConfirmed로만 정한다(tagsOf, 가장 큰 번호를 현재 글로 보지 않음).
+const sourceText = { AI_GENERATED: 'AI 초안(사실 확인 전)', MANUAL_EDIT: '직접 작성·수정', REVIEW_APPLIED: reviewAppliedLabel }
 
 function tagsOf(row) {
   const tags = []
