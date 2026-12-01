@@ -2,7 +2,7 @@ import { formatSavedAt } from '../../app/workDraftModel'
 import Button from '../common/Button'
 import Dialog from '../questions/Dialog'
 import { Summary } from './WorkFocusParts'
-import { draftCaution, sourceChangedNote } from './WorkDocumentEditor'
+import { draftCaution, reviewAppliedLabel, reviewAppliedNote, sourceChangedNote } from './WorkDocumentEditor'
 import focus from './WorkFocus.module.css'
 
 // 기록에 남은 AI 초안 보기(EP-WR-07)와 ‘이 초안 쓰기’(EP-WR-09). 버전 기록(EP-WR-06)의 ‘내용 보기’도 이 대화상자를 쓴다. 상태는 app/workDocumentEditor.js(draftView)가 가진다.
@@ -11,9 +11,8 @@ import focus from './WorkFocus.module.css'
 // (EP-WR-09는 AI_GENERATED만 받으며 범용 복원 API가 아님, API.md B14.9).
 // props: view(draftView) · dirty(편집 칸 미저장 입력) · staleBlocks(이전 본문 자리에 다른 입력이 있어 저장하지 않고 고를 수 없음) · busy(저장·선택 중)
 //   · blocked(고를 수 없는 이유 문장, 없으면 '') · onSelect(mode) · onRecheck · onRetry(다시 불러오기) · onClose
-// 대화상자 안의 출처 이름. 버전 기록·4·5·7단계의 출처 표시 전체 정비는 W2-5A-2에서 한다.
-// REVIEW_APPLIED를 ‘직접 작성·수정’이나 ‘AI 초안’으로 잘못 부르지 않도록 여기서는 DESIGN.md의 표시 이름을 쓴다.
-const sourceNames = { AI_GENERATED: 'AI 초안', MANUAL_EDIT: '직접 작성·수정', REVIEW_APPLIED: '검토 제안 반영' }
+// 대화상자 안의 출처 이름. REVIEW_APPLIED를 ‘직접 작성·수정’이나 ‘AI 초안’으로 잘못 부르지 않도록 4·5·7단계·버전 기록과 같은 공통 표시 이름을 쓴다.
+const sourceNames = { AI_GENERATED: 'AI 초안', MANUAL_EDIT: '직접 작성·수정', REVIEW_APPLIED: reviewAppliedLabel }
 
 function statusOf(revision) {
   const parts = []
@@ -55,6 +54,8 @@ export default function GeneratedDraftDialog({ view, dirty, staleBlocks, busy, b
       <Summary rows={[['버전', 'v' + revision.revisionNo + ' · ' + (sourceNames[revision.sourceType] ?? '')], [readOnly ? '저장한 시각' : '만든 시각', formatSavedAt(revision.createdAt)],
         ['상태', statusOf(revision)]]} />
       {!readOnly && revision.sourceChanged && <p className={focus.alert} role="note">{sourceChangedNote}</p>}
+      {/* 검토 반영본은 읽기 전용이지만 AI 제안이 섞인 글이라 사실 확인 안내를 보인다(sourceChanged null을 ‘근거 최신’으로 보지 않음). */}
+      {revision.sourceType === 'REVIEW_APPLIED' && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
       <p className={focus.notice}>{readOnly ? '' : draftCaution + ' '}보기만 해서는 현재 글·확정본·편집 칸이 바뀌지 않아요.</p>
       <article className={focus.copy} aria-label={readOnly ? '저장된 버전 내용' : '기록에 남은 AI 초안 내용'}>
         <h3>{revision.title}</h3>

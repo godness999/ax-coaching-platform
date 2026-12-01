@@ -4,8 +4,14 @@
 // - B부: 제작 4~7단계 화면에서 REVIEW_APPLIED가 현재 글·확정본·목록 항목·지정 버전일 때의 조회·확정과, 읽기 전용 보기(EP-WR-09·EP-WR-08 없음),
 //   목록·상세 출처 불일치 거절·다시 불러오기, 기존 W1 AI 초안 고르기를 확인한다.
 // - C부: app/workDocumentEditor.js 훅의 selectDraft가 화면 버튼과 관계없이 AI_GENERATED가 아닌 미리보기에서 요청 전에 멈추는지 확인한다.
-// With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify-review-applied.cjs
+// - (W2-5A-2) 표시: 4·5·7단계 Summary 행(dt→dd)·버전 기록 출처 칸·버전 보기의 ‘검토 제안 반영’과 사실 확인 안내([data-source-note]), 충돌·복구 화면의
+//   ‘현재 글’·‘서버의 현재 글’, 현재 글과 확정본이 다를 때의 출처 구분, REVIEW_APPLIED 확정본 내보내기(TXT)와 undefined·빈 출처 없음을 확인하고 캡처를 남긴다.
+// With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 [OUT=<캡처 폴더>] node verify-review-applied.cjs
+const fs = require('node:fs/promises')
+const path = require('node:path')
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
+// 캡처 폴더(기본: 이 폴더의 out/review-applied, Git 추적 제외 out/)
+const OUT = process.env.OUT || path.join(__dirname, 'out', 'review-applied')
 const { complete } = require('../server-entry/verify.cjs')
 
 async function main() {
@@ -369,6 +375,43 @@ async function main() {
       assert.doesNotMatch(text, /형식을 확인할 수 없|응답의? 형식/, label + ': 응답 형식 오류 없음')
     }
 
+    // ── (W2-5A-2) 표시 검증 도구 ──
+    const reviewLabel = '검토 제안 반영'
+    const reviewNote = 'AI 검토 제안을 반영한 글이에요. 바뀐 문장의 사실을 직접 확인해 주세요.'
+    // Summary(dl) 한 행의 값(dd)을 dt 글자로 정확히 찾는다. 화면 전체 문자열 검색 대신 출처 표시 요소만 본다. root: 찾을 범위(기본 main)
+    const summaryValue = async (label, root = page.locator('main')) => {
+      const row = root.locator('dl > div').filter({ has: page.locator('dt').getByText(label, { exact: true }) })
+      assert.equal(await row.count(), 1, label + ' 행은 하나')
+      return row.locator('dd').innerText()
+    }
+    // 검토 반영본의 사실 확인 안내 요소(4·5단계·버전 보기에서 data-source-note="REVIEW_APPLIED")
+    const sourceNotes = (root = page.locator('main')) => root.locator('[data-source-note="REVIEW_APPLIED"]')
+    // 버전 기록 한 항목의 출처·저장 시각 줄(‘출처 · 시각 저장’)
+    const historyMeta = no => historyRows().filter({ has: rowButton(no) }).locator('p').first().innerText()
+    // undefined·NaN 글자, 빈 출처(줄 머리의 ‘ · ’, ‘ ·  · ’, ‘vN · ’로 끝남)가 없는지
+    const noBlankSource = async (label, root = page.locator('main')) => {
+      const text = await root.innerText()
+      assert.doesNotMatch(text, /undefined|NaN/, label + ': undefined·NaN 표시 없음')
+      assert.doesNotMatch(text, /(^|\n)\s*·|·\s*·|v\d+ · *(\n|$)/, label + ': 빈 출처 표시 없음')
+    }
+    const shots = []
+    const shot = async name => {
+      await fs.mkdir(OUT, { recursive: true })
+      const file = path.join(OUT, name + '.png')
+      await page.screenshot({ path: file, fullPage: true })
+      shots.push(file)
+    }
+    const aiNoticeIn4 = () => page.locator('main p').filter({ hasText: /^현재 글\(v\d+\)은 AI 초안이에요/ })
+    // 다른 탭이 서버에 새 버전을 만든 상황(검토 반영 또는 직접 수정, current 이동·문서 version +1)
+    const serverRow = (entry, title, body, sourceType) => {
+      const row = { contentRevisionId: String(nextRevisionId++), contentDocumentId: docId(entry), revisionNo: entry.revisions.length + 1, title, body,
+        sourceType, aiJobId: null, sourceChangedValue: false, confirmedAt: null, createdAt: now() }
+      entry.revisions.push(row)
+      entry.document.currentRevisionId = row.contentRevisionId
+      bumpDoc(entry)
+      return row
+    }
+
     // ── B7·B9·B10·B14·B15. 현재 글 REVIEW_APPLIED, 혼합 목록, 읽기 전용 보기(EP-WR-09·08 없음), 포인터·편집 칸 불변 ──
     const work1 = addWork(1, { title: '검토 반영 현재 글' })
     const entry1 = addDocument(work1, [
@@ -382,7 +425,15 @@ async function main() {
     assert.equal(await titleField().inputValue(), '반영 제목 2', '현재 글(REVIEW_APPLIED) 제목이 편집 칸에')
     assert.equal(await bodyField().inputValue(), '현재 검토 반영 본문', '현재 글(REVIEW_APPLIED) 본문이 편집 칸에')
     assert.doesNotMatch(await mainText(), /현재 글\(v4\)은 AI 초안이에요/, 'REVIEW_APPLIED를 AI 초안으로 안내하지 않음')
-    console.log('PASS B7 현재 글이 REVIEW_APPLIED인 문서(EP-WR-13) 4단계 진입·편집 칸 채움, 형식 오류·AI 초안 안내 없음')
+    // (W2-5A-2) 1·2: 4단계 현재 글 출처와 사실 확인 안내
+    assert.equal(await summaryValue('현재 글'), 'v4 · ' + reviewLabel, '1 4단계 현재 글 출처')
+    assert.equal(await summaryValue('확정본'), '아직 없어요')
+    assert.equal(await sourceNotes().count(), 1, '2 사실 확인 안내 하나')
+    assert.equal(await sourceNotes().innerText(), reviewNote, '2 4단계 사실 확인 안내 문구')
+    assert.equal(await aiNoticeIn4().count(), 0, 'AI 초안 안내 없음')
+    await noBlankSource('B7 4단계')
+    await shot('step4-current-review-applied')
+    console.log('PASS B7·1·2 현재 글이 REVIEW_APPLIED인 문서(EP-WR-13) 4단계: 편집 칸 채움, ‘현재 글 v4 · 검토 제안 반영’·사실 확인 안내, 형식 오류·AI 초안 안내·undefined 없음')
 
     await openHistory()
     await noFormatError('B9 혼합 목록')
@@ -393,6 +444,14 @@ async function main() {
     assert.doesNotMatch(rows[1], /AI 초안/, '지난 REVIEW_APPLIED에 AI 초안 표시 없음')
     assert.match(rows[2], /AI 초안\(사실 확인 전\)[\s\S]*버전 기록에만 있는 AI 초안/)
     assert.match(rows[3], /직접 작성·수정/)
+    // (W2-5A-2) 9: 항목별 출처 칸(현재 글 여부는 출처가 아니라 isCurrent 꼬리표로만)
+    for (const [no, label] of [[4, reviewLabel], [3, reviewLabel], [2, 'AI 초안(사실 확인 전)'], [1, '직접 작성·수정']]) {
+      const meta = await historyMeta(no)
+      assert.ok(meta.startsWith(label + ' · ') && meta.endsWith(' 저장'), '9 v' + no + ' 출처 칸: ' + meta)
+    }
+    assert.doesNotMatch(rows[1], /현재 글|확정본/, '지난 REVIEW_APPLIED(v3)는 현재 글·확정본 꼬리표 없음')
+    await noBlankSource('B9 전체 버전 기록', page.locator('section[aria-label="버전 기록"]'))
+    await shot('history-all-mixed')
     console.log('PASS B9 EP-WR-06 혼합 목록(REVIEW_APPLIED 2·AI·직접) 표시, 현재 글은 isCurrent로, REVIEW_APPLIED에 AI 초안 꼬리표 없음')
 
     // 편집 칸에 미저장 입력을 만든 뒤 REVIEW_APPLIED 버전을 본다(저장 후/저장하지 않고 이 초안 쓰기가 나타나면 안 되는 상황)
@@ -406,6 +465,12 @@ async function main() {
     assert.match(dialog3, /v3 · 검토 제안 반영/, '출처 이름이 AI 초안·직접 작성이 아님')
     assert.doesNotMatch(dialog3, /사실을 확인한 글이 아니에요|입력이 바뀌기 전에 만든 초안/, 'AI 초안 주의 문구 없음')
     assert.match(dialog3, /이 버전은 여기서 읽기만 할 수 있어요/)
+    // (W2-5A-2) 11: 버전 보기의 출처와 사실 확인 안내
+    assert.equal(await summaryValue('버전', versionDialog()), 'v3 · ' + reviewLabel, '11 버전 보기 출처')
+    assert.equal(await summaryValue('상태', versionDialog()), '버전 기록에만 있음')
+    assert.equal(await sourceNotes(versionDialog()).innerText(), reviewNote, '11 버전 보기 사실 확인 안내')
+    await noBlankSource('B10 버전 보기', versionDialog())
+    await shot('version-dialog-review-applied')
     assert.equal(await selectButtons().count(), 0, '14 이 초안 쓰기·저장 후/저장하지 않고 이 초안 쓰기 없음')
     // 대화상자 머리의 닫기 단추와 아래 닫기 단추만 있다(그 밖의 동작 없음).
     assert.deepEqual([...new Set(await versionDialog().getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.innerText.trim())))].sort(), ['닫기', '저장된 버전 보기 닫기'], '읽기 전용: 닫기만')
@@ -414,6 +479,9 @@ async function main() {
     await until(async () => /현재 검토 반영 본문/.test(await versionDialog().innerText()), 'current review-applied preview')
     assert.match(await versionDialog().innerText(), /이 버전은 이 상품 소개글의 현재 글이에요/)
     assert.equal(await selectButtons().count(), 0, '14 현재 글 REVIEW_APPLIED에도 고르기 없음')
+    assert.equal(await summaryValue('버전', versionDialog()), 'v4 · ' + reviewLabel)
+    assert.equal(await summaryValue('상태', versionDialog()), '현재 글')
+    assert.equal(await sourceNotes(versionDialog()).count(), 1)
     await inVersion('닫기').click()
     assert.equal(snapshot(entry1), before1, '15 상세 조회 전후 서버 문서 version·currentRevisionId·confirmedRevisionId 불변')
     assert.equal(writes(entry1), 0, '14 EP-WR-08·09·10 요청 0회')
@@ -443,11 +511,25 @@ async function main() {
     assert.equal(snapshot(entry1), before1)
     console.log('PASS B10 목록·상세 출처 불일치(REVIEW_APPLIED↔MANUAL_EDIT, AI_GENERATED→REVIEW_APPLIED)는 보이지 않고 다시 불러오기는 목록 출처를 유지, 요청 0회')
 
+    // ── (W2-5A-2) 15. 기존 MANUAL_EDIT 버전 보기 문구 유지(검토 안내 없음) ──
+    await rowButton(1).click()
+    await until(async () => /직접 작성 본문/.test(await versionDialog().innerText()), 'manual preview')
+    assert.equal(await summaryValue('버전', versionDialog()), 'v1 · 직접 작성·수정')
+    assert.match(await versionDialog().innerText(), /직접 작성·수정한 지난 버전은 여기서 읽기만 할 수 있어요/)
+    assert.equal(await sourceNotes(versionDialog()).count(), 0, 'MANUAL_EDIT에 검토 안내 없음')
+    assert.equal(await selectButtons().count(), 0)
+    await inVersion('닫기').click()
+    assert.equal(writes(entry1), 0)
+    console.log('PASS 15 MANUAL_EDIT 버전 보기: ‘v1 · 직접 작성·수정’·기존 읽기 전용 문구 그대로, 검토 안내·고르기 없음')
+
     // ── B16. 기존 W1 AI 초안 고르기(미저장 입력 저장 후 이 초안 쓰기, EP-WR-08 201 → EP-WR-09) ──
     const aiRow = entry1.revisions[1]
     await rowButton(2).click()
     await until(async () => /AI 기록 본문/.test(await versionDialog().innerText()), 'ai preview')
     assert.match(await versionDialog().innerText(), /v2 · AI 초안/)
+    assert.equal(await summaryValue('버전', versionDialog()), 'v2 · AI 초안', '15 AI_GENERATED 버전 보기 출처 그대로')
+    assert.match(await versionDialog().innerText(), /사실을 확인한 글이 아니에요/, '15 AI 초안 주의 문구 그대로')
+    assert.equal(await sourceNotes(versionDialog()).count(), 0, 'AI 초안에 검토 안내 없음')
     assert.equal(await inVersion('고친 본문 저장 후 이 초안 쓰기').count(), 1, 'AI 초안에는 저장 후 쓰기')
     assert.equal(await inVersion('저장하지 않고 이 초안 쓰기').count(), 1, 'AI 초안에는 저장하지 않고 쓰기')
     const version1 = entry1.document.version
@@ -459,7 +541,48 @@ async function main() {
     assert.deepEqual(selectPuts.at(-1).body, { expectedVersion: String(BigInt(version1) + 1n), contentRevisionId: aiRow.contentRevisionId })
     await until(async () => (await bodyField().inputValue()) === 'AI 기록 본문', 'editor shows selected ai draft')
     await noFormatError('B16 AI 초안 고르기')
+    // (W2-5A-2) 15: AI 초안이 현재 글이 되면 기존 AI 초안 표시·안내, 검토 안내 없음
+    await until(async () => (await summaryValue('현재 글')) === 'v2 · AI 초안', 'current row ai')
+    assert.equal(await aiNoticeIn4().count(), 1, '15 4단계 AI 초안 안내 그대로')
+    assert.equal(await sourceNotes().count(), 0, 'AI 초안 현재 글에 검토 안내 없음')
     console.log('PASS B16 기존 W1 AI 초안 보기·고르기(저장 후 이 초안 쓰기: EP-WR-08 201 MANUAL_EDIT → EP-WR-09 최신 version) 정상')
+
+    // ── (W2-5A-2) 3. 충돌·복구: 다른 탭이 REVIEW_APPLIED를 현재 글로 만든 뒤 저장 409 → ‘최신 본문 불러오기’ ──
+    const work6 = addWork(6, { title: '충돌 뒤 검토 반영' })
+    const entry6 = addDocument(work6, [{ title: 'C 직접 제목', body: 'C 직접 본문' }], 0)
+    await openWork(work6)
+    assert.equal(await summaryValue('현재 글'), 'v1 · 직접 작성', '15 기존 MANUAL_EDIT 4단계 표시 그대로')
+    await bodyField().fill('C 이 탭에서 고친 본문')
+    serverRow(entry6, 'C 반영 제목', 'C 다른 탭의 검토 반영 본문', 'REVIEW_APPLIED')
+    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await until(async () => /다른 탭이나 기기에서 이 상품 소개글이 먼저 저장됐어요/.test(await mainText()), 'conflict alert')
+    assert.equal(revisionPosts.filter(r => r.id === docId(entry6)).length, 1, 'EP-WR-08 한 번(409)')
+    assert.equal(entry6.revisions.length, 2, '409는 버전을 만들지 않음')
+    await button('최신 본문 불러오기').click()
+    await until(async () => (await summaryValue('현재 글')) === 'v2 · ' + reviewLabel, 'reloaded current row')
+    assert.equal(await bodyField().inputValue(), 'C 다른 탭의 검토 반영 본문')
+    assert.equal(await sourceNotes().innerText(), reviewNote, '3 복구 뒤 사실 확인 안내')
+    assert.match(await mainText(), /이 탭에 임시 보관한 이전 본문이 있어요/, '고친 본문은 이전 본문으로 보존')
+    assert.match(await mainText(), /C 이 탭에서 고친 본문/)
+    await noBlankSource('3 충돌 뒤 4단계')
+    await shot('step4-conflict-reloaded-review-applied')
+    // 서버의 현재 글 요약(behind 안내): 이 탭의 보관 입력은 version 1에서 시작, 이전 본문 자리도 차 있음 → 서버 글은 요약으로만 보인다.
+    const work7 = addWork(7, { title: '서버의 현재 글 검토 반영' })
+    const entry7 = addDocument(work7, [{ title: 'D 직접 제목', body: 'D 직접 본문' }, { title: 'D 반영 제목', body: 'D 서버의 검토 반영 본문', type: 'REVIEW_APPLIED' }], 1)
+    await page.evaluate(([k, id]) => sessionStorage.setItem(k, JSON.stringify({ version: 1, documentId: id,
+      input: { baseVersion: '1', fields: { title: 'D 직접 제목', body: 'D 이 탭의 입력' }, at: '2026-11-20T00:00:00.000Z' },
+      stale: { baseVersion: '0', fields: { title: 'D 오래된 제목', body: 'D 오래된 이전 본문' }, at: '2026-11-19T00:00:00.000Z' } })),
+    ['ax-coaching-platform:depth:work-document-recovery:' + docId(entry7), docId(entry7)])
+    await openWork(work7)
+    const behind = page.locator('[role=alert]').filter({ hasText: '이전 버전의 글에서 시작했고' })
+    await behind.waitFor()
+    assert.equal(await summaryValue('서버의 현재 글', behind), 'v2 · ' + reviewLabel, '3 서버의 현재 글 출처')
+    assert.equal(await summaryValue('현재 글'), 'v2 · ' + reviewLabel)
+    assert.equal(await bodyField().inputValue(), 'D 이 탭의 입력', '보관 입력 그대로')
+    await noBlankSource('3 behind 안내', behind)
+    await shot('step4-behind-server-current-review-applied')
+    assert.equal(writes(entry7), 0)
+    console.log('PASS 3 충돌(409) 뒤 최신 본문 불러오기: ‘현재 글 v2 · 검토 제안 반영’·사실 확인 안내·고친 본문은 이전 본문, 보관 입력이 뒤처진 경우 ‘서버의 현재 글 v2 · 검토 제안 반영’')
 
     // ── B8. 확정본이 REVIEW_APPLIED인 문서(CONFIRMED, DRAFT_WITH_CONFIRMED_VERSION) 조회·확정 이력 ──
     const work2 = addWork(2, { title: '검토 반영 확정본' })
@@ -469,20 +592,40 @@ async function main() {
     await noFormatError('B8 CONFIRMED REVIEW_APPLIED 7단계')
     assert.match(await mainText(), /확정 버전\s*v2/)
     assert.match(await mainText(), /확정 반영 제목/)
+    // (W2-5A-2) 7: 7단계 확정본 출처
+    assert.equal(await summaryValue('확정 버전'), 'v2')
+    assert.equal(await summaryValue('확정 글 출처'), reviewLabel, '7 7단계 확정본 출처')
+    assert.equal(await summaryValue('확정 글 제목'), '확정 반영 제목')
+    await noBlankSource('B8 7단계')
+    await shot('step7-confirmed-review-applied')
     await page.getByText('다시 수정하거나 활용하기').click()
     await button('본문 수정하기').click()
     await heading(step4)
     assert.equal(await bodyField().inputValue(), '확정된 검토 반영 본문')
+    assert.equal(await summaryValue('현재 글'), 'v2 · ' + reviewLabel)
+    assert.match(await summaryValue('확정본'), new RegExp('^v2 · ' + reviewLabel + ' · .+ 확정$'), '4단계 확정본 출처')
+    assert.equal(await sourceNotes().count(), 1)
     const work3 = addWork(3, { title: '검토 반영 과거 확정본' })
     const entry3 = addDocument(work3, [{ title: '확정 반영 제목', body: '과거 확정 반영 본문', type: 'REVIEW_APPLIED' }, { title: '그 뒤 직접 제목', body: '그 뒤 직접 본문' }], 1, 0)
     await openWork(work3)
     await noFormatError('B8 DRAFT_WITH_CONFIRMED_VERSION')
     assert.equal(await bodyField().inputValue(), '그 뒤 직접 본문')
+    // (W2-5A-2) 8: 4단계에서 현재 글(직접)과 확정본(검토 반영)의 출처 구분, 현재 글이 아니므로 검토 안내 없음
+    assert.equal(await summaryValue('현재 글'), 'v2 · 직접 작성', '8 현재 글은 자기 출처')
+    assert.match(await summaryValue('확정본'), new RegExp('^v1 · ' + reviewLabel + ' · .+ 확정$'), '8 확정본은 자기 출처')
+    assert.equal(await sourceNotes().count(), 0, '현재 글이 검토 반영본이 아니면 안내 없음')
+    await noBlankSource('8 4단계')
+    await shot('step4-current-manual-confirmed-review-applied')
     await openHistory()
     await button('확정 이력').click()
     await until(async () => /과거 확정 반영 본문|확정 반영 제목/.test(await historyText()) && !/불러오고 있어요/.test(await historyText()), 'confirmed-only list')
     assert.equal(listGets.filter(l => l.id === docId(entry3)).at(-1).search, '?page=0&size=20&confirmedOnly=true')
     assert.match((await historyRows().allInnerTexts())[0], /v1[\s\S]*최신 확정본/)
+    // (W2-5A-2) 10: 확정 이력의 출처 칸
+    assert.equal(await historyRows().count(), 1)
+    assert.ok((await historyMeta(1)).startsWith(reviewLabel + ' · '), '10 확정 이력 출처 칸')
+    await noBlankSource('10 확정 이력', page.locator('section[aria-label="버전 기록"]'))
+    await shot('history-confirmed-review-applied')
     await rowButton(1).click()
     await until(async () => /과거 확정 반영 본문/.test(await versionDialog().innerText()), 'confirmed review-applied preview')
     assert.match(await versionDialog().innerText(), /최신 확정본/)
@@ -500,8 +643,12 @@ async function main() {
     await noFormatError('5단계 REVIEW_APPLIED')
     assert.equal(revisionPosts.filter(r => r.id === docId(entry4)).length, 0, '현재 글과 같으면 EP-WR-08 없음(REVIEW_APPLIED를 MANUAL_EDIT로 복제하지 않음)')
     assert.equal(await page.locator('main article p').innerText(), '확정할 검토 반영 본문')
-    const step5Text = await mainText()
-    const step5Label = (step5Text.match(/확인할 글\s*([^\n]*)/) ?? [])[1] ?? ''
+    // (W2-5A-2) 4·5: 5단계 확인 대상 출처·사실 확인 안내(AI 초안 안내와 구분)
+    assert.match(await summaryValue('확인할 글'), new RegExp('^v2 · ' + reviewLabel + ' · .+ 저장$'), '4 5단계 확인할 글 출처')
+    assert.equal(await sourceNotes().innerText(), reviewNote, '5 5단계 사실 확인 안내')
+    assert.equal(await page.locator('main p').filter({ hasText: /^이 글은 AI 초안이에요/ }).count(), 0, 'AI 초안 안내 없음')
+    await noBlankSource('5단계')
+    await shot('step5-review-applied')
     await next().click()
     await heading(step6)
     assert.deepEqual(confirmPuts.filter(c => c.id === docId(entry4))[0].body, { expectedVersion: '2', contentRevisionId: entry4.revisions[1].contentRevisionId })
@@ -512,8 +659,48 @@ async function main() {
     await heading(step7)
     await noFormatError('7단계 REVIEW_APPLIED 확정본')
     assert.match(await mainText(), /확정 버전\s*v2/)
-    const step7Text = await mainText()
-    console.log('PASS EP-WR-10 현재 글 REVIEW_APPLIED를 4→5(EP-WR-08 없음)→확정(expectedVersion·버전 ID)→6→7 완료, 새 버전 없음')
+    assert.equal(await summaryValue('확정 글 출처'), reviewLabel)
+    console.log('PASS 4·5·6 EP-WR-10 현재 글 REVIEW_APPLIED를 4→5(EP-WR-08 없음, ‘확인할 글 v2 · 검토 제안 반영’·사실 확인 안내)→확정(expectedVersion·버전 ID)→6→7(‘확정 글 출처 검토 제안 반영’), 새 버전 없음')
+
+    // ── (W2-5A-2) 13. REVIEW_APPLIED 확정본 내보내기(TXT, 기존 내보내기 창·쓰기 요청 없음) ──
+    const exportDialog = () => page.getByRole('dialog', { name: '상품 소개글 내보내기' })
+    const runExport = () => exportDialog().getByRole('button', { name: '내보내기', exact: true })
+    const openMore = async () => { const more = page.locator('main details').filter({ hasText: '다시 수정하거나 활용하기' }); if ((await more.getAttribute('open')) === null) await more.locator('summary').click() }
+    const openExport = async () => {
+      await openMore()
+      await button('파일 내보내기').click()
+      await exportDialog().waitFor()
+      await until(async () => /내보낼 확정본/.test(await exportDialog().innerText()) && !(await runExport().isDisabled()), 'export ready')
+    }
+    const closeExport = async () => { await page.keyboard.press('Escape'); await exportDialog().waitFor({ state: 'detached' }) }
+    const writes4 = writes(entry4)
+    await openExport()
+    assert.match(await exportDialog().innerText(), /상품 소개글\s*확정 v2/)
+    await exportDialog().getByLabel('파일 형식').selectOption('TXT')
+    const downloadEvent = page.waitForEvent('download', { timeout: 90000 })
+    await runExport().click()
+    const downloaded = await downloadEvent
+    const txt = await fs.readFile(await downloaded.path(), 'utf8')
+    assert.equal(txt, '확정할 검토 반영 본문', '13 TXT = REVIEW_APPLIED 확정본 본문')
+    assert.ok(downloaded.suggestedFilename().endsWith('_v2.txt'), '파일 이름: ' + downloaded.suggestedFilename())
+    await until(async () => /다운로드를 브라우저에 요청했어요/.test(await exportDialog().innerText()), 'download requested message')
+    await shot('step7-export-review-applied')
+    await closeExport()
+    assert.equal(writes(entry4), writes4, '13 내보내기는 쓰기 요청 없음')
+    console.log('PASS 13 REVIEW_APPLIED 확정본 내보내기: 창에 ‘확정 v2’, TXT 본문 = 확정본, 파일 이름 _v2, 쓰기 요청 0회')
+
+    // ── (W2-5A-2) 8. 7단계에서 현재 글(다른 탭의 직접 수정)과 확정본(검토 반영)이 다를 때 출처 구분 ──
+    serverRow(entry4, '다른 탭 직접 제목', '다른 탭 직접 본문', 'MANUAL_EDIT')
+    await openExport()
+    await closeExport()
+    await button('최신 상태 불러오기').click()
+    await until(async () => /확정한 뒤 저장한 현재 글 v3/.test(await mainText()), 'reloaded draft-with-confirmed')
+    assert.equal(await summaryValue('확정 버전'), 'v2')
+    assert.equal(await summaryValue('확정 글 출처'), reviewLabel, '8 확정본 출처는 확정본(v2) 것')
+    assert.match(await page.locator('main p[role=note]').innerText(), /확정한 뒤 저장한 현재 글 v3\(직접 작성·수정\)이 있어요/, '8 현재 글은 자기 출처로 따로')
+    await noBlankSource('8 7단계')
+    await shot('step7-confirmed-review-applied-current-manual')
+    console.log('PASS 7·8 7단계: 확정 글 출처는 확정본 v2(검토 제안 반영), 확정 뒤 현재 글 v3은 ‘직접 작성·수정’으로 구분')
 
     // ════════════════ C부. 상태 관리 계층(selectDraft) 요청 전 차단 ════════════════
     // 화면 버튼은 B부에서 숨겨짐을 확인했다. 여기서는 훅을 직접 렌더링해, 버튼이 없어도 selectDraft가 AI_GENERATED가 아닌 미리보기에서
@@ -590,9 +777,7 @@ async function main() {
     assert.deepEqual(errors, [], 'pageerror 없음: ' + errors.join(' | '))
     assert.deepEqual(formatErrors, [])
     console.log('PASS 공통 AI 생성(EP-WR-05)·작업 조회(D-AI-01) 요청 0회, 예기치 않은 요청·pageerror 없음')
-    // 표시 정비(W2-5A-2) 대상 관찰 기록: 판정에 쓰지 않는다.
-    console.log('NOTE 5단계 확인할 글 표시: ' + JSON.stringify(step5Label))
-    console.log('NOTE 7단계 현재/확정 표시에 undefined 포함: ' + /undefined/.test(step7Text))
+    console.log('SHOTS ' + shots.length + '장: ' + OUT)
   } finally {
     await browser.close()
   }
