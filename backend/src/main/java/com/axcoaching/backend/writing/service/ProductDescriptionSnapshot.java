@@ -85,18 +85,11 @@ public record ProductDescriptionSnapshot(Target target, ProductDescriptionInputs
         target.put("expectedDocumentVersion", DecimalStrings.version(this.target.expectedDocumentVersion()));
         target.put("currentRevisionId", this.target.currentRevisionId() == null ? null
                 : DecimalStrings.id(this.target.currentRevisionId()));
-        Map<String, Object> sources = new LinkedHashMap<>();
-        sources.put("product", sourceJson(inputs.product()));
-        sources.put("creatorProfile", sourceJson(inputs.creatorProfile()));
-        sources.put("workProject", sourceJson(inputs.workProject()));
-        BrandResult brand = inputs.brandDocument();
-        sources.put("brandDocument", brand == null ? null : Map.of("resultId", DecimalStrings.id(brand.resultId()),
-                "version", brand.version(), "body", brand.body()));
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schemaVersion", SCHEMA_VERSION);
         root.put("purpose", AiJobPurpose.PRODUCT_DESCRIPTION.name());
         root.put("target", target);
-        root.put("sources", sources);
+        root.put("sources", sourcesJson(inputs));
         root.put("inputHash", inputHash);
         return CanonicalJson.write(root);
     }
@@ -130,26 +123,10 @@ public record ProductDescriptionSnapshot(Target target, ProductDescriptionInputs
                     version(t.get("expectedDocumentVersion"), "target.expectedDocumentVersion"),
                     current.isNull() ? null : id(current, "target.currentRevisionId"));
 
-            JsonNode s = root.get("sources");
-            requireKeys(s, SOURCES_KEYS, "sources");
-            Source product = source(s.get("product"), ProductDescriptionInputs.PRODUCT_FIELDS, "product");
-            Source profile = source(s.get("creatorProfile"), ProductDescriptionInputs.PROFILE_FIELDS, "creatorProfile");
-            Source work = source(s.get("workProject"), ProductDescriptionInputs.WORK_FIELDS, "workProject");
-            JsonNode b = s.get("brandDocument");
-            BrandResult brand = null;
-            if (!b.isNull()) {
-                requireKeys(b, BRAND_KEYS, "brandDocument");
-                JsonNode number = b.get("version");
-                if (!number.isIntegralNumber() || !number.canConvertToInt() || number.intValue() < 1) {
-                    throw invalid("brandDocument.version");
-                }
-                brand = new BrandResult(id(b.get("resultId"), "brandDocument.resultId"), number.intValue(),
-                        string(b.get("body"), "brandDocument.body"));
-            }
-            if (target.productId() != product.id() || target.workProjectId() != work.id()) {
+            ProductDescriptionInputs inputs = readSources(root.get("sources"));
+            if (target.productId() != inputs.product().id() || target.workProjectId() != inputs.workProject().id()) {
                 throw invalid("target does not match its sources");
             }
-            ProductDescriptionInputs inputs = new ProductDescriptionInputs(product, profile, work, brand);
 
             String hash = string(root.get("inputHash"), "inputHash");
             if (!SHA256_HEX.matcher(hash).matches() || !hash.equals(inputs.inputHash())) {
@@ -162,6 +139,46 @@ public record ProductDescriptionSnapshot(Target target, ProductDescriptionInputs
             // JSON syntax, number format or value checks; the cause type is kept, the snapshot text is not
             throw new IllegalStateException("unreadable product description snapshot (" + e.getClass().getSimpleName() + ")");
         }
+    }
+
+    /**
+     * W2-2-3: {@code sources} 객체(B13.5)를 엄격히 읽는다. 상품 소개글 스냅샷과 AI 검토 스냅샷(B14.5, coaching의
+     * {@code ContentReviewSnapshot})이 같은 필드·형식·{@code inputHash} 기준을 쓰도록 {@link #parse}에서 분리한 공개 메서드다.
+     * 키 집합·값 형식이 계약과 다르면 {@link IllegalStateException}이며 문구에 저장 값을 싣지 않는다. 대상({@code target})과의
+     * 대조는 각 스냅샷 파서가 한다.
+     */
+    public static ProductDescriptionInputs readSources(JsonNode s) {
+        requireKeys(s, SOURCES_KEYS, "sources");
+        Source product = source(s.get("product"), ProductDescriptionInputs.PRODUCT_FIELDS, "product");
+        Source profile = source(s.get("creatorProfile"), ProductDescriptionInputs.PROFILE_FIELDS, "creatorProfile");
+        Source work = source(s.get("workProject"), ProductDescriptionInputs.WORK_FIELDS, "workProject");
+        JsonNode b = s.get("brandDocument");
+        BrandResult brand = null;
+        if (!b.isNull()) {
+            requireKeys(b, BRAND_KEYS, "brandDocument");
+            JsonNode number = b.get("version");
+            if (!number.isIntegralNumber() || !number.canConvertToInt() || number.intValue() < 1) {
+                throw invalid("brandDocument.version");
+            }
+            brand = new BrandResult(id(b.get("resultId"), "brandDocument.resultId"), number.intValue(),
+                    string(b.get("body"), "brandDocument.body"));
+        }
+        return new ProductDescriptionInputs(product, profile, work, brand);
+    }
+
+    /**
+     * W2-2-3: {@code sources} 객체를 정규 JSON에 넣을 맵으로 만든다({@link #write}와 AI 검토 스냅샷의 정규 형태·크기 계산이
+     * 공유한다). ID·version은 10진 문자열, 브랜드 결과 번호는 JSON 정수다.
+     */
+    public static Map<String, Object> sourcesJson(ProductDescriptionInputs inputs) {
+        Map<String, Object> sources = new LinkedHashMap<>();
+        sources.put("product", sourceJson(inputs.product()));
+        sources.put("creatorProfile", sourceJson(inputs.creatorProfile()));
+        sources.put("workProject", sourceJson(inputs.workProject()));
+        BrandResult brand = inputs.brandDocument();
+        sources.put("brandDocument", brand == null ? null : Map.of("resultId", DecimalStrings.id(brand.resultId()),
+                "version", brand.version(), "body", brand.body()));
+        return sources;
     }
 
     private static Map<String, Object> sourceJson(Source source) {

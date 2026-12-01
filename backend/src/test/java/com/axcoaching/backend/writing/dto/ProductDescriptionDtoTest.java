@@ -214,6 +214,70 @@ class ProductDescriptionDtoTest {
         assertThat(json.get("confirmedAt").isNull()).isTrue();
     }
 
+    /**
+     * W2-2-1(API B14.9): Entity 팩터리로 만든 AI 검토 반영 버전도 W1 응답 형식 그대로 변환된다. 필드 목록·순서는
+     * W1과 같고, {@code aiJobId}와 {@code sourceChanged}는 생략되지 않은 명시적 null이다.
+     */
+    @Test void reviewAppliedRevisionHasNullAiJobAndNullSourceChangedWrittenExplicitly() {
+        ContentDocument document = document(DOCUMENT, 2L);
+        String body = "  고친 첫 줄\n\n둘째 줄  \n";
+        ContentRevision revision = applied(8L, document, 2, " 제목 ", body, null);
+
+        JsonNode json = json(ContentRevisionResponse.from(revision, document, null));
+
+        assertThat(names(json)).containsExactly("contentRevisionId", "contentDocumentId", "revisionNo", "title",
+                "body", "sourceType", "aiJobId", "confirmedAt", "createdAt", "isCurrent", "isLatestConfirmed",
+                "sourceChanged");
+        assertThat(json.get("contentRevisionId").asString()).isEqualTo("8");
+        assertThat(json.get("contentDocumentId").asString()).isEqualTo("41");
+        assertThat(json.get("revisionNo").isInt()).isTrue();
+        assertThat(json.get("revisionNo").asInt()).isEqualTo(2);
+        assertThat(json.get("sourceType").asString()).isEqualTo("REVIEW_APPLIED");
+        assertThat(json.has("aiJobId")).isTrue();
+        assertThat(json.get("aiJobId").isNull()).as("검토 작업 ID를 넣지 않는다").isTrue();
+        assertThat(json.has("sourceChanged")).isTrue();
+        assertThat(json.get("sourceChanged").isNull()).as("자기 생성 스냅샷이 없다").isTrue();
+        assertThat(json.get("confirmedAt").isNull()).isTrue();
+        assertThat(json.get("createdAt").asString()).isEqualTo("2026-11-26T03:00:00.123456Z");
+        assertThat(json.get("title").asString()).isEqualTo(" 제목 ");
+        assertThat(json.get("body").asString()).isEqualTo(body);
+        assertThat(json.get("isCurrent").asBoolean()).isFalse();
+        assertThat(json.get("isLatestConfirmed").asBoolean()).isFalse();
+    }
+
+    /** W2-2-1: 반영 버전이 현재 글이고 이전 반영 버전이 확정본일 때 각자의 포인터 플래그와 과거 확정 시각을 유지한다. */
+    @Test void reviewAppliedVersionsCanBeTheCurrentAndTheConfirmedVersion() {
+        ContentDocument document = document(DOCUMENT, 4L);
+        ContentRevision confirmed = applied(7L, document, 2, "확정 제목", "확정한 반영 본문", CONFIRMED);
+        ContentRevision current = applied(9L, document, 3, "현재 제목", "다시 반영한 본문", null);
+        ReflectionTestUtils.setField(document, "currentRevisionId", 9L);
+        ReflectionTestUtils.setField(document, "confirmedRevisionId", 7L);
+
+        JsonNode data = json(detail(document, current, confirmed, null));
+
+        assertThat(data.get("document").get("state").asString()).isEqualTo("DRAFT_WITH_CONFIRMED_VERSION");
+        JsonNode currentJson = data.get("currentRevision");
+        assertThat(currentJson.get("sourceType").asString()).isEqualTo("REVIEW_APPLIED");
+        assertThat(currentJson.get("isCurrent").asBoolean()).isTrue();
+        assertThat(currentJson.get("isLatestConfirmed").asBoolean()).isFalse();
+        assertThat(currentJson.get("aiJobId").isNull()).isTrue();
+        assertThat(currentJson.get("sourceChanged").isNull()).isTrue();
+        JsonNode confirmedJson = data.get("confirmedRevision");
+        assertThat(confirmedJson.get("sourceType").asString()).isEqualTo("REVIEW_APPLIED");
+        assertThat(confirmedJson.get("isCurrent").asBoolean()).isFalse();
+        assertThat(confirmedJson.get("isLatestConfirmed").asBoolean()).isTrue();
+        assertThat(confirmedJson.get("confirmedAt").asString()).isEqualTo("2026-11-26T05:00:00.000000Z");
+
+        ReflectionTestUtils.setField(document, "confirmedRevisionId", 9L);
+        ReflectionTestUtils.setField(current, "confirmedAt", UPDATED);
+        DocumentDetailResponse same = detail(document, current, current, null);
+        assertThat(same.document().state()).as("현재 글 = 확정본").isEqualTo("CONFIRMED");
+        assertThat(same.currentRevision()).isEqualTo(same.confirmedRevision());
+        assertThat(same.currentRevision().isLatestConfirmed()).isTrue();
+        assertThat(ContentRevisionResponse.from(confirmed, document, null).confirmedAt())
+                .as("포인터가 옮겨 간 과거 반영 확정본의 확정 시각").isEqualTo("2026-11-26T05:00:00.000000Z");
+    }
+
     // ---- EP-WR-13: WorkDocument ------------------------------------------------------------------------
 
     @Test void workWithoutADocumentAnswersNullDocumentNotAnEmptyDocumentAndNotAnError() {
@@ -260,13 +324,14 @@ class ProductDescriptionDtoTest {
         assertThatIllegalStateException().as("another document's version")
                 .isThrownBy(() -> ContentRevisionResponse.from(manual(7L, other, 1, "제목", "본문", null), document, null));
 
-        for (RevisionSourceType unsupported : new RevisionSourceType[] {RevisionSourceType.COMPOSED,
-                RevisionSourceType.REVIEW_APPLIED}) {
-            ContentRevision revision = manual(7L, document, 1, "제목", "본문", null);
-            ReflectionTestUtils.setField(revision, "sourceType", unsupported);
-            assertThatIllegalStateException().as(unsupported.name())
-                    .isThrownBy(() -> ContentRevisionResponse.from(revision, document, null));
-        }
+        // W2-2-1(API B14.9): REVIEW_APPLIED는 정상 상품 소개글 버전이 되었고, 문답 결과용 COMPOSED만 계속 거절한다.
+        ContentRevision composed = manual(7L, document, 1, "제목", "본문", CONFIRMED);
+        ReflectionTestUtils.setField(composed, "sourceType", RevisionSourceType.COMPOSED);
+        assertThatIllegalStateException().as("COMPOSED")
+                .isThrownBy(() -> ContentRevisionResponse.from(composed, document, null))
+                .withMessageContaining("COMPOSED");
+        assertThat(ContentRevisionResponse.from(applied(8L, document, 2, "제목", "본문", null), document, null)
+                .sourceType()).isEqualTo("REVIEW_APPLIED");
     }
 
     @Test void sourceChangedAndAiJobMustFitTheSourceType() {
@@ -284,6 +349,18 @@ class ProductDescriptionDtoTest {
         ReflectionTestUtils.setField(manual, "aiJobId", 70L);
         assertThatIllegalStateException().as("manual edit with a job")
                 .isThrownBy(() -> ContentRevisionResponse.from(manual, document, null));
+
+        // W2-2-1: 반영 버전에 계산된 sourceChanged나 저장된 작업 ID가 있으면 데이터 불일치로 숨기지 않고 거절한다.
+        ContentRevision applied = applied(8L, document, 2, "제목", "본문", null);
+        for (Boolean changed : new Boolean[] {Boolean.TRUE, Boolean.FALSE}) {
+            assertThatIllegalStateException().as("review applied with sourceChanged " + changed)
+                    .isThrownBy(() -> ContentRevisionResponse.from(applied, document, changed))
+                    .withMessageContaining("sourceChanged");
+        }
+        ReflectionTestUtils.setField(applied, "aiJobId", 71L);
+        assertThatIllegalStateException().as("review applied with a job")
+                .isThrownBy(() -> ContentRevisionResponse.from(applied, document, null))
+                .withMessageContaining("AI job ID");
     }
 
     @Test void detailRejectsPartsThatDoNotMatchTheDocumentPointers() {
@@ -359,6 +436,18 @@ class ProductDescriptionDtoTest {
     private static ContentRevision ai(long id, ContentDocument document, int no, String title, String body,
                                       long jobId) {
         return revision(id, document, no, title, body, RevisionSourceType.AI_GENERATED, jobId, null);
+    }
+
+    /**
+     * W2-2-1: AI 검토 반영 버전을 운영 코드와 같은 {@link ContentRevision#reviewApplied} 팩터리로 만들고, DB가 정하는 ID와
+     * (확정된 경우) 확정 시각만 반사로 채운다.
+     */
+    private static ContentRevision applied(long id, ContentDocument document, int no, String title, String body,
+                                           Instant confirmedAt) {
+        ContentRevision revision = ContentRevision.reviewApplied(document, no, title, body, CREATED);
+        ReflectionTestUtils.setField(revision, "contentRevisionId", id);
+        ReflectionTestUtils.setField(revision, "confirmedAt", confirmedAt);
+        return revision;
     }
 
     private static ContentRevision revision(long id, ContentDocument document, int no, String title, String body,

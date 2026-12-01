@@ -3,6 +3,8 @@ package com.axcoaching.backend.writing.repository;
 import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.entity.DocumentType;
 import com.axcoaching.backend.writing.entity.ResultSource;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +33,26 @@ public interface ContentRevisionRepository extends Repository<ContentRevision, L
             """)
     Optional<ContentRevision> findByIdAndDocumentId(
             @Param("revisionId") Long revisionId, @Param("documentId") Long documentId);
+
+    /**
+     * W2-2-3(API B14.3 EP-RV-02): 한 문서에 속한 여러 버전을 한 번의 일반 조회로 읽는다(잠금 없음, 순서 없음). 검토 이력 한
+     * 페이지의 원문 버전을 검토마다 따로 읽지 않기 위한 것이다. 문서 소속을 같은 조건에 넣으므로 다른 문서의 ID는 결과에서
+     * 빠지며, 빠진 ID의 처리는 호출자가 정한다. 호출자는 비어 있지 않은 ID 목록을 넘긴다.
+     */
+    @Query("""
+            select r from ContentRevision r
+            where r.contentRevisionId in :revisionIds and r.contentDocument.contentDocumentId = :documentId
+            """)
+    List<ContentRevision> findAllByIdInAndDocumentId(
+            @Param("revisionIds") Collection<Long> revisionIds, @Param("documentId") Long documentId);
+
+    /**
+     * W2-2-3(API B14.3 EP-RV-03): 버전 ID로 그 버전이 속한 문서 ID만 읽는다(일반 조회, 잠금·조인 없음). 검토 상세는 검토 원문
+     * 버전에서 문서를 찾은 뒤 그 문서가 W1 상품 소개글인지 {@code ContentDocumentRepository.findProductDescriptionById}로 따로
+     * 확인한다. 버전이 없으면 빈 값이다.
+     */
+    @Query("select r.contentDocument.contentDocumentId from ContentRevision r where r.contentRevisionId = :revisionId")
+    Optional<Long> findDocumentIdById(@Param("revisionId") Long revisionId);
 
     /**
      * W1-3 (API B13.6): the {@code AI_GENERATED} version an AI job produced, through the
