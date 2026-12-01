@@ -596,6 +596,8 @@ AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검
 
 구현 상태(2026-12-01, W2-2, PR #35로 develop 병합 `b52577e`, 스키마 변경 없음): 조회만 구현했다. `coaching/service/ContentReviewQueryService`가 한 읽기 전용 트랜잭션(REPEATABLE READ 한 스냅샷)에서 문서 범위 이력(`findPageByDocumentId`, `created_at DESC, content_review_id DESC`, 같은 조건 count)과 원문 버전·검토 작업·제안 수를 페이지 단위로 일괄 조회하고(size 100 한 페이지도 검토 수에 비례하는 SQL 없음), 작업 스냅샷(`ContentReviewSnapshot`, 해시 재계산)·원문 사본과 저장 원문 버전을 대조해 어긋나면 500으로 거절한다. `contentDocumentId`·`sourceRevisionNo`·`suggestionCount`·`simulated`·`isCurrentRevision`·`sourceChanged`는 요청마다 계산하는 파생값이며 컬럼을 더하지 않았다. writing 자료는 writing의 좁은 읽기 계약(`ProductDescriptionReviewSupport`)으로만 읽는다(coaching → writing). HTTP는 EP-RV-02·03(API B14.15절). 작업 브랜치에서는 W2-3-2가 결과를 공통 검증하고 W2-3-3의 `content-review-template-v1` Mock이 그 검증을 호출한다(API B14.15). `simulated`는 기존 작업의 provider에서 파생하고 Mock의 토큰 사용량은 미보고(null)다. 검토 작업 접수(EP-RV-01)와 이 테이블에 결과 행을 쓰는 실행 경로는 후속 W2-3 범위다.
 
+구현 상태(2026-12-02, W2-3-4, `feat/api-content-review-generation`). BAZE 검토 제공자는 접수에서 고정할 제공자·모델·프롬프트 버전(`content-review-baze-v1`)을 제공한다. 실행에서는 기록된 제공자·버전과 모델을 사용하며 구조화 출력이 꺼져 있으면 `PROVIDER_UNAVAILABLE`이다. 공통 `BazeChatClient`에 저장 원문·출처의 자료 블록과 엄격 스키마를 보내고, 검증 완료 결과와 보고된 토큰 사용량을 돌려준다. `simulated`는 기존 provider 기반 파생값이다. 루프백 모의 게이트웨이로 검증했고 실제 외부 호출은 0회다(API B14.15). 기존 컬럼을 쓰는 작업 실행·결과 저장은 W2-3-5, 접수는 W2-3-6에서 연결한다.
+
 ### 4.14. `content_review_suggestion` — ContentReviewSuggestion
 
 소유 도메인: `coaching` · 단계: **B부 W2(V9는 W2-1로 develop 병합; 상세 조회 EP-RV-03은 W2-2로 develop 병합(PR #35, `b52577e`), 보류·반영 EP-RV-04·05 미구현)**(이전 Must) · API: EP-RV-03~05(API B14장)

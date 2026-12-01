@@ -3245,4 +3245,15 @@ W2-5A는 PR #36으로 develop에 병합됐다(`1f0c59bb124523570510ae57d2276a31b
   4. 부족한 정보, 사실 확인, 공백 정리 제안 수의 순서로 해당 사항만 요약에 넣는다. 모두 없으면 모의 검토 범위에서 보완하거나 확인할 항목을 찾지 못했다고 안내한다.
 - Mock은 `ContentReviewOutput`을 만든 뒤 `ValidatedContentReview.validate(snapshot, output)`를 한 번 호출한다. 공통 검증기가 길이·근거·범위와 겹침을 확인하고 UTF-16 위치·순번을 계산한다. `INVALID_AI_OUTPUT`은 그대로 전파한다.
 - 검증은 `compileJava`·`test`·`bootJar` 명령 모두 성공했다. 단위 테스트 980건 중 979 PASS·0 FAIL·1 SKIP(Windows 심볼릭 링크 권한), 신규 Mock 21건과 W1·W2-3-1·W2-3-2 회귀 모두 PASS. 격리 MySQL의 `ai_job` 행은 테스트 전후 읽기 전용 조회에서 각각 0건이었다. `integrationTest`는 실행하지 않았다. 실제 외부 AI 호출 0회.
-- BAZE 제공자(W2-3-4), `AiJobTarget`과 제공자 선택·결과 저장·EP-RV-01(W2-3-5 이후)은 후속 범위다.
+- 당시 남은 일은 BAZE 제공자와 제공자 선택(W2-3-4), `AiJobTarget`과 결과 저장·EP-RV-01(W2-3-5 이후)이었다.
+
+**W2-3-4 상품 소개글 BAZE 검토 제공자**(2026-12-02, `feat/api-content-review-generation`, 기준 `origin/develop` `1f0c59b`와 선행 W2-3-3 `1366ece`)
+
+- `ContentReviewProviders.current()`은 명시한 `AI_PROVIDER`와 기존 `AiProperties`의 접수 설정 검증을 따르며, BAZE에는 `BAZE_STRUCTURED_OUTPUT=true`도 필요하다. 빈 선택은 W2-3-6에서 503 `AI_NOT_CONFIGURED`로 연결한다. 접수에 쓸 BAZE 메타데이터는 `baze`, 현재 `BAZE_MODEL`, `content-review-baze-v1`이다. `simulated`는 `AiJob.isSimulated()`의 provider 기반 파생값이다.
+- 실행은 `ContentReviewProviders.forJob(provider, promptVersion)`으로 접수에 기록된 제공자·프롬프트 버전을 확인한 뒤 `review(snapshot, modelName)`에 접수 모델을 전달한다. 이후 모델 설정 변경은 접수 모델에 영향을 주지 않는다. 모르는 제공자·버전, 필수 실행 설정 누락, 구조화 출력 비활성화는 `PROVIDER_UNAVAILABLE`이며 HTTP 전송 전에 실패한다. 실행 중 다른 제공자·모델·프롬프트로 대체하는 경로는 없다.
+- **content-review-baze-v1**의 system 메시지는 표현·전달력과 사실 확인을 요청하고 부족한 정보와 확인할 사실을 분리한다. 사용자가 입력한 출처는 별도 확인 전 자료로 다루고, 근거 없는 사실 추가·강화와 제목 변경·전체 대필을 금지한다. 개선은 본문에 한 번만 나오는 원문 구절을 정확히 복사한 치환 0~3개다. 제안 범위가 겹치지 않아야 하며, 대체 문구와 이유는 간결하게 쓴다.
+- user 메시지는 `<작가자료>` 안에 원문 제목·본문과 상품·공방/작가·작업 자료 값 및 확정 브랜드 본문을 정규 JSON으로 담는다. DB 식별자·버전·해시와 검토에 이미 정해진 작업 유형은 전송 대상에서 제외한다. JSON 직렬화 후 꺾쇠를 Unicode 이스케이프로 기록하므로 자료 안의 태그 모양 문자열도 하나의 JSON 값으로 복원된다. 시스템 메시지는 자료 속 지시를 따르지 않도록 명시한다.
+- `BazeChatClient`에 `content_review` 스키마를 전달한다. 전송 형식은 `response_format.type=json_schema`, `json_schema.strict=true`다. 최상위 객체의 필수 키는 `summary`(문자열), `missingInformation`·`factsToVerify`(문자열 또는 null), `suggestions`(배열 0~3개)다. 제안 객체는 `originalText`·`replacementText`·`reason` 문자열을 필수로 요구한다. 두 객체 모두 `additionalProperties=false`이며 위치·순번·판정·ID는 서버에서 관리한다.
+- 공통 클라이언트가 URL·Bearer·시간 및 본문 크기 제한·오류 분류·토큰 추출을 처리한다. 허용된 실행은 `complete` 한 번, 자동 재시도 0회다. 성공 응답의 content를 접수 스냅샷 기준으로 `ValidatedContentReview.validateJson`에 통과시켜 `Result`를 만든다. `AiJobUsage`는 `prompt_tokens`·`completion_tokens`의 유효한 보고값만 전달하고 각 누락값은 null이다.
+- `127.0.0.1` 루프백 검증 52건을 통과했다. 엄격 요청과 접수 모델 고정, 데이터 블록 경계와 저장값 복원, HTTP 분류·시간 초과·스레드 중단·1 MiB 초과, 잘림·거절·검토 출력 오류, 실패 코드와 요청 횟수 및 로그·예외 비노출을 확인했다. `compileJava`·`test`·`bootJar` 성공, 전체 단위 테스트 1,032건 중 1,031 PASS·0 FAIL·1 SKIP(Windows 심볼릭 링크 권한). W1과 W2-3-1~3 회귀 통과. 실제 외부 AI 호출은 0회이며, 실제 모델의 스키마 지원·검토 품질·인젝션 저항성은 W2-6 실제 검증 범위다.
+- W2-3-5에서 `AiJobTarget`·결과 행·토큰 및 상태 저장을 연결하고, W2-3-6에서 접수·EP-RV-01을 연결한다.
