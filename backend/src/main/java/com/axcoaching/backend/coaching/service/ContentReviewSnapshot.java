@@ -1,5 +1,6 @@
 package com.axcoaching.backend.coaching.service;
 
+import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -169,6 +170,51 @@ public record ContentReviewSnapshot(Target target, Text text, ProductDescription
             throw invalid("canonical snapshot is " + bytes + " bytes, over " + MAX_BYTES);
         }
         return snapshot;
+    }
+
+    /** 실행·결과 적용·조회가 작업 메타데이터와 저장 스냅샷을 같은 기준으로 검증한다. */
+    static ContentReviewSnapshot fromJob(AiJob job) {
+        if (job.getPurpose() != AiJobPurpose.CONTENT_REVIEW) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " is not a content review job");
+        }
+        if (!Objects.equals(job.getSnapshotSchemaVersion(), SCHEMA_VERSION)) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " records snapshot schema "
+                    + job.getSnapshotSchemaVersion());
+        }
+        ContentReviewSnapshot snapshot;
+        try {
+            snapshot = parse(job.getInputSnapshot());
+        } catch (IllegalStateException exception) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + ": " + exception.getMessage());
+        }
+        if (!Objects.equals(job.getProductId(), snapshot.target().productId())) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " product does not match its snapshot");
+        }
+        return snapshot;
+    }
+
+    /** W1 일반 조회로 읽은 문서의 고정 참조를 확인한다. 작업의 현재 상품과 문서 version은 변할 수 있다. */
+    void requireDocument(ContentDocument document) {
+        if (!Objects.equals(document.getContentDocumentId(), target.contentDocumentId())
+                || !Objects.equals(document.getWorkProjectId(), target.workProjectId())
+                || !Objects.equals(document.getProductId(), target.productId())) {
+            throw new IllegalStateException("document " + document.getContentDocumentId() + " does not match review target "
+                    + target.contentDocumentId());
+        }
+    }
+
+    /** 문서 소속을 확인해 읽은 버전과 스냅샷의 불변 원문 사본을 대조한다. */
+    void requireSource(ContentRevision source) {
+        if (!Objects.equals(source.getContentRevisionId(), target.contentRevisionId())
+                || text.revisionNo() != source.getRevisionNo() || text.sourceType() != source.getSourceType()
+                || !text.title().equals(source.getTitle()) || !source.hasBody(text.body())) {
+            throw new IllegalStateException("review snapshot differs from source version " + source.getContentRevisionId());
+        }
+    }
+
+    /** 원문이나 현재 포인터 변경과 별개로 W1 출처 해시만 비교한다. */
+    static boolean sourceChanged(String snapshotInputHash, String currentInputHash) {
+        return !snapshotInputHash.equals(currentInputHash);
     }
 
     /** 생성과 저장본 읽기에 같은 정규 JSON UTF-8 바이트 수를 사용한다. */

@@ -1,7 +1,6 @@
 package com.axcoaching.backend.coaching.service;
 
 import com.axcoaching.backend.ai.entity.AiJob;
-import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.coaching.dto.ContentReviewResponse;
@@ -32,7 +31,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * W2-2-3(API B14.3 EP-RV-02·03): AI 검토 이력과 상세를 읽는 조회 서비스. 컨트롤러·라우트는 W2-2-4에서 붙인다.
+ * API B14.3 EP-RV-02·03에서 AI 검토 이력과 상세를 읽는 조회 서비스다.
  *
  * <p>트랜잭션: 공개 메서드마다 새 <b>읽기 전용</b> 트랜잭션 하나(W1 {@code ProductDescriptionService}의 읽기와 같은 방식,
  * {@code REQUIRES_NEW}·read-only, MySQL 기본 REPEATABLE READ)에서 문서 확인·목록·count·원문·작업·제안 수·현재 입력을 모두 읽는다.
@@ -41,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * writing 저장소를 직접 쓰지 않는다(B14.8). 작업 행은 ai의 {@link AiJobRepository}로 읽는다(coaching → ai 허용).
  *
  * <p>데이터 무결성: 검토마다 그 작업이 {@code CONTENT_REVIEW}·{@code SUCCEEDED}인지, 스냅샷({@link ContentReviewSnapshot})이
- * 엄격 형식·자기 해시와 맞는지, 스냅샷 대상(문서·작업·상품·원문)과 원문 사본이 지금의 검토·문서·원문 버전·작업 상품과 맞는지
+ * 엄격 형식·자기 해시와 맞는지, 스냅샷 대상과 원문 사본이 검토·문서·원문 버전·AI 작업에 기록된 상품과 맞는지
  * 확인한다. 어긋나면 {@link IllegalStateException}(일반 문구의 500)이며 그 검토를 빼거나 빈 목록으로 숨기지 않는다.
  */
 @Service
@@ -163,50 +162,25 @@ public class ContentReviewQueryService {
         }
         return new ContentReviewResponse.Derived((int) count, job.isSimulated(),
                 source.getContentRevisionId().equals(document.getCurrentRevisionId()),
-                !snapshotHash.equals(currentHash));
+                ContentReviewSnapshot.sourceChanged(snapshotHash, currentHash));
     }
 
     /**
-     * 검토 작업과 스냅샷이 이 검토·문서·원문 버전의 것인지 확인한다(B14.6 결과 저장 때의 검사와 같은 관계). 작업 목적·상태,
-     * 스냅샷 스키마 버전 기록, 스냅샷 대상의 원문·문서·작업·상품, 작업 행의 상품, 스냅샷 원문 사본(번호·유형·제목·본문)이
-     * 지금의 원문 버전과 같은지 본다. 오류 문구에는 ID만 넣는다.
+     * 검토가 성공 작업 및 스냅샷의 원문을 참조하는지 확인하고, 결과 저장과 같은 기준으로 문서·원문을 검증한다(B14.6).
      */
     private static ContentReviewSnapshot verifiedSnapshot(ContentReview review, AiJob job, ContentDocument document,
                                                           ContentRevision source) {
         long reviewId = review.getContentReviewId();
-        if (job.getPurpose() != AiJobPurpose.CONTENT_REVIEW) {
-            throw new IllegalStateException("AI job " + job.getAiJobId() + " of review " + reviewId
-                    + " is not a content review job");
-        }
+        ContentReviewSnapshot snapshot = ContentReviewSnapshot.fromJob(job);
         if (job.getStatus() != AiJobStatus.SUCCEEDED) {
             throw new IllegalStateException("AI job " + job.getAiJobId() + " of review " + reviewId + " is "
                     + job.getStatus() + ", not SUCCEEDED");
         }
-        if (!Objects.equals(job.getSnapshotSchemaVersion(), ContentReviewSnapshot.SCHEMA_VERSION)) {
-            throw new IllegalStateException("AI job " + job.getAiJobId() + " records snapshot schema "
-                    + job.getSnapshotSchemaVersion());
+        if (snapshot.target().contentRevisionId() != review.getContentRevisionId()) {
+            throw new IllegalStateException("review " + reviewId + " does not reference the snapshot source");
         }
-        ContentReviewSnapshot snapshot;
-        try {
-            snapshot = ContentReviewSnapshot.parse(job.getInputSnapshot());
-        } catch (IllegalStateException e) {
-            throw new IllegalStateException("AI job " + job.getAiJobId() + " of review " + reviewId + ": " + e.getMessage());
-        }
-        ContentReviewSnapshot.Target target = snapshot.target();
-        if (target.contentRevisionId() != review.getContentRevisionId()
-                || target.contentDocumentId() != document.getContentDocumentId()
-                || target.workProjectId() != document.getWorkProjectId()
-                || target.productId() != document.getProductId()
-                || !Objects.equals(job.getProductId(), target.productId())) {
-            throw new IllegalStateException("snapshot of AI job " + job.getAiJobId() + " targets another document,"
-                    + " version or product than review " + reviewId);
-        }
-        ContentReviewSnapshot.Text text = snapshot.text();
-        if (text.revisionNo() != source.getRevisionNo() || text.sourceType() != source.getSourceType()
-                || !text.title().equals(source.getTitle()) || !source.hasBody(text.body())) {
-            throw new IllegalStateException("snapshot text of AI job " + job.getAiJobId()
-                    + " differs from source version " + source.getContentRevisionId());
-        }
+        snapshot.requireDocument(document);
+        snapshot.requireSource(source);
         return snapshot;
     }
 

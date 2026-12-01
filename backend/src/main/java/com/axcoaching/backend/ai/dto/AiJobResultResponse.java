@@ -29,4 +29,14 @@ public record AiJobResultResponse(String type, Object resourceIds, String url) {
         return new AiJobResultResponse("CONTENT_REVISION", new ContentRevisionIds(documentId, revisionId),
                 "/api/documents/" + documentId + "/revisions/" + revisionId);
     }
+
+    /** W2 검토와 그 원문을 식별하는 10진 문자열 ID(API B14.6). */
+    public record ContentReviewIds(String contentReviewId, String contentDocumentId, String contentRevisionId) {}
+
+    /** 성공한 W2 검토의 상세 조회 링크를 만든다. */
+    public static AiJobResultResponse contentReview(long contentReviewId, long contentDocumentId, long contentRevisionId) {
+        String reviewId = DecimalStrings.id(contentReviewId);
+        return new AiJobResultResponse("CONTENT_REVIEW", new ContentReviewIds(reviewId,
+                DecimalStrings.id(contentDocumentId), DecimalStrings.id(contentRevisionId)), "/api/reviews/" + reviewId);
+    }
 }
