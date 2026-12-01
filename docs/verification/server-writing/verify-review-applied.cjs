@@ -7,6 +7,7 @@
 // - (W2-5A-2) 표시: 4·5·7단계 Summary 행(dt→dd)·버전 기록 출처 칸·버전 보기의 ‘검토 제안 반영’과 사실 확인 안내([data-source-note]), 충돌·복구 화면의
 //   ‘현재 글’·‘서버의 현재 글’, 현재 글과 확정본이 다를 때의 출처 구분, REVIEW_APPLIED 확정본 내보내기(TXT)와 undefined·빈 출처 없음을 확인하고 캡처를 남긴다.
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 [OUT=<캡처 폴더>] node verify-review-applied.cjs
+// --accessibility: PC·태블릿·모바일·확대 해당 뷰포트에서 실제 Tab·스크롤로 출처와 버튼에 접근하고 대화상자 초점 복귀를 확인한다.
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
@@ -701,6 +702,134 @@ async function main() {
     await noBlankSource('8 7단계')
     await shot('step7-confirmed-review-applied-current-manual')
     console.log('PASS 7·8 7단계: 확정 글 출처는 확정본 v2(검토 제안 반영), 확정 뒤 현재 글 v3은 ‘직접 작성·수정’으로 구분')
+
+    if (process.argv.includes('--accessibility')) {
+      const sizes = [[1440, 900], [768, 1024], [375, 812], [720, 450], [384, 512], [320, 256]]
+      const summaryRow = label => page.locator('main dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd')
+      const verifyLayout = async (scope = page) => {
+        const problems = await scope.locator('button, a[href], summary, input, textarea, [aria-describedby]').evaluateAll(elements => {
+          const width = document.documentElement.clientWidth
+          const errors = []
+          if (document.documentElement.scrollWidth > width) errors.push('가로 스크롤')
+          for (const element of elements) {
+            const bounds = element.getBoundingClientRect()
+            if (!bounds.width || !bounds.height) continue
+            if (bounds.left < -1 || bounds.right > width + 1) errors.push('화면 폭 밖: ' + (element.textContent || element.tagName).trim())
+            for (const id of (element.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)) {
+              if (!document.getElementById(id)?.textContent.trim()) errors.push('aria-describedby: ' + id)
+            }
+          }
+          return errors
+        })
+        assert.deepEqual(problems, [])
+      }
+      const reachesScreen = (locator, scroll = false) => locator.evaluate((element, shouldScroll) => {
+        if (shouldScroll) element.scrollIntoView({ block: 'center', inline: 'nearest' })
+        const bounds = element.getBoundingClientRect()
+        const x = (bounds.left + bounds.right) / 2
+        const top = Math.max(0, bounds.top)
+        const footer = document.querySelector('footer[aria-label="작업 이동과 저장 상태"]')
+        const usableBottom = footer && !element.closest('footer, dialog') ? footer.getBoundingClientRect().top : innerHeight
+        const bottom = Math.min(usableBottom, bounds.bottom)
+        if (bottom <= top) return false
+        return [0.25, 0.5, 0.75].some(fraction => element.contains(document.elementFromPoint(x, top + (bottom - top) * fraction)))
+      }, scroll)
+      const readText = async (locator, expected) => {
+        assert.match(await locator.innerText(), expected)
+        assert.ok(await reachesScreen(locator, true), '스크롤 뒤에도 텍스트에 접근할 수 없음: ' + expected)
+        const fits = await locator.evaluate(element => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const width = document.documentElement.clientWidth
+          return [...range.getClientRects()].every(rect => rect.left >= 0 && rect.right <= width + 1)
+            && element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1
+        })
+        assert.ok(fits, '출처 또는 안내 잘림: ' + expected)
+      }
+      const active = locator => locator.evaluate(element => document.activeElement === element)
+      const tabTo = async locator => {
+        for (let i = 0; i < 45 && !await active(locator); i++) await page.keyboard.press('Tab')
+        const name = await locator.evaluate(element => element.getAttribute('aria-label') || element.labels?.[0]?.textContent || element.textContent)
+        assert.ok(await active(locator), 'Tab으로 도달할 수 없음: ' + name)
+        if (!await reachesScreen(locator)) {
+          const positions = await locator.evaluate(element => ({ control: element.getBoundingClientRect().toJSON(), footerTop: document.querySelector('body > #root footer')?.getBoundingClientRect().top, scrollY, innerHeight }))
+          assert.fail('Tab 초점이 가려짐: ' + name + ' ' + JSON.stringify(positions))
+        }
+      }
+      const dialogTitle = () => versionDialog().getByRole('heading', { name: '저장된 버전 보기' })
+      for (let i = 0; i < sizes.length; i++) {
+        const [width, height] = sizes[i]
+        const label = `${width}x${height}`
+        await page.setViewportSize({ width, height })
+        const work = addWork(100 + i, { title: '검토 반영 뷰포트 ' + label })
+        addDocument(work, [
+          { title: '먼저 확정한 반영 제목', body: '먼저 확정한 본문', type: 'REVIEW_APPLIED' },
+          { title: '지금 검토 반영한 제목', body: '지금 검토 반영한 본문', type: 'REVIEW_APPLIED' },
+        ], 1, 0)
+        await openWork(work)
+        await verifyLayout()
+        await readText(summaryRow('현재 글'), /v2 · 검토 제안 반영/)
+        await readText(summaryRow('확정본'), /v1 · 검토 제안 반영/)
+        await readText(sourceNotes(), /바뀐 문장의 사실을 직접 확인해 주세요/)
+        await tabTo(titleField())
+        await tabTo(bodyField())
+        assert.ok(await reachesScreen(bodyField(), true), '스크롤 후 본문 입력 칸에 접근할 수 없음')
+        const originalBody = await bodyField().inputValue()
+        await page.keyboard.press('End')
+        await page.keyboard.type('!')
+        assert.equal(await bodyField().inputValue(), originalBody + '!')
+        await page.keyboard.press('Backspace')
+        assert.equal(await bodyField().inputValue(), originalBody)
+        await tabTo(historyToggle())
+        await page.keyboard.press('Enter')
+        await rowButton(2).waitFor()
+        await verifyLayout()
+        await readText(historyRows().first().locator('p'), /검토 제안 반영/)
+        await tabTo(rowButton(2))
+        assert.ok(await rowButton(2).getAttribute('aria-describedby'))
+        await page.keyboard.press('Enter')
+        await sourceNotes(versionDialog()).waitFor()
+        assert.ok(await active(dialogTitle()), '버전 상세를 열면 제목에 초점')
+        await verifyLayout(versionDialog())
+        await readText(sourceNotes(versionDialog()), /바뀐 문장의 사실을 직접 확인해 주세요/)
+        await tabTo(versionDialog().getByRole('button', { name: '저장된 버전 보기 닫기' }))
+        assert.equal(await selectButtons().count(), 0)
+        await page.keyboard.press('Escape')
+        await versionDialog().waitFor({ state: 'detached' })
+        await until(() => active(rowButton(2)), '버전 상세를 연 버튼으로 초점 복귀')
+        assert.ok(await reachesScreen(rowButton(2)), '복귀한 초점이 하단 바에 가려짐')
+        await page.keyboard.press('Shift+Tab')
+        assert.ok(await active(button('확정 이력')))
+        await page.keyboard.press('Enter')
+        await rowButton(1).waitFor()
+        await until(async () => await rowButton(2).count() === 0, '확정 이력만 표시')
+        await readText(historyRows().first().locator('p'), /검토 제안 반영/)
+        await tabTo(rowButton(1))
+        await verifyLayout()
+        await tabTo(next())
+        await page.keyboard.press('Enter')
+        await heading(step5)
+        assert.ok(await active(page.getByRole('heading', { name: step5 })))
+        await verifyLayout()
+        await readText(summaryRow('확인할 글'), /v2 · 검토 제안 반영/)
+        await readText(sourceNotes(), /바뀐 문장의 사실을 직접 확인해 주세요/)
+        await tabTo(next())
+        await page.keyboard.press('Enter')
+        await heading(step6)
+        await tabTo(next())
+        await page.keyboard.press('Enter')
+        await heading(step7)
+        assert.ok(await active(page.getByRole('heading', { name: step7 })))
+        await readText(summaryRow('확정 글 출처'), /검토 제안 반영/)
+        await tabTo(page.getByText('다시 수정하거나 활용하기', { exact: true }))
+        await page.keyboard.press('Enter')
+        await tabTo(button('본문 수정하기'))
+        await tabTo(button('파일 내보내기'))
+        await verifyLayout()
+        await shot('accessibility-' + label)
+        console.log('PASS 접근성 ' + label + ' 4·5·7단계 출처, 전체·확정 이력, 버전 상세, Tab·Esc·초점 복귀, 고정 하단 바 및 aria-describedby')
+      }
+    }
 
     // ════════════════ C부. 상태 관리 계층(selectDraft) 요청 전 차단 ════════════════
     // 화면 버튼은 B부에서 숨겨짐을 확인했다. 여기서는 훅을 직접 렌더링해, 버튼이 없어도 selectDraft가 AI_GENERATED가 아닌 미리보기에서
