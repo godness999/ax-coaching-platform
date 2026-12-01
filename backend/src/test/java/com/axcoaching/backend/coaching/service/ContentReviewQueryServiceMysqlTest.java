@@ -295,6 +295,43 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
     }
 
     /**
+     * W2-2-4 추가 확인: 최대 size(100) 한 페이지를 검토 100건으로 꽉 채워도 검토 2건 페이지와 실행 SQL 수가 같다(검토마다 작업·
+     * 원문·제안 수를 따로 읽지 않음). 원문 버전 3개·mock/외부 이름 작업·제안 0~2개를 섞어 일괄 조회 경로를 모두 지나게 한다.
+     */
+    @Test void aFullMaxSizePageRunsTheSameNumberOfStatements() {
+        var small = draft();
+        long s1 = manual(small.documentId(), "첫 문장.");
+        review(small.documentId(), s1, AiJob.MOCK_PROVIDER, at(1));
+        review(small.documentId(), s1, "baze", at(2), SuggestionDecision.PENDING);
+        var full = draft();
+        long[] sources = {manual(full.documentId(), "첫 문장."), applied(full.documentId(), "둘째 문장."),
+                manual(full.documentId(), "셋째 문장.")};
+        SuggestionDecision[][] suggestionSets = {{}, {SuggestionDecision.PENDING},
+                {SuggestionDecision.PENDING, SuggestionDecision.DEFERRED}};
+        for (int i = 0; i < ReviewListQuery.MAX_SIZE; i++) {
+            review(full.documentId(), sources[i % 3], i % 2 == 0 ? AiJob.MOCK_PROVIDER : "baze", at(100 + i),
+                    suggestionSets[i % 3]);
+        }
+
+        List<String> smallSql = recorded(() -> page(small.documentId(), 0, ReviewListQuery.MAX_SIZE, null));
+        AtomicReference<PageResponse<ContentReviewResponse>> fullPage = new AtomicReference<>();
+        List<String> fullSql = recorded(() -> fullPage.set(page(full.documentId(), 0, ReviewListQuery.MAX_SIZE, null)));
+        assertThat(fullPage.get().items()).hasSize(ReviewListQuery.MAX_SIZE);
+        assertThat(fullPage.get().totalElements()).isEqualTo("100");
+        assertThat(fullPage.get().hasNext()).isFalse();
+        assertThat(fullPage.get().items()).extracting(ContentReviewResponse::suggestionCount).contains(0, 1, 2);
+        // 합계 count 문장은 Spring Data 페이지 규칙상 첫 페이지가 다 차지 않으면(2/100) 생략되고 다 차면(100/100) 한 번 실행된다.
+        // 검토 수에 비례하는 문장이 아니므로 그 한 문장을 따로 확인하고, 나머지 문장 수를 비교한다.
+        assertThat(countQueries(smallSql)).as("덜 찬 첫 페이지는 합계를 내용 수로 안다").isZero();
+        assertThat(countQueries(fullSql)).as("꽉 찬 페이지의 합계 count 한 번").isEqualTo(1);
+        assertThat(fullSql).as("검토 100건 페이지 = 2건 페이지 + 합계 count 한 문장").hasSize(smallSql.size() + 1);
+        assertThat(fullSql.stream().filter(sql -> !isCountQuery(sql)).toList()).hasSameSizeAs(smallSql);
+        assertThat(count(fullSql, "from ai_job")).as("작업 일괄 조회 한 번").isEqualTo(1);
+        assertThat(count(fullSql, "content_review_suggestion")).as("제안 수 집계 한 번").isEqualTo(1);
+        assertThat(count(fullSql, "from product")).isEqualTo(1);
+    }
+
+    /**
      * 한 읽기 전용 스냅샷: 서비스가 첫 읽기를 한 뒤 다른 스레드가 소재 변경·새 현재 글을 커밋해도 그 호출의 응답은 첫 읽기 시점의
      * 상태(현재 글 그대로·근거 변경 없음)다. 다음 호출에서 바뀐 값이 보인다. 서비스 트랜잭션은 읽기 전용이다. 끼워 넣는 시점은
      * 제안 테이블 조회 직전으로, 문서·검토·원문·작업을 읽은 뒤이고 현재 입력(프로필·상품·작업)을 읽기 전이다.
@@ -546,6 +583,16 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
             throw e;
         }
         return RecordingStatementInspector.stop();
+    }
+
+    /** 검토 이력의 합계 count 문장인지(검토 테이블의 count). 제안 수 집계(content_review_suggestion)와 구분한다. */
+    private static boolean isCountQuery(String sql) {
+        return sql.startsWith("select count(") && sql.contains("from content_review cr");
+    }
+
+    /** 기록된 문장 가운데 검토 이력 합계 count 문장 수. */
+    private static long countQueries(List<String> statements) {
+        return statements.stream().filter(ContentReviewQueryServiceMysqlTest::isCountQuery).count();
     }
 
     private static long count(List<String> statements, String fragment) {
