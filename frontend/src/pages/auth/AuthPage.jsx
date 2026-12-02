@@ -17,6 +17,24 @@ export function AuthSurface({ title, children }) {
   </main>
 }
 
+function PasswordField({ id, label, disabled, ...props }) {
+  const [shown, setShown] = useState(false)
+  return <FormField {...props} id={id} label={label} disabled={disabled} type={shown ? 'text' : 'password'}
+    endAction={<button type="button" className={styles.visibility} disabled={disabled}
+      aria-controls={id} aria-label={label + (shown ? ' 숨기기' : ' 보기')}
+      onClick={() => setShown(value => !value)}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {shown ?
+          <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.8M6.2 6.2C3.6 8.3 2 12 2 12s4 7 10 7a10 10 0 0 0 4.1-.9" />
+        : <>
+          <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </>}
+      </svg>
+    </button>} />
+}
+
 export default function AuthPage({ signup = false }) {
   const { actions } = useAuth()
   const navigate = useNavigate()
@@ -25,21 +43,26 @@ export default function AuthPage({ signup = false }) {
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [shown, setShown] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const locked = useRef(false)
   const title = signup ? '회원가입' : '로그인'
 
   function update(event) {
     const { name, value } = event.target
-    setFields(previous => ({ ...previous, [name]: value }))
-    setErrors(previous => ({ ...previous, [name]: undefined,
-      ...(name === 'password' && { passwordConfirmation: undefined }) }))
+    const next = { ...fields, [name]: value }
+    setFields(next)
+    if (submitted) {
+      const checked = validateAuthInput(next, signup)
+      setErrors(previous => ({ ...previous, [name]: checked.errors[name],
+        ...(signup && name === 'password' && { passwordConfirmation: checked.errors.passwordConfirmation }) }))
+    }
     setMessage('')
   }
 
   async function submit(event) {
     event.preventDefault()
     if (locked.current) return
+    setSubmitted(true)
     setMessage('')
     const checked = validateAuthInput(fields, signup)
     setErrors(checked.errors)
@@ -59,7 +82,8 @@ export default function AuthPage({ signup = false }) {
       }
     } catch (error) {
       const code = error.error?.code
-      if (code === 'LOGIN_ID_TAKEN') setErrors({ loginId: '이미 사용 중인 아이디예요.' })
+      if (code === 'LOGIN_ID_TAKEN') setErrors({ loginId: '이미 사용 중인 아이디입니다.' })
+      else if (code === 'INVALID_CREDENTIALS') setMessage('아이디 또는 비밀번호를 확인해 주세요.')
       else if (code === 'VALIDATION_FAILED' && error.error.fieldErrors.length) {
         setErrors(Object.fromEntries(error.error.fieldErrors.map(field => [field.field, field.message])))
       } else if (error.retryAfter) setMessage(`요청이 많아요. ${error.retryAfter}초 뒤 다시 시도해 주세요.`)
@@ -70,19 +94,19 @@ export default function AuthPage({ signup = false }) {
     }
   }
 
-  const field = (name) => ({ name, value: fields[name], error: errors[name], onChange: update, required: true, disabled: busy })
+  const field = (name, help) => ({
+    name, value: fields[name], error: errors[name], onChange: update, required: true,
+    showRequired: false, disabled: busy, help: signup && !errors[name] ? help : undefined,
+  })
   return <AuthSurface title={title}>
     {!signup && routeState?.signupComplete && <p className={styles.notice} role="status">가입했어요. 새 아이디로 로그인해 주세요.</p>}
     <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
-      <FormField {...field('loginId')} label="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false}
-        help={signup ? '영문, 숫자, 밑줄, 하이픈 4자 이상' : undefined} />
-      <div className={styles.password}>
-        <FormField {...field('password')} id="auth-password" label="비밀번호" type={shown ? 'text' : 'password'}
-          autoComplete={signup ? 'new-password' : 'current-password'} help={signup ? '15자 이상 입력해 주세요.' : undefined} />
-        {!signup && <Button variant="secondary" size="small" aria-controls="auth-password" aria-pressed={shown}
-          onClick={() => setShown(value => !value)}>{shown ? '숨기기' : '보기'}</Button>}
-      </div>
-      {signup && <FormField {...field('passwordConfirmation')} label="비밀번호 재확인" type="password" autoComplete="new-password" />}
+      <FormField {...field('loginId', <>4자 이상 입력해 주세요.<br />영문, 숫자, 밑줄(_), 하이픈(-) 사용 가능</>)}
+        label="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false} />
+      <PasswordField {...field('password', '15자 이상 입력해 주세요.')} id="auth-password" label="비밀번호"
+        autoComplete={signup ? 'new-password' : 'current-password'} />
+      {signup && <PasswordField {...field('passwordConfirmation')} id="auth-password-confirmation"
+        label="비밀번호 확인" autoComplete="new-password" />}
       {message && <p role="alert" className={styles.error}>{message}</p>}
       <Button type="submit" disabled={busy}>{busy ? title + ' 중…' : title}</Button>
     </form>

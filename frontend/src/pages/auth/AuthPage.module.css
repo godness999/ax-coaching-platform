@@ -19,9 +19,22 @@
 .panel h1 { margin: 1.75rem 0 1.25rem; font-size: var(--text-page); line-height: var(--leading-page); }
 .form { display: grid; gap: 1rem; }
 .form > button { margin-top: .25rem; }
-.password { display: flex; gap: .5rem; align-items: end; }
-.password > div { flex: 1; min-width: 0; }
-.password > button { margin-bottom: .25rem; }
+.visibility {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--field-action-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.visibility:disabled { cursor: default; }
+.visibility svg { inline-size: 1.25rem; block-size: 1.25rem; }
 .switch { margin: 1.25rem 0 0; font-size: var(--text-ui); }
 .switch a { color: var(--brand-brown); font-weight: var(--weight-bold); text-decoration: underline; }
 .error, .notice { margin: 0; font-size: var(--text-ui); overflow-wrap: anywhere; }

@@ -27,6 +27,37 @@ test('inputs count Unicode code points and keep password whitespace', () => {
   assert.ok(validateAuthInput({ ...valid, loginId: '\u00a0alice' }, false).errors.loginId)
 })
 
+test('login reports each missing or malformed field independently', () => {
+  const valid = { loginId: 'art_01', password: 'a'.repeat(15) }
+  const cases = [
+    [{ loginId: '', password: '' }, { loginId: '아이디를 입력해 주세요.', password: '비밀번호를 입력해 주세요.' }],
+    [{ loginId: ' \t' }, { loginId: '아이디를 입력해 주세요.' }],
+    [{ password: '' }, { password: '비밀번호를 입력해 주세요.' }],
+    [{ loginId: 'abc' }, { loginId: '아이디를 4자 이상 입력해 주세요.' }],
+    [{ loginId: 'art.01' }, { loginId: '영문, 숫자, 밑줄(_), 하이픈(-)만 사용 가능합니다.' }],
+    [{ password: '🔒'.repeat(14) }, { password: '비밀번호를 15자 이상 입력해 주세요.' }],
+    [{ loginId: 'a'.repeat(33) }, { loginId: '아이디를 32자 이하로 입력해 주세요.' }],
+    [{ password: '🔒'.repeat(129) }, { password: '비밀번호를 128자 이하로 입력해 주세요.' }],
+    [{ loginId: 'a'.repeat(32), password: '🔒'.repeat(128) }, {}],
+  ]
+  for (const [fields, errors] of cases) {
+    assert.deepEqual(validateAuthInput({ ...valid, ...fields }, false).errors, errors)
+  }
+})
+
+test('signup separates missing confirmation from a mismatch', () => {
+  const fields = { loginId: 'art_01', password: 'a'.repeat(15), passwordConfirmation: '' }
+  assert.deepEqual(validateAuthInput({ ...fields, password: '' }, true).errors, {
+    password: '비밀번호를 입력해 주세요.',
+    passwordConfirmation: '비밀번호를 다시 입력해 주세요.',
+  })
+  assert.deepEqual(validateAuthInput(fields, true).errors, { passwordConfirmation: '비밀번호를 다시 입력해 주세요.' })
+  assert.deepEqual(validateAuthInput({ ...fields, passwordConfirmation: 'b'.repeat(15) }, true).errors, {
+    passwordConfirmation: '비밀번호가 일치하지 않아요.',
+  })
+  assert.deepEqual(validateAuthInput({ ...fields, passwordConfirmation: fields.password }, true).errors, {})
+})
+
 test('routes block work during boot, network errors and anonymous sessions', () => {
   assert.equal(sessionRoute('checking', '/work'), 'checking')
   assert.equal(sessionRoute('error', '/questions/start'), 'error')
