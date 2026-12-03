@@ -321,8 +321,9 @@ public class ProductDescriptionService {
      * W1 lookup (404 for unknown IDs, onboarding result documents and documents of no work draft). A locking
      * read of such IDs would keep a record or gap lock until commit (B13.8), so they are rejected here. Only the
      * document's work draft ID is carried over; it never changes, so it cannot go stale.
+     * 검토 접수의 사전 조회도 이 트랜잭션을 사용한다.
      */
-    private long writeTarget(long documentId) {
+    long writeTarget(long documentId) {
         return writeTarget(read, documents, documentId);
     }
 
@@ -350,8 +351,9 @@ public class ProductDescriptionService {
      *   REPEATABLE READ snapshot of the following plain reads ({@code MAX(revision_no)}, the versions) starts
      *   only after the document lock is held and includes every version committed by an earlier writer.</li>
      * </ul>
+     * 검토 접수는 같은 잠금 조회 직후 공통 AI 접수 게이트를 획득한다.
      */
-    private LockedDocument lockForWrite(long documentId, long workProjectId) {
+    LockedDocument lockForWrite(long documentId, long workProjectId) {
         return lockForWrite(works, documents, documentId, workProjectId);
     }
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.axcoaching.backend.ai.entity.AiJob;
@@ -41,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +54,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -64,7 +67,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 격리 MySQL에서 공통 실행기의 작업 잠금, 검토 INSERT, 최종 상태와 HTTP 조회를 검증한다.
+ * 격리 MySQL에서 검토 접수 SQL과 공통 실행기의 작업 잠금, 검토 INSERT, 최종 상태와 HTTP 조회를 검증한다.
  * 조회 테스트와 SQL 기록기 문맥을 공유하며 테스트 자료는 IsolatedRows로 전후 정리한다.
  */
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
@@ -120,6 +123,111 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         }
         assertThat((Object) targets.forPurpose(AiJobPurpose.CONTENT_REVIEW)).isSameAs(reviewTarget);
         assertThatThrownBy(() -> targets.forPurpose(AiJobPurpose.DIAGNOSIS)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** 실제 SQL과 Spring 트랜잭션 경계를 함께 보고 게이트 뒤에 첫 일반 SELECT가 생기는지 검증한다. */
+    @Test void acceptsAfterAnIndependentReadAndLocksBeforeReadingTheIdempotencyKey() throws Exception {
+        Draft draft = draft(1);
+        String before = allBusinessRows();
+        var readCommitted = new AtomicBoolean();
+        var writeObserved = new AtomicBoolean();
+        RecordingStatementInspector.beforeFirst(sql -> sql.contains("from content_document ") && !isLockingRead(sql), () -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isTrue();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                /** 사전 조회 종료를 다음 쓰기 트랜잭션의 첫 SQL에서 확인할 수 있게 기록한다. */
+                @Override public void afterCompletion(int status) {
+                    readCommitted.set(status == STATUS_COMMITTED);
+                }
+            });
+            RecordingStatementInspector.beforeFirst(sql -> sql.contains("from work_project ") && sql.contains("for share"), () -> {
+                assertThat(readCommitted.get()).isTrue();
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                assertThat(TransactionSynchronizationManager.isCurrentTransactionReadOnly()).isFalse();
+                writeObserved.set(true);
+            });
+        });
+
+        RecordingStatementInspector.start();
+        long job = acceptOverHttp(draft);
+        List<String> sql = RecordingStatementInspector.stop();
+        assertThat(writeObserved.get()).isTrue();
+        assertThat(sql).hasSizeGreaterThan(7);
+        assertThat(sql.get(0)).startsWith("select").contains("from content_document ").doesNotContain("for update", "for share");
+        assertThat(sql.get(1)).startsWith("select").contains("from work_project ", "for share");
+        assertThat(sql.get(2)).startsWith("select").contains("from content_document ", "for update");
+        assertThat(sql.get(3)).startsWith("select").contains("from creator_profile ", "for update");
+        assertThat(sql.get(4)).startsWith("select").contains("from ai_job ", ".idempotency_key=?")
+                .doesNotContain("for update", "for share");
+        assertThat(sql.get(5)).startsWith("select").contains("from content_revision ");
+        assertThat(sql.subList(6, sql.size() - 1)).anySatisfy(statement ->
+                assertThat(statement).startsWith("select").contains("from product "));
+        assertThat(sql).filteredOn(ContentReviewJobsMysqlTest::isLockingRead).containsExactlyElementsOf(sql.subList(1, 4));
+        assertThat(sql).filteredOn(statement -> !statement.startsWith("select"))
+                .singleElement().asString().startsWith("insert into ai_job ");
+        assertThat(sql.getLast()).startsWith("insert into ai_job ");
+        assertJob(job, "PENDING", null, false);
+        assertThat(allBusinessRows()).isEqualTo(before);
+    }
+
+    /** BAZE를 실제 POST로 접수한 뒤 기존 실행기로 한 번 호출하고 결과와 보고 토큰을 확인한다. */
+    @Test void acceptsAndExecutesBazeUsingTheFrozenModelThroughLoopback() throws Exception {
+        Draft draft = draft(1);
+        keepExistingReview(draft);
+        String before = allBusinessRows();
+        String writingBefore = writingRows();
+        var existingReviews = jdbc.queryForList("SELECT * FROM content_review ORDER BY 1");
+        var existingSuggestions = jdbc.queryForList("SELECT * FROM content_review_suggestion ORDER BY 1");
+        long previousReview = ((Number) existingReviews.getFirst().get("content_review_id")).longValue();
+        try (var gateway = new Gateway(200, successEnvelope(BAZE_OUTPUT), false)) {
+            properties.setProvider(AiJob.BAZE_PROVIDER);
+            properties.getBaze().setModel(STORED_MODEL);
+            long job = acceptOverHttp(draft);
+            assertThat(gateway.calls.get()).isZero();
+            assertThat(allBusinessRows()).isEqualTo(before);
+            AiJob stored = jobs.findById(job).orElseThrow();
+            assertThat(stored.getProvider()).isEqualTo(AiJob.BAZE_PROVIDER);
+            assertThat(stored.getModelName()).isEqualTo(STORED_MODEL);
+            assertThat(stored.getPromptVersion()).isEqualTo(BazeContentReviewPrompts.PROMPT_VERSION);
+            assertThat(stored.getSnapshotSchemaVersion()).isEqualTo(ContentReviewSnapshot.SCHEMA_VERSION);
+            assertThat(stored.getProductId()).isEqualTo(draft.data().productId());
+            assertJob(job, "PENDING", null, false);
+
+            properties.setProvider(AiJob.MOCK_PROVIDER);
+            properties.getBaze().setModel("changed-after-acceptance");
+            assertThat(execution.run(job)).isTrue();
+            gateway.assertOneStoredModelCall();
+            assertThat(gateway.request.get().at("/response_format/json_schema/strict").asBoolean()).isTrue();
+            JsonNode result = assertJob(job, "SUCCEEDED", null, false);
+            assertThat(result.path("simulated").asBoolean()).isFalse();
+            assertThat(result.path("inputTokens").asLong()).isEqualTo(29L);
+            assertThat(result.path("outputTokens").isNull()).isTrue();
+            assertThat(jobRow(job)).containsEntry("input_tokens", 29L).containsEntry("output_tokens", null);
+            long review = reviewId(job);
+            assertThat(result.at("/result/url").asString()).isEqualTo("/api/reviews/" + review);
+            assertThat(assertReview(draft, review, 1, true, false).at("/review/summary").asString()).isEqualTo("검토 요약");
+            assertThat(jdbc.queryForList("SELECT * FROM content_review WHERE content_review_id = ?", previousReview))
+                    .isEqualTo(existingReviews);
+            assertThat(jdbc.queryForList("SELECT * FROM content_review_suggestion WHERE content_review_id = ? ORDER BY 1", previousReview))
+                    .isEqualTo(existingSuggestions);
+            assertThat(writingRows()).isEqualTo(writingBefore);
+        } finally {
+            properties.setProvider(AiJob.MOCK_PROVIDER);
+        }
+    }
+
+    /** 등록된 EP-RV-01 라우트로 작업을 접수하고 커밋 뒤의 202 응답에서 작업 ID를 읽는다. */
+    private long acceptOverHttp(Draft draft) throws Exception {
+        String path = "/api/documents/" + draft.documentId() + "/reviews";
+        var body = Map.of("expectedVersion", "" + documentVersion(draft.documentId()), "contentRevisionId", "" + draft.source());
+        var response = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isAccepted()).andExpect(header().exists("Location")).andReturn().getResponse();
+        JsonNode envelope = json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
+        assertThat(envelope.at("/data/status").asString()).isEqualTo("PENDING");
+        assertThat(envelope.at("/data/replayed").asBoolean()).isFalse();
+        assertThat(envelope.at("/meta/replayed").asBoolean()).isFalse();
+        return Long.parseLong(envelope.at("/data/aiJobId").asString());
     }
 
     /** Mock 검토 0·1·3개를 실행하고 D-AI·EP-RV 경로 및 변경 금지 행을 재조회한다. */

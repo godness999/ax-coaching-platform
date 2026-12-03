@@ -1,5 +1,6 @@
 package com.axcoaching.backend.coaching.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
@@ -19,13 +20,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
+import com.axcoaching.backend.coaching.dto.ContentReviewAcceptanceCommand;
 import com.axcoaching.backend.coaching.dto.ContentReviewResponse;
 import com.axcoaching.backend.coaching.dto.ContentReviewSuggestionResponse;
 import com.axcoaching.backend.coaching.dto.ReviewDetailResponse;
 import com.axcoaching.backend.coaching.dto.ReviewListQuery;
+import com.axcoaching.backend.coaching.service.ContentReviewAcceptanceService;
 import com.axcoaching.backend.coaching.service.ContentReviewQueryService;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ApiExceptionHandler;
@@ -34,9 +39,13 @@ import com.axcoaching.backend.global.json.ApiJsonConfiguration;
 import com.axcoaching.backend.global.response.PageResponse;
 import com.axcoaching.backend.global.web.RequestBodyLimitFilter;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
@@ -47,7 +56,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * W2-2-4(API B14.3 EP-RV-02·03, 3.1~3.4절): DB 없이 mock 서비스로 {@link ContentReviewController}의 HTTP 계약을 확인한다.
+ * API B14.3 EP-RV-01~03: DB 없이 mock 서비스로 {@link ContentReviewController}의 HTTP 계약을 확인한다.
  * 라우트, 경로 ID·query가 서비스에 어떻게 전달되는지(또는 전달되지 않는지), 상태 코드, 성공·오류 envelope, 전송 형식
  * (문자열 ID·version, UTC 시각, 명시적 null)을 본다. 판정 자체(문서·버전 소속 404, 파생값, 스냅샷 검증)는 서비스 몫이며
  * {@code ContentReviewQueryServiceTest}·{@code ContentReviewQueryServiceMysqlTest}에서 검증한다. query 입력 전체 행렬은
@@ -63,18 +72,111 @@ class ContentReviewControllerTest {
     private static final long REVIEW_ID = Long.parseLong(REVIEW);
     private static final String TS = "2026-12-01T03:00:00.123456Z";
     private static final String UTC = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{6}Z";
+    /** 공통 헤더 형식에 맞는 멱등 키다. */
+    private static final String KEY = "review-acceptance-key-001";
+    /** 10진 문자열만 담은 정상 접수 요청이다. */
+    private static final String BODY = """
+            {"expectedVersion":"7","contentRevisionId":"43"}
+            """;
 
     private final ContentReviewQueryService service = mock(ContentReviewQueryService.class);
+    private final ContentReviewAcceptanceService acceptance = mock(ContentReviewAcceptanceService.class);
     private MockMvc mvc;
 
     /** 운영과 같은 엄격 JSON 변환기·전역 오류 처리기·본문 상한 필터로 컨트롤러 하나만 세운다. */
     @BeforeEach void setUp() {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
-        mvc = MockMvcBuilders.standaloneSetup(new ContentReviewController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new ContentReviewController(service, acceptance))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
+    }
+
+    /** 정규 JSON의 원문 해시와 키·version·원문 ID를 확인하고 202 신규·재생 응답을 검증한다. */
+    @Test void acceptsAndReplaysWithTheSameCanonicalCommand() throws Exception {
+        String job = "9007199254740997";
+        String location = "/api/ai-jobs/" + job;
+        when(acceptance.accept(any())).thenReturn(
+                new AiJobAcceptedResponse(job, "CONTENT_REVIEW", "PENDING", location, 2000, false),
+                new AiJobAcceptedResponse(job, "CONTENT_REVIEW", "SUCCEEDED", location, 0, true));
+
+        mvc.perform(acceptanceRequest(DOC, KEY, BODY)).andExpect(status().isAccepted())
+                .andExpect(header().string("Location", location))
+                .andExpect(jsonPath("$.data.aiJobId").value(job))
+                .andExpect(jsonPath("$.data.purpose").value("CONTENT_REVIEW"))
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.statusUrl").value(location))
+                .andExpect(jsonPath("$.data.pollAfterMs").value(2000))
+                .andExpect(jsonPath("$.data.replayed").value(false))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")));
+        mvc.perform(acceptanceRequest(DOC, KEY, "{ \"contentRevisionId\" : \"43\", \"expectedVersion\" : \"7\" }"))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Location", location))
+                .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.data.pollAfterMs").value(0))
+                .andExpect(jsonPath("$.data.replayed").value(true))
+                .andExpect(jsonPath("$.meta.replayed").value(true));
+
+        String canonical = """
+                {"body":{"contentRevisionId":"43","expectedVersion":"7"},"method":"POST","path":"%s"}
+                """.formatted(reviews()).strip();
+        String expectedHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        var captor = ArgumentCaptor.forClass(ContentReviewAcceptanceCommand.class);
+        verify(acceptance, times(2)).accept(captor.capture());
+        assertThat(captor.getAllValues()).containsOnly(new ContentReviewAcceptanceCommand(DOC_ID, 7, 43, KEY, expectedHash));
+        verifyNoInteractions(service);
+    }
+
+    /** 경로·헤더·JSON 오류를 공통 envelope로 반환하고 접수 서비스를 호출하지 않는다. */
+    @Test void rejectsInvalidAcceptanceRequestsAtTheHttpBoundary() throws Exception {
+        for (String id : List.of("0", "01", "-1", "abc", "9223372036854775808")) {
+            error(mvc.perform(acceptanceRequest(id, KEY, "{}")), 400, "INVALID_REQUEST");
+        }
+        for (String key : new String[] {null, "", "short", "a".repeat(65), "review.key.with.dots", " " + KEY}) {
+            error(mvc.perform(acceptanceRequest(DOC, key, "{}")), 400, "INVALID_REQUEST");
+        }
+        error(mvc.perform(acceptanceRequest(DOC, KEY, BODY).header("Idempotency-Key", "second-acceptance-key")),
+                400, "INVALID_REQUEST");
+        for (String body : List.of("", "{", "null", "[]", BODY + " {}", BODY.replace("\"7\"", "7"),
+                BODY.replace("\"43\"", "43"), BODY.replace("\"7\"", "\"-1\""),
+                BODY.replace("\"43\"", "\"01\""), BODY.replace("\"43\"", "\"0\""),
+                BODY.replace("\"7\"", "\"9223372036854775808\""), BODY.replace("\"43\"", "\"9223372036854775808\""),
+                BODY.replace("\"7\"", "\"7\",\"expectedVersion\":\"8\""))) {
+            error(mvc.perform(acceptanceRequest(DOC, KEY, body)), 400, "INVALID_REQUEST");
+        }
+        for (String field : List.of("title", "body", "additionalInstruction", "expectedDocumentVersion", "provider",
+                "modelName", "promptVersion", "inputHash", "productId", "workProjectId")) {
+            String body = BODY.replace("}", ",\"" + field + "\":\"unexpected\"}");
+            error(mvc.perform(acceptanceRequest(DOC, KEY, body)), 400, "INVALID_REQUEST");
+        }
+        error(mvc.perform(acceptanceRequest(DOC, KEY, "{}")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("expectedVersion"))
+                .andExpect(jsonPath("$.error.fieldErrors[1].field").value("contentRevisionId"));
+        error(mvc.perform(acceptanceRequest(DOC, KEY, BODY.replace("\"7\"", "null"))), 422, "VALIDATION_FAILED");
+        error(mvc.perform(acceptanceRequest(DOC, KEY, BODY.replace("\"43\"", "null"))), 422, "VALIDATION_FAILED");
+        error(mvc.perform(post(reviews()).header("Idempotency-Key", KEY).contentType(MediaType.TEXT_PLAIN).content(BODY)),
+                415, "UNSUPPORTED_MEDIA_TYPE");
+        error(mvc.perform(post(reviews()).header("Idempotency-Key", KEY).content(BODY)), 415, "UNSUPPORTED_MEDIA_TYPE");
+        verifyNoInteractions(acceptance, service);
+    }
+
+    /** 접수 중 발생한 잠금 오류도 공통 오류 상태와 envelope를 사용한다. */
+    @Test void acceptanceLockErrorUsesTheSharedHandler() throws Exception {
+        when(acceptance.accept(any())).thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded"));
+        error(mvc.perform(acceptanceRequest(DOC, KEY, BODY)), 503, "SERVICE_UNAVAILABLE");
+        verifyNoInteractions(service);
+    }
+
+    /** 경로와 헤더를 각각 바꿔 접수 경계의 판정 순서를 검증한다. */
+    private static MockHttpServletRequestBuilder acceptanceRequest(String id, String key, String body) {
+        var request = post("/api/documents/" + id + "/reviews").contentType(MediaType.APPLICATION_JSON).content(body);
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        return request;
     }
 
     // ---- EP-RV-02 -------------------------------------------------------------------------------------
@@ -307,12 +409,12 @@ class ContentReviewControllerTest {
     }
 
     /**
-     * 이번 단계에 없는 메서드·경로(EP-RV-01 POST 접수, EP-RV-04 PATCH, EP-RV-05 apply, 그 밖의 메서드)는 404이며 서비스를
+     * 등록되지 않은 메서드·경로(EP-RV-04 PATCH, EP-RV-05 apply, 그 밖의 메서드)는 404이며 서비스를
      * 부르지 않는다. JSON이 아닌 응답만 받겠다는 요청은 W1 조회와 같이 400이다.
      */
     @Test void unregisteredMethodsAre404() throws Exception {
         for (MockHttpServletRequestBuilder request : List.of(
-                post(reviews()).contentType(MediaType.APPLICATION_JSON).content("{}"), put(reviews()), delete(reviews()),
+                put(reviews()), delete(reviews()),
                 patch(reviews()), post(review()), put(review()), delete(review()), patch(review()),
                 patch(review() + "/suggestions/31").contentType(MediaType.APPLICATION_JSON).content("{}"),
                 post(review() + "/apply").contentType(MediaType.APPLICATION_JSON).content("{}"),
@@ -320,7 +422,7 @@ class ContentReviewControllerTest {
             error(mvc.perform(request), 404, "RESOURCE_NOT_FOUND");
         }
         mvc.perform(get(reviews()).accept(MediaType.TEXT_PLAIN)).andExpect(status().isBadRequest());
-        verifyNoInteractions(service);
+        verifyNoInteractions(service, acceptance);
     }
 
     // ---- 도우미 ----------------------------------------------------------------------------------------
