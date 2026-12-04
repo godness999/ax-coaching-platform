@@ -17,8 +17,8 @@ import org.springframework.data.repository.query.Param;
  * No save/delete/general findAll surface.
  */
 public interface OnboardingProgressRepository extends Repository<OnboardingProgress, Long> {
-    @Query("select p from OnboardingProgress p where p.onboardingProgressId = 1 and p.creatorProfile.creatorProfileId = 1")
-    Optional<OnboardingProgress> findSingleton();
+    @Query("select p from OnboardingProgress p where p.creatorProfile.creatorProfileId = :profileId")
+    Optional<OnboardingProgress> findByProfileId(@Param("profileId") long profileId);
 
     /**
      * First lock of every onboarding write, within the caller's write transaction (API 8.9).
@@ -26,8 +26,8 @@ public interface OnboardingProgressRepository extends Repository<OnboardingProgr
      * the root must not implicitly lock its profile association in a different order.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from OnboardingProgress p where p.onboardingProgressId = 1 and p.creatorProfile.creatorProfileId = 1")
-    Optional<OnboardingProgress> findSingletonForUpdate();
+    @Query("select p from OnboardingProgress p where p.creatorProfile.creatorProfileId = :profileId")
+    Optional<OnboardingProgress> findByProfileIdForUpdate(@Param("profileId") long profileId);
 
     /** Explicit flush after real changes; does not commit the caller's transaction. */
     void flush();
@@ -50,4 +50,11 @@ public interface OnboardingProgressRepository extends Repository<OnboardingProgr
             ON DUPLICATE KEY UPDATE onboarding_progress_id = onboarding_progress_id
             """)
     void insertInitialRowIfAbsentAt(@Param("now") Instant now);
+
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            INSERT INTO onboarding_progress (creator_profile_id, brand_intro_seen, created_at, updated_at)
+            VALUES (:profileId, FALSE, :now, :now)
+            """)
+    int insertForSignup(@Param("profileId") long profileId, @Param("now") Instant now);
 }

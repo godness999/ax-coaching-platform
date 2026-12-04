@@ -11,7 +11,6 @@ import com.axcoaching.backend.onboarding.entity.CheckpointStage;
 import com.axcoaching.backend.onboarding.entity.OnboardingCheckpoint;
 import com.axcoaching.backend.onboarding.repository.OnboardingCheckpointRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.writing.service.RecordedResult;
 import com.axcoaching.backend.writing.service.ResultRecorder;
 import java.time.Clock;
@@ -59,10 +58,10 @@ public class CheckpointService {
     }
 
     @Transactional
-    public CheckpointResult build(CheckpointStage stage) {
-        OnboardingRoot.lock(progress);
-        CheckpointTemplates.StageInputs current = inputs.read(stage);
-        OnboardingCheckpoint checkpoint = lock(stage);
+    public CheckpointResult build(long profileId, CheckpointStage stage) {
+        OnboardingRoot.lock(profileId, progress);
+        CheckpointTemplates.StageInputs current = inputs.read(profileId, stage);
+        OnboardingCheckpoint checkpoint = lock(profileId, stage);
         if (!current.ready()) throw notReady(stage);
         String hash = current.inputHash();
         if (checkpoint.build(CheckpointSectionsCodec.encode(current.sections()), hash,
@@ -73,17 +72,17 @@ public class CheckpointService {
     }
 
     @Transactional
-    public CheckpointResult accept(CheckpointAcceptCommand command) {
-        OnboardingRoot.lock(progress);
+    public CheckpointResult accept(long profileId, CheckpointAcceptCommand command) {
+        OnboardingRoot.lock(profileId, progress);
         CheckpointStage stage = command.stageKey();
-        CheckpointTemplates.StageInputs current = inputs.read(stage);
-        OnboardingCheckpoint checkpoint = lock(stage);
+        CheckpointTemplates.StageInputs current = inputs.read(profileId, stage);
+        OnboardingCheckpoint checkpoint = lock(profileId, stage);
         if (!checkpoint.isBuilt()) throw new ApiException(ErrorCode.CHECKPOINT_NOT_BUILT);
         String hash = current.inputHash();
         boolean sameInputs = command.inputHash().equals(checkpoint.getInputHash()) && hash.equals(checkpoint.getInputHash());
         if (checkpoint.isAccepted() && sameInputs) {
             return CheckpointResult.accepted(response(checkpoint, hash),
-                    results.confirmedVersion(checkpoint.getAcceptedRevisionId()));
+                    results.confirmedVersion(profileId, checkpoint.getAcceptedRevisionId()));
         }
         requireVersion(checkpoint, command.expectedVersion());
         if (!sameInputs) {
@@ -94,7 +93,7 @@ public class CheckpointService {
         List<CheckpointSection> sections = CheckpointSectionsCodec.decode(checkpoint.getSections());
         ResultTemplates.Composed composed = ResultTemplates.checkpoint(stage, sections);
         Instant now = clock.instant();
-        RecordedResult recorded = results.recordComposed(stage.getResultSource(), composed.title(), composed.body(),
+        RecordedResult recorded = results.recordComposed(profileId, stage.getResultSource(), composed.title(), composed.body(),
                 ResultTemplates.VERSION, now);
         checkpoint.accept(recorded.revisionId(), now);
         checkpoints.flush();
@@ -107,8 +106,8 @@ public class CheckpointService {
         checkpoints.insertInitialRowsIfAbsent(clock.instant());
     }
 
-    private OnboardingCheckpoint lock(CheckpointStage stage) {
-        return checkpoints.findByProfileAndStageForUpdate(CreatorProfile.SINGLETON_ID, stage)
+    private OnboardingCheckpoint lock(long profileId, CheckpointStage stage) {
+        return checkpoints.findByProfileAndStageForUpdate(profileId, stage)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
     }
 

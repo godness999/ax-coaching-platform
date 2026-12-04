@@ -11,7 +11,6 @@ import com.axcoaching.backend.onboarding.entity.StoryAnswer;
 import com.axcoaching.backend.onboarding.entity.StoryQuestionKey;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
 import com.axcoaching.backend.onboarding.repository.StoryAnswerRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -56,8 +55,8 @@ public class StoryAnswerService {
      * @return the answer and the released DIRECTION item (null when nothing was approved or nothing changed)
      */
     @Transactional
-    public StoryAnswerPatchResult patch(StoryAnswerPatchCommand command) {
-        StoryAnswer answer = lockAnswer(command.questionKey());
+    public StoryAnswerPatchResult patch(long profileId, StoryAnswerPatchCommand command) {
+        StoryAnswer answer = lockAnswer(profileId, command.questionKey());
         requireVersion(answer, command.expectedVersion());
         String nextAnswer = command.answerText().orExisting(answer.getAnswerText());
         String nextDetail = command.detailText().orExisting(answer.getDetailText());
@@ -67,15 +66,15 @@ public class StoryAnswerService {
         ChoiceItemResponse directionItem = null;
         if (answer.changeAnswer(nextAnswer, nextDetail, nextSkipped, now)) {
             answers.flush();
-            directionItem = directionRelease.releaseApproval(now).orElse(null);
+            directionItem = directionRelease.releaseApproval(profileId, now).orElse(null);
         }
         return new StoryAnswerPatchResult(response(answer), directionItem);
     }
 
     /** D-ST-02: deterministic summary of a valid answer (skipped does not matter); approval untouched. */
     @Transactional
-    public StoryAnswerResponse summarize(StoryQuestionKey key, long expectedVersion) {
-        StoryAnswer answer = lockAnswer(key);
+    public StoryAnswerResponse summarize(long profileId, StoryQuestionKey key, long expectedVersion) {
+        StoryAnswer answer = lockAnswer(profileId, key);
         requireVersion(answer, expectedVersion);
         if (!StoryAnswerRules.valid(answer)) {
             throw validation("answerText", "정리하려면 답을 먼저 적어 주세요.");
@@ -89,11 +88,11 @@ public class StoryAnswerService {
 
     /** D-ST-03: records the fixed followup v1 (ORIGIN/PRINCIPLE/CUSTOMER only); answer/approval untouched. */
     @Transactional
-    public StoryAnswerResponse recordFollowup(StoryQuestionKey key, long expectedVersion) {
+    public StoryAnswerResponse recordFollowup(long profileId, StoryQuestionKey key, long expectedVersion) {
         // The DTO already rejects unsupported keys; checked again before locking as a service rule.
         String followup = StoryAnswerRules.followup(key)
                 .orElseThrow(() -> validation("questionKey", "추가 질문을 지원하지 않는 문항이에요."));
-        StoryAnswer answer = lockAnswer(key);
+        StoryAnswer answer = lockAnswer(profileId, key);
         requireVersion(answer, expectedVersion);
         if (answer.recordFollowup(followup, clock.instant())) {
             answers.flush();
@@ -101,9 +100,9 @@ public class StoryAnswerService {
         return response(answer);
     }
 
-    private StoryAnswer lockAnswer(StoryQuestionKey key) {
-        OnboardingRoot.lock(progress);
-        return answers.findByProfileAndQuestionKeyForUpdate(CreatorProfile.SINGLETON_ID, key)
+    private StoryAnswer lockAnswer(long profileId, StoryQuestionKey key) {
+        OnboardingRoot.lock(profileId, progress);
+        return answers.findByProfileAndQuestionKeyForUpdate(profileId, key)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
     }
 

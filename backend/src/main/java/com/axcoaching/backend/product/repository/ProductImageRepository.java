@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface ProductImageRepository extends Repository<ProductImage, Long> {
 
     /** The key is unique across products. Compare the stored hash before treating a hit as a replay. */
-    Optional<ProductImage> findByCreationIdempotencyKey(String creationIdempotencyKey);
+    Optional<ProductImage> findByProduct_ProductIdAndCreationIdempotencyKey(long productId, String creationIdempotencyKey);
 
     /** Scopes file lookup to the requested product and current slot. */
     Optional<ProductImage> findByProduct_ProductIdAndProductImageId(Long productId, Long imageId);

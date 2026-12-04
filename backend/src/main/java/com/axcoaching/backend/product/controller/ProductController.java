@@ -1,5 +1,7 @@
 package com.axcoaching.backend.product.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
@@ -33,12 +35,13 @@ public class ProductController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<ProductResponse>> create(
+            Principal principal,
             @RequestHeader(name = "Idempotency-Key", required = false) String key,
             @RequestBody ProductCreateRequest request) {
         if (key == null) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
-        var result = service.create(key, request);
+        var result = service.create(AuthPrincipal.requireProfileId(principal), key, request);
         if (result.replayed()) {
             var replayMeta = new ApiError.Meta(ApiError.Meta.fresh().requestId(), true);
             return ResponseEntity.ok(new ApiSuccess<>(result.product(), replayMeta));
@@ -48,8 +51,8 @@ public class ProductController {
     }
 
     @PatchMapping(path = "/{productId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ProductResponse> update(@PathVariable("productId") String productId,
+    public ApiSuccess<ProductResponse> update(Principal principal, @PathVariable("productId") String productId,
             @RequestBody ProductPatchRequest request) {
-        return ApiSuccess.of(service.update(DecimalStrings.id(productId), request.toCommand()));
+        return ApiSuccess.of(service.update(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(productId), request.toCommand()));
     }
 }

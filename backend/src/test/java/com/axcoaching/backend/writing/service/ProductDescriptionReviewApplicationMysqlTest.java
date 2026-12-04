@@ -49,6 +49,12 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * W2-4-3(API B14.3 EP-RV-05 12번, B14.7·B14.8·B14.9): writing의 반영 버전 기록 계약
@@ -78,6 +84,23 @@ class ProductDescriptionReviewApplicationMysqlTest {
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
     @Autowired ProductDescriptionInputReader reader;
@@ -87,7 +110,12 @@ class ProductDescriptionReviewApplicationMysqlTest {
     private TransactionTemplate readOnly;
     private ReviewMysqlFixtures fixtures;
 
-    @BeforeEach @AfterEach void reset() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        reset();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void reset() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         write = new TransactionTemplate(transactionManager);
@@ -132,7 +160,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         assertThat(result.revision().confirmedAt()).isNull();
 
         // 8: 커밋 뒤 새 트랜잭션·새 영속성 컨텍스트의 조회가 응답과 같다
-        DocumentDetailResponse reread = service.document(doc);
+        DocumentDetailResponse reread = service.document(1L, doc);
         assertThat(reread.document()).isEqualTo(result.document());
         assertThat(reread.currentRevision()).isEqualTo(result.revision());
         assertThat(reread.confirmedRevision()).isNull();
@@ -145,7 +173,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         var d = fixtures.document();
         long doc = d.documentId();
         long v1 = save(doc, 0, ORIGINAL);
-        service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         long job = reviewJob(doc, v1);
         long review = fixtures.review(v1, job, ReviewMysqlFixtures.STAMP);
         fixtures.suggestion(review, 1, "PENDING", null);
@@ -167,7 +195,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         assertThat(result.document().confirmedRevisionId()).isEqualTo(String.valueOf(v1));
         assertThat(result.revision().isLatestConfirmed()).isFalse();
         assertThat(result.revision().confirmedAt()).isNull();
-        DocumentDetailResponse reread = service.document(doc);
+        DocumentDetailResponse reread = service.document(1L, doc);
         assertThat(reread.document()).isEqualTo(result.document());
         assertThat(reread.currentRevision()).isEqualTo(result.revision());
         assertThat(reread.confirmedRevision().confirmedAt()).isNotNull();
@@ -185,7 +213,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
                 VALUES (?, 1, ?, ?, 'AI_GENERATED', ?, ?)
                 """, doc, TITLE, ORIGINAL, job, ReviewMysqlFixtures.STAMP);
         save(doc, 0, "직접 쓴 두 번째 글");                                     // v2, current
-        service.selectGenerated(doc, new SelectGeneratedRevisionCommand(1, v1)); // current = v1(번호 1), 최대 2
+        service.selectGenerated(1L, doc, new SelectGeneratedRevisionCommand(1, v1)); // current = v1(번호 1), 최대 2
         assertThat(documentRow(doc).get("current_revision_id")).isEqualTo(v1);
 
         DocumentRevisionMutationResponse result = apply(doc, v1, APPLIED);
@@ -201,25 +229,25 @@ class ProductDescriptionReviewApplicationMysqlTest {
         var d = fixtures.document();
         long doc = d.documentId();
         long v1 = save(doc, 0, ORIGINAL);
-        long work = support.writeTarget(doc);
+        long work = support.writeTarget(1L, doc);
         Map<String, Object> before = documentRow(doc);
         int revisions = revisionCount(doc);
 
-        assertThatThrownBy(() -> support.lockForApplication(doc, work))
+        assertThatThrownBy(() -> support.lockForApplication(1L, doc, work))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        LockedTarget stale = write.execute(status -> support.lockForApplication(doc, work));
+        LockedTarget stale = write.execute(status -> support.lockForApplication(1L, doc, work));
         assertThatThrownBy(() -> support.recordReviewApplied(stale, v1, APPLIED))
                 .as("트랜잭션 밖 호출").isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> write.execute(status -> support.recordReviewApplied(stale, v1, APPLIED)))
                 .as("이전 트랜잭션에서 얻은 잠금 값").isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("not locked in the current transaction");
-        assertThatThrownBy(() -> readOnly.execute(status -> support.lockForApplication(doc, work)))
+        assertThatThrownBy(() -> readOnly.execute(status -> support.lockForApplication(1L, doc, work)))
                 .as("읽기 전용 트랜잭션에서는 잠그지 않는다").isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("read-only");
         // 읽기 전용 트랜잭션에서는 MySQL이 잠금 조회 자체를 거절(1792)하므로 잠금 값을 얻을 수 없다. 기록 메서드의
         // 읽기 전용 거절은 DB 없는 시험(ProductDescriptionReviewApplicationTest)이 확인한다.
         assertThatThrownBy(() -> readOnly.execute(status ->
-                support.recordReviewApplied(support.lockForAcceptance(doc, work), v1, APPLIED)))
+                support.recordReviewApplied(support.lockForAcceptance(1L, doc, work), v1, APPLIED)))
                 .as("읽기 전용 트랜잭션에서는 쓰지 않는다").isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("READ ONLY");
 
@@ -234,7 +262,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         long doc = d.documentId();
         long v1 = save(doc, 0, ORIGINAL);
         long v2 = save(doc, 1, "두 번째 글");
-        long work = support.writeTarget(doc);
+        long work = support.writeTarget(1L, doc);
         Map<String, Object> before = documentRow(doc);
 
         assertThatThrownBy(() -> apply(doc, v1, APPLIED)).isInstanceOf(IllegalStateException.class)
@@ -245,7 +273,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         assertThat(((ApiException) blank).fieldErrors()).extracting(e -> e.field()).containsExactly("body");
         assertThatThrownBy(() -> apply(doc, v2, "가".repeat(50_001))).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> write.execute(status ->
-                support.recordReviewApplied(support.lockForApplication(doc, work), Long.MAX_VALUE, APPLIED)))
+                support.recordReviewApplied(support.lockForApplication(1L, doc, work), Long.MAX_VALUE, APPLIED)))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(documentRow(doc)).isEqualTo(before);
@@ -262,11 +290,11 @@ class ProductDescriptionReviewApplicationMysqlTest {
         var d = fixtures.document();
         long doc = d.documentId();
         long v1 = save(doc, 0, ORIGINAL);
-        long work = support.writeTarget(doc);
+        long work = support.writeTarget(1L, doc);
         Map<String, Object> before = documentRow(doc);
 
         assertThatThrownBy(() -> write.execute(status -> {
-            var result = support.recordReviewApplied(support.lockForApplication(doc, work), v1, APPLIED);
+            var result = support.recordReviewApplied(support.lockForApplication(1L, doc, work), v1, APPLIED);
             long v2 = Long.parseLong(result.revision().contentRevisionId());
             assertThat(revisionCountOnThisConnection(doc)).as("같은 연결: flush된 INSERT").isEqualTo(2);
             assertThat(versionOnThisConnection(doc)).isEqualTo((Long) before.get("version") + 1);
@@ -289,11 +317,11 @@ class ProductDescriptionReviewApplicationMysqlTest {
         long v1 = save(doc, 0, ORIGINAL);
         long v2 = Long.parseLong(apply(doc, v1, APPLIED).revision().contentRevisionId());
         long v3 = save(doc, 2, "그 뒤 직접 고친 글");
-        long work = support.writeTarget(doc);
+        long work = support.writeTarget(1L, doc);
         Map<String, Object> before = documentRow(doc);
 
         var view = write.execute(status -> {
-            LockedTarget locked = support.lockForApplication(doc, work);
+            LockedTarget locked = support.lockForApplication(1L, doc, work);
             return Map.entry(locked.documentResponse(), support.appliedRevisionResponse(locked, v2));
         });
 
@@ -303,7 +331,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         assertThat(view.getValue().sourceType()).isEqualTo("REVIEW_APPLIED");
         assertThat(documentRow(doc)).as("아무것도 쓰지 않음").isEqualTo(before);
         assertThatThrownBy(() -> write.execute(status ->
-                support.appliedRevisionResponse(support.lockForApplication(doc, work), v3)))
+                support.appliedRevisionResponse(support.lockForApplication(1L, doc, work), v3)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("not REVIEW_APPLIED");
     }
 
@@ -313,7 +341,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
         var d = fixtures.document();
         long doc = d.documentId();
         long v1 = save(doc, 0, ORIGINAL);
-        var firstConfirmation = service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        var firstConfirmation = service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         String v1ConfirmedAt = firstConfirmation.document().confirmedRevision().confirmedAt();
         long job = reviewJob(doc, v1);
         long review = fixtures.review(v1, job, ReviewMysqlFixtures.STAMP);
@@ -323,41 +351,41 @@ class ProductDescriptionReviewApplicationMysqlTest {
         JsonNode revisionJson = mapper.valueToTree(result.revision());
 
         // EP-WR-03
-        JsonNode detail = data(mvc.perform(get("/api/documents/" + doc)).andExpect(status().isOk()));
+        JsonNode detail = data(authed(get("/api/documents/" + doc)).andExpect(status().isOk()));
         assertThat(detail.get("document")).isEqualTo(mapper.valueToTree(result.document()));
         assertThat(detail.get("currentRevision")).isEqualTo(revisionJson);
         assertThat(detail.get("confirmedRevision").get("contentRevisionId").asString()).isEqualTo(String.valueOf(v1));
         // EP-WR-06·07
-        JsonNode list = data(mvc.perform(get("/api/documents/" + doc + "/revisions")).andExpect(status().isOk()));
+        JsonNode list = data(authed(get("/api/documents/" + doc + "/revisions")).andExpect(status().isOk()));
         assertThat(list.get("items").get(0)).isEqualTo(revisionJson);
         assertThat(list.get("totalElements").asString()).isEqualTo("2");
-        JsonNode one = data(mvc.perform(get("/api/documents/" + doc + "/revisions/" + v2)).andExpect(status().isOk()));
+        JsonNode one = data(authed(get("/api/documents/" + doc + "/revisions/" + v2)).andExpect(status().isOk()));
         assertThat(one).isEqualTo(revisionJson);
         // EP-RV-02·03: 반영에 쓴 검토는 이제 오래된 검토
-        JsonNode reviewDetail = data(mvc.perform(get("/api/reviews/" + review)).andExpect(status().isOk()));
+        JsonNode reviewDetail = data(authed(get("/api/reviews/" + review)).andExpect(status().isOk()));
         assertThat(reviewDetail.get("review").get("isCurrentRevision").asBoolean()).isFalse();
         assertThat(reviewDetail.get("sourceRevision").get("isCurrent").asBoolean()).isFalse();
-        mvc.perform(get("/api/documents/" + doc + "/reviews")).andExpect(status().isOk())
+        authed(get("/api/documents/" + doc + "/reviews")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value("1"));
         // EP-RV-04: 보류 기록은 여전히 바꿀 수 있다
-        mvc.perform(patch("/api/reviews/" + review + "/suggestions/" + pending).contentType(MediaType.APPLICATION_JSON)
+        authed(patch("/api/reviews/" + review + "/suggestions/" + pending).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("DEFERRED"));
         // EP-WR-09: 반영 버전은 AI 초안으로 고를 수 없다
-        mvc.perform(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
+        authed(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"3\",\"contentRevisionId\":\"" + v2 + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("REVISION_NOT_AI_GENERATED"));
         assertThat(documentRow(doc).get("version")).isEqualTo(3L);
         // EP-WR-10: 사용자가 명시적으로 확정
-        JsonNode confirmed = data(mvc.perform(put("/api/documents/" + doc + "/confirmation")
+        JsonNode confirmed = data(authed(put("/api/documents/" + doc + "/confirmation")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"3\",\"contentRevisionId\":\"" + v2 + "\"}"))
                 .andExpect(status().isOk()));
         assertThat(confirmed.get("document").get("state").asString()).isEqualTo("CONFIRMED");
         assertThat(confirmed.get("confirmedRevision").get("sourceType").asString()).isEqualTo("REVIEW_APPLIED");
         assertThat(revisionRow(v2).get("confirmed_at")).isNotNull();
-        JsonNode history = data(mvc.perform(get("/api/documents/" + doc + "/revisions/" + v1)).andExpect(status().isOk()));
+        JsonNode history = data(authed(get("/api/documents/" + doc + "/revisions/" + v1)).andExpect(status().isOk()));
         assertThat(history.get("confirmedAt").asString()).as("과거 확정본의 최초 확정 시각 보존").isEqualTo(v1ConfirmedAt);
     }
 
@@ -365,17 +393,17 @@ class ProductDescriptionReviewApplicationMysqlTest {
 
     /** 사전 조회(별도 읽기 전용) → 호출자 쓰기 트랜잭션: 잠금 → 기록 → 커밋. W2-4-4가 따를 호출 순서와 같다. */
     private DocumentRevisionMutationResponse apply(long doc, long source, String body) {
-        long work = support.writeTarget(doc);
+        long work = support.writeTarget(1L, doc);
         return write.execute(status ->
-                support.recordReviewApplied(support.lockForApplication(doc, work), source, body));
+                support.recordReviewApplied(support.lockForApplication(1L, doc, work), source, body));
     }
 
     /** EP-WR-05와 같은 방식으로 지금 입력의 상품 소개글 스냅샷을 담은 mock 작업 행(실행하지 않음). */
     private long generationJob(ReviewMysqlFixtures.Document d) {
         Long id = write.execute(status -> {
-            ContentDocument document = support.requireDocument(d.documentId());
+            ContentDocument document = support.requireDocument(1L, d.documentId());
             String snapshot = ProductDescriptionSnapshot.of(document, reader.read(document)).write();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(),
                     UUID.randomUUID().toString(), "c".repeat(64), snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION,
                     "product-description-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", ReviewMysqlFixtures.AT));
             jobs.flush();
@@ -388,10 +416,10 @@ class ProductDescriptionReviewApplicationMysqlTest {
     /** EP-RV-01과 같은 스냅샷을 담고 성공 상태로 끝난 mock 검토 작업 행(제공자 실행 없음, 외부 호출 0). */
     private long reviewJob(long doc, long source) {
         Long id = write.execute(status -> {
-            ContentDocument document = support.requireDocument(doc);
+            ContentDocument document = support.requireDocument(1L, doc);
             ContentRevision revision = support.requireRevision(document, source);
             String snapshot = ContentReviewSnapshot.of(document, revision, support.currentInputs(document)).canonicalJson();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
                     UUID.randomUUID().toString(), "d".repeat(64), snapshot, ContentReviewSnapshot.SCHEMA_VERSION,
                     "content-review-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", ReviewMysqlFixtures.AT));
             jobs.flush();
@@ -405,7 +433,7 @@ class ProductDescriptionReviewApplicationMysqlTest {
     }
 
     private long save(long doc, long version, String body) {
-        return Long.parseLong(service.saveRevision(doc, new RevisionCreateCommand(version, TITLE, body))
+        return Long.parseLong(service.saveRevision(1L, doc, new RevisionCreateCommand(version, TITLE, body))
                 .result().revision().contentRevisionId());
     }
 

@@ -158,7 +158,7 @@ class ContentReviewJobsTest {
             assertThat(actual.getCreatedAt()).isEqualTo(NOW);
             assertThat(actual.getUpdatedAt()).isEqualTo(NOW);
         }
-        verify(writing).findDocument(20L);
+        verify(writing).findDocument(1L, 20L);
         verify(writing).revisionsOf(document, List.of(104L));
         verifyNoMoreInteractions(writing);
         verifyNoInteractions(reviews);
@@ -226,7 +226,7 @@ class ContentReviewJobsTest {
 
     /** 검토 대상 경계가 받는 BAZE 작업이다. */
     private AiJob bazeJob(String promptVersion) {
-        return AiJob.accept(AiJobPurpose.CONTENT_REVIEW, 12L, "baze-review-test-job", "a".repeat(64),
+        return AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, 12L, "baze-review-test-job", "a".repeat(64),
                 snapshot.canonicalJson(), 1, promptVersion, AiJob.BAZE_PROVIDER, "recorded-model", NOW);
     }
 
@@ -237,7 +237,7 @@ class ContentReviewJobsTest {
 
     /** 입력 데이터 불일치를 만드는 데도 쓰는 작업 팩터리다. */
     private AiJob job(AiJobPurpose purpose, long product, int schema, String json) {
-        var job = AiJob.accept(purpose, product, "mock-review-test-job", "a".repeat(64), json, schema,
+        var job = AiJob.accept(1L, purpose, product, "mock-review-test-job", "a".repeat(64), json, schema,
                 mockProvider.promptVersion(), mockProvider.provider(), mockProvider.currentModelName(), NOW);
         ReflectionTestUtils.setField(job, "aiJobId", 75L);
         return job;
@@ -245,7 +245,7 @@ class ContentReviewJobsTest {
 
     /** 문서의 고정 참조와 검토한 버전이 일치하는 읽기 결과를 준비한다. */
     private void storedSource() {
-        when(writing.findDocument(20L)).thenReturn(Optional.of(document));
+        when(writing.findDocument(1L, 20L)).thenReturn(Optional.of(document));
         when(document.getContentDocumentId()).thenReturn(20L);
         when(document.getWorkProjectId()).thenReturn(31L);
         when(document.getProductId()).thenReturn(12L);

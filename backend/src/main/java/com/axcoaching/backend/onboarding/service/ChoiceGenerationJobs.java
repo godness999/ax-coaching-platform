@@ -65,6 +65,7 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     public GeneratedCandidates execute(AiJob job) {
         ChoiceCandidateProvider provider = providers.forJob(job);
         ChoiceSnapshot snapshot = ChoiceSnapshot.parse(job.getInputSnapshot());
+        requireOwnedTarget(job, snapshot);
         GeneratedCandidates result = provider.generate(snapshot, job.getModelName());
         ChoiceCandidateValidator.validate(snapshot.itemKey(), result.candidates());
         return result;
@@ -79,8 +80,8 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     @Transactional(propagation = Propagation.MANDATORY)
     public AiJobApplyOutcome apply(AiJob job, GeneratedCandidates generated, Instant now) {
         List<GeneratedCandidate> result = generated.candidates();
-        OnboardingRoot.lock(progress);
-        Optional<ChoiceItem> pending = items.findByPendingAiJobIdForUpdate(job.getAiJobId());
+        OnboardingRoot.lock(job.getCreatorProfileId(), progress);
+        Optional<ChoiceItem> pending = items.findByPendingAiJobIdForUpdate(job.getCreatorProfileId(), job.getAiJobId());
         if (pending.isEmpty()) {
             return AiJobApplyOutcome.rejected(AiJobErrorCode.SOURCE_CHANGED, "다른 요청으로 바뀌어 결과를 적용하지 않았어요.");
         }
@@ -92,7 +93,7 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
         if (item.getVersion() != snapshot.expectedItemVersion()) {
             return AiJobApplyOutcome.rejected(AiJobErrorCode.SOURCE_CHANGED, "그 사이 후보 선택이나 편집이 바뀌어 결과를 적용하지 않았어요.");
         }
-        if (!reader.read().inputs().inputHash(snapshot.itemKey()).equals(snapshot.inputHash())) {
+        if (!reader.read(job.getCreatorProfileId()).inputs().inputHash(snapshot.itemKey()).equals(snapshot.inputHash())) {
             return AiJobApplyOutcome.rejected(AiJobErrorCode.SOURCE_CHANGED, "그 사이 답변이 바뀌어 결과를 적용하지 않았어요.");
         }
         ChoiceCandidateValidator.validate(snapshot.itemKey(), result);
@@ -113,8 +114,8 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(AiJob job, Instant now) {
-        OnboardingRoot.lock(progress);
-        items.findByPendingAiJobIdForUpdate(job.getAiJobId()).ifPresent(item -> {
+        OnboardingRoot.lock(job.getCreatorProfileId(), progress);
+        items.findByPendingAiJobIdForUpdate(job.getCreatorProfileId(), job.getAiJobId()).ifPresent(item -> {
             if (item.clearPendingJob(job.getAiJobId(), now)) items.flush();
         });
     }
@@ -122,8 +123,11 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public AiJobResultResponse resultOf(AiJob job) {
-        List<JobBundle> bundles = candidates.findBundlesByAiJobId(job.getAiJobId());
-        if (bundles.size() != 1) throw new IllegalStateException("succeeded job " + job.getAiJobId() + " has no single bundle");
+        ChoiceSnapshot snapshot = ChoiceSnapshot.parse(job.getInputSnapshot());
+        List<JobBundle> bundles = candidates.findBundlesByAiJobId(job.getCreatorProfileId(), job.getAiJobId());
+        if (bundles.size() != 1 || bundles.getFirst().choiceItemId() != snapshot.choiceItemId()) {
+            throw new IllegalStateException("succeeded job " + job.getAiJobId() + " has no matching bundle");
+        }
         return AiJobResultResponse.choiceCandidates(bundles.getFirst().choiceItemId(), bundles.getFirst().generationNo());
     }
 
@@ -131,6 +135,13 @@ public class ChoiceGenerationJobs implements AiJobTarget<GeneratedCandidates> {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean sourceChanged(AiJob job) {
         ChoiceSnapshot snapshot = ChoiceSnapshot.parse(job.getInputSnapshot());
-        return !reader.read().inputs().inputHash(snapshot.itemKey()).equals(snapshot.inputHash());
+        requireOwnedTarget(job, snapshot);
+        return !reader.read(job.getCreatorProfileId()).inputs().inputHash(snapshot.itemKey()).equals(snapshot.inputHash());
+    }
+
+    private void requireOwnedTarget(AiJob job, ChoiceSnapshot snapshot) {
+        if (!items.existsByChoiceItemIdAndCreatorProfile_CreatorProfileId(snapshot.choiceItemId(), job.getCreatorProfileId())) {
+            throw new IllegalStateException("AI choice target does not belong to its job owner");
+        }
     }
 }

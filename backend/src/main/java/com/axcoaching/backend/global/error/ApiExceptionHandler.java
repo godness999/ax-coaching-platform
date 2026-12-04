@@ -34,7 +34,7 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> business(ApiException exception) {
         ResponseEntity<ApiError> response = response(exception.code(), exception.fieldErrors(), exception.details());
         // details 값은 문자열·null·문자열 배열이다. 헤더에는 문자열 값만 쓰고, 배열 등은 문자열로 바꿔 넣지 않는다.
-        if (exception.code() == ErrorCode.AI_RATE_LIMITED
+        if ((exception.code() == ErrorCode.AI_RATE_LIMITED || exception.code() == ErrorCode.AUTH_RATE_LIMITED)
                 && exception.details().get("retryAfterSeconds") instanceof String retryAfter
                 && retryAfter.matches("[1-9][0-9]{0,8}")) {
             return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())

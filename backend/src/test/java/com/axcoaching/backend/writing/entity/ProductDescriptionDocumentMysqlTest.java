@@ -236,7 +236,7 @@ class ProductDescriptionDocumentMysqlTest {
     }
 
     private RecordedResult record(String body, Instant at) {
-        return tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "우리 공방 브랜드 문서", body,
+        return tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "우리 공방 브랜드 문서", body,
                 "result-v1", at));
     }
 

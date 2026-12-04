@@ -1,6 +1,7 @@
 package com.axcoaching.backend.coaching.controller;
 
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
+import com.axcoaching.backend.auth.security.AuthPrincipal;
 import com.axcoaching.backend.coaching.dto.ApplySuggestionsRequest;
 import com.axcoaching.backend.coaching.dto.ContentReviewResponse;
 import com.axcoaching.backend.coaching.dto.ContentReviewSuggestionResponse;
@@ -19,6 +20,7 @@ import com.axcoaching.backend.global.response.PageResponse;
 import com.axcoaching.backend.global.web.IdempotencyKeys;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.security.Principal;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,11 +68,12 @@ public class ContentReviewController {
     @PostMapping(path = DOCUMENT_REVIEWS_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<AiJobAcceptedResponse>> accept(
+            Principal principal,
             @PathVariable("documentId") String documentId,
             @RequestHeader(value = IdempotencyKeys.HEADER, required = false) String idempotencyKey,
             @RequestBody ReviewRequest request) {
         long id = DecimalStrings.id(documentId);
-        AiJobAcceptedResponse accepted = acceptance.accept(request.toCommand(id, idempotencyKey));
+        AiJobAcceptedResponse accepted = acceptance.accept(AuthPrincipal.requireProfileId(principal), request.toCommand(id, idempotencyKey));
         return ResponseEntity.accepted().location(URI.create(accepted.statusUrl()))
                 .body(ApiSuccess.of(accepted, accepted.replayed()));
     }
@@ -80,11 +83,12 @@ public class ContentReviewController {
      * 필터 버전 404 → 페이지)다. 검토가 없거나 마지막 페이지 너머면 200 {@code items: []}와 그 조건의 실제 합계다.
      */
     @GetMapping(path = DOCUMENT_REVIEWS_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<PageResponse<ContentReviewResponse>> reviews(@PathVariable("documentId") String documentId,
+    public ApiSuccess<PageResponse<ContentReviewResponse>> reviews(Principal principal,
+                                                                   @PathVariable("documentId") String documentId,
                                                                    HttpServletRequest request) {
         long id = DecimalStrings.id(documentId);
         ReviewListQuery query = ReviewListQuery.parse(request.getParameterMap());
-        return ApiSuccess.of(service.reviewPage(id, query));
+        return ApiSuccess.of(service.reviewPage(AuthPrincipal.requireProfileId(principal), id, query));
     }
 
     /**
@@ -93,8 +97,8 @@ public class ContentReviewController {
      * 받지 않으며 붙은 query는 읽지 않는다(W1 단건 조회 EP-WR-03·07과 같음).
      */
     @GetMapping(path = REVIEW_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ReviewDetailResponse> review(@PathVariable("reviewId") String reviewId) {
-        return ApiSuccess.of(service.reviewDetail(DecimalStrings.id(reviewId)));
+    public ApiSuccess<ReviewDetailResponse> review(Principal principal, @PathVariable("reviewId") String reviewId) {
+        return ApiSuccess.of(service.reviewDetail(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(reviewId)));
     }
 
     /**
@@ -104,12 +108,13 @@ public class ContentReviewController {
      */
     @PatchMapping(path = SUGGESTION_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ContentReviewSuggestionResponse> decide(@PathVariable("reviewId") String reviewId,
+    public ApiSuccess<ContentReviewSuggestionResponse> decide(Principal principal,
+                                                              @PathVariable("reviewId") String reviewId,
                                                               @PathVariable("suggestionId") String suggestionId,
                                                               @RequestBody SuggestionDecisionRequest request) {
         long review = DecimalStrings.id(reviewId);
         long suggestion = DecimalStrings.id(suggestionId);
-        return ApiSuccess.of(decisions.decide(review, suggestion, request.toCommand()));
+        return ApiSuccess.of(decisions.decide(AuthPrincipal.requireProfileId(principal), review, suggestion, request.toCommand()));
     }
 
     /**
@@ -126,10 +131,11 @@ public class ContentReviewController {
      */
     @PostMapping(path = APPLY_PATH, consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiSuccess<ReviewApplyResultResponse>> apply(@PathVariable("reviewId") String reviewId,
+    public ResponseEntity<ApiSuccess<ReviewApplyResultResponse>> apply(Principal principal,
+                                                                       @PathVariable("reviewId") String reviewId,
                                                                        @RequestBody ApplySuggestionsRequest request) {
         long review = DecimalStrings.id(reviewId);
-        ContentReviewApplicationService.Application applied = applications.apply(review, request.toCommand());
+        ContentReviewApplicationService.Application applied = applications.apply(AuthPrincipal.requireProfileId(principal), review, request.toCommand());
         ApiSuccess<ReviewApplyResultResponse> body = ApiSuccess.of(applied.result());
         if (!applied.created()) {
             return ResponseEntity.ok(body);

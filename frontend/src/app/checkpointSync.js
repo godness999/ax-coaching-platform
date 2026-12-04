@@ -1,5 +1,4 @@
 import { isConflict, outcomeUnknown } from '../services/api/client'
-import { acceptCheckpoint, buildCheckpoint } from '../services/api/checkpoints'
 import { stageKeys } from '../services/api/onboarding'
 import { stageBlockedNotice } from './questionContent'
 
@@ -14,6 +13,7 @@ const newer = (a, b) => BigInt(a.version) > BigInt(b.version)
 const rebuildStates = ['NOT_BUILT', 'STALE', 'NEEDS_RECHECK']
 
 export function createCheckpointSync({ store, stageKey }) {
+  const { acceptCheckpoint, buildCheckpoint } = store.session.api
   const index = stageKeys.indexOf(stageKey)
   const listeners = new Set()
   let chain = Promise.resolve()

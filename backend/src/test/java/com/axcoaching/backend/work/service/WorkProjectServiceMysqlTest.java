@@ -80,7 +80,7 @@ class WorkProjectServiceMysqlTest {
                 products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow();
                 jdbc.update("UPDATE product SET archived_at = '2026-11-23 06:00:00.000000' WHERE product_id = ?", product);
             }, () -> {
-                creation.set(pool.submit(() -> service.create("work-svc-share-000001", request)));
+                creation.set(pool.submit(() -> service.create(1L, "work-svc-share-000001", request)));
                 assertThatThrownBy(() -> creation.get().get(1, TimeUnit.SECONDS))
                         .as("blocked by the writer's row lock").isInstanceOf(TimeoutException.class);
             });
@@ -108,9 +108,9 @@ class WorkProjectServiceMysqlTest {
 
     @Test void createGetAndListReturnTheCommittedState() {
         long product = product("work-svc-product-0001", "놋쇠", "120000");
-        var first = service.create("work-svc-create-0001",
+        var first = service.create(1L, "work-svc-create-0001",
                 create("{\"workType\":\"DETAIL_PAGE\",\"productId\":\"" + product + "\",\"title\":\" 유기 그릇 상세페이지 \"}"));
-        var second = service.create("work-svc-create-0002", create("{\"workType\":\"PRINT\",\"title\":\"  \"}"));
+        var second = service.create(1L, "work-svc-create-0002", create("{\"workType\":\"PRINT\",\"title\":\"  \"}"));
 
         assertThat(first.replayed()).isFalse();
         var created = first.workProject();
@@ -122,44 +122,44 @@ class WorkProjectServiceMysqlTest {
         assertThat(created.version()).isEqualTo("0");
         assertThat(second.workProject().title()).as("blank → null").isNull();
 
-        assertThat(service.get(Long.parseLong(created.workProjectId()))).isEqualTo(created);
-        var page = service.list(new WorkListQuery(0, 100));
+        assertThat(service.get(1L, Long.parseLong(created.workProjectId()))).isEqualTo(created);
+        var page = service.list(1L, new WorkListQuery(0, 100));
         assertThat(page.items()).extracting(WorkProjectResponse::workProjectId)
                 .as("newest first").containsExactly(second.workProject().workProjectId(), created.workProjectId());
         assertThat(page.items().get(1)).isEqualTo(created);
         assertThat(page.totalElements()).isEqualTo("2");
-        assertThat(code(() -> service.get(Long.parseLong(created.workProjectId()) + 1000)))
+        assertThat(code(() -> service.get(1L, Long.parseLong(created.workProjectId()) + 1000)))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test void emptyListIsNormalButMissingProfileIs503() {
-        assertThat(service.list(new WorkListQuery(0, 100)).items()).isEmpty();
+        assertThat(service.list(1L, new WorkListQuery(0, 100)).items()).isEmpty();
         IsolatedRows.deleteAll(jdbc);
-        assertThat(code(() -> service.list(new WorkListQuery(0, 100)))).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
-        assertThat(code(() -> service.create("work-svc-noprof-0001", create("{\"workType\":\"PRINT\"}"))))
+        assertThat(code(() -> service.list(1L, new WorkListQuery(0, 100)))).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
+        assertThat(code(() -> service.create(1L, "work-svc-noprof-0001", create("{\"workType\":\"PRINT\"}"))))
                 .isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         assertThat(rows()).isZero();
     }
 
     @Test void resentCreationReplaysTheCurrentStateAndKeyReuseIsRejected() {
         var request = create("{\"workType\":\"SNS_IMAGE\",\"title\":\"한 장\"}");
-        var created = service.create("work-svc-replay-0001", request).workProject();
-        service.update(Long.parseLong(created.workProjectId()), patch("{\"expectedVersion\":\"0\",\"context\":\"이야기\"}"));
+        var created = service.create(1L, "work-svc-replay-0001", request).workProject();
+        service.update(1L, Long.parseLong(created.workProjectId()), patch("{\"expectedVersion\":\"0\",\"context\":\"이야기\"}"));
 
-        var replay = service.create("work-svc-replay-0001", create("{\"workType\":\"SNS_IMAGE\",\"title\":\"한 장\",\"productId\":null}"));
+        var replay = service.create(1L, "work-svc-replay-0001", create("{\"workType\":\"SNS_IMAGE\",\"title\":\"한 장\",\"productId\":null}"));
         assertThat(replay.replayed()).isTrue();
         assertThat(replay.workProject().workProjectId()).isEqualTo(created.workProjectId());
         assertThat(replay.workProject().version()).as("current state after the edit").isEqualTo("1");
         assertThat(replay.workProject().context()).isEqualTo("이야기");
 
-        assertThat(code(() -> service.create("work-svc-replay-0001", create("{\"workType\":\"SNS_IMAGE\",\"title\":\"다른 이름\"}"))))
+        assertThat(code(() -> service.create(1L, "work-svc-replay-0001", create("{\"workType\":\"SNS_IMAGE\",\"title\":\"다른 이름\"}"))))
                 .isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         assertThat(rows()).isOne();
     }
 
     @Test void concurrentSameKeyCreationsMakeOneRow() throws Exception {
         var request = create("{\"workType\":\"DETAIL_PAGE\",\"title\":\"동시\"}");
-        List<WorkProjectService.CreationResult> results = race(2, () -> service.create("work-svc-race-000001", request));
+        List<WorkProjectService.CreationResult> results = race(2, () -> service.create(1L, "work-svc-race-000001", request));
 
         assertThat(rows()).isOne();
         assertThat(results).extracting(r -> r.workProject().workProjectId()).containsOnly(
@@ -171,39 +171,40 @@ class WorkProjectServiceMysqlTest {
         long archived = product("work-svc-product-0002", "놋쇠", "1000");
         jdbc.update("UPDATE product SET archived_at = '2026-11-23 06:00:00.000000' WHERE product_id = ?", archived);
 
-        assertThat(fieldError(() -> service.create("work-svc-relation-01",
-                create("{\"workType\":\"PRINT\",\"productId\":\"999999999\"}")))).isEqualTo("productId");
-        assertThat(fieldError(() -> service.create("work-svc-relation-02",
+        // AUTH-1-1 계약(API.md 인증 절): 없거나 남의 상품은 404, 보관된 자기 상품은 422 productId 필드 오류다.
+        assertThat(code(() -> service.create(1L, "work-svc-relation-01",
+                create("{\"workType\":\"PRINT\",\"productId\":\"999999999\"}")))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(fieldError(() -> service.create(1L, "work-svc-relation-02",
                 create("{\"workType\":\"PRINT\",\"productId\":\"" + archived + "\"}")))).isEqualTo("productId");
         assertThat(rows()).as("rejected creations store nothing").isZero();
 
-        long id = id(service.create("work-svc-relation-03", create("{\"workType\":\"PRINT\"}")).workProject());
-        assertThat(fieldError(() -> service.update(id, patch("{\"expectedVersion\":\"0\",\"productId\":\"999999999\"}"))))
-                .as("not a 500 from the FK").isEqualTo("productId");
-        assertThat(fieldError(() -> service.update(id, patch("{\"expectedVersion\":\"0\",\"productId\":\"" + archived + "\"}"))))
+        long id = id(service.create(1L, "work-svc-relation-03", create("{\"workType\":\"PRINT\"}")).workProject());
+        assertThat(code(() -> service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"productId\":\"999999999\"}"))))
+                .as("not a 500 from the FK").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(fieldError(() -> service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"productId\":\"" + archived + "\"}"))))
                 .isEqualTo("productId");
-        assertThat(service.get(id).version()).isEqualTo("0");
-        assertThat(service.get(id).productId()).isNull();
+        assertThat(service.get(1L, id).version()).isEqualTo("0");
+        assertThat(service.get(1L, id).productId()).isNull();
     }
 
     @Test void keptProductArchivedLaterStaysReferencedButBlocksAdvance() {
         long product = product("work-svc-product-0003", "놋쇠", "1000");
-        long id = id(service.create("work-svc-archive-001",
+        long id = id(service.create(1L, "work-svc-archive-001",
                 create("{\"workType\":\"PRINT\",\"productId\":\"" + product + "\"}")).workProject());
         jdbc.update("UPDATE product SET archived_at = '2026-11-23 06:00:00.000000' WHERE product_id = ?", product);
 
-        var saved = service.update(id, patch("{\"expectedVersion\":\"0\",\"title\":\"이름\"}"));
+        var saved = service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"title\":\"이름\"}"));
         assertThat(saved.productId()).isEqualTo(Long.toString(product));
         assertThat(saved.productAvailable()).isFalse();
-        assertThat(code(() -> service.update(id, patch("{\"expectedVersion\":\"1\",\"step\":1}"))))
+        assertThat(code(() -> service.update(1L, id, patch("{\"expectedVersion\":\"1\",\"step\":1}"))))
                 .isEqualTo(ErrorCode.PRODUCT_NOT_READY);
     }
 
     @Test void sameVersionConcurrentSavesLetExactlyOneWin() throws Exception {
-        long id = id(service.create("work-svc-version-001", create("{\"workType\":\"PRINT\"}")).workProject());
+        long id = id(service.create(1L, "work-svc-version-001", create("{\"workType\":\"PRINT\"}")).workProject());
         List<Object> outcomes = race(2, () -> {
             try {
-                return service.update(id, patch("{\"expectedVersion\":\"0\",\"title\":\"" + Thread.currentThread().getName() + "\"}"));
+                return service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"title\":\"" + Thread.currentThread().getName() + "\"}"));
             } catch (ApiException error) {
                 return error;
             }
@@ -214,35 +215,35 @@ class WorkProjectServiceMysqlTest {
         assertThat(conflict.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(conflict.details()).containsEntry("currentVersion", "1").containsEntry("resourceType", "WORK_PROJECT");
         var winner = (WorkProjectResponse) outcomes.stream().filter(WorkProjectResponse.class::isInstance).findFirst().orElseThrow();
-        assertThat(service.get(id)).as("the winner's state is stored").isEqualTo(winner);
+        assertThat(service.get(1L, id)).as("the winner's state is stored").isEqualTo(winner);
         assertThat(winner.version()).isEqualTo("1");
     }
 
     @Test void stepAdvanceChecksEarlierStepsAndRejectedSavesRollBack() {
         long product = product("work-svc-product-0004", null, "1000");
-        long id = id(service.create("work-svc-step-000001",
+        long id = id(service.create(1L, "work-svc-step-000001",
                 create("{\"workType\":\"DETAIL_PAGE\",\"productId\":\"" + product + "\"}")).workProject());
 
-        assertThat(code(() -> service.update(id, patch("{\"expectedVersion\":\"0\",\"title\":\"함께 보낸 이름\",\"step\":1}"))))
+        assertThat(code(() -> service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"title\":\"함께 보낸 이름\",\"step\":1}"))))
                 .as("no material").isEqualTo(ErrorCode.PRODUCT_NOT_READY);
-        var unchanged = service.get(id);
+        var unchanged = service.get(1L, id);
         assertThat(unchanged.version()).as("rolled back").isEqualTo("0");
         assertThat(unchanged.title()).as("the title sent with the move is not stored").isNull();
         assertThat(unchanged.step()).isZero();
 
         jdbc.update("UPDATE product SET material = '놋쇠' WHERE product_id = ?", product);
-        assertThat(service.update(id, patch("{\"expectedVersion\":\"0\",\"step\":1}")).step()).isEqualTo(1);
+        assertThat(service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"step\":1}")).step()).isEqualTo(1);
 
-        var missing = apiError(() -> service.update(id, patch("{\"expectedVersion\":\"1\",\"step\":3}")));
+        var missing = apiError(() -> service.update(1L, id, patch("{\"expectedVersion\":\"1\",\"step\":3}")));
         assertThat(missing.code()).isEqualTo(ErrorCode.WORK_STEP_INCOMPLETE);
         assertThat(missing.fieldErrors()).extracting(e -> e.field()).containsExactly("title", "context");
-        assertThat(service.get(id).step()).isEqualTo(1);
+        assertThat(service.get(1L, id).step()).isEqualTo(1);
 
-        var moved = service.update(id, patch("{\"expectedVersion\":\"1\",\"title\":\"이름\",\"context\":\"이야기\",\"step\":3}"));
+        var moved = service.update(1L, id, patch("{\"expectedVersion\":\"1\",\"title\":\"이름\",\"context\":\"이야기\",\"step\":3}"));
         assertThat(moved.step()).isEqualTo(3);
         assertThat(moved.version()).isEqualTo("2");
 
-        var back = service.update(id, patch("{\"expectedVersion\":\"2\",\"title\":null,\"context\":\"\",\"step\":1}"));
+        var back = service.update(1L, id, patch("{\"expectedVersion\":\"2\",\"title\":null,\"context\":\"\",\"step\":1}"));
         assertThat(back.step()).as("going back is a temporary save").isEqualTo(1);
         assertThat(back.title()).isNull();
         assertThat(back.context()).isNull();
@@ -250,17 +251,17 @@ class WorkProjectServiceMysqlTest {
     }
 
     @Test void identicalSaveIsANoOpAndStaleVersionIsRejectedFirst() {
-        long id = id(service.create("work-svc-noop-000001", create("{\"workType\":\"PRINT\",\"title\":\"이름\"}")).workProject());
-        var saved = service.update(id, patch("{\"expectedVersion\":\"0\",\"context\":\"이야기\"}"));
+        long id = id(service.create(1L, "work-svc-noop-000001", create("{\"workType\":\"PRINT\",\"title\":\"이름\"}")).workProject());
+        var saved = service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"context\":\"이야기\"}"));
 
-        var noOp = service.update(id, patch("{\"expectedVersion\":\"1\",\"title\":\"이름\",\"context\":\"이야기\",\"step\":0}"));
+        var noOp = service.update(1L, id, patch("{\"expectedVersion\":\"1\",\"title\":\"이름\",\"context\":\"이야기\",\"step\":0}"));
         assertThat(noOp).isEqualTo(saved);
-        assertThat(service.get(id)).as("version and updatedAt unchanged").isEqualTo(saved);
+        assertThat(service.get(1L, id)).as("version and updatedAt unchanged").isEqualTo(saved);
 
-        var stale = apiError(() -> service.update(id, patch("{\"expectedVersion\":\"0\",\"title\":\"이름\"}")));
+        var stale = apiError(() -> service.update(1L, id, patch("{\"expectedVersion\":\"0\",\"title\":\"이름\"}")));
         assertThat(stale.code()).as("resent identical request after the edit").isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(stale.details()).containsAllEntriesOf(Map.of("currentVersion", "1", "resourceId", Long.toString(id)));
-        assertThat(code(() -> service.update(id + 1000, patch("{\"expectedVersion\":\"0\",\"step\":0}"))))
+        assertThat(code(() -> service.update(1L, id + 1000, patch("{\"expectedVersion\":\"0\",\"step\":0}"))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
     }
 

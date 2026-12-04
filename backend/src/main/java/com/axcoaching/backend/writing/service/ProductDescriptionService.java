@@ -65,7 +65,6 @@ public class ProductDescriptionService {
     static final String WORK_DOCUMENT_UNIQUE = "uq_content_document_work_project";
     /** MySQL {@code ER_DUP_ENTRY}: a UNIQUE/PRIMARY KEY duplicate (FK errors are 1451/1452). */
     static final int MYSQL_DUPLICATE_ENTRY = 1062;
-    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
 
     private final ContentDocumentRepository documents;
     private final ContentRevisionRepository revisions;
@@ -114,14 +113,18 @@ public class ProductDescriptionService {
      * constraint violations, lock wait timeouts (503 via the global handler) and a missing document after the
      * violation, is rethrown, never reported as success. There is no further retry.
      */
-    public PreparedDocument prepare(long workProjectId) {
+    public PreparedDocument prepare(long profileId, long workProjectId) {
+        // AUTH-2-2: 잠금 전 소유 확인(별도 읽기 전용 트랜잭션). 작업 FOR SHARE가 첫 조회이면 소유자가 그 작업을 수정하는 동안
+        // 남의 요청이 기다린다. 작업 소유자는 바뀌지 않으며 쓰기 트랜잭션이 같은 조건의 잠금 조회로 다시 확인한다.
+        read.executeWithoutResult(status -> works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, profileId)
+                .orElseThrow(ProductDescriptionService::notFound));
         try {
-            return write.execute(status -> attempt(workProjectId, null));
+            return write.execute(status -> attempt(profileId, workProjectId, null));
         } catch (RuntimeException exception) {
             if (!isWorkDocumentDuplicate(exception)) {
                 throw exception;
             }
-            return write.execute(status -> attempt(workProjectId, exception));
+            return write.execute(status -> attempt(profileId, workProjectId, exception));
         }
     }
 
@@ -130,11 +133,11 @@ public class ProductDescriptionService {
      * a work draft without a document answers {@code document: null} (nothing is created). Allowed when the
      * work's product changed since; {@code productMatchesWork} then reports false.
      */
-    public WorkDocumentResponse workDocument(long workProjectId) {
+    public WorkDocumentResponse workDocument(long profileId, long workProjectId) {
         return read.execute(status -> {
-            WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, PROFILE)
+            WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, profileId)
                     .orElseThrow(ProductDescriptionService::notFound);
-            DocumentDetailResponse detail = documents.findProductDescriptionByWorkProjectId(PROFILE, workProjectId)
+            DocumentDetailResponse detail = documents.findProductDescriptionByWorkProjectId(profileId, workProjectId)
                     .map(document -> detail(document, work.getProductId()))
                     .orElse(null);
             return new WorkDocumentResponse(DecimalStrings.id(workProjectId), detail);
@@ -146,12 +149,12 @@ public class ProductDescriptionService {
      * documents of no work draft and unknown IDs are all 404. The work draft is read in the same snapshot for
      * {@code productMatchesWork}.
      */
-    public DocumentDetailResponse document(long documentId) {
+    public DocumentDetailResponse document(long profileId, long documentId) {
         return read.execute(status -> {
-            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+            ContentDocument document = documents.findProductDescriptionById(profileId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
             WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(
-                    document.getWorkProjectId(), PROFILE)
+                    document.getWorkProjectId(), profileId)
                     .orElseThrow(() -> new IllegalStateException("work draft of document " + documentId + " is missing"));
             return detail(document, work.getProductId());
         });
@@ -178,10 +181,10 @@ public class ProductDescriptionService {
      * is every version that was ever confirmed ({@code confirmedAt} set), not only the confirmed pointer's.
      * Allowed when the work's product changed (reads are, B13.3).
      */
-    public PageResponse<ContentRevisionResponse> revisionPage(long documentId, RevisionListQuery query) {
+    public PageResponse<ContentRevisionResponse> revisionPage(long profileId, long documentId, RevisionListQuery query) {
         Objects.requireNonNull(query, "query");
         return read.execute(status -> {
-            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+            ContentDocument document = documents.findProductDescriptionById(profileId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
             Page<ContentRevision> page = query.confirmedOnly()
                     ? revisions.findConfirmedPageByDocumentId(documentId, query.pageable())
@@ -197,9 +200,9 @@ public class ProductDescriptionService {
      * non-W1 document, an unknown version and another document's version are all 404. Past confirmed versions
      * are returned as they are; the flags come from the document's pointers.
      */
-    public ContentRevisionResponse revisionDetail(long documentId, long revisionId) {
+    public ContentRevisionResponse revisionDetail(long profileId, long documentId, long revisionId) {
         return read.execute(status -> {
-            ContentDocument document = documents.findProductDescriptionById(PROFILE, documentId)
+            ContentDocument document = documents.findProductDescriptionById(profileId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
             ContentRevision revision = revisions.findByIdAndDocumentId(revisionId, documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
@@ -216,11 +219,11 @@ public class ProductDescriptionService {
      * stays → flush (version +1) → 201. An EMPTY document takes its first version (number 1). See
      * {@link #lockForWrite} for the transaction and lock design.
      */
-    public SavedRevision saveRevision(long documentId, RevisionCreateCommand command) {
+    public SavedRevision saveRevision(long profileId, long documentId, RevisionCreateCommand command) {
         Objects.requireNonNull(command, "command");
-        long workProjectId = writeTarget(documentId);
+        long workProjectId = writeTarget(profileId, documentId);
         return write.execute(status -> {
-            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            LockedDocument locked = lockForWrite(profileId, documentId, workProjectId);
             ContentDocument document = locked.document();
             requireVersion(document, command.expectedVersion());
             requireSameProduct(document, locked.work());
@@ -304,11 +307,11 @@ public class ProductDescriptionService {
      * confirmation → flush (version +1). The repeat test needs all three conditions; a version that only has
      * {@code confirmedAt} is not a repeat.
      */
-    public Confirmation confirm(long documentId, ConfirmRevisionCommand command) {
+    public Confirmation confirm(long profileId, long documentId, ConfirmRevisionCommand command) {
         Objects.requireNonNull(command, "command");
-        long workProjectId = writeTarget(documentId);
+        long workProjectId = writeTarget(profileId, documentId);
         return write.execute(status -> {
-            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            LockedDocument locked = lockForWrite(profileId, documentId, workProjectId);
             ContentDocument document = locked.document();
             long requested = command.contentRevisionId();
             ContentRevision target = revisions.findByIdAndDocumentId(requested, documentId)
@@ -344,11 +347,11 @@ public class ProductDescriptionService {
      * DocumentDetail. No body is copied and no version is created. A draft whose inputs changed since its job was
      * accepted ({@code sourceChanged=true}) may be chosen too: that is the author's explicit decision.
      */
-    public DocumentDetailResponse selectGenerated(long documentId, SelectGeneratedRevisionCommand command) {
+    public DocumentDetailResponse selectGenerated(long profileId, long documentId, SelectGeneratedRevisionCommand command) {
         Objects.requireNonNull(command, "command");
-        long workProjectId = writeTarget(documentId);
+        long workProjectId = writeTarget(profileId, documentId);
         return write.execute(status -> {
-            LockedDocument locked = lockForWrite(documentId, workProjectId);
+            LockedDocument locked = lockForWrite(profileId, documentId, workProjectId);
             ContentDocument document = locked.document();
             ContentRevision target = revisions.findByIdAndDocumentId(command.contentRevisionId(), documentId)
                     .orElseThrow(ProductDescriptionService::notFound);
@@ -374,13 +377,13 @@ public class ProductDescriptionService {
      * document's work draft ID is carried over; it never changes, so it cannot go stale.
      * 검토 접수의 사전 조회도 이 트랜잭션을 사용한다.
      */
-    long writeTarget(long documentId) {
-        return writeTarget(read, documents, documentId);
+    long writeTarget(long profileId, long documentId) {
+        return writeTarget(profileId, read, documents, documentId);
     }
 
-    /** {@link #writeTarget(long)} for another write path of the same documents (EP-WR-05). */
-    static long writeTarget(TransactionTemplate read, ContentDocumentRepository documents, long documentId) {
-        Long workProjectId = read.execute(status -> documents.findProductDescriptionById(PROFILE, documentId)
+    /** {@link #writeTarget(long, long)} for another write path of the same documents (EP-WR-05). */
+    static long writeTarget(long profileId, TransactionTemplate read, ContentDocumentRepository documents, long documentId) {
+        Long workProjectId = read.execute(status -> documents.findProductDescriptionById(profileId, documentId)
                 .map(ContentDocument::getWorkProjectId)
                 .orElseThrow(ProductDescriptionService::notFound));
         return Objects.requireNonNull(workProjectId, "work draft of document " + documentId);
@@ -404,17 +407,17 @@ public class ProductDescriptionService {
      * </ul>
      * 검토 접수는 같은 잠금 조회 직후 공통 AI 접수 게이트를 획득한다.
      */
-    LockedDocument lockForWrite(long documentId, long workProjectId) {
-        return lockForWrite(works, documents, documentId, workProjectId);
+    LockedDocument lockForWrite(long profileId, long documentId, long workProjectId) {
+        return lockForWrite(profileId, works, documents, documentId, workProjectId);
     }
 
-    /** {@link #lockForWrite(long, long)} for another write path of the same documents (EP-WR-05). */
-    static LockedDocument lockForWrite(WorkProjectRepository works, ContentDocumentRepository documents,
+    /** {@link #lockForWrite(long, long, long)} for another write path of the same documents (EP-WR-05). */
+    static LockedDocument lockForWrite(long profileId, WorkProjectRepository works, ContentDocumentRepository documents,
                                        long documentId, long workProjectId) {
-        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, PROFILE)
+        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, profileId)
                 .orElseThrow(() -> new IllegalStateException("work draft " + workProjectId + " of document "
                         + documentId + " is missing"));
-        ContentDocument document = documents.findProductDescriptionByIdForUpdate(PROFILE, documentId)
+        ContentDocument document = documents.findProductDescriptionByIdForUpdate(profileId, documentId)
                 .orElseThrow(ProductDescriptionService::notFound);
         if (document.getWorkProjectId() == null || document.getWorkProjectId() != workProjectId) {
             throw new IllegalStateException("document " + documentId + " moved from work draft " + workProjectId);
@@ -451,10 +454,10 @@ public class ProductDescriptionService {
      * One EP-WR-12 transaction. {@code lostInsert} is set for the single re-read after a lost INSERT race: the
      * document must exist then, and nothing is created.
      */
-    private PreparedDocument attempt(long workProjectId, RuntimeException lostInsert) {
-        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, PROFILE)
+    private PreparedDocument attempt(long profileId, long workProjectId, RuntimeException lostInsert) {
+        WorkProject work = works.findByIdAndCreatorProfileIdForShare(workProjectId, profileId)
                 .orElseThrow(ProductDescriptionService::notFound);
-        Optional<ContentDocument> existing = documents.findProductDescriptionByWorkProjectId(PROFILE, workProjectId);
+        Optional<ContentDocument> existing = documents.findProductDescriptionByWorkProjectId(profileId, workProjectId);
         if (existing.isPresent()) {
             ContentDocument document = existing.get();
             requireSameProduct(document, work);
@@ -470,7 +473,7 @@ public class ProductDescriptionService {
         }
         Long productId = work.getProductId();
         Product product = productId == null ? null
-                : products.findByIdAndCreatorProfileIdForShare(productId, PROFILE).orElse(null);
+                : products.findByIdAndCreatorProfileIdForShare(productId, profileId).orElse(null);
         WorkStepRules.requireReadyForProductDescription(work.draft(), product);
         ContentDocument created = documents.saveAndFlush(
                 ContentDocument.forProductDescription(work, product, clock.instant()));

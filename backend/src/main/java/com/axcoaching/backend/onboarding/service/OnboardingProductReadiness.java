@@ -8,5 +8,5 @@ package com.axcoaching.backend.onboarding.service;
  */
 public interface OnboardingProductReadiness {
     /** Called under the onboarding root lock; must not lock product rows (API 8.9). */
-    boolean anyBasicReadyProduct();
+    boolean anyBasicReadyProduct(long profileId);
 }

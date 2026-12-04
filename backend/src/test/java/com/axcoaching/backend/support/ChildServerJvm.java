@@ -59,7 +59,7 @@ public final class ChildServerJvm implements AutoCloseable {
         String url = System.getenv("TEST_DB_URL");
         String user = System.getenv("TEST_DB_USERNAME");
         String password = System.getenv("TEST_DB_PASSWORD");
-        IsolatedMysqlInitializer.validateTarget(url, user, password);
+        String schema = IsolatedMysqlInitializer.validateTarget(url, user, password);
 
         // Gradle hands the worker its entries with doubled backslashes on Windows: normalize to single slashes
         List<String> classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
@@ -88,7 +88,7 @@ public final class ChildServerJvm implements AutoCloseable {
                 .directory(work.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(home.resolve("server.log").toFile());
-        IsolatedMysqlServerConfiguration.configureEnvironment(builder, IsolatedMysqlInitializer.SCHEMA, url, user, password);
+        IsolatedMysqlServerConfiguration.configureEnvironment(builder, schema, url, user, password);
         Path log = home.resolve("server.log");
         long begin = System.nanoTime();
         ChildServerJvm child = new ChildServerJvm(builder.start(), childPort, home, name);
@@ -101,8 +101,10 @@ public final class ChildServerJvm implements AutoCloseable {
                             (System.nanoTime() - begin) / 1_000_000, "child exited with code " + child.process.exitValue(), lastProbe);
                 }
                 try {
+                    // AUTH-1-2A-R1: 인증 체인이 /actuator/health까지 401로 막으므로(health 공개 여부는 AUTH-1-2B 결정), 설계상
+                    // 공개인 CSRF 토큰 조회가 200을 줄 때를 준비 완료로 본다. 인증·CSRF 검사를 끄거나 우회하지 않는다.
                     HttpResponse<String> health = client.send(HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + childPort + "/actuator/health")).timeout(Duration.ofSeconds(2)).build(),
+                            URI.create("http://127.0.0.1:" + childPort + "/api/auth/csrf")).timeout(Duration.ofSeconds(2)).build(),
                             HttpResponse.BodyHandlers.ofString());
                     lastProbe = "HTTP " + health.statusCode();
                     if (health.statusCode() == 200) {

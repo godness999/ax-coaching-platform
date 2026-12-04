@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The {@link ProfileWriteLock} of D-PF-02 (API 6.2, 8.9): {@code SELECT ... FOR UPDATE} on the onboarding root
- * ({@code onboarding_progress} ID 1) through the same {@link OnboardingRoot#lock} every onboarding write uses, so
+ * ({@code onboarding_progress} by profile ID) through the same {@link OnboardingRoot#lock} every onboarding write uses, so
  * a profile change and D-ON-02 / D-ST-* / D-CH-* / D-CP-* serialize on one row with the order
  * root → creator_profile → ….
  *
@@ -27,7 +27,7 @@ public class OnboardingRootProfileWriteLock implements ProfileWriteLock {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void acquire() {
-        OnboardingRoot.lock(progress);
+    public void acquire(long profileId) {
+        OnboardingRoot.lock(profileId, progress);
     }
 }

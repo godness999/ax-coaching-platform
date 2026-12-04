@@ -137,15 +137,15 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(revisionRow(v1)).as("earlier text untouched").isEqualTo(v1Row);
         assertThat(documentRow(doc)).containsEntry("current_revision_id", v2).containsEntry("version", 2L);
 
-        var detail = service.document(doc);                                 // W1-1 EP-WR-03
+        var detail = service.document(1L, doc);                                 // W1-1 EP-WR-03
         assertThat(detail.currentRevision().contentRevisionId()).isEqualTo(Long.toString(v2));
         assertThat(detail.document().state()).isEqualTo("DRAFT");
         assertThat(detail.document().version()).isEqualTo("2");
-        var page = service.revisionPage(doc, new RevisionListQuery(0, 20, false));
+        var page = service.revisionPage(1L, doc, new RevisionListQuery(0, 20, false));
         assertThat(page.items()).extracting(r -> r.revisionNo()).containsExactly(2, 1);
-        assertThat(page.items().getFirst()).isEqualTo(service.revisionDetail(doc, v2));
-        assertThat(page.items().get(1)).isEqualTo(service.revisionDetail(doc, v1));
-        assertThat(service.workDocument(workOf(doc)).document()).isEqualTo(detail);   // W1-1 EP-WR-13
+        assertThat(page.items().getFirst()).isEqualTo(service.revisionDetail(1L, doc, v2));
+        assertThat(page.items().get(1)).isEqualTo(service.revisionDetail(1L, doc, v1));
+        assertThat(service.workDocument(1L, workOf(doc)).document()).isEqualTo(detail);   // W1-1 EP-WR-13
     }
 
     @Test void sameTitleAndBodyWritesNothing(CapturedOutput output) {
@@ -171,7 +171,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         long doc = document(work(product("svc-p-0003"), "svc-w-00000003"));
         long v1 = id(save(doc, 0, "제목", "본문"));
 
-        Confirmation first = service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        Confirmation first = service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         assertThat(first.confirmedNow()).isTrue();
         Map<String, Object> confirmedRow = revisionRow(v1);
         assertThat(confirmedRow.get("confirmed_at")).isNotNull();
@@ -183,7 +183,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
 
         for (long expected : new long[] {2, 1, 0}) {
             int start = output.getOut().length();
-            Confirmation repeat = service.confirm(doc, new ConfirmRevisionCommand(expected, v1));
+            Confirmation repeat = service.confirm(1L, doc, new ConfirmRevisionCommand(expected, v1));
             assertThat(repeat.confirmedNow()).as("repeat with expectedVersion " + expected).isFalse();
             assertThat(repeat.document()).isEqualTo(first.document());
             assertThat(statements(output, start)).noneMatch(s -> s.startsWith("update") || s.startsWith("insert"));
@@ -194,27 +194,27 @@ class ProductDescriptionRevisionServiceMysqlTest {
 
     @Test void editingAfterConfirmationAndConfirmingAgainKeepEveryConfirmationTime() {
         ResultSource source = ResultSource.BRAND_DOCUMENT;
-        var result = tx.execute(s -> recorder.recordComposed(source, "브랜드", "브랜드 본문", "result-v1", T0));
+        var result = tx.execute(s -> recorder.recordComposed(1L, source, "브랜드", "브랜드 본문", "result-v1", T0));
         assertThat(result).isNotNull();
         long doc = document(work(product("svc-p-0004"), "svc-w-00000004"));
         long v1 = id(save(doc, 0, "제목", "첫 확정"));
-        service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         Map<String, Object> v1Confirmed = revisionRow(v1);
 
         SavedRevision edit = save(doc, 2, "제목", "확정 뒤 고친 본문");
         long v2 = id(edit);
         assertThat(edit.result().document().state()).isEqualTo("DRAFT_WITH_CONFIRMED_VERSION");
         assertThat(documentRow(doc)).containsEntry("current_revision_id", v2).containsEntry("confirmed_revision_id", v1);
-        assertThat(code(() -> service.confirm(doc, new ConfirmRevisionCommand(3, v1))))
+        assertThat(code(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(3, v1))))
                 .as("old confirmed version is not the current text").isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED);
 
-        Confirmation again = service.confirm(doc, new ConfirmRevisionCommand(3, v2));
+        Confirmation again = service.confirm(1L, doc, new ConfirmRevisionCommand(3, v2));
         assertThat(again.confirmedNow()).isTrue();
         assertThat(revisionRow(v1)).as("v1 keeps its body and confirmedAt").isEqualTo(v1Confirmed);
-        var history = service.revisionPage(doc, new RevisionListQuery(0, 20, true));
+        var history = service.revisionPage(1L, doc, new RevisionListQuery(0, 20, true));
         assertThat(history.items()).extracting(r -> r.contentRevisionId()).containsExactly(Long.toString(v2), Long.toString(v1));
         assertThat(history.items()).extracting(r -> r.isLatestConfirmed()).containsExactly(true, false);
-        assertThat(service.revisionDetail(doc, v1).confirmedAt()).isEqualTo(v1Confirmed.get("confirmed_iso"));
+        assertThat(service.revisionDetail(1L, doc, v1).confirmedAt()).isEqualTo(v1Confirmed.get("confirmed_iso"));
 
         // WU-03: the A part lists are unchanged by confirmed product descriptions.
         assertThat(revisions.findResults(PROFILE, null, null, PageRequest.of(0, 100)).getContent())
@@ -227,9 +227,9 @@ class ProductDescriptionRevisionServiceMysqlTest {
     @Test void reconfirmingAnEarlierConfirmedVersionMovesOnlyThePointer() {
         long doc = document(work(product("svc-p-0005"), "svc-w-00000005"));
         long v1 = id(save(doc, 0, "제목", "첫 본문"));
-        service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
         long v2 = id(save(doc, 2, "제목", "둘째 본문"));
-        service.confirm(doc, new ConfirmRevisionCommand(3, v2));
+        service.confirm(1L, doc, new ConfirmRevisionCommand(3, v2));
         tx.executeWithoutResult(s -> {
             ContentDocument document = documents.findProductDescriptionByIdForUpdate(PROFILE, doc).orElseThrow();
             assertThat(document.moveCurrent(revisions.findByIdAndDocumentId(v1, doc).orElseThrow(), T0)).isTrue();
@@ -239,11 +239,11 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(documentRow(doc)).containsEntry("current_revision_id", v1).containsEntry("confirmed_revision_id", v2)
                 .containsEntry("version", 5L);
 
-        Confirmation result = service.confirm(doc, new ConfirmRevisionCommand(5, v1));
+        Confirmation result = service.confirm(1L, doc, new ConfirmRevisionCommand(5, v1));
         assertThat(result.confirmedNow()).as("has confirmedAt, but is not the confirmed pointer: not a repeat").isTrue();
         assertThat(documentRow(doc)).containsEntry("confirmed_revision_id", v1).containsEntry("version", 6L);
         assertThat(revisionRow(v1)).as("first confirmation time kept").isEqualTo(v1Row);
-        assertThat(service.confirm(doc, new ConfirmRevisionCommand(6, v1)).confirmedNow()).as("now it is a repeat").isFalse();
+        assertThat(service.confirm(1L, doc, new ConfirmRevisionCommand(6, v1)).confirmedNow()).as("now it is a repeat").isFalse();
     }
 
     /** The write transaction's first statements are the two locking reads; the plain W1 lookup ran before it. */
@@ -385,7 +385,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
             for (int i = 0; i < callers; i++) {
                 futures.add(pool.submit(() -> {
                     start.await(WAIT_SECONDS, TimeUnit.SECONDS);
-                    return service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+                    return service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
                 }));
             }
             List<Confirmation> results = new ArrayList<>();
@@ -405,7 +405,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         long doc = document(work(product("svc-p-0020"), "svc-w-00000020"));
         long v1 = id(save(doc, 0, "제목", "본문"));
         Gate gate = new Gate();
-        Future<Confirmation> confirm = paused(gate, () -> service.confirm(doc, new ConfirmRevisionCommand(1, v1)));
+        Future<Confirmation> confirm = paused(gate, () -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1)));
         gate.awaitReached();
         Future<SavedRevision> edit = pool.submit(() -> save(doc, 1, "제목", "확정 중 고친 본문"));
         awaitWaiting("from content_document", "for update", 1);
@@ -424,7 +424,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         Gate gate = new Gate();
         Future<SavedRevision> edit = paused(gate, () -> save(doc, 1, "제목", "먼저 고친 본문"));
         gate.awaitReached();
-        Future<Confirmation> confirm = pool.submit(() -> service.confirm(doc, new ConfirmRevisionCommand(1, v1)));
+        Future<Confirmation> confirm = pool.submit(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1)));
         awaitWaiting("from content_document", "for update", 1);
         gate.release();
 
@@ -432,9 +432,9 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(outcome(confirm)).as("v1 is no longer current and the version moved").isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(revisionRow(v1)).containsEntry("confirmed_at", null);
         assertThat(documentRow(doc)).containsEntry("confirmed_revision_id", null).containsEntry("current_revision_id", v2);
-        assertThat(code(() -> service.confirm(doc, new ConfirmRevisionCommand(2, v1))))
+        assertThat(code(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(2, v1))))
                 .as("refreshed version, old text").isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED);
-        assertThat(service.confirm(doc, new ConfirmRevisionCommand(2, v2)).confirmedNow()).isTrue();
+        assertThat(service.confirm(1L, doc, new ConfirmRevisionCommand(2, v2)).confirmedNow()).isTrue();
     }
 
     @Test void editAndConfirmationStartedTogetherLeaveOneConsistentOutcome() throws Exception {
@@ -448,7 +448,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
             });
             Future<Confirmation> confirm = pool.submit(() -> {
                 start.await(WAIT_SECONDS, TimeUnit.SECONDS);
-                return service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+                return service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1));
             });
             Object edited = outcome(edit);
             Object confirmed = outcome(confirm);
@@ -490,13 +490,13 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(after.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(after.details()).containsEntry("documentProductId", Long.toString(product))
                 .containsEntry("workProductId", Long.toString(other));
-        assertThat(service.revisionDetail(doc, v1).revisionNo()).as("reads still allowed").isEqualTo(1);
+        assertThat(service.revisionDetail(1L, doc, v1).revisionNo()).as("reads still allowed").isEqualTo(1);
 
         gate = new Gate();
         Gate confirmGate = gate;
         long v2 = (Long) documentRow(doc).get("current_revision_id");
         changeProduct(work, product);                                        // restored: writes continue
-        Future<Confirmation> confirm = paused(confirmGate, () -> service.confirm(doc, new ConfirmRevisionCommand(2, v2)));
+        Future<Confirmation> confirm = paused(confirmGate, () -> service.confirm(1L, doc, new ConfirmRevisionCommand(2, v2)));
         confirmGate.awaitReached();
         Future<?> clear = pool.submit(() -> changeProduct(work, null));
         awaitWaiting("from work_project", "for update", 1);
@@ -521,7 +521,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         });
         gate.awaitReached();
         Future<SavedRevision> edit = pool.submit(() -> save(doc, 1, "제목", "상품 변경 중"));
-        Future<Confirmation> confirm = pool.submit(() -> service.confirm(doc, new ConfirmRevisionCommand(1, v1)));
+        Future<Confirmation> confirm = pool.submit(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1)));
         awaitWaiting("from work_project", "for share", 2);
         gate.release();
         change.get(WAIT_SECONDS, TimeUnit.SECONDS);
@@ -532,7 +532,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(revisionRow(v1)).containsEntry("confirmed_at", null);
 
         changeProduct(work, null);
-        ApiException cleared = apiError(() -> service.confirm(doc, new ConfirmRevisionCommand(1, v1)));
+        ApiException cleared = apiError(() -> service.confirm(1L, doc, new ConfirmRevisionCommand(1, v1)));
         assertThat(cleared.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(cleared.details()).containsEntry("workProductId", null).containsKey("workProductId");
         assertThat(code(() -> save(doc, 1, "제목", "해제 뒤"))).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
@@ -542,7 +542,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
     // ---- 12.7 no unnecessary locks ------------------------------------------------------------------------
 
     @Test void rejectedIdsTakeNoLockAndReadsDoNotWaitForWriters() throws Exception {
-        tx.executeWithoutResult(s -> recorder.recordComposed(ResultSource.CHECKPOINT_ABOUT, "정리", "정리", "result-v1", T0));
+        tx.executeWithoutResult(s -> recorder.recordComposed(1L, ResultSource.CHECKPOINT_ABOUT, "정리", "정리", "result-v1", T0));
         long resultDoc = jdbc.queryForObject("SELECT content_document_id FROM content_document WHERE result_source = "
                 + "'CHECKPOINT_ABOUT'", Long.class);
         long product = product("svc-p-0050");
@@ -555,9 +555,9 @@ class ProductDescriptionRevisionServiceMysqlTest {
                 () -> documents.findResultDocumentForUpdate(PROFILE, ResultSource.CHECKPOINT_ABOUT).orElseThrow(),
                 () -> {
                     assertThat(code(() -> save(resultDoc, 0, "제목", "본문"))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-                    assertThat(code(() -> service.confirm(resultDoc, new ConfirmRevisionCommand(0, 1L))))
+                    assertThat(code(() -> service.confirm(1L, resultDoc, new ConfirmRevisionCommand(0, 1L))))
                             .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-                    assertThat(code(() -> service.revisionPage(resultDoc, new RevisionListQuery(0, 20, false))))
+                    assertThat(code(() -> service.revisionPage(1L, resultDoc, new RevisionListQuery(0, 20, false))))
                             .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
                 });
         // An uncommitted new document: a write to its ID is 404 at once (a lock read would wait on the row).
@@ -577,7 +577,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
         long uncommitted = insertedId.get();
         Future<?> rejected = pool.submit(() -> code(() -> save(uncommitted, 0, "제목", "본문")));
         assertThat(rejected.get(5, TimeUnit.SECONDS)).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        Future<?> missing = pool.submit(() -> code(() -> service.confirm(uncommitted + 1000, new ConfirmRevisionCommand(0, 1L))));
+        Future<?> missing = pool.submit(() -> code(() -> service.confirm(1L, uncommitted + 1000, new ConfirmRevisionCommand(0, 1L))));
         assertThat(missing.get(5, TimeUnit.SECONDS)).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         finish.countDown();
         assertThat(creator.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(uncommitted);
@@ -587,8 +587,8 @@ class ProductDescriptionRevisionServiceMysqlTest {
         LockAssertions.assertDoesNotBlock(tx, jdbc,
                 () -> documents.findProductDescriptionByIdForUpdate(PROFILE, doc).orElseThrow(),
                 () -> {
-                    assertThat(service.revisionPage(doc, new RevisionListQuery(0, 20, false)).totalElements()).isEqualTo("1");
-                    assertThat(service.revisionDetail(doc, v1).revisionNo()).isEqualTo(1);
+                    assertThat(service.revisionPage(1L, doc, new RevisionListQuery(0, 20, false)).totalElements()).isEqualTo("1");
+                    assertThat(service.revisionDetail(1L, doc, v1).revisionNo()).isEqualTo(1);
                 });
     }
 
@@ -596,9 +596,9 @@ class ProductDescriptionRevisionServiceMysqlTest {
         long doc = document(work(product("svc-p-0052"), "svc-w-00000052"));
         long v1 = id(save(doc, 0, "제목", "본문"));
         int start = output.getOut().length();
-        service.revisionPage(doc, new RevisionListQuery(0, 1, false));
-        service.revisionPage(doc, new RevisionListQuery(3, 1, true));
-        service.revisionDetail(doc, v1);
+        service.revisionPage(1L, doc, new RevisionListQuery(0, 1, false));
+        service.revisionPage(1L, doc, new RevisionListQuery(3, 1, true));
+        service.revisionDetail(1L, doc, v1);
         assertThat(statements(output, start)).isNotEmpty()
                 .allSatisfy(s -> assertThat(s).startsWith("select ").doesNotContain(" for "));
     }
@@ -614,7 +614,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
             assertThat(pool.submit(() -> save(docB, 0, "제목", "B")).get(5, TimeUnit.SECONDS).created())
                     .as("same product, other work draft: no shared lock contention").isTrue();
             long vb = (Long) documentRow(docB).get("current_revision_id");
-            assertThat(pool.submit(() -> service.confirm(docB, new ConfirmRevisionCommand(1, vb)))
+            assertThat(pool.submit(() -> service.confirm(1L, docB, new ConfirmRevisionCommand(1, vb)))
                     .get(5, TimeUnit.SECONDS).confirmedNow()).isTrue();
         } finally {
             gate.release();
@@ -625,7 +625,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
     // ---- helpers ----------------------------------------------------------------------------------------
 
     private SavedRevision save(long doc, long version, String title, String body) {
-        return service.saveRevision(doc, new RevisionCreateCommand(version, title, body));
+        return service.saveRevision(1L, doc, new RevisionCreateCommand(version, title, body));
     }
 
     private static long id(SavedRevision saved) {
@@ -634,7 +634,7 @@ class ProductDescriptionRevisionServiceMysqlTest {
 
     private void changeProduct(long work, Long productId) {
         long version = jdbc.queryForObject("SELECT version FROM work_project WHERE work_project_id = ?", Long.class, work);
-        workService.update(work, new WorkPatchCommand(version, PatchValue.absent(), PatchValue.supplied(productId),
+        workService.update(1L, work, new WorkPatchCommand(version, PatchValue.absent(), PatchValue.supplied(productId),
                 PatchValue.absent(), PatchValue.absent(), PatchValue.absent()));
     }
 

@@ -99,7 +99,7 @@ class ProductDescriptionReviewApplicationTest {
         ContentDocument document = document(work, 3L, 101L, null);
         lockSetup(work, document);
 
-        var locked = support.lockForApplication(DOCUMENT, WORK);
+        var locked = support.lockForApplication(1L, DOCUMENT, WORK);
 
         assertThat(locked.document()).isSameAs(document);
         var order = inOrder(works, documents);
@@ -114,11 +114,11 @@ class ProductDescriptionReviewApplicationTest {
 
     @Test void lockForApplicationRefusesReadOnlyOrMissingTransactionsBeforeAnyLock() {
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
-        assertThatThrownBy(() -> support.lockForApplication(DOCUMENT, WORK))
+        assertThatThrownBy(() -> support.lockForApplication(1L, DOCUMENT, WORK))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("read-only");
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
         TransactionSynchronizationManager.setActualTransactionActive(false);
-        assertThatThrownBy(() -> support.lockForApplication(DOCUMENT, WORK))
+        assertThatThrownBy(() -> support.lockForApplication(1L, DOCUMENT, WORK))
                 .isInstanceOf(IllegalTransactionStateException.class);
         verifyNoInteractions(works, documents, revisions);
     }
@@ -396,7 +396,7 @@ class ProductDescriptionReviewApplicationTest {
         lockSetup(work, document);
         when(entityManager.getLockMode(document)).thenReturn(LockModeType.PESSIMISTIC_WRITE);
         when(entityManager.getLockMode(work)).thenReturn(LockModeType.PESSIMISTIC_READ);
-        return support.lockForApplication(DOCUMENT, WORK);
+        return support.lockForApplication(1L, DOCUMENT, WORK);
     }
 
     private void lockSetup(WorkProject work, ContentDocument document) {

@@ -118,17 +118,17 @@ public class ContentReviewApplicationService {
      *                      {@code WORK_PRODUCT_CHANGED}·{@code CURRENT_REVISION_CHANGED}·{@code REVIEW_SOURCE_CHANGED},
      *                      422 {@code SUGGESTION_RANGE_INVALID}·{@code VALIDATION_FAILED}({@code body})
      */
-    public Application apply(long reviewId, ApplySuggestionsCommand command) {
+    public Application apply(long profileId, long reviewId, ApplySuggestionsCommand command) {
         Objects.requireNonNull(command, "command");
-        Target target = requireTarget(reviewId, command);
+        Target target = requireTarget(profileId, reviewId, command);
         return write.execute(status -> attempt(target, command));
     }
 
     /** 사전 읽기에서 넘기는 바뀌지 않는 식별자들이다. */
-    record Target(long reviewId, long documentId, long workProjectId, long sourceRevisionId) {}
+    record Target(long profileId, long reviewId, long documentId, long workProjectId, long sourceRevisionId) {}
 
     /** B14.3 2번: 읽기 전용 트랜잭션에서 소속만 확인하고 불변 ID만 돌려준다. */
-    private Target requireTarget(long reviewId, ApplySuggestionsCommand command) {
+    private Target requireTarget(long profileId, long reviewId, ApplySuggestionsCommand command) {
         Set<Long> requested = requestedIds(command);
         return read.execute(status -> {
             ContentReview review = reviews.findById(reviewId).orElseThrow(ContentReviewApplicationService::notFound);
@@ -136,7 +136,7 @@ public class ContentReviewApplicationService {
             // 검토 → 원문 FK(RESTRICT)가 있으므로 원문 버전이 없으면 데이터 불일치다(404로 숨기지 않음).
             long documentId = writing.documentIdOfRevision(sourceId).orElseThrow(() -> new IllegalStateException(
                     "source version " + sourceId + " of review " + reviewId + " is missing"));
-            ContentDocument document = writing.findDocument(documentId).orElseThrow(ContentReviewApplicationService::notFound);
+            ContentDocument document = writing.findDocument(profileId, documentId).orElseThrow(ContentReviewApplicationService::notFound);
             Set<Long> found = new HashSet<>();
             for (ContentReviewSuggestion suggestion : suggestions.findAllByReviewIdAndSuggestionIdIn(reviewId, requested)) {
                 found.add(suggestion.getContentReviewSuggestionId());
@@ -145,14 +145,14 @@ public class ContentReviewApplicationService {
                 throw notFound();
             }
             Long workProjectId = Objects.requireNonNull(document.getWorkProjectId(), "work draft of document " + documentId);
-            return new Target(reviewId, documentId, workProjectId, sourceId);
+            return new Target(profileId, reviewId, documentId, workProjectId, sourceId);
         });
     }
 
     /** 쓰기 트랜잭션 한 번. 잠금 → 반복 판정 → 최초 반영 판정·기록 순서다. */
     private Application attempt(Target target, ApplySuggestionsCommand command) {
         // 3번: 첫 SQL은 작업 공유 잠금, 다음은 문서 쓰기 잠금, 그다음 제안을 ID 오름차순으로 한 건씩 잠근다.
-        LockedTarget locked = writing.lockForApplication(target.documentId(), target.workProjectId());
+        LockedTarget locked = writing.lockForApplication(target.profileId(), target.documentId(), target.workProjectId());
         List<ContentReviewSuggestion> selected = lockSuggestions(target.reviewId(), command);
 
         // 4번: 반복 판정은 version 검사보다 먼저다. 여기서부터 일반 읽기가 시작된다(모든 잠금 뒤).

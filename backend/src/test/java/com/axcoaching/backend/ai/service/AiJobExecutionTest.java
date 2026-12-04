@@ -6,8 +6,6 @@ import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,7 +35,6 @@ class AiJobExecutionTest {
     private static final Instant NOW = Instant.parse("2026-11-23T12:00:00Z");
 
     private AiJobRepository jobs;
-    private CreatorProfileRepository profiles;
     private PlatformTransactionManager transactions;
     private FakeTarget target;
     private AiProperties properties;
@@ -70,8 +67,7 @@ class AiJobExecutionTest {
 
     @BeforeEach void setUp() {
         jobs = mock(AiJobRepository.class);
-        profiles = mock(CreatorProfileRepository.class);
-        when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.of(1L));
         target = new FakeTarget();
         properties = new AiProperties();
         properties.setProvider("mock");
@@ -79,11 +75,16 @@ class AiJobExecutionTest {
         transactions = mock(PlatformTransactionManager.class);
         var tx = new TransactionTemplate(transactions);
         execution = new AiJobExecution(jobs, new AiJobTargets(List.of(target)), tx, properties,
-                Clock.fixed(NOW, ZoneOffset.UTC), profiles);
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private AiJob stored(long id, Instant createdAt) {
-        AiJob job = AiJob.accept(AiJobPurpose.BRAND_LAYER, null, "019a52d0-0000-7000-8000-00000000010" + id,
+        return stored(id, 1L, createdAt);
+    }
+
+    /** {@code profileId}: 작업 소유 프로필. 실행 예약의 게이트·한도는 소유 프로필과 무관한 전역 값이다. */
+    private AiJob stored(long id, long profileId, Instant createdAt) {
+        AiJob job = AiJob.accept(profileId, AiJobPurpose.BRAND_LAYER, null, "019a52d0-0000-7000-8000-00000000010" + id,
                 "a".repeat(64), "{}", 1, "v", "mock", "m", createdAt);
         ReflectionTestUtils.setField(job, "aiJobId", id);
         when(jobs.findByIdForUpdate(id)).thenReturn(Optional.of(job));
@@ -116,9 +117,9 @@ class AiJobExecutionTest {
         AiJob job = stored(1, NOW);
         when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(1L);
         assertThat(execution.run(1)).isTrue();
-        InOrder order = inOrder(jobs, profiles);
+        InOrder order = inOrder(jobs);
         order.verify(jobs).findByIdForUpdate(1L);
-        order.verify(profiles).lockRowById(CreatorProfile.SINGLETON_ID);
+        order.verify(jobs).lockAcceptanceGate();   // 접수(AiJobAcceptance.lockGate)와 같은 전용 게이트 행
         order.verify(jobs).countByStatusIn(RUNNING_ONLY);
         order.verify(jobs).flush();
         verify(jobs, never()).countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING));
@@ -174,7 +175,7 @@ class AiJobExecutionTest {
         finished.succeed(NOW, null, null);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.empty());
         for (long id : new long[] {1, 2, 3, 9}) assertThat(execution.run(id)).as("job " + id).isFalse();
-        verifyNoInteractions(profiles);
+        verify(jobs, never()).lockAcceptanceGate();
         verify(jobs, never()).countByStatusIn(any());
         assertThat(target.calls).isEmpty();
     }
@@ -187,13 +188,34 @@ class AiJobExecutionTest {
         assertThat(execution.run(1)).as("claim after it finished").isFalse();
         assertThat(job.getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
         assertThat(target.calls).containsExactly("execute", "apply:result");
-        verify(profiles, times(1)).lockRowById(CreatorProfile.SINGLETON_ID);
+        verify(jobs, times(1)).lockAcceptanceGate();
+    }
+
+    /**
+     * AUTH-1-2A: 실행 예약은 작업 소유 프로필과 무관하게 같은 전용 게이트를 잡고 전역 RUNNING 수로만 판정한다.
+     * 다른 프로필의 작업이라도 전역 한도에 닿으면 시작하지 않고, 소유 프로필별 잠금이나 계정별 수는 쓰지 않는다.
+     */
+    @Test void claimUsesTheSharedGateAndTheGlobalCountForEveryProfile() {
+        AiJob first = stored(1, 1L, NOW);
+        AiJob second = stored(2, 2L, NOW);
+        AiJob third = stored(3, 3L, NOW);
+        when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(0L, 1L, 2L);
+        assertThat(execution.run(1)).isTrue();
+        assertThat(execution.run(2)).as("다른 프로필도 같은 전역 한도 안에서 시작").isTrue();
+        assertThat(execution.run(3)).as("전역 RUNNING 2개면 어느 프로필이든 대기").isFalse();
+        assertThat(first.getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(second.getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(third.getStatus()).isEqualTo(AiJobStatus.PENDING);
+        assertThat(third.getStartedAt()).isNull();
+        verify(jobs, times(3)).lockAcceptanceGate();
+        verify(jobs, times(3)).countByStatusIn(RUNNING_ONLY);
+        verify(jobs, never()).findByProfileAndIdForUpdate(anyLong(), anyLong());
     }
 
     /** A missing gate row (broken initialization) starts nothing and counts nothing. */
     @Test void missingGateRowStartsNothing() {
         AiJob job = stored(1, NOW);
-        when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.empty());
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.empty());
         assertThat(execution.run(1)).isFalse();
         assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
         assertThat(job.getStartedAt()).isNull();
@@ -207,7 +229,7 @@ class AiJobExecutionTest {
         AiJob job = stored(1, NOW);
         var error = new PessimisticLockingFailureException("Lock wait timeout exceeded");
         switch (failing) {
-            case "gate" -> when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenThrow(error);
+            case "gate" -> when(jobs.lockAcceptanceGate()).thenThrow(error);
             case "count" -> when(jobs.countByStatusIn(RUNNING_ONLY)).thenThrow(error);
             default -> doThrow(error).when(jobs).flush();
         }
@@ -237,8 +259,9 @@ class AiJobExecutionTest {
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
-        verifyNoInteractions(transactions, profiles);
+        verifyNoInteractions(transactions);
         verify(jobs, never()).findByIdForUpdate(anyLong());
+        verify(jobs, never()).lockAcceptanceGate();
         assertThat(target.calls).isEmpty();
     }
 

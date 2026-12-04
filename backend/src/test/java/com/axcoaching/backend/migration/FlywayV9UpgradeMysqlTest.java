@@ -135,7 +135,7 @@ class FlywayV9UpgradeMysqlTest {
         var fixtures = new ReviewMysqlFixtures(jdbc);
         var writing = fixtures.document();
         addPhotoFixture(jdbc, writing.productId());
-        long job = fixtures.job(writing.productId(), "PRODUCT_DESCRIPTION");
+        long job = fixtures.legacyJob(writing.productId(), "PRODUCT_DESCRIPTION");   // V8: 소유자 컬럼 없음
         long first = fixtures.insert("""
                 INSERT INTO content_revision (content_document_id, revision_no, title, body, source_type,
                     ai_job_id, confirmed_at, created_at)

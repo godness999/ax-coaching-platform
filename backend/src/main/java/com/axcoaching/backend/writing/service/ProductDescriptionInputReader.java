@@ -34,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 public class ProductDescriptionInputReader {
-    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
 
     private final CreatorProfileRepository profiles;
     private final ProductRepository products;
@@ -58,6 +57,7 @@ public class ProductDescriptionInputReader {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ProductDescriptionInputs read(ContentDocument document) {
+        long profileId = document.getCreatorProfile().getCreatorProfileId();
         Objects.requireNonNull(document, "document");
         Long productId = document.getProductId();
         Long workProjectId = document.getWorkProjectId();
@@ -65,15 +65,15 @@ public class ProductDescriptionInputReader {
             throw new IllegalStateException("document " + document.getContentDocumentId()
                     + " is not a work draft product description");
         }
-        CreatorProfile profile = profiles.findById(PROFILE)
+        CreatorProfile profile = profiles.findById(profileId)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
-        Product product = products.findByProductIdAndCreatorProfile_CreatorProfileId(productId, PROFILE)
+        Product product = products.findByProductIdAndCreatorProfile_CreatorProfileId(productId, profileId)
                 .orElseThrow(() -> new IllegalStateException("product " + productId + " of document "
                         + document.getContentDocumentId() + " is missing"));
-        WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, PROFILE)
+        WorkProject work = works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, profileId)
                 .orElseThrow(() -> new IllegalStateException("work draft " + workProjectId + " of document "
                         + document.getContentDocumentId() + " is missing"));
-        BrandResult brand = revisions.findLatestConfirmedResult(PROFILE, ResultSource.BRAND_DOCUMENT)
+        BrandResult brand = revisions.findLatestConfirmedResult(profileId, ResultSource.BRAND_DOCUMENT)
                 .map(r -> new BrandResult(r.getContentRevisionId(), r.getRevisionNo(), r.getBody()))
                 .orElse(null);
         return new ProductDescriptionInputs(ProductDescriptionInputs.product(product),

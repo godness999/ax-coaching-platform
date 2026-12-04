@@ -42,6 +42,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.databind.JsonNode;
@@ -86,14 +90,20 @@ class ContentReviewApplyConcurrencyServerMysqlTest extends ReviewMysqlTestSuppor
     @Autowired ContentDocumentRepository documents;
     @Autowired ContentRevisionRepository revisions;
     @Autowired AiJobRepository jobs;
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션으로 요청한다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
 
     private ReviewApplyServerSupport s;
     /** 의도적으로 5xx를 만드는 시험(강제 실패)만 true로 둔다. 그 밖의 시험은 끝에 5xx가 하나도 없어야 한다. */
     private boolean serverErrorsExpected;
 
-    @BeforeEach void setUp() {
+    @BeforeEach void setUp() throws Exception {
         clock.disarm();
         s = new ReviewApplyServerSupport(port, mapper, jdbc, tx, em, reader, documents, revisions, jobs);
+        TestAccounts.resetLoginLimits(limits);
+        s.authenticate(AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD));
         s.dropCheck("content_document", FORCED_DOCUMENT);
         s.dropCheck("content_review_suggestion", FORCED_SUGGESTION);
         serverErrorsExpected = false;

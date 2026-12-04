@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -59,7 +60,7 @@ class ContentReviewDecisionServiceTest {
         ReflectionTestUtils.setField(review, "contentReviewId", REVIEW);
         when(reviews.findById(REVIEW)).thenReturn(Optional.of(review));
         when(writing.documentIdOfRevision(SOURCE)).thenReturn(Optional.of(DOCUMENT));
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.of(mock(ContentDocument.class)));
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.of(mock(ContentDocument.class)));
         when(suggestions.findByReviewIdAndSuggestionId(REVIEW, SUGGESTION)).thenReturn(Optional.of(suggestion(0)));
     }
 
@@ -69,7 +70,7 @@ class ContentReviewDecisionServiceTest {
     @Test void defersAPendingSuggestion() {
         ContentReviewSuggestion locked = lock(suggestion(0));
 
-        ContentReviewSuggestionResponse response = service.decide(REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED));
+        ContentReviewSuggestionResponse response = service.decide(1L, REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED));
 
         assertThat(response.decision()).isEqualTo("DEFERRED");
         assertThat(response.decidedAt()).isEqualTo("2026-12-04T02:30:00.654321Z");
@@ -79,7 +80,7 @@ class ContentReviewDecisionServiceTest {
         var order = inOrder(reviews, writing, suggestions);
         order.verify(reviews).findById(REVIEW);
         order.verify(writing).documentIdOfRevision(SOURCE);
-        order.verify(writing).findDocument(DOCUMENT);
+        order.verify(writing).findDocument(1L, DOCUMENT);
         order.verify(suggestions).findByReviewIdAndSuggestionId(REVIEW, SUGGESTION);
         order.verify(suggestions).findByIdForUpdate(SUGGESTION);
         order.verify(suggestions).flush();
@@ -89,7 +90,7 @@ class ContentReviewDecisionServiceTest {
     @Test void restoresADeferredSuggestionToPending() {
         ContentReviewSuggestion locked = lock(deferred(1));
 
-        ContentReviewSuggestionResponse response = service.decide(REVIEW, SUGGESTION, command(1, SuggestionDecision.PENDING));
+        ContentReviewSuggestionResponse response = service.decide(1L, REVIEW, SUGGESTION, command(1, SuggestionDecision.PENDING));
 
         assertThat(response.decision()).isEqualTo("PENDING");
         assertThat(response.decidedAt()).isNull();
@@ -101,7 +102,7 @@ class ContentReviewDecisionServiceTest {
     /** 맞는 version으로 같은 결정을 반복하면 아무것도 쓰지 않는다(flush 없음, 결정 시각·갱신 시각 불변). */
     @Test void repeatingTheSameDecisionIsANoOp() {
         ContentReviewSuggestion pending = lock(suggestion(2));
-        ContentReviewSuggestionResponse same = service.decide(REVIEW, SUGGESTION, command(2, SuggestionDecision.PENDING));
+        ContentReviewSuggestionResponse same = service.decide(1L, REVIEW, SUGGESTION, command(2, SuggestionDecision.PENDING));
         assertThat(same.decision()).isEqualTo("PENDING");
         assertThat(same.decidedAt()).isNull();
         assertThat(same.updatedAt()).isEqualTo("2026-12-04T01:00:00.123456Z");
@@ -109,7 +110,7 @@ class ContentReviewDecisionServiceTest {
         assertThat(pending.getUpdatedAt()).isEqualTo(T0);
 
         ContentReviewSuggestion deferred = lock(deferred(3));
-        ContentReviewSuggestionResponse again = service.decide(REVIEW, SUGGESTION, command(3, SuggestionDecision.DEFERRED));
+        ContentReviewSuggestionResponse again = service.decide(1L, REVIEW, SUGGESTION, command(3, SuggestionDecision.DEFERRED));
         assertThat(again.decidedAt()).as("처음 보류한 시각 그대로").isEqualTo("2026-12-04T01:00:00.123456Z");
         assertThat(deferred.getDecidedAt()).isEqualTo(T0);
         verify(suggestions, never()).flush();
@@ -123,7 +124,7 @@ class ContentReviewDecisionServiceTest {
 
         for (SuggestionDecision decision : new SuggestionDecision[] {SuggestionDecision.PENDING, SuggestionDecision.DEFERRED}) {
             ApiException e = catchThrowableOfType(ApiException.class,
-                    () -> service.decide(REVIEW, SUGGESTION, command(3, decision)));
+                    () -> service.decide(1L, REVIEW, SUGGESTION, command(3, decision)));
             assertThat(e.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
             assertThat(e.details()).containsOnly(Map.entry("resourceType", "CONTENT_REVIEW_SUGGESTION"),
                     Map.entry("resourceId", "31"), Map.entry("currentVersion", "4"));
@@ -140,7 +141,7 @@ class ContentReviewDecisionServiceTest {
         for (long expected : new long[] {5, 4, 0}) {
             for (SuggestionDecision decision : new SuggestionDecision[] {SuggestionDecision.PENDING, SuggestionDecision.DEFERRED}) {
                 ApiException e = catchThrowableOfType(ApiException.class,
-                        () -> service.decide(REVIEW, SUGGESTION, command(expected, decision)));
+                        () -> service.decide(1L, REVIEW, SUGGESTION, command(expected, decision)));
                 assertThat(e.code()).isEqualTo(ErrorCode.SUGGESTION_ALREADY_APPLIED);
                 assertThat(e.details()).isEmpty();
             }
@@ -159,10 +160,10 @@ class ContentReviewDecisionServiceTest {
         assertNotFound();
 
         when(reviews.findById(REVIEW)).thenReturn(Optional.of(review));
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.empty());
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.empty());
         assertNotFound();
 
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.of(mock(ContentDocument.class)));
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.of(mock(ContentDocument.class)));
         when(suggestions.findByReviewIdAndSuggestionId(REVIEW, SUGGESTION)).thenReturn(Optional.empty());
         assertNotFound();
 
@@ -191,7 +192,7 @@ class ContentReviewDecisionServiceTest {
         when(writing.documentIdOfRevision(SOURCE)).thenReturn(Optional.empty());
 
         assertThatIllegalStateException().isThrownBy(
-                () -> service.decide(REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
+                () -> service.decide(1L, REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
         verify(suggestions, never()).findByIdForUpdate(anyLong());
     }
 
@@ -204,7 +205,7 @@ class ContentReviewDecisionServiceTest {
         lock(deferred(3));
 
         ApiException e = catchThrowableOfType(ApiException.class,
-                () -> service.decide(REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
+                () -> service.decide(1L, REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
 
         assertThat(e.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(e.details()).containsEntry("currentVersion", "3");
@@ -215,10 +216,10 @@ class ContentReviewDecisionServiceTest {
     @Test void locksOnlyTheSuggestionRow() {
         lock(suggestion(0));
 
-        service.decide(REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED));
+        service.decide(1L, REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED));
 
-        verify(writing, never()).writeTarget(anyLong());
-        verify(writing, never()).lockForAcceptance(anyLong(), anyLong());
+        verify(writing, never()).writeTarget(anyLong(), anyLong());
+        verify(writing, never()).lockForAcceptance(anyLong(), anyLong(), anyLong());
         verify(writing, never()).currentInputHash(any());
         verify(writing, never()).currentInputs(any());
     }
@@ -227,7 +228,7 @@ class ContentReviewDecisionServiceTest {
 
     private void assertNotFound() {
         ApiException e = catchThrowableOfType(ApiException.class,
-                () -> service.decide(REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
+                () -> service.decide(1L, REVIEW, SUGGESTION, command(0, SuggestionDecision.DEFERRED)));
         assertThat(e).isNotNull();
         assertThat(e.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
     }

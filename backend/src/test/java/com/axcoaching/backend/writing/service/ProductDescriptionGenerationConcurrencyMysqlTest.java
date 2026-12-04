@@ -202,7 +202,7 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         change.get(WAIT_SECONDS, TimeUnit.SECONDS);
 
         assertThat(documentRow(d.documentId())).containsEntry("current_revision_id", aiRevisionId(job)).containsEntry("version", 2L);
-        assertThat(service.document(d.documentId()).document().productMatchesWork()).isFalse();
+        assertThat(service.document(1L, d.documentId()).document().productMatchesWork()).isFalse();
         assertThat(outcome(() -> save(d.documentId(), 2, "상품 변경 뒤"))).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
     }
 
@@ -223,7 +223,7 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         assertThat(jdbc.queryForObject("SELECT product_id FROM work_project WHERE work_project_id = ?", Long.class, d.workId()))
                 .isEqualTo(other);
         assertThat(documentRow(d.documentId()).get("current_revision_id")).isIn(v1, aiRevisionId(job));
-        assertThat(service.document(d.documentId()).document().productMatchesWork()).isFalse();
+        assertThat(service.document(1L, d.documentId()).document().productMatchesWork()).isFalse();
     }
 
     // ---- onboarding result record (ResultRecorder): different rows, no lock wait -----------------------------------
@@ -238,7 +238,7 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         var opened = new java.util.concurrent.atomic.AtomicReference<Holder>();
         assertThat(runAsync(job, () -> {
             try {
-                opened.set(hold(() -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 첫 문장",
+                opened.set(hold(() -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 첫 문장",
                         "result-v1", T0)));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -284,7 +284,7 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         Gate gate = new Gate();
         Future<Boolean> ai = runAsync(job, () -> clock.arm(gate), null);   // stops in the completion, job locked
         gate.awaitReached();
-        Future<AiJobResponse> cancel = pool.submit(() -> aiJobs.cancel(job));
+        Future<AiJobResponse> cancel = pool.submit(() -> aiJobs.cancel(1L, job));
         awaitWaiting("from ai_job", "for update", 1);
         gate.release();
 
@@ -307,7 +307,7 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         }, null);
         await(generating);
         Gate gate = new Gate();
-        Future<AiJobResponse> cancel = paused(gate, () -> aiJobs.cancel(job));
+        Future<AiJobResponse> cancel = paused(gate, () -> aiJobs.cancel(1L, job));
         gate.awaitReached();
         finish.countDown();
         awaitWaiting("from ai_job", "for update", 1);

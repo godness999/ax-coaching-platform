@@ -1,12 +1,12 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { isConflict, outcomeUnknown } from '../services/api/client'
-import { createWork, getWork, listWorks, patchWork } from '../services/api/workProjects'
 import { createServerQueue } from './serverQueue'
 import { useServerRead } from './serverRead'
 
 export const WorkDraftContext = createContext(null)
 
-export function createWorkDraftStore() {
+export function createWorkDraftStore(session) {
+  const { createWork, getWork, patchWork } = session.api
   const queues = new Map()
   const listeners = new Set()
   let generation = 0
@@ -46,10 +46,11 @@ export function createWorkDraftStore() {
     }
   }
   return {
+    session,
     subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify) },
     getSnapshot: () => generation,
     connect() {
-      channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('ax-coaching-server-work')
+      channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('ax-coaching-server-work:' + session.accountId)
       if (channel) channel.onmessage = refresh
       window.addEventListener('focus', refresh)
       return () => { channel?.close(); channel = null; window.removeEventListener('focus', refresh) }
@@ -75,5 +76,6 @@ export function useWorkStore() {
 export function useWorkQuery(id) {
   const store = useWorkStore()
   const generation = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const { listWorks, getWork } = store.session.api
   return useServerRead(id === undefined ? listWorks : getWork, id, generation)
 }

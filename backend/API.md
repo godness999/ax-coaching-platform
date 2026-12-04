@@ -16,6 +16,33 @@
 
 # A부. DEPTH 1차 연결 계약
 
+### feat/auth 계정 기반 전환 범위
+
+- A부의 ID=1 설명은 기존 단일 창작자 구현의 기준이다. 계정 전환 업무 경로는 `OwnedApiRoutes`의 메서드·경로 허용 목록을 따른다. 미인증은 `401 AUTHENTICATION_REQUIRED`, 세션 문맥 불일치는 `409 SESSION_CONTEXT_CHANGED`, 인증된 미전환 경로는 `403 OWNERSHIP_CHECK_REQUIRED`다. 격리 MySQL 통합 검증 전 외부 공개·배포를 금지한다.
+- ID는 10진 문자열이며 인증 성공과 실패는 공통 JSON envelope 및 `Cache-Control: no-store`를 사용한다. 아이디는 앞뒤 공백 제거 후 ASCII 영문·숫자·밑줄·하이픈 4~32자로 검사하여 소문자로 정규화한다. 비밀번호는 공백을 유지하고 유니코드 코드 포인트 15~128자로 검사한다. 가입에만 비밀번호 재확인을 받고 Argon2id 해시를 저장한다.
+
+| 인증 경로 | 요청과 성공 `data` | 업무 오류 |
+| --- | --- | --- |
+| `GET /api/auth/csrf` | 익명 허용. `200`, `headerName`·`token` | |
+| `POST /api/auth/signup` | `loginId`·`password`·`passwordConfirmation`. `201`, `accountId`·`loginId`·`creatorProfileId`. 로그인 세션은 별도 발급 | `422 VALIDATION_FAILED`, `409 LOGIN_ID_TAKEN`, `409 ALREADY_AUTHENTICATED` |
+| `POST /api/auth/login` | `loginId`·`password`. `200`, 가입 응답 필드 및 `sessionContext` | `401 INVALID_CREDENTIALS`, `409 ALREADY_AUTHENTICATED` |
+| `GET /api/auth/me` | 세션으로 조회. `200`, 로그인과 같은 `data` | `401 AUTHENTICATION_REQUIRED` |
+| `POST /api/auth/logout` | 세션과 `X-Session-Context`. `200`, `loggedOut: true` | `401 AUTHENTICATION_REQUIRED`, `409 SESSION_CONTEXT_CHANGED` |
+
+Spring Security의 서버 세션은 30분 유휴 만료다. 로그인 시 세션 ID를 교체하고 로그아웃 시 세션과 인증을 폐기한다. 변경 요청은 JSON·multipart 모두 발급된 CSRF 헤더를 사용한다. 토큰 누락·불일치는 `403 CSRF_INVALID`다. 로그인·로그아웃 직후에는 CSRF를 다시 조회한다. `/me`는 문맥 복구에 사용할 수 있고 로그아웃과 업무 API는 `X-Session-Context`를 검증한다. 가입·로그인은 프로세스 내 60초 창에서 접속원별 각각 5·10회, 로그인 아이디별 5회, 전역 합계 60회를 허용한다. 제한 오류는 `429 AUTH_RATE_LIMITED`와 `Retry-After`를 반환한다.
+
+업무 API는 인증 주체의 프로필로 조회·잠금·변경 범위를 제한한다. 다른 소유자의 자원 ID는 존재하지 않는 ID와 같이 404이며, 제작 작업에서 선택한 상품이 없거나 현재 프로필 소속이 아니어도 같은 404다. 유효한 업무 URL과 응답 DTO는 기존과 같다. 사진 파일은 `Cache-Control: no-store`로 응답한다. 상품·제작·AI 멱등 조회는 프로필별, 사진 업로드는 상품별이다.
+
+AI 접수의 전역 게이트는 `ai_job_acceptance_gate`의 한 행을 잠근다. 문답 루트 또는 제작 작업·문서 잠금을 먼저 얻는 기존 순서와 전역 한도를 유지한다. AUTH-1-2A부터 실행 예약(4.2절 전역 실행 한도)도 같은 행을 잠그며(작업 행 → 게이트), 특정 계정의 `creator_profile` 행을 전역 게이트로 쓰지 않는다. 멱등 키는 프로필 범위, 미완료·60초·RUNNING 한도는 모든 계정의 합산이다. 비동기 실행·적용에는 저장된 `ai_job.creator_profile_id`를 전달하고 대상 소속을 확인한다. 진단·구성 제안은 통합 시 같은 규칙으로 검증하고 해당 메서드·경로를 개별 등록한다.
+
+기존 V9 설치의 업그레이드(AUTH-2-1): V10~V12는 기존 프로필 ID와 업무 자료를 보존하고 AI 작업에 소유 프로필을 채우지만, 기존 프로필에 로그인 계정을 만들지 않는다. 따라서 업그레이드 직후 기존 자료(프로필 1)는 어떤 계정으로도 보이지 않고, 새 가입은 새 프로필(AUTO_INCREMENT)로 시작하며 기존 상품·문서·검토·결과물이 보이지 않는다(대표 V9 자료로 실서버 확인). 기존 자료를 어느 계정에 귀속할지는 정해지지 않았다. 운영 DB 적용 전에는 쓰기를 멈추고 백업한 뒤 읽기 전용 사전 검사(`docs/verification/auth-upgrade/v9-to-v12-preflight.sql`)가 0행인지 확인한다. V10은 문장마다 커밋되는 DDL이라 이후 단계가 실패하면 부분 적용 상태로 남으며, 복구는 백업 복원이다(Flyway repair·clean·이력 수정을 쓰지 않는다).
+
+계정별 격리(AUTH-2-2, 실제 가입 계정 A·B, 실서버·세션·CSRF, V12 격리 MySQL): 소유 판단은 항상 세션 주체의 프로필이며 요청 본문의 프로필 값을 받지 않는다. 프로필·문답·후보·정리 확인·결과물, 상품·사진 파일, 제작 작업·상품 소개글·버전, AI 작업에서 남의 ID(혼합 ID 포함)는 없는 ID와 같은 404이고 남의 행·파일을 바꾸거나 내용을 보이지 않는다. 쓰기 경로는 잠금 조회 전에 소유를 확인한다: 프로필 조건을 붙인 `FOR UPDATE`·`FOR SHARE`만으로는 InnoDB가 PK 행 잠금을 먼저 기다리므로, 남의 행이 잠겨 있으면 남의 요청이 기다렸다(D-AI-02는 AUTH-1-2B, D-PD-04 상품 수정·사진 변경(자기 상품+남의 사진)·D-WK-02/04의 남의 상품·D-WK-04 작업 수정·EP-WR-12 문서 준비·D-CH-03/04 후보 선택·편집은 AUTH-2-2에서 확인·수정). 소유 확인은 별도 읽기 전용 트랜잭션의 일반 조회이고(소유자는 바뀌지 않으므로 낡지 않음), 쓰기 트랜잭션은 기존 잠금 순서와 같은 조건의 잠금 조회로 다시 확인한다. 항목이 없는 프로필의 후보 요청은 기존대로 503 `INITIALIZATION_REQUIRED`다. 인증 요청 제한은 JVM 메모리의 고정 1분 창이다(IP당 가입 5회·로그인 10회, 로그인 아이디당 5회, JVM 전체 60회; 초과 429 `AUTH_RATE_LIMITED`와 `Retry-After`). 서버 프로세스마다 따로 세므로 여러 JVM을 띄우면 실제 허용 횟수는 JVM 수만큼 늘어난다. 프로필 1·문답 기본 행을 만드는 서버 시작 초기화(`CreatorProfileInitializer`·`OnboardingInitializer`)는 Spring 프로필 `isolated`(통합 시험)에서만 실행된다(AUTH-2-3 확인: 일반 기동 로그 `No active profile set`, develop에서는 항상 실행되던 것을 AUTH-1-1 병합이 제한했다). 일반 개발·배포 기동은 계정 없는 프로필을 만들지 않으며, 신규 프로필은 가입(`SignupOnboardingInitializer`)만 만든다. 업그레이드한 V9 DB의 기존 프로필 1은 그대로 남고 어느 계정에도 연결되지 않는다(AUTH-2-1: 기존 자료의 계정 귀속 미정).
+
+인증 통합 최종 정합화(AUTH-FINAL, 2026-12-04, `feat/auth-integration` 미커밋 병합 위, 제품 코드·스키마·보안 설정·프런트 변경 없음): AUTH-2-3에서 147건이 실패한 기존 백엔드 시험 27개 클래스를 실제 로그인 세션(MockMvc `AuthMockMvc`, 실서버 `AuthHttpSession`)과 V12 소유 프로필 픽스처로 고쳐 같은 범위가 V12 격리 스키마에서 182건 모두 통과했다(새 사례 1건 포함). 전체 단위 `test` 1,275건 1,274 PASS·1 기존 SKIP이다. 인증 체인에서 확인된 계약은 다음과 같다: 로그인한 요청이라도 `OwnedApiRoutes`에 없는 메서드·경로는 디스패처 전에 `403 OWNERSHIP_CHECK_REQUIRED`이고(인증 전의 핸들러 없음 404를 대신함), 제작 작업에서 없거나 남의 상품은 `404 RESOURCE_NOT_FOUND`, 숨긴 내 상품은 422다. 전체 `integrationTest`는 다시 실행하지 않았고, `FlywayEmptySchemaServerMysqlTest`(빈 신규 설치 스키마)·`FlywayV9UpgradeMysqlTest`(V8 업그레이드 스키마)는 별도 환경이 없어 실행하지 않았다(근거: AUTH-1-2A-R1 신규 설치, AUTH-2-1 V9 → V12 업그레이드). 기록은 `docs/verification/auth-frontend/README.md`에 있다.
+
+W2 검토(AUTH-1-2B): EP-RV-01~05의 다섯 메서드·경로(`POST`·`GET /api/documents/{documentId}/reviews`, `GET /api/reviews/{reviewId}`, `PATCH /api/reviews/{reviewId}/suggestions/{suggestionId}`, `POST /api/reviews/{reviewId}/apply`)를 `OwnedApiRoutes`에 개별 등록했다(세션·`X-Session-Context` 필수, 변경 요청은 CSRF 필수, `permitAll`·하위 경로 허용 없음). 이 다섯 경로는 경로 변수에 숫자 정규식을 두지 않아, 형식이 잘못된 경로 ID(`abc`, `-1`, `01`, 범위 밖)는 B14 계약대로 컨트롤러의 400 `INVALID_REQUEST`다. AUTH-2-2부터 A부·W1 경로도 같은 방식으로 등록해(숫자·코드 정규식 제거) 형식이 잘못된 ID·경로 코드는 3.4절대로 400이다. 소유 확인은 모두 잠금 전에 한다: EP-RV-01은 별도 읽기 전용 트랜잭션의 프로필 범위 W1 문서 조회(타인·없는 문서 404) 뒤 기존 잠금 순서(`work_project` 공유 → `content_document` → 게이트)이고, EP-RV-03·04·05는 검토 → 원문 버전의 문서를 프로필 범위로 확인(EP-RV-04·05는 별도 읽기 전용 트랜잭션, EP-RV-05는 고른 제안 전부가 그 검토 소속인지도 확인)한 뒤에만 제안·문서를 잠근다. 따라서 다른 계정의 문서·검토·제안 ID, 다른 계정의 제안을 섞은 반영은 그 행이 잠겨 있어도 기다리지 않고 없는 ID와 같은 404이며 어떤 행도 바꾸지 않는다. 검토 상세·반영은 검토 작업의 소유 프로필이 문서 소유 프로필과 다르면 데이터 불일치(500)로 멈춘다. 워커는 HTTP 주체가 아니라 저장된 작업 소유 프로필로 대상 문서를 다시 찾으므로, 소유자가 어긋난 작업의 결과는 저장되지 않는다(`RESULT_SAVE_FAILED`).
+
 ## 1. 서비스 범위와 기본 규칙
 
 - 공방 한 곳·창작자 한 명의 전용 서비스다. 회원가입·로그인·JWT·관리자·권한·공방 전환 API는 없다. 서버가 `creatorProfileId="1"`을 사용하며 요청에서 창작자 ID를 받지 않는다.
@@ -280,8 +307,8 @@ PENDING → RUNNING → SUCCEEDED
 - 접수(항목 version 증가)·취소·종료 뒤 프론트는 D-ON-01로 다시 읽어 항목 version과 후보를 맞춘다(`AiJobAccepted`에는 항목 version이 없다).
 - `ChoiceItem.candidatesStale`(8.3절)은 **적용된 뒤** 근거가 바뀐 경우의 안내다(현재 화면의 ‘이전 답변으로 준비한 후보’와 같음). 후보를 지우거나 자동으로 다시 만들지 않는다.
 - 결과 검증: 후보는 정확히 3개, `title` 1~100자, `originalText` 1~2,000자, 디자인 `attributes`는 항목별 스키마(ERD 4.25)를 만족해야 한다. 실패는 `FAILED`/`INVALID_AI_OUTPUT`이며 기존 자료를 보존한다.
-- **공통 접수 게이트와 한도 원자성(W1-3-6A, 모든 목적)**: 접수(D-CH-02·EP-WR-05·EP-RV-01)는 공통 `AiJobAcceptance`가 새 쓰기 트랜잭션에서 실행한다. 각 경로는 자기 잠금 조회(D-CH-02: 문답 루트, EP-WR-05·EP-RV-01: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE`)를 먼저 한 뒤, 일반 읽기 전에 게이트(`creator_profile` ID 1 행의 `SELECT creator_profile_id … FOR UPDATE`, 엔티티를 읽지 않으므로 프로필 version·`updated_at`은 바뀌지 않음)를 잡아 커밋까지 쥔다. 멱등 키 조회가 게이트 뒤 첫 일반 읽기이므로 InnoDB REPEATABLE READ 읽기 시점이 게이트 뒤에 잡혀, 앞서 커밋된 모든 접수(다른 문서·다른 목적·다른 서버 프로세스 포함)가 미완료·60초 건수에 들어간다. 따라서 미완료 10개·60초 5개는 문답 후보·W1 생성·W2 검토를 **합산**한 전역 한도이며 동시 접수로 넘지 않는다(그 사이 끝나는 작업은 실제 수를 줄일 뿐이므로 과대 집계는 있어도 과소 집계는 없다). DB 행 잠금이라 같은 DB를 쓰는 여러 서버 프로세스에도 같은 제한이 걸린다. 게이트 대기 시간 초과는 503 `SERVICE_UNAVAILABLE`이며 작업 행을 남기지 않는다. 결과 적용·취소·복구는 게이트를 잡지 않는다(8.9절).
-- **전역 실행 한도(W2-3-7A-R1-2, 모든 목적)**: RUNNING 동시 2개(`ai.max-running`)는 같은 DB를 쓰는 모든 워커(JVM)의 문답 후보·W1 생성·W2 검토를 **합산**한 한도다. 실행 예약(claim)은 짧은 자기 트랜잭션에서 `ai_job` 행 `FOR UPDATE` → PENDING이 아니면 게이트 없이 종료 → 공통 게이트(`creator_profile` ID 1 `FOR UPDATE`) → RUNNING 수 조회(게이트 뒤 첫 일반 읽기라 REPEATABLE READ 읽기 시점이 게이트 뒤에 잡힘) → 한도 미만이면 RUNNING 전이 → 커밋 순이며, 커밋 뒤에만 트랜잭션 밖에서 제공자를 호출한다. PENDING → RUNNING은 이 경로에서만 게이트를 쥔 채 일어나므로 과소 집계가 없다(그 사이 끝나는 작업은 과대 집계만 만든다). 슬롯이 없으면 아무것도 쓰지 않고(상태·version·`updated_at`·`started_at` 불변, 오류 아님) 작업은 PENDING으로 남아 다음 배정 주기에 다시 시도된다. 순서를 게이트 먼저로 바꾸지 않는다(취소 `ai_job` → 루트와 D-CH-02 루트 → 게이트 사이의 순환, 8.9절). 각 JVM의 스레드 풀·진행 집합은 로컬 스레드 관리용이다. 같은 DB를 쓰는 모든 JVM은 같은 `ai.max-running`을 써야 하며, 값이 다르면 각 JVM이 자기 값으로 판정하므로 절대 전역 상한을 보장하지 않는다. DB RUNNING 수는 정상 실행에서 실제 제공자 동시 호출 수 이상이다(RUNNING 취소도 호출이 돌아올 때까지 RUNNING). 예외: JVM 강제 종료로 남은 RUNNING은 복구(180초)까지 슬롯을 막고(실제 호출보다 많게 셈), 복구가 아직 호출 중인 작업을 닫으면(스레드 장기 정지, JVM 간 시계 차이가 요청 제한 90초를 넘는 경우, `ai.mock-delay`가 RUNNING 제한 이상인 mock) 실제 호출이 한도를 잠시 넘을 수 있다. 종료된 JVM의 호출이 제공자 쪽에서 계속 처리되는지는 관찰할 수 없다(W2-3-7A-R1-3: 강제 종료 뒤 고아 RUNNING은 복구까지 슬롯을 막았고, 그사이 루프백 서버 쪽 처리 중 요청은 DB RUNNING 2보다 많은 3이었다; B14.15).
+- **공통 접수 게이트와 한도 원자성(W1-3-6A, 모든 목적)**: 접수(D-CH-02·EP-WR-05·EP-RV-01)는 공통 `AiJobAcceptance`가 새 쓰기 트랜잭션에서 실행한다. 각 경로는 자기 잠금 조회(D-CH-02: 문답 루트, EP-WR-05·EP-RV-01: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE`)를 먼저 한 뒤, 일반 읽기 전에 게이트(V12 전용 행 `ai_job_acceptance_gate` `gate_id = 1`의 `SELECT gate_id … FOR UPDATE`, 엔티티를 읽지 않고 행을 쓰지 않음; AUTH-1-1 전에는 `creator_profile` ID 1 행)를 잡아 커밋까지 쥔다. 게이트를 쥔 뒤의 `ai_job` INSERT는 V12 FK 검사로 소유 프로필 행에 공유 잠금을 걸므로, 그 프로필을 D-PF-02가 잠그고 있으면 게이트를 쥔 채 그 커밋까지 기다린다(D-PF-02는 게이트를 기다리지 않아 순환은 없다, 8.9절). 멱등 키 조회가 게이트 뒤 첫 일반 읽기이므로 InnoDB REPEATABLE READ 읽기 시점이 게이트 뒤에 잡혀, 앞서 커밋된 모든 접수(다른 문서·다른 목적·다른 서버 프로세스 포함)가 미완료·60초 건수에 들어간다. 따라서 미완료 10개·60초 5개는 문답 후보·W1 생성·W2 검토를 **합산**한 전역 한도이며 동시 접수로 넘지 않는다(그 사이 끝나는 작업은 실제 수를 줄일 뿐이므로 과대 집계는 있어도 과소 집계는 없다). DB 행 잠금이라 같은 DB를 쓰는 여러 서버 프로세스에도 같은 제한이 걸린다. 게이트 대기 시간 초과는 503 `SERVICE_UNAVAILABLE`이며 작업 행을 남기지 않는다. 결과 적용·취소·복구는 게이트를 잡지 않는다(8.9절).
+- **전역 실행 한도(W2-3-7A-R1-2, 모든 목적)**: RUNNING 동시 2개(`ai.max-running`)는 같은 DB를 쓰는 모든 워커(JVM)의 문답 후보·W1 생성·W2 검토를 **합산**한 한도다. 실행 예약(claim)은 짧은 자기 트랜잭션에서 `ai_job` 행 `FOR UPDATE` → PENDING이 아니면 게이트 없이 종료 → 공통 게이트(접수와 같은 `ai_job_acceptance_gate` `FOR UPDATE`, AUTH-1-2A; 행이 없으면 시작하지 않음) → RUNNING 수 조회(게이트 뒤 첫 일반 읽기라 REPEATABLE READ 읽기 시점이 게이트 뒤에 잡힘) → 한도 미만이면 RUNNING 전이 → 커밋 순이며, 커밋 뒤에만 트랜잭션 밖에서 제공자를 호출한다. PENDING → RUNNING은 이 경로에서만 게이트를 쥔 채 일어나므로 과소 집계가 없다(그 사이 끝나는 작업은 과대 집계만 만든다). 슬롯이 없으면 아무것도 쓰지 않고(상태·version·`updated_at`·`started_at` 불변, 오류 아님) 작업은 PENDING으로 남아 다음 배정 주기에 다시 시도된다. 순서를 게이트 먼저로 바꾸지 않는다(취소 `ai_job` → 루트와 D-CH-02 루트 → 게이트 사이의 순환, 8.9절). 각 JVM의 스레드 풀·진행 집합은 로컬 스레드 관리용이다. 같은 DB를 쓰는 모든 JVM은 같은 `ai.max-running`을 써야 하며, 값이 다르면 각 JVM이 자기 값으로 판정하므로 절대 전역 상한을 보장하지 않는다. DB RUNNING 수는 정상 실행에서 실제 제공자 동시 호출 수 이상이다(RUNNING 취소도 호출이 돌아올 때까지 RUNNING). 예외: JVM 강제 종료로 남은 RUNNING은 복구(180초)까지 슬롯을 막고(실제 호출보다 많게 셈), 복구가 아직 호출 중인 작업을 닫으면(스레드 장기 정지, JVM 간 시계 차이가 요청 제한 90초를 넘는 경우, `ai.mock-delay`가 RUNNING 제한 이상인 mock) 실제 호출이 한도를 잠시 넘을 수 있다. 종료된 JVM의 호출이 제공자 쪽에서 계속 처리되는지는 관찰할 수 없다(W2-3-7A-R1-3: 강제 종료 뒤 고아 RUNNING은 복구까지 슬롯을 막았고, 그사이 루프백 서버 쪽 처리 중 요청은 DB RUNNING 2보다 많은 3이었다; B14.15).
 - 운영 기본값(환경변수): RUNNING 동시 2개(위 전역 합산), 미완료 10개, 신규 60초 5개, 외부 호출 제한 90초(`BAZE_REQUEST_TIMEOUT`: 연결부터 응답 본문까지 전체, 연결 `BAZE_CONNECT_TIMEOUT` 10초, 응답 본문 1 MiB), RUNNING 180초·PENDING 300초 경과 시 복구 작업이 `FAILED`(`WORKER_INTERRUPTED`·`QUEUE_EXPIRED`). 외부 호출 자동 재시도 0회.
 
 ### 4.3 취소의 의미
@@ -455,7 +482,7 @@ PENDING → RUNNING → SUCCEEDED
 
 - 요청 `ChoiceGenerationRequest {expectedVersion}`(항목 version).
 - 선행 조건(422 `PREREQUISITE_NOT_READY`): DIRECTION은 ABOUT 준비, BRAND_*는 START 준비, DESIGN_*는 BRAND·PRODUCTS 준비. BRAND·DESIGN은 같은 그룹의 앞 항목이 모두 확정이어야 한다(현재 `reachable`).
-- 처리 순서: 루트 잠금 → 공통 접수 게이트(4.2절, `creator_profile` 행 잠금) → 멱등 키 조회(3.6절) → 항목 잠금 → `expectedVersion` 검사 → 진행 중 작업이 있으면 409 `AI_JOB_IN_PROGRESS` → 입력 스냅샷(8.3절 근거, 공방 이름, DESIGN은 확정한 브랜드 문장)·근거 해시·생성 입력 해시·`expectedItemVersion`(접수 후 version) 고정 → `ai_job` PENDING INSERT, `choice_item.pending_ai_job_id` 설정, 항목 version 증가 → 커밋 후 202. 접수는 현재 후보·편집·선택·확정을 바꾸지 않는다.
+- 처리 순서: 루트 잠금 → 공통 접수 게이트(4.2절, `ai_job_acceptance_gate` 행 잠금) → 멱등 키 조회(3.6절) → 항목 잠금 → `expectedVersion` 검사 → 진행 중 작업이 있으면 409 `AI_JOB_IN_PROGRESS` → 입력 스냅샷(8.3절 근거, 공방 이름, DESIGN은 확정한 브랜드 문장)·근거 해시·생성 입력 해시·`expectedItemVersion`(접수 후 version) 고정 → `ai_job` PENDING INSERT, `choice_item.pending_ai_job_id` 설정, 항목 version 증가 → 커밋 후 202. 접수는 현재 후보·편집·선택·확정을 바꾸지 않는다.
 - 결과 적용은 4.2절. 적용되면 새 묶음이 현재 묶음이 되고 선택·확정이 비워진다(현재 `replaceCandidates`와 같음). 이전 묶음의 편집문은 화면에서 사라지지만 DB에 보존한다. 확정 결과 버전(`content_revision`)은 그대로다.
 - 생성 실패·취소·`SOURCE_CHANGED`: 새 후보를 저장하지 않는다. 현재 묶음·후보별 편집·선택·확정은 접수 전 그대로이며, 바뀐 것은 `pending_ai_job_id`가 비워지고 항목 version이 오른 것뿐이다.
 - 응답 202 `AiJobAccepted`. 테이블: `ai_job`, `choice_item`, `choice_candidate`, `creator_profile`, `story_answer`.
@@ -702,7 +729,7 @@ Content-Type: image/jpeg
 `POST /api/work-projects` · 1차 · `Idempotency-Key` 필수
 
 - 요청 `WorkCreate {workType!, productId?, title?}`. 프론트는 현재처럼 대표 상품과 ‘상품명(없으면 공방명) + 유형’ 이름을 미리 정해 보낸다.
-- 검증: `productId`가 있으면 존재해야 한다(없으면 422 `VALIDATION_FAILED`). 숨김 상품은 422. 상품은 `FOR SHARE`로 읽어 존재·숨김 확인부터 INSERT 커밋까지 공유 잠금을 유지한다(동시 상품 수정은 이 커밋을 기다리고, 이미 진행 중인 상품 수정이 있으면 생성이 그 커밋 뒤의 상태로 판정한다).
+- 검증: `productId`가 있으면 존재해야 한다(없으면 422 `VALIDATION_FAILED`; feat/auth 이후에는 없거나 남의 상품이 404 `RESOURCE_NOT_FOUND`, 머리말 계정 전환 범위·AUTH-FINAL 확인). 숨김 상품은 422. 상품은 `FOR SHARE`로 읽어 존재·숨김 확인부터 INSERT 커밋까지 공유 잠금을 유지한다(동시 상품 수정은 이 커밋을 기다리고, 이미 진행 중인 상품 수정이 있으면 생성이 그 커밋 뒤의 상태로 판정한다).
 - 처리: `status=DRAFT`, `step=0`, `context`·`concept`=null, version 0. 같은 키·같은 요청은 기존 작업 200(`replayed=true`), 같은 키·다른 요청은 409(프론트는 새 키로 재시도).
 - 응답 201 `WorkProject`, `Location: /api/work-projects/{id}`. 테이블: `work_project`.
 
@@ -727,7 +754,7 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 - 요청 `WorkPatch {expectedVersion!, title?, productId?, context?, concept?, step?}`. `step`은 0~3(이번 단계에서 연결한 단계).
 - 단계 검사: 요청 `step`이 저장된 `step`보다 크면(‘다음으로’) 병합 후 상태로 그 앞 단계를 모두 검사한다 — 0단계: 상품 선택 및 그 상품의 소재·양수 가격(422 `PRODUCT_NOT_READY`), 1단계: 제목, 2단계: 전하고 싶은 이야기(422 `WORK_STEP_INCOMPLETE`, `fieldErrors`). 같거나 작은 `step`(‘지금 저장하기’·‘저장하고 나가기’·‘이전으로’)은 필수값을 검사하지 않는다(현재 임시 저장 규칙과 같음).
 - 상품 참조(구현 시 보완, 확정): 요청 본문의 `productId` 키 유무로 구분한다(기존 ID와 같은지 다른지로 구분하지 않는다).
-  - **명시적 지정**(`"productId": "12"`): 기존 ID와 같아도 D-WK-02와 같이 존재·비숨김을 검사한다. 숨김·없는 상품은 422 `VALIDATION_FAILED`(`fieldErrors[].field=productId`)이며 함께 보낸 값도 저장하지 않는다.
+  - **명시적 지정**(`"productId": "12"`): 기존 ID와 같아도 D-WK-02와 같이 존재·비숨김을 검사한다. 숨김·없는 상품은 422 `VALIDATION_FAILED`(`fieldErrors[].field=productId`)이며 함께 보낸 값도 저장하지 않는다(feat/auth 이후 없거나 남의 상품은 404 `RESOURCE_NOT_FOUND`, 숨긴 내 상품은 그대로 422; AUTH-FINAL 확인).
   - **생략**: 저장된 연결을 그대로 둔다. 연결 뒤 숨겨진 상품도 유지하고(`productAvailable=false`) 임시 저장(같은·이전 단계)은 허용한다.
   - **`null`**: 연결을 해제한다(단계 상승이 없으면 상품 검사 없음).
   - **단계 상승**: 병합 결과의 상품으로 0단계를 검사한다. 상품 없음·숨김·소재 없음·가격 0 이하는 422 `PRODUCT_NOT_READY`(생략으로 유지한 숨김 상품 포함).
@@ -765,7 +792,7 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 `POST /api/ai-jobs/{jobId}/cancellation` · 1차
 
 - 요청: 없음. 처리(4.3절): 종료 상태면 200 no-op. PENDING이면 `CANCELLED`·`finishedAt` 기록. RUNNING이면 `cancelRequestedAt` 기록(상태는 작업 종료 때 `CANCELLED`). 두 경우 모두 대상 항목의 `pending_ai_job_id`가 이 작업이면 비우고 항목 version을 올린다.
-- 응답 200 `AiJob`. 트랜잭션: `ai_job` 잠금 → 루트 잠금 → `choice_item`. 테이블: `ai_job`, `choice_item`.
+- 응답 200 `AiJob`. 트랜잭션: (AUTH-1-2B) 별도 읽기 전용 트랜잭션에서 세션 프로필 범위로 작업을 일반 조회해 없거나 다른 계정의 작업이면 잠금 없이 404 → 쓰기 트랜잭션 `ai_job` 잠금(같은 프로필 조건) → 루트 잠금 → `choice_item`. 프로필 조건을 붙인 `FOR UPDATE`만으로는 InnoDB가 PK 행 잠금을 먼저 기다리므로 다른 계정의 실행·결과 저장 중 남의 요청이 기다렸다. 테이블: `ai_job`, `choice_item`.
 
 ## 7. DTO
 
@@ -907,11 +934,11 @@ Idempotency-Key: 4b0c3f0e-5d2a-4b8e-9a51-2f5f0c7d1a10
 
 ### 8.9 트랜잭션과 잠금 순서
 
-- 문답 쓰기(D-ON-02, D-PF-02, D-ST-*, D-CH-*, D-CP-*)는 먼저 `onboarding_progress`(ID 1) 행을 잠가 직렬화한다(단일 사용자, 짧은 트랜잭션). 이어 `creator_profile` → `story_answer`(sortOrder) → `choice_item`(그룹·sortOrder) → `choice_candidate` → `onboarding_checkpoint` → `content_document`(출처 문서 행) → `content_revision` 순이다. D-PF-02도 예외 없이 루트를 먼저 잠그고, 루트가 없으면 503이다(6.2절). `creator_profile`을 `FOR UPDATE`로 잠그는 것은 D-PF-02(프로필 수정)와 AI 작업 공통 접수 게이트(D-CH-02·EP-WR-05, 4.2절, 행 키만 읽고 쓰지 않음)뿐이며, 다른 문답 쓰기는 루트 잠금 뒤 프로필을 일반 읽기로만 본다(루트 뒤의 첫 일반 읽기이므로 앞서 루트를 쥐었던 D-PF-02의 커밋을 본다). D-CH-02의 순서는 루트 → 게이트 → `choice_item`이고 D-PF-02(루트 → 프로필)와 앞부분이 같다. EP-WR-05는 루트를 잡지 않고 `work_project`(공유) → `content_document` → 게이트다. 결과 문서·상품·제작 INSERT의 FK 검사는 `creator_profile`에 공유 잠금을 걸지만 상품·제작 쓰기는 루트를 기다리지 않고 결과 문서 기록은 루트 뒤에서만 일어나므로 루트와 프로필 사이의 역순 대기는 없다.
+- 문답 쓰기(D-ON-02, D-PF-02, D-ST-*, D-CH-*, D-CP-*)는 먼저 `onboarding_progress`(ID 1) 행을 잠가 직렬화한다(단일 사용자, 짧은 트랜잭션). 이어 `creator_profile` → `story_answer`(sortOrder) → `choice_item`(그룹·sortOrder) → `choice_candidate` → `onboarding_checkpoint` → `content_document`(출처 문서 행) → `content_revision` 순이다. D-PF-02도 예외 없이 루트를 먼저 잠그고, 루트가 없으면 503이다(6.2절). `creator_profile`을 `FOR UPDATE`로 잠그는 것은 D-PF-02(프로필 수정)뿐이며(AUTH-1-2A: AI 공통 게이트는 전용 행 `ai_job_acceptance_gate`, 4.2절), 다른 문답 쓰기는 루트 잠금 뒤 프로필을 일반 읽기로만 본다(루트 뒤의 첫 일반 읽기이므로 앞서 루트를 쥐었던 D-PF-02의 커밋을 본다). D-CH-02의 순서는 루트 → 게이트 → `choice_item` → `ai_job` INSERT(소유 프로필 FK 공유 잠금)이고 D-PF-02(루트 → 프로필)와 루트에서 직렬화된다. EP-WR-05·EP-RV-01은 루트를 잡지 않고 `work_project`(공유) → `content_document` → 게이트 → `ai_job` INSERT(프로필·상품 FK 공유 잠금)다. 게이트를 쥔 접수가 프로필 행을 기다릴 수는 있어도 프로필 행을 쥔 D-PF-02는 게이트를 기다리지 않으므로 순환이 없다. 결과 문서·상품·제작 INSERT의 FK 검사는 `creator_profile`에 공유 잠금을 걸지만 상품·제작 쓰기는 루트를 기다리지 않고 결과 문서 기록은 루트 뒤에서만 일어나므로 루트와 프로필 사이의 역순 대기는 없다.
 - 상품·사진: `product` → `product_image` → `product_image_original`. 파일 쓰기는 트랜잭션 밖에서 새 저장 키로 하고, 트랜잭션이 실패하면 그 파일을 지운다(6.7절). 사진 개수 확인은 상품 행 잠금 안에서 한다. 문답 정리 확인은 상품을 잠그지 않는다. 확인 뒤 상품이 바뀌면 파생 상태가 NEEDS_RECHECK가 된다.
 - 제작: `work_project` → (`product` 읽기). 제작 쓰기는 루트 잠금을 쓰지 않는다.
 - AI 결과 적용·취소: `ai_job` → 루트 → `choice_item` → `choice_candidate`(W1 상품 소개글: `ai_job` → `content_document` → 일반 읽기, B13.8절). 일반 업무 쓰기는 `ai_job`을 잠그지 않는다. 접수는 기존 작업 행을 잠그지 않고(키로 읽고 새 행만 INSERT) 결과 적용·취소·복구는 게이트를 잡지 않으므로, 게이트를 쥔 채 루트·작업·문서·작업 행을 기다리는 경로가 없다.
-- AI 실행 예약(W2-3-7A-R1-2, 4.2절 전역 실행 한도): `ai_job`(PENDING 행) → 게이트 → RUNNING 수 일반 읽기 → 그 행 UPDATE. 게이트를 쥐는 경로 중 작업 행도 쥐는 것은 이 경로뿐이고 작업 행을 먼저 잡는다. 게이트를 먼저 잡으면 실행 예약(게이트 → 작업 J), PENDING 문답 작업 J의 취소(J → 루트), D-CH-02(루트 → 게이트)가 순환하므로 이 순서를 바꾸지 않는다. 결과 적용 INSERT(`content_revision`·`choice_candidate`·`content_review`)는 `creator_profile`을 참조하지 않아 게이트에 공유 잠금을 걸지 않는다(V1~V9 확인). 결과 적용·취소·복구는 여전히 게이트를 기다리지 않는다. 반면 실행 예약은 게이트를 쥔 접수가 커밋할 때까지, 그리고 `creator_profile` 자식 행(상품·제작·결과 문서·이야기 답 등)을 INSERT하고 아직 커밋하지 않은 트랜잭션의 FK 공유 잠금이 풀릴 때까지 기다린다. 그동안 작업은 PENDING이고 대기 뒤 정상 예약된다(둘 다 짧은 트랜잭션이며 대기 시간은 상대 트랜잭션의 보유 시간만큼, W2-3-7A-R1-3 측정은 B14.15). 교착이 없다는 판단은 코드 분석이다. W2-3-7A-R1-3의 집중 검증(접수·취소·실행 예약·결과 반영·복구·FK 공유 잠금 조합별 5회, B14.15)에서 1213은 관찰되지 않았으나 모든 실행 순서의 증명은 아니다.
+- AI 실행 예약(W2-3-7A-R1-2, 4.2절 전역 실행 한도; AUTH-1-2A부터 게이트는 접수와 같은 `ai_job_acceptance_gate`): `ai_job`(PENDING 행) → 게이트 → RUNNING 수 일반 읽기 → 그 행 UPDATE(FK 열을 바꾸지 않아 FK 공유 잠금 없음). 게이트를 쥐는 경로 중 작업 행도 쥐는 것은 이 경로뿐이고 작업 행을 먼저 잡는다. 게이트를 먼저 잡으면 실행 예약(게이트 → 작업 J), PENDING 문답 작업 J의 취소(J → 루트), D-CH-02(루트 → 게이트)가 순환하므로 이 순서를 바꾸지 않는다. 어떤 테이블도 `ai_job_acceptance_gate`를 참조하지 않으므로 FK 검사가 게이트에 공유 잠금을 거는 일은 없다. 결과 적용·취소·복구는 여전히 게이트를 기다리지 않는다. 실행 예약은 게이트를 쥔 접수가 커밋할 때까지 기다린다. AUTH-1-2A부터 실행 예약은 `creator_profile`을 읽거나 잠그지 않으므로, 프로필 자식 행(상품·제작·결과 문서·이야기 답 등) INSERT의 미커밋 FK 공유 잠금이나 D-PF-02의 프로필 잠금을 직접 기다리지 않는다(이전에는 프로필 행이 게이트라 기다렸다, W2-3-7A-R1-3 측정은 B14.15). 간접 대기는 남는다: 어떤 프로필을 D-PF-02가 잠근 동안 그 프로필의 접수는 게이트를 쥔 채 `ai_job` INSERT에서 기다리고, 그동안 모든 계정의 접수·실행 예약이 게이트에서 기다린다(대기 시간은 D-PF-02의 짧은 트랜잭션 보유 시간만큼, 순환 없음). 교착이 없다는 판단은 코드 분석이다. W2-3-7A-R1-3의 집중 검증(접수·취소·실행 예약·결과 반영·복구·FK 공유 잠금 조합별 5회, B14.15)에서 1213은 관찰되지 않았으나 모든 실행 순서의 증명은 아니다.
 - 모든 쓰기 응답은 커밋 뒤에 보낸다. 커밋 실패는 500/503이며 성공으로 표시하지 않는다.
 
 ## 9. 시나리오 점검(문서 검토 결과, 실행 테스트 아님)
@@ -2999,7 +3026,7 @@ W2 검토 필드의 상한은 이 표가 계약이다. B2.1(B부 일반: ‘AI �
 
 | 경로 | 잠금 순서 |
 | --- | --- |
-| EP-RV-01 접수 | (읽기 전용 트랜잭션의 일반 W1 조회, 잠금 없음) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → `creator_profile` 게이트 `FOR UPDATE` → 첫 일반 읽기(멱등 키) → `ai_job` INSERT. EP-WR-05와 같은 순서이며 `AiJobAcceptance`가 트랜잭션·게이트·재생·한도·1062 복구를 맡는다 |
+| EP-RV-01 접수 | (읽기 전용 트랜잭션의 일반 W1 조회, 잠금 없음) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → `ai_job_acceptance_gate` 게이트 `FOR UPDATE`(AUTH-1-2A 이전 기록의 `creator_profile` 게이트를 대체) → 첫 일반 읽기(멱등 키) → `ai_job` INSERT. EP-WR-05와 같은 순서이며 `AiJobAcceptance`가 트랜잭션·게이트·재생·한도·1062 복구를 맡는다 |
 | 결과 적용 | `ai_job` `FOR UPDATE`(실행기) → `content_review`·`content_review_suggestion` INSERT(FK 공유 잠금: 원문 `content_revision`·`ai_job`·새 `content_review` 행). 문서·작업·게이트는 잡지 않는다 |
 | EP-RV-04 보류 | (일반 조회) → 새 쓰기 트랜잭션: `content_review_suggestion` `FOR UPDATE` 하나 |
 | EP-RV-05 반영 | (일반 조회) → 새 쓰기 트랜잭션: `work_project` `FOR SHARE` → `content_document` `FOR UPDATE` → 고른 `content_review_suggestion` `FOR UPDATE`(ID 오름차순) → 첫 일반 읽기(`MAX(revision_no)`·현재 입력·원문) → `content_revision` INSERT → `content_document` UPDATE → 제안 UPDATE |

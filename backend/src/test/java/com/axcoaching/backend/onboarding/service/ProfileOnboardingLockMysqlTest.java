@@ -167,7 +167,7 @@ class ProfileOnboardingLockMysqlTest {
     // --- fixtures ---------------------------------------------------------------------------------------
 
     private CreatorProfileResponse patchProfile(long expectedVersion, String fields) {
-        return profiles.update(mapper.readValue("{\"expectedVersion\":\"" + expectedVersion + "\"," + fields + "}",
+        return profiles.update(1L, mapper.readValue("{\"expectedVersion\":\"" + expectedVersion + "\"," + fields + "}",
                 ProfilePatchRequest.class).toCommand());
     }
 
@@ -178,7 +178,7 @@ class ProfileOnboardingLockMysqlTest {
     /** ABOUT ready (creatorName + workField, profile version 1) and its summary built. */
     private CheckpointResponse readyAndBuiltAbout() {
         patchProfile(0, "\"creatorName\":\"유기\",\"workField\":\"칠보\"");
-        return checkpoints.build(CheckpointStage.ABOUT).checkpoint();
+        return checkpoints.build(1L, CheckpointStage.ABOUT).checkpoint();
     }
 
     private CheckpointAcceptCommand acceptAbout(CheckpointResponse shown) {
@@ -186,12 +186,12 @@ class ProfileOnboardingLockMysqlTest {
     }
 
     private String currentAboutHash() {
-        return tx.execute(status -> inputs.read(CheckpointStage.ABOUT).inputHash());
+        return tx.execute(status -> inputs.read(1L, CheckpointStage.ABOUT).inputHash());
     }
 
     private CheckpointStatus aboutStatus() {
         return tx.execute(status -> checkpointRows.findByProfileAndStageForUpdate(1L, CheckpointStage.ABOUT)
-                .orElseThrow().status(inputs.read(CheckpointStage.ABOUT).inputHash()));
+                .orElseThrow().status(inputs.read(1L, CheckpointStage.ABOUT).inputHash()));
     }
 
     private int aboutResultDocuments() {
@@ -200,7 +200,7 @@ class ProfileOnboardingLockMysqlTest {
     }
 
     private StoryAnswerPatchResult patchStory(StoryQuestionKey key, String json) {
-        return stories.patch(mapper.readValue(json, StoryAnswerPatchRequest.class).toCommand(key.name()));
+        return stories.patch(1L, mapper.readValue(json, StoryAnswerPatchRequest.class).toCommand(key.name()));
     }
 
     private Map<String, Object> storyRow(StoryQuestionKey key) {
@@ -211,7 +211,7 @@ class ProfileOnboardingLockMysqlTest {
 
     @Test void profilePatchTakesTheRootBeforeTheProfileRow() throws Exception {
         // The production root lock locks only the root row (no fetch join onto creator_profile).
-        var root = new Holder<>(() -> { rootLock.acquire(); return null; });
+        var root = new Holder<>(() -> { rootLock.acquire(1L); return null; });
         assertThat(lockedElsewhere(ROOT)).isTrue();
         assertThat(lockedElsewhere(PROFILE)).isFalse();
         // Root held elsewhere: D-PF-02 waits at its first lock and holds nothing on creator_profile meanwhile.
@@ -228,7 +228,7 @@ class ProfileOnboardingLockMysqlTest {
         var second = start(() -> patchProfile(1, "\"workField\":\"유기 공예\""));
         awaitLockedElsewhere(ROOT);
         assertStillWaiting(second);
-        assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc, () -> checkpoints.build(CheckpointStage.ABOUT)))
+        assertThatThrownBy(() -> LockAssertions.withShortLockWait(tx, jdbc, () -> checkpoints.build(1L, CheckpointStage.ABOUT)))
                 .as("an onboarding write waits on the root the PATCH holds").isInstanceOf(PessimisticLockingFailureException.class);
         profileRowHolder.commit();
         assertThat(second.get(20, SECONDS).version()).isEqualTo("2");
@@ -236,7 +236,7 @@ class ProfileOnboardingLockMysqlTest {
     }
 
     @Test void lockFailuresRollBackTheWholePatchAndReleaseTheRoot() throws Exception {
-        assertThatThrownBy(rootLock::acquire).as("MANDATORY: never locks outside the caller's transaction")
+        assertThatThrownBy(() -> rootLock.acquire(1L)).as("MANDATORY: never locks outside the caller's transaction")
                 .isInstanceOf(IllegalTransactionStateException.class);
         var before = profileRow();
 
@@ -266,7 +266,7 @@ class ProfileOnboardingLockMysqlTest {
         assertThat(shown.status()).isEqualTo("READY");
 
         var patch = new Holder<>(() -> patchProfile(1, "\"creatorName\":\"유기 명장\""));
-        var accept = start(() -> checkpoints.accept(acceptAbout(shown)));
+        var accept = start(() -> checkpoints.accept(1L, acceptAbout(shown)));
         assertStillWaiting(accept);
         assertThat(patch.commit().version()).isEqualTo("2");
 
@@ -278,15 +278,15 @@ class ProfileOnboardingLockMysqlTest {
         assertThat(aboutResultDocuments()).as("nothing recorded for the stale summary").isZero();
 
         // Rebuilt with the committed profile, the summary can be accepted.
-        var rebuilt = checkpoints.build(CheckpointStage.ABOUT).checkpoint();
+        var rebuilt = checkpoints.build(1L, CheckpointStage.ABOUT).checkpoint();
         assertThat(rebuilt.sections().getFirst().body()).contains("유기 명장");
-        assertThat(checkpoints.accept(acceptAbout(rebuilt)).checkpoint().status()).isEqualTo("ACCEPTED");
+        assertThat(checkpoints.accept(1L, acceptAbout(rebuilt)).checkpoint().status()).isEqualTo("ACCEPTED");
     }
 
     @Test void aboutAcceptanceBeforeAProfilePatchBecomesNeedsRecheck() throws Exception {
         var shown = readyAndBuiltAbout();
 
-        var accept = new Holder<>(() -> checkpoints.accept(acceptAbout(shown)));
+        var accept = new Holder<>(() -> checkpoints.accept(1L, acceptAbout(shown)));
         var patch = start(() -> patchProfile(1, "\"creatorName\":\"유기 명장\""));
         assertStillWaiting(patch);
         CheckpointResult accepted = accept.commit();
@@ -296,7 +296,7 @@ class ProfileOnboardingLockMysqlTest {
 
         assertThat(aboutStatus()).isEqualTo(CheckpointStatus.NEEDS_RECHECK);
         assertThat(aboutResultDocuments()).as("the accepted version is kept").isEqualTo(1);
-        var resend = catchThrowable(() -> checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT,
+        var resend = catchThrowable(() -> checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT,
                 Long.parseLong(accepted.checkpoint().version()), shown.inputHash())));
         assertThat(resend).isInstanceOf(ApiException.class);
         assertThat(((ApiException) resend).code()).as("not the repeat path: inputs changed")
@@ -309,7 +309,7 @@ class ProfileOnboardingLockMysqlTest {
         var first = readyAndBuiltAbout();
 
         var patch = new Holder<>(() -> patchProfile(1, "\"workshopName\":\"유기공방\""));
-        var build = start(() -> checkpoints.build(CheckpointStage.ABOUT));
+        var build = start(() -> checkpoints.build(1L, CheckpointStage.ABOUT));
         assertStillWaiting(build);
         patch.commit();
 
@@ -317,14 +317,14 @@ class ProfileOnboardingLockMysqlTest {
         assertThat(built.inputHash()).isNotEqualTo(first.inputHash()).isEqualTo(currentAboutHash())
                 .isEqualTo(built.currentInputHash());
         assertThat(built.status()).isEqualTo("READY");
-        assertThat(checkpoints.accept(acceptAbout(built)).checkpoint().status()).isEqualTo("ACCEPTED");
+        assertThat(checkpoints.accept(1L, acceptAbout(built)).checkpoint().status()).isEqualTo("ACCEPTED");
     }
 
     @Test void buildBeforeAProfilePatchCannotBeAcceptedWithItsOldHash() throws Exception {
         readyAndBuiltAbout();
         patchProfile(1, "\"region\":\"경기도 안성시\""); // inputs differ from the stored summary: the next build rebuilds
 
-        var build = new Holder<>(() -> checkpoints.build(CheckpointStage.ABOUT));
+        var build = new Holder<>(() -> checkpoints.build(1L, CheckpointStage.ABOUT));
         var patch = start(() -> patchProfile(2, "\"creatorName\":\"유기 명장\""));
         assertStillWaiting(patch);
         var built = build.commit().checkpoint();
@@ -332,7 +332,7 @@ class ProfileOnboardingLockMysqlTest {
         assertThat(patch.get(20, SECONDS).version()).isEqualTo("3");
 
         assertThat(aboutStatus()).isEqualTo(CheckpointStatus.STALE);
-        var error = catchThrowable(() -> checkpoints.accept(acceptAbout(built)));
+        var error = catchThrowable(() -> checkpoints.accept(1L, acceptAbout(built)));
         assertThat(error).isInstanceOf(ApiException.class);
         assertThat(((ApiException) error).code()).isEqualTo(ErrorCode.CHECKPOINT_INPUT_CHANGED);
         assertThat(jdbc.queryForObject("SELECT accepted_at FROM onboarding_checkpoint WHERE stage_key = 'ABOUT'",
@@ -380,6 +380,6 @@ class ProfileOnboardingLockMysqlTest {
         var error = apiFailure(second);
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("currentVersion", "1");
-        assertThat(profiles.get()).isEqualTo(saved);
+        assertThat(profiles.get(1L)).isEqualTo(saved);
     }
 }

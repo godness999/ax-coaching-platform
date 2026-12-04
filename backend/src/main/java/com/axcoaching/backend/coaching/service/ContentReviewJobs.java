@@ -62,7 +62,7 @@ public class ContentReviewJobs implements AiJobTarget<ContentReviewProvider.Resu
     @Transactional(propagation = Propagation.MANDATORY)
     public AiJobApplyOutcome apply(AiJob job, ContentReviewProvider.Result result, Instant now) {
         ContentReviewSnapshot snapshot = ContentReviewSnapshot.fromJob(job);
-        requireStoredSource(snapshot, snapshot.target().contentRevisionId());
+        requireStoredSource(job.getCreatorProfileId(), snapshot, snapshot.target().contentRevisionId());
         ValidatedContentReview output = result.review();
         ContentReview review = ContentReview.create(snapshot.target().contentRevisionId(), job.getAiJobId(),
                 output.summary(), output.missingInformation(), output.factsToVerify(), now);
@@ -101,7 +101,7 @@ public class ContentReviewJobs implements AiJobTarget<ContentReviewProvider.Resu
         if (!Objects.equals(review.getAiJobId(), job.getAiJobId())) {
             throw new IllegalStateException("review " + review.getContentReviewId() + " belongs to another AI job");
         }
-        requireStoredSource(snapshot, review.getContentRevisionId());
+        requireStoredSource(job.getCreatorProfileId(), snapshot, review.getContentRevisionId());
         return link(review, snapshot);
     }
 
@@ -111,12 +111,12 @@ public class ContentReviewJobs implements AiJobTarget<ContentReviewProvider.Resu
     public boolean sourceChanged(AiJob job) {
         ContentReviewSnapshot snapshot = ContentReviewSnapshot.fromJob(job);
         return ContentReviewSnapshot.sourceChanged(snapshot.inputHash(),
-                writing.currentInputHash(requireDocument(snapshot)));
+                writing.currentInputHash(requireDocument(job.getCreatorProfileId(), snapshot)));
     }
 
-    /** 지정 문서 소속의 원문을 일반 조회해 스냅샷 원문 사본과 대조한다. */
-    private void requireStoredSource(ContentReviewSnapshot snapshot, long revisionId) {
-        ContentDocument document = requireDocument(snapshot);
+    /** 작업 소유 프로필의 지정 문서 소속 원문을 일반 조회해 스냅샷 원문 사본과 대조한다. */
+    private void requireStoredSource(long profileId, ContentReviewSnapshot snapshot, long revisionId) {
+        ContentDocument document = requireDocument(profileId, snapshot);
         ContentRevision source = writing.revisionsOf(document, List.of(revisionId)).get(revisionId);
         if (source == null) {
             throw new IllegalStateException("version " + revisionId + " is not in review target document "
@@ -125,10 +125,10 @@ public class ContentReviewJobs implements AiJobTarget<ContentReviewProvider.Resu
         snapshot.requireSource(source);
     }
 
-    /** 문서의 W1 자격과 접수 시 고정된 상품·작업 참조를 확인한다. */
-    private ContentDocument requireDocument(ContentReviewSnapshot snapshot) {
+    /** 작업 소유 프로필 문서의 W1 자격과 접수 시 고정된 상품·작업 참조를 확인한다. */
+    private ContentDocument requireDocument(long profileId, ContentReviewSnapshot snapshot) {
         long documentId = snapshot.target().contentDocumentId();
-        ContentDocument document = writing.findDocument(documentId).orElseThrow(() ->
+        ContentDocument document = writing.findDocument(profileId, documentId).orElseThrow(() ->
                 new IllegalStateException("review target document " + documentId + " is not a W1 document"));
         snapshot.requireDocument(document);
         return document;

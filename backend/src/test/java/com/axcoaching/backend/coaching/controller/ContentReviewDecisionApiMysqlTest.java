@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
@@ -35,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +83,21 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
     private static final String FORCED_FAILURE = "chk_w242_forced_failure";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    @BeforeEach void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JsonMapper mapper;
     @Autowired ProductDescriptionInputReader reader;
     @Autowired ContentDocumentRepository documents;
@@ -191,7 +213,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
     @Test void membershipFailuresAre404AndBodyErrorsComeFirst() throws Exception {
         Reviewed r = reviewed();
         Reviewed other = reviewed();
-        long brand = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
+        long brand = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
                 "result-v1", T0).revisionId());
         var fx = new ReviewMysqlFixtures(jdbc);
         long brandReview = fx.review(brand, fx.job(r.draft().productId(), "CONTENT_REVIEW"), ReviewMysqlFixtures.STAMP);
@@ -323,7 +345,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
                     futures.add(pool.submit(() -> {
                         ready.countDown();
                         if (!go.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("start gate");
-                        return mvc.perform(decide(r, r.first(), version, decision)).andReturn().getResponse();
+                        return authed(decide(r, r.first(), version, decision)).andReturn().getResponse();
                     }));
                 }
                 assertThat(ready.await(20, TimeUnit.SECONDS)).isTrue();
@@ -434,7 +456,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
 
     /** 200 응답의 {@code data}(공통 envelope, replayed=false 확인). */
     private JsonNode ok(Reviewed r, long suggestionId, long version, String decision) throws Exception {
-        var result = mvc.perform(decide(r, suggestionId, version, decision)).andReturn().getResponse();
+        var result = authed(decide(r, suggestionId, version, decision)).andReturn().getResponse();
         assertThat(result.getStatus()).as(result.getContentAsString()).isEqualTo(200);
         JsonNode body = mapper.readTree(result.getContentAsString());
         assertThat(body.at("/meta/replayed").asBoolean()).isFalse();
@@ -445,7 +467,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
     /** 공통 오류 envelope와 상태·코드를 확인하고 details 검사 도우미를 돌려준다. */
     private ErrorCheck error(org.springframework.test.web.servlet.RequestBuilder request, int status, String code)
             throws Exception {
-        var response = mvc.perform(request).andReturn().getResponse();
+        var response = authed(request).andReturn().getResponse();
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
         assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         JsonNode body = mapper.readTree(response.getContentAsString());
@@ -490,7 +512,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
             }));
             assertThat(locked.await(15, TimeUnit.SECONDS)).isTrue();
             Future<MockHttpServletResponse> request = pool.submit(
-                    () -> mvc.perform(decide(r, suggestionId, version, decision)).andReturn().getResponse());
+                    () -> authed(decide(r, suggestionId, version, decision)).andReturn().getResponse());
             awaitWaitingForSuggestionLock(request);
             release.countDown();
             holder.get(15, TimeUnit.SECONDS);
@@ -523,7 +545,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
 
     /** EP-RV-03 상세({@code data}). */
     private JsonNode reviewDetail(long reviewId) throws Exception {
-        var response = mvc.perform(get("/api/reviews/" + reviewId)).andReturn().getResponse();
+        var response = authed(get("/api/reviews/" + reviewId)).andReturn().getResponse();
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
         return mapper.readTree(response.getContentAsString()).get("data");
     }
@@ -616,7 +638,7 @@ class ContentReviewDecisionApiMysqlTest extends ReviewMysqlTestSupport {
                             document.getVersion(), sourceId),
                     new ContentReviewSnapshot.Text(sourceId, source.getRevisionNo(), source.getSourceType(),
                             source.getTitle(), source.getBody()), inputs, inputs.inputHash()).canonicalJson();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
                     UUID.randomUUID().toString(), "d".repeat(64), snapshot, ContentReviewSnapshot.SCHEMA_VERSION,
                     "content-review-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();

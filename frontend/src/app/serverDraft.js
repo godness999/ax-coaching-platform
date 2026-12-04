@@ -1,4 +1,4 @@
-import { isConflict, isValidation, outcomeUnknown } from '../services/api/client'
+import { isConflict, isValidation, outcomeUnknown } from '../services/api/client.js'
 
 // 서버 자원 하나(작가 프로필, 이야기 답 하나)의 저장 대기 입력과 저장 큐.
 // - 서버 성공 저장본(version·values)과 아직 저장하지 않은 입력(draft)을 나눈다.
@@ -10,10 +10,10 @@ export const draftStoragePrefix = 'ax-coaching-platform:server-draft:v1:'
 
 const sameValue = (a, b) => Object.is(a ?? null, b ?? null)
 
-function readRecord(key) {
+function readRecord(storage, key) {
   let raw
   try {
-    raw = sessionStorage.getItem(key)
+    raw = storage.getItem(key)
   } catch {
     return { storage: 'failed' }
   }
@@ -32,10 +32,12 @@ function readRecord(key) {
 // queue: 같은 서버 자원(version)을 함께 쓰는 여러 입력이 한 줄로 보내도록 공유하는 큐(없으면 이 입력만의 큐).
 // rebaseUnchanged: 재조회한 저장본에서 이 입력의 필드 값이 그대로면, 저장 대기 입력이 있어도 기준 version만 옮긴다
 //   (후보 항목처럼 한 version을 여러 필드·요청이 나눠 쓰는 자원에서 자기 쓰기로 생긴 version 변화를 충돌로 보지 않기 위함).
-export function createServerDraft({ resource, fields, dto: initialDto, read, normalize, validate, send, fetchLatest, onServer, delay = 800, queue, rebaseUnchanged = false }) {
+export function createServerDraft({ session, resource, fields, dto: initialDto, read, normalize, validate, send, fetchLatest, onServer, delay = 800, queue, rebaseUnchanged = false }) {
+  const { storage, signal } = session
   const key = draftStoragePrefix + resource
   const listeners = new Set()
   let timer = null
+  signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
   let chain = Promise.resolve()
   let retired = false
   let state
@@ -54,8 +56,8 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
     if (state.storage === 'unreadable' || retired) return
     const empty = !Object.keys(state.draft).length && !state.previous
     try {
-      if (empty) sessionStorage.removeItem(key)
-      else sessionStorage.setItem(key, JSON.stringify({ v: 1, resource, baseVersion: state.version, fields: state.draft, previous: state.previous }))
+      if (empty) storage.removeItem(key)
+      else storage.setItem(key, JSON.stringify({ v: 1, resource, baseVersion: state.version, fields: state.draft, previous: state.previous }))
       if (state.storage !== 'ok') set({ storage: 'ok' })
     } catch {
       if (state.storage !== 'failed') set({ storage: 'failed' })
@@ -66,7 +68,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
   // 그 뒤 저장본이 바뀌었으면 '이전 입력'으로만 보여준다(자동으로 저장하거나 덮어쓰지 않음).
   function initial(dto) {
     const base = read(dto)
-    const { storage, record } = readRecord(key)
+    const { storage: storageStatus, record } = readRecord(storage, key)
     let draft = {}
     let previous = null
     if (record) {
@@ -79,7 +81,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
       }
     }
     return {
-      version: base.version, values: base.values, draft, previous, storage,
+      version: base.version, values: base.values, draft, previous, storage: storageStatus,
       phase: Object.keys(draft).length ? 'dirty' : 'idle', restored: Object.keys(draft).length > 0,
       message: '', fieldErrors: {}, savedAt: null, latestUnavailable: false,
     }
@@ -326,7 +328,7 @@ export function createServerDraft({ resource, fields, dto: initialDto, read, nor
     // 읽을 수 없는 임시 보관 기록은 사용자가 지우기 전에는 덮어쓰지 않는다.
     discardUnreadable() {
       try {
-        sessionStorage.removeItem(key)
+        storage.removeItem(key)
         set({ storage: 'ok' })
         persist()
       } catch {

@@ -40,6 +40,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * W1-1-6 (API B13.8, 8.9): EP-WR-12 against the real onboarding confirmations that take the onboarding root
@@ -63,6 +69,23 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     private static final String TS = "2026-11-24 13:00:00.000000";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
@@ -80,7 +103,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private String lastObservation = "";
 
-    @BeforeEach void freshRows() {
+    @BeforeEach void freshRows() throws Exception {
         resetOnboarding();
     }
 
@@ -207,7 +230,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
             });
             assertThat(confirming[0].get(20, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
             System.out.println("W1-OB-OBSERVATION " + confirmation + " confirmationWaitedForUncommittedW1Insert=" + waited[0]);
-            mvc.perform(post(workDocument(work))).andReturn();
+            authed(post(workDocument(work))).andReturn();
             assertSeparated(confirmation, work);
         }
     }
@@ -234,30 +257,32 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
 
     // ---- fixtures and checks --------------------------------------------------------------------------
 
-    private void resetOnboarding() {
+    /** 행 초기화는 계정도 지우므로(AUTH-FINAL) 초기화마다 새 시험 계정으로 다시 로그인한다. */
+    private void resetOnboarding() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET creator_name = '예시 작가', work_field = '도자', workshop_name = '새벽공방' "
                 + "WHERE creator_profile_id = 1");
+        loginAsProfileOne();
     }
 
     /** Brings the confirmation to "one HTTP call records the first result" and returns that call. */
     private Callable<MockHttpServletResponse> ready(Confirmation confirmation) throws Exception {
         if (confirmation == Confirmation.DIRECTION_APPROVAL) {
             String candidate = directionBundle().get(0);
-            assertThat(mvc.perform(put("/api/onboarding/choice-items/DIRECTION/selection").contentType(MediaType.APPLICATION_JSON)
+            assertThat(authed(put("/api/onboarding/choice-items/DIRECTION/selection").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"expectedVersion\":\"" + itemVersion() + "\",\"candidateId\":\"" + candidate + "\"}"))
                     .andReturn().getResponse().getStatus()).isEqualTo(200);
             String version = itemVersion();
-            return () -> mvc.perform(post("/api/onboarding/choice-items/DIRECTION/approval").contentType(MediaType.APPLICATION_JSON)
+            return () -> authed(post("/api/onboarding/choice-items/DIRECTION/approval").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"expectedVersion\":\"" + version + "\"}")).andReturn().getResponse();
         }
-        MockHttpServletResponse built = mvc.perform(post("/api/onboarding/checkpoints/ABOUT/build")).andReturn().getResponse();
+        MockHttpServletResponse built = authed(post("/api/onboarding/checkpoints/ABOUT/build")).andReturn().getResponse();
         assertThat(built.getStatus()).isEqualTo(200);
         JsonNode checkpoint = mapper.readTree(built.getContentAsString()).get("data").get("checkpoint");
         String body = "{\"expectedVersion\":\"" + checkpoint.get("version").asString() + "\",\"inputHash\":\""
                 + checkpoint.get("inputHash").asString() + "\"}";
-        return () -> mvc.perform(post("/api/onboarding/checkpoints/ABOUT/acceptance").contentType(MediaType.APPLICATION_JSON)
+        return () -> authed(post("/api/onboarding/checkpoints/ABOUT/acceptance").contentType(MediaType.APPLICATION_JSON)
                 .content(body)).andReturn().getResponse();
     }
 
@@ -276,7 +301,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     }
 
     private boolean awaitRootHeld(Future<?> request) {
-        return awaitBlocked(request, () -> progress.findSingletonForUpdate().orElseThrow());
+        return awaitBlocked(request, () -> progress.findByProfileIdForUpdate(1L).orElseThrow());
     }
 
     /**
@@ -362,7 +387,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     }
 
     private MockHttpServletResponse prepare(long work) throws Exception {
-        return mvc.perform(post(workDocument(work))).andReturn().getResponse();
+        return authed(post(workDocument(work))).andReturn().getResponse();
     }
 
     /**
@@ -378,18 +403,19 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
         assertThat(count("content_document WHERE work_project_id = " + work + " AND result_source IS NULL")).isOne();
         assertThat(count("content_revision r JOIN content_document d ON d.content_document_id = r.content_document_id "
                 + "WHERE d.work_project_id IS NOT NULL")).as("W1 has no versions").isZero();
-        JsonNode results = mapper.readTree(mvc.perform(get("/api/results")).andReturn().getResponse().getContentAsString())
+        JsonNode results = mapper.readTree(authed(get("/api/results")).andReturn().getResponse().getContentAsString())
                 .get("data").get("items");
         assertThat(results).hasSize(1);
         assertThat(results.get(0).get("resultSource").asString()).isEqualTo(source);
         long resultDocument = jdbc.queryForObject("SELECT content_document_id FROM content_document WHERE result_source = ?",
                 Long.class, source);
-        assertThat(mvc.perform(get("/api/documents/" + resultDocument)).andReturn().getResponse().getStatus()).isEqualTo(404);
+        assertThat(authed(get("/api/documents/" + resultDocument)).andReturn().getResponse().getStatus()).isEqualTo(404);
     }
 
     private List<String> directionBundle() {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, 'ONBOARDING_DIRECTION', "
                 + "'w1-concurrency-job-01', REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
                 + "'SUCCEEDED', ?, ?, ?, ?)", TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);

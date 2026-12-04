@@ -2,6 +2,10 @@ package com.axcoaching.backend.coaching.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.service.AiJobExecution;
 import com.axcoaching.backend.ai.service.AiProperties;
@@ -58,6 +62,10 @@ class ContentReviewApplyServerMysqlTest extends ReviewMysqlTestSupport {
     @Autowired JsonMapper json;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(쿠키·세션 문맥·CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
     private ReviewMysqlFixtures fixtures;
 
     /** 검토를 만든 시점의 문서·원문·검토·제안(순번 순, 제안 version은 모두 0)이다. */
@@ -68,6 +76,8 @@ class ContentReviewApplyServerMysqlTest extends ReviewMysqlTestSupport {
 
     @BeforeEach void prepareFixtures() {
         fixtures = new ReviewMysqlFixtures(jdbc);
+        TestAccounts.resetLoginLimits(limits);
+        session = loginAsProfileOne();
         assertThat(properties.getProvider()).isEqualTo(AiJob.MOCK_PROVIDER);
         assertThat(properties.isWorkerEnabled()).isFalse();
     }
@@ -494,7 +504,7 @@ class ContentReviewApplyServerMysqlTest extends ReviewMysqlTestSupport {
     }
 
     private HttpResult send(HttpRequest request) throws Exception {
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        var response = session.send(request);
         return new HttpResult(response, json.readTree(response.body()));
     }
 
@@ -545,6 +555,16 @@ class ContentReviewApplyServerMysqlTest extends ReviewMysqlTestSupport {
             }
             assertThat(actual).isEqualTo(Arrays.stream(expected).sorted().mapToObj(String::valueOf).toList());
             return this;
+        }
+    }
+
+    /** 시작 초기화의 프로필 1에 계정을 붙이고 실제 인증 API로 로그인한다(AUTH-1-2B). */
+    private AuthHttpSession loginAsProfileOne() {
+        try {
+            return AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                    TestAccounts.PASSWORD);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 }

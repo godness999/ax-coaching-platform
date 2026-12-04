@@ -34,9 +34,9 @@ function FormatArt({ type, image, brand }) {
 
 const pendingKey = 'ax-coaching-platform:server-work:create'
 
-function readPending() {
+function readPending(storage) {
   try {
-    const raw = sessionStorage.getItem(pendingKey)
+    const raw = storage.getItem(pendingKey)
     if (raw === null) return null
     const request = JSON.parse(raw)
     if (typeof request?.key === 'string' && workTypes.some(t => t.code === request.body?.workType)
@@ -50,7 +50,8 @@ export default function WorkNewPage() {
   const navigate = useNavigate()
   const { data } = useOnboarding()
   const store = useWorkStore()
-  const [pending, setPending] = useState(readPending)
+  const { storage } = store.session
+  const [pending, setPending] = useState(() => readPending(storage))
   const [type, setType] = useState(() => workTypes.find(t => t.code === pending?.body?.workType)?.value ?? defaultWorkType)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -75,16 +76,16 @@ export default function WorkNewPage() {
         productId: product?.id ?? null,
         title: [product?.name.trim() || workshopName(data), type].filter(Boolean).join(' '),
       } }
-      sessionStorage.setItem(pendingKey, JSON.stringify(request))
+      storage.setItem(pendingKey, JSON.stringify(request))
       setPending(request)
       const work = await store.create(request.body, request.key)
       if (!mounted.current) return
-      sessionStorage.removeItem(pendingKey)
+      storage.removeItem(pendingKey)
       navigate(workProjectPath(work.id), { replace: true })
     } catch (err) {
       if (!mounted.current) return
       if (!outcomeUnknown(err)) {
-        sessionStorage.removeItem(pendingKey)
+        storage.removeItem(pendingKey)
         setPending(null)
       }
       setError(err.message)

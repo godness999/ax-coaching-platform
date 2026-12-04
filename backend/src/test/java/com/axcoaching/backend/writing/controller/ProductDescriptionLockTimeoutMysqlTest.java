@@ -27,6 +27,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * W1-1-6: a real MySQL lock wait timeout (error 1205) during EP-WR-12 is 503 SERVICE_UNAVAILABLE through the
@@ -43,6 +49,23 @@ class ProductDescriptionLockTimeoutMysqlTest {
     private static final String TS = "2026-11-26 00:00:00.000000";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
@@ -51,7 +74,12 @@ class ProductDescriptionLockTimeoutMysqlTest {
     @Autowired ContentDocumentRepository documents;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -128,7 +156,7 @@ class ProductDescriptionLockTimeoutMysqlTest {
 
     private MockHttpServletResponse prepare(long work) {
         try {
-            return mvc.perform(post("/api/work-projects/" + work + "/document")).andReturn().getResponse();
+            return authed(post("/api/work-projects/" + work + "/document")).andReturn().getResponse();
         } catch (Exception e) {
             throw new AssertionError(e);
         }

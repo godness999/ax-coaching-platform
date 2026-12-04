@@ -74,6 +74,7 @@ class ProductDescriptionRevisionControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service, generation))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -82,7 +83,7 @@ class ProductDescriptionRevisionControllerTest {
     // ---- EP-WR-06 -------------------------------------------------------------------------------------
 
     @Test void listPassesTheParsedQueryAndReturnsThePage() throws Exception {
-        when(service.revisionPage(eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(
+        when(service.revisionPage(org.mockito.ArgumentMatchers.eq(1L), eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(
                 revision("9", 3, true, false, null), revision("7", 1, false, true, CONFIRMED_AT)), 0, 20, "2", 1, false));
 
         mvc.perform(get(revisions())).andExpect(status().isOk())
@@ -102,17 +103,17 @@ class ProductDescriptionRevisionControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
                 .andExpect(content().string(containsString("\"totalElements\":\"2\"")));
-        verify(service).revisionPage(DOC_ID, new RevisionListQuery(0, 20, false));
+        verify(service).revisionPage(1L, DOC_ID, new RevisionListQuery(0, 20, false));
 
         mvc.perform(get(revisions()).param("page", "2").param("size", "100").param("confirmedOnly", "true"))
                 .andExpect(status().isOk());
-        verify(service).revisionPage(DOC_ID, new RevisionListQuery(2, 100, true));
+        verify(service).revisionPage(1L, DOC_ID, new RevisionListQuery(2, 100, true));
         mvc.perform(get(revisions()).param("size", "1").param("confirmedOnly", "false")).andExpect(status().isOk());
-        verify(service).revisionPage(DOC_ID, new RevisionListQuery(0, 1, false));
+        verify(service).revisionPage(1L, DOC_ID, new RevisionListQuery(0, 1, false));
     }
 
     @Test void emptyAndBeyondTheLastPageAre200WithTheirTotals() throws Exception {
-        when(service.revisionPage(eq(DOC_ID), any())).thenReturn(
+        when(service.revisionPage(org.mockito.ArgumentMatchers.eq(1L), eq(DOC_ID), any())).thenReturn(
                 new PageResponse<>(List.of(), 0, 20, "0", 0, false),
                 new PageResponse<>(List.of(), 5, 2, "4", 2, false));
         mvc.perform(get(revisions())).andExpect(status().isOk())
@@ -145,12 +146,12 @@ class ProductDescriptionRevisionControllerTest {
     }
 
     @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
-        when(service.revisionPage(eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(), 107374182, 20, "2", 1, false));
+        when(service.revisionPage(org.mockito.ArgumentMatchers.eq(1L), eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(), 107374182, 20, "2", 1, false));
         mvc.perform(get(revisions()).param("page", "107374182")).andExpect(status().isOk())  // default size 20
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(107374182))
                 .andExpect(jsonPath("$.data.totalElements").value("2"));
-        verify(service).revisionPage(DOC_ID, new RevisionListQuery(107374182, 20, false));
+        verify(service).revisionPage(1L, DOC_ID, new RevisionListQuery(107374182, 20, false));
 
         offset422(mvc.perform(get(revisions()).param("page", "107374183")));  // default size 20
         offset422(mvc.perform(get(revisions()).param("page", "21474837").param("size", "100").param("confirmedOnly", "true")));
@@ -167,14 +168,14 @@ class ProductDescriptionRevisionControllerTest {
     }
 
     @Test void listOfAnUnknownOrNonW1DocumentIs404() throws Exception {
-        when(service.revisionPage(eq(DOC_ID), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.revisionPage(org.mockito.ArgumentMatchers.eq(1L), eq(DOC_ID), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         error(mvc.perform(get(revisions())), 404, "RESOURCE_NOT_FOUND");
     }
 
     // ---- EP-WR-07 -------------------------------------------------------------------------------------
 
     @Test void versionDetailWritesEveryFieldIncludingNulls() throws Exception {
-        when(service.revisionDetail(DOC_ID, 7L)).thenReturn(revision("7", 1, false, false, CONFIRMED_AT));
+        when(service.revisionDetail(1L, DOC_ID, 7L)).thenReturn(revision("7", 1, false, false, CONFIRMED_AT));
 
         mvc.perform(get(revisions() + "/7")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.contentRevisionId").value("7"))
@@ -192,7 +193,7 @@ class ProductDescriptionRevisionControllerTest {
                 .andExpect(jsonPath("$.data.compositionVersion").doesNotExist())
                 .andExpect(jsonPath("$.data.contentDocument").doesNotExist());
 
-        when(service.revisionDetail(DOC_ID, 8L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.revisionDetail(1L, DOC_ID, 8L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         error(mvc.perform(get(revisions() + "/8")), 404, "RESOURCE_NOT_FOUND");
     }
 
@@ -201,7 +202,7 @@ class ProductDescriptionRevisionControllerTest {
     @Test void createdVersionIs201WithLocationAndNoOpIs200WithoutIt() throws Exception {
         String title = "  제목 ";
         String bodyText = "\n첫 문단\n\n  둘째 문단 \r\n";
-        when(service.saveRevision(DOC_ID, new RevisionCreateCommand(3, title, bodyText)))
+        when(service.saveRevision(1L, DOC_ID, new RevisionCreateCommand(3, title, bodyText)))
                 .thenReturn(new SavedRevision(mutation("12", 4L), true), new SavedRevision(mutation("12", 4L), false));
         String json = "{\"expectedVersion\":\"3\",\"title\":\"  제목 \",\"body\":\"\\n첫 문단\\n\\n  둘째 문단 \\r\\n\"}";
 
@@ -263,7 +264,7 @@ class ProductDescriptionRevisionControllerTest {
         Map<String, String> cleared = new LinkedHashMap<>();
         cleared.put("documentProductId", "12");
         cleared.put("workProductId", null);
-        when(service.saveRevision(anyLong(), any())).thenThrow(
+        when(service.saveRevision(org.mockito.ArgumentMatchers.eq(1L), anyLong(), any())).thenThrow(
                 new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), new LinkedHashMap<>(Map.of(
                         "resourceType", "CONTENT_DOCUMENT", "resourceId", DOC, "currentVersion", "5"))),
                 new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(), cleared),
@@ -290,7 +291,7 @@ class ProductDescriptionRevisionControllerTest {
 
     @Test void firstAndRepeatedConfirmationAreBoth200WithTheDocumentDetail() throws Exception {
         DocumentDetailResponse detail = confirmed();
-        when(service.confirm(DOC_ID, new ConfirmRevisionCommand(2, 7L)))
+        when(service.confirm(1L, DOC_ID, new ConfirmRevisionCommand(2, 7L)))
                 .thenReturn(new Confirmation(detail, true), new Confirmation(detail, false));
         String json = "{\"expectedVersion\":\"2\",\"contentRevisionId\":\"7\"}";
 
@@ -308,7 +309,7 @@ class ProductDescriptionRevisionControllerTest {
     }
 
     @Test void confirmationErrors() throws Exception {
-        when(service.confirm(anyLong(), any())).thenThrow(new ApiException(ErrorCode.DOCUMENT_EMPTY),
+        when(service.confirm(org.mockito.ArgumentMatchers.eq(1L), anyLong(), any())).thenThrow(new ApiException(ErrorCode.DOCUMENT_EMPTY),
                 new ApiException(ErrorCode.CURRENT_REVISION_CHANGED),
                 new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of("currentVersion", "3")),
                 new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(), Map.of("documentProductId", "12",

@@ -1,5 +1,7 @@
 package com.axcoaching.backend.writing.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.global.response.PageResponse;
 import com.axcoaching.backend.writing.dto.ResultListQuery;
@@ -27,7 +29,7 @@ public class ResultController {
     }
 
     @GetMapping
-    public ApiSuccess<PageResponse<ResultVersionResponse>> list(HttpServletRequest request) {
-        return ApiSuccess.of(service.list(ResultListQuery.parse(request.getParameterMap())));
+    public ApiSuccess<PageResponse<ResultVersionResponse>> list(Principal principal, HttpServletRequest request) {
+        return ApiSuccess.of(service.list(AuthPrincipal.requireProfileId(principal), ResultListQuery.parse(request.getParameterMap())));
     }
 }

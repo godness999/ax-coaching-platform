@@ -56,7 +56,7 @@ class ReviewAppliedRevisionMysqlTest extends ReviewMysqlTestSupport {
         assertDocument(documentId, second, first, 3, at(3));
         assertRevision(first, 1, RevisionSourceType.AI_GENERATED, ORIGINAL, generationJob, at(1), at(2));
         assertRevision(second, 2, RevisionSourceType.REVIEW_APPLIED, APPLIED, null, at(3), null);
-        assertThatThrownBy(() -> descriptions.selectGenerated(documentId, new SelectGeneratedRevisionCommand(3, second)))
+        assertThatThrownBy(() -> descriptions.selectGenerated(1L, documentId, new SelectGeneratedRevisionCommand(3, second)))
                 .isInstanceOfSatisfying(ApiException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ErrorCode.REVISION_NOT_AI_GENERATED));
         change(documentId, document -> assertThat(document.moveCurrent(em.find(ContentRevision.class, second), at(4))).isFalse());

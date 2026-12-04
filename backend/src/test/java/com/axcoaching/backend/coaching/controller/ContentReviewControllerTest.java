@@ -100,14 +100,21 @@ class ContentReviewControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new ContentReviewController(service, acceptance, decisions, applications))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
-                .addFilters(new RequestBodyLimitFilter()).build();
+                .addFilters(new RequestBodyLimitFilter())
+                // AUTH-1-2B: 컨트롤러는 세션 Principal의 프로필만 쓴다. 보안 필터는 실서버·전체 MockMvc 시험이 검증하고,
+                // 여기서는 다른 컨트롤러 단위 시험과 같이 실제 AuthPrincipal(프로필 1)을 기본 요청에 넣는다.
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(
+                        org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                                new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"),
+                                null, java.util.List.of())))
+                .build();
     }
 
     /** 정규 JSON의 원문 해시와 키·version·원문 ID를 확인하고 202 신규·재생 응답을 검증한다. */
     @Test void acceptsAndReplaysWithTheSameCanonicalCommand() throws Exception {
         String job = "9007199254740997";
         String location = "/api/ai-jobs/" + job;
-        when(acceptance.accept(any())).thenReturn(
+        when(acceptance.accept(eq(1L), any())).thenReturn(
                 new AiJobAcceptedResponse(job, "CONTENT_REVIEW", "PENDING", location, 2000, false),
                 new AiJobAcceptedResponse(job, "CONTENT_REVIEW", "SUCCEEDED", location, 0, true));
 
@@ -135,7 +142,7 @@ class ContentReviewControllerTest {
         String expectedHash = HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
         var captor = ArgumentCaptor.forClass(ContentReviewAcceptanceCommand.class);
-        verify(acceptance, times(2)).accept(captor.capture());
+        verify(acceptance, times(2)).accept(eq(1L), captor.capture());
         assertThat(captor.getAllValues()).containsOnly(new ContentReviewAcceptanceCommand(DOC_ID, 7, 43, KEY, expectedHash));
         verifyNoInteractions(service);
     }
@@ -175,7 +182,7 @@ class ContentReviewControllerTest {
 
     /** 접수 중 발생한 잠금 오류도 공통 오류 상태와 envelope를 사용한다. */
     @Test void acceptanceLockErrorUsesTheSharedHandler() throws Exception {
-        when(acceptance.accept(any())).thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded"));
+        when(acceptance.accept(eq(1L), any())).thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded"));
         error(mvc.perform(acceptanceRequest(DOC, KEY, BODY)), 503, "SERVICE_UNAVAILABLE");
         verifyNoInteractions(service);
     }
@@ -196,7 +203,7 @@ class ContentReviewControllerTest {
      * 전달되고, 응답은 200 성공 envelope의 {@code Page<ContentReview>}(문자열 ID·합계, 정수 번호·개수, UTC 시각, 명시적 null)다.
      */
     @Test void listPassesTheParsedQueryOnceAndWritesThePage() throws Exception {
-        when(service.reviewPage(eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(
+        when(service.reviewPage(eq(1L), eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(
                 review("12", "104", 4, 3, true, true, false, null, "확인할 사실"),
                 review("11", "101", 1, 0, false, false, true, "부족한 정보", null)), 0, 20, "2", 1, false));
 
@@ -231,19 +238,19 @@ class ContentReviewControllerTest {
                 .andExpect(content().string(containsString("\"totalElements\":\"2\"")))
                 .andExpect(content().string(containsString("\"missingInformation\":null")))
                 .andExpect(content().string(containsString("\"factsToVerify\":null")));
-        verify(service, times(1)).reviewPage(DOC_ID, new ReviewListQuery(0, 20, null));
+        verify(service, times(1)).reviewPage(1L, DOC_ID, new ReviewListQuery(0, 20, null));
 
         mvc.perform(get(reviews()).param("page", "2").param("size", "100").param("contentRevisionId", "9007199254740999"))
                 .andExpect(status().isOk());
-        verify(service, times(1)).reviewPage(DOC_ID, new ReviewListQuery(2, 100, 9007199254740999L));
+        verify(service, times(1)).reviewPage(1L, DOC_ID, new ReviewListQuery(2, 100, 9007199254740999L));
         mvc.perform(get(reviews()).param("size", "1")).andExpect(status().isOk());
-        verify(service, times(1)).reviewPage(DOC_ID, new ReviewListQuery(0, 1, null));
+        verify(service, times(1)).reviewPage(1L, DOC_ID, new ReviewListQuery(0, 1, null));
         verifyNoMoreInteractions(service);
     }
 
     /** 검토 없는 문서와 마지막 페이지 너머는 200 {@code items: []}이며 서비스가 준 합계를 그대로 쓴다. */
     @Test void emptyAndBeyondTheLastPageAre200WithTheirTotals() throws Exception {
-        when(service.reviewPage(eq(DOC_ID), any())).thenReturn(
+        when(service.reviewPage(eq(1L), eq(DOC_ID), any())).thenReturn(
                 new PageResponse<>(List.of(), 0, 20, "0", 0, false),
                 new PageResponse<>(List.of(), 5, 2, "4", 2, false));
         mvc.perform(get(reviews())).andExpect(status().isOk())
@@ -293,12 +300,12 @@ class ContentReviewControllerTest {
 
     /** 시작 위치 {@code page × size}가 Integer.MAX_VALUE 이하이면 서비스까지 가고, 넘으면 page 하나의 422다(3.3절). */
     @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
-        when(service.reviewPage(eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "3", 1, false));
+        when(service.reviewPage(eq(1L), eq(DOC_ID), any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "3", 1, false));
         mvc.perform(get(reviews()).param("page", "21474836").param("size", "100")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(21474836))
                 .andExpect(jsonPath("$.data.totalElements").value("3"));
-        verify(service, times(1)).reviewPage(DOC_ID, new ReviewListQuery(21474836, 100, null));
+        verify(service, times(1)).reviewPage(1L, DOC_ID, new ReviewListQuery(21474836, 100, null));
 
         offset422(mvc.perform(get(reviews()).param("page", "21474837").param("size", "100")));
         offset422(mvc.perform(get(reviews()).param("page", "107374183")));   // 기본 size 20
@@ -313,7 +320,7 @@ class ContentReviewControllerTest {
 
     /** 서비스의 404(없는·W1이 아닌 문서, 다른 문서의 버전 필터)와 잠금·데이터 불일치 오류가 공통 오류 envelope로 나간다. */
     @Test void listServiceErrorsUseTheCommonErrorEnvelope() throws Exception {
-        when(service.reviewPage(anyLong(), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
+        when(service.reviewPage(eq(1L), anyLong(), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
                 new CannotAcquireLockException("Lock wait timeout exceeded; SQL [select * from content_review]"),
                 new IllegalStateException("snapshot text of AI job 70 differs from source version 104 놋 공방"));
         error(mvc.perform(get(reviews()).param("contentRevisionId", "7")), 404, "RESOURCE_NOT_FOUND");
@@ -323,8 +330,8 @@ class ContentReviewControllerTest {
                 .andExpect(content().string(not(containsString("AI job 70"))))
                 .andExpect(content().string(not(containsString("놋 공방"))))
                 .andExpect(content().string(not(containsString("IllegalStateException"))));
-        verify(service, times(1)).reviewPage(DOC_ID, new ReviewListQuery(0, 20, 7L));
-        verify(service, times(2)).reviewPage(DOC_ID, new ReviewListQuery(0, 20, null));
+        verify(service, times(1)).reviewPage(1L, DOC_ID, new ReviewListQuery(0, 20, 7L));
+        verify(service, times(2)).reviewPage(1L, DOC_ID, new ReviewListQuery(0, 20, null));
     }
 
     // ---- EP-RV-03 -------------------------------------------------------------------------------------
@@ -337,7 +344,7 @@ class ContentReviewControllerTest {
         ContentReviewResponse head = review(REVIEW, "104", 4, 3, true, false, false, null, null);
         ContentRevisionResponse source = new ContentRevisionResponse("104", DOC, 4, "유기 그릇", "첫 문장. 두 번째 문장.",
                 "AI_GENERATED", "9007199254740991", null, TS, false, false, true);
-        when(service.reviewDetail(REVIEW_ID)).thenReturn(new ReviewDetailResponse(head, source, List.of(
+        when(service.reviewDetail(1L, REVIEW_ID)).thenReturn(new ReviewDetailResponse(head, source, List.of(
                 suggestion("31", 1, "PENDING", null, null, "0"),
                 suggestion("32", 2, "DEFERRED", null, TS, "1"),
                 suggestion("33", 3, "APPLIED", "105", TS, "2"))));
@@ -374,7 +381,7 @@ class ContentReviewControllerTest {
                 .andExpect(content().string(containsString("\"appliedRevisionId\":null")))
                 .andExpect(content().string(containsString("\"decidedAt\":null")))
                 .andExpect(content().string(containsString("\"version\":\"0\"")));
-        verify(service, times(1)).reviewDetail(REVIEW_ID);
+        verify(service, times(1)).reviewDetail(1L, REVIEW_ID);
         verifyNoMoreInteractions(service);
     }
 
@@ -383,26 +390,26 @@ class ContentReviewControllerTest {
         ContentReviewResponse head = review(REVIEW, "104", 4, 0, true, true, true, null, null);
         ContentRevisionResponse source = new ContentRevisionResponse("104", DOC, 4, "유기 그릇", "본문", "REVIEW_APPLIED",
                 null, null, TS, true, false, null);
-        when(service.reviewDetail(REVIEW_ID)).thenReturn(new ReviewDetailResponse(head, source, List.of()));
+        when(service.reviewDetail(1L, REVIEW_ID)).thenReturn(new ReviewDetailResponse(head, source, List.of()));
         mvc.perform(get(review()).param("page", "abc")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.suggestions").isArray())
                 .andExpect(jsonPath("$.data.suggestions").isEmpty())
                 .andExpect(content().string(containsString("\"suggestions\":[]")))
                 .andExpect(content().string(containsString("\"sourceChanged\":null")))
                 .andExpect(content().string(containsString("\"aiJobId\":null")));
-        verify(service, times(1)).reviewDetail(REVIEW_ID);
+        verify(service, times(1)).reviewDetail(1L, REVIEW_ID);
     }
 
     /** 서비스의 404(없는 검토·W1 문서의 검토가 아님)와 데이터 불일치 500이 공통 오류 envelope로, 내부 문구 없이 나간다. */
     @Test void detailServiceErrorsUseTheCommonErrorEnvelope() throws Exception {
-        when(service.reviewDetail(anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
+        when(service.reviewDetail(eq(1L), anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
                 new IllegalStateException("AI job 70 of review 12 is not a content review job; body=첫 문장"));
         error(mvc.perform(get(review())), 404, "RESOURCE_NOT_FOUND")
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         error(mvc.perform(get(review())), 500, "INTERNAL_ERROR")
                 .andExpect(content().string(not(containsString("AI job"))))
                 .andExpect(content().string(not(containsString("첫 문장"))));
-        verify(service, times(2)).reviewDetail(REVIEW_ID);
+        verify(service, times(2)).reviewDetail(1L, REVIEW_ID);
     }
 
     // ---- EP-RV-04 --------------------------------------------------------------------------------------
@@ -412,7 +419,7 @@ class ContentReviewControllerTest {
      * 제안 전체 필드(명시적 null 포함)를 그대로 돌려준다. 반복 요청(no-op)도 같은 200이다.
      */
     @Test void decidesASuggestionWith200() throws Exception {
-        when(decisions.decide(eq(REVIEW_ID), eq(31L), any())).thenReturn(
+        when(decisions.decide(eq(1L), eq(REVIEW_ID), eq(31L), any())).thenReturn(
                 suggestion("31", 1, "DEFERRED", null, TS, "1"), suggestion("31", 1, "PENDING", null, null, "2"));
 
         mvc.perform(decision(REVIEW, "31", "{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}"))
@@ -432,7 +439,7 @@ class ContentReviewControllerTest {
                 .andExpect(jsonPath("$.data.version").value("2"));
 
         var captor = ArgumentCaptor.forClass(com.axcoaching.backend.coaching.dto.SuggestionDecisionCommand.class);
-        verify(decisions, times(2)).decide(eq(REVIEW_ID), eq(31L), captor.capture());
+        verify(decisions, times(2)).decide(eq(1L), eq(REVIEW_ID), eq(31L), captor.capture());
         assertThat(captor.getAllValues()).containsExactly(
                 new com.axcoaching.backend.coaching.dto.SuggestionDecisionCommand(0,
                         com.axcoaching.backend.coaching.entity.SuggestionDecision.DEFERRED),
@@ -480,7 +487,7 @@ class ContentReviewControllerTest {
     /** 서비스의 404·409 판정은 공통 envelope로 바뀌고 VERSION_CONFLICT는 계약 details 세 값을 싣는다. */
     @Test void decisionMapsServiceErrors() throws Exception {
         String body = "{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}";
-        when(decisions.decide(eq(REVIEW_ID), eq(31L), any()))
+        when(decisions.decide(eq(1L), eq(REVIEW_ID), eq(31L), any()))
                 .thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND))
                 .thenThrow(new ApiException(ErrorCode.SUGGESTION_ALREADY_APPLIED))
                 .thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), java.util.Map.of(
@@ -519,7 +526,7 @@ class ContentReviewControllerTest {
      * false다. 서비스는 경로 검토 ID와 검증된 명령(요청 순서 보존)으로 정확히 한 번 호출된다.
      */
     @Test void firstApplyIs201WithTheLocationOfTheNewRevision() throws Exception {
-        when(applications.apply(eq(REVIEW_ID), any()))
+        when(applications.apply(eq(1L), eq(REVIEW_ID), any()))
                 .thenReturn(new ContentReviewApplicationService.Application(applyResult(true, null), true));
 
         mvc.perform(apply(REVIEW, APPLY_BODY)).andExpect(status().isCreated())
@@ -557,7 +564,7 @@ class ContentReviewControllerTest {
                 .andExpect(content().string(containsString("\"contentRevisionId\":\"" + APPLIED + "\"")));
 
         var captor = ArgumentCaptor.forClass(ApplySuggestionsCommand.class);
-        verify(applications, times(1)).apply(eq(REVIEW_ID), captor.capture());
+        verify(applications, times(1)).apply(eq(1L), eq(REVIEW_ID), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new ApplySuggestionsCommand(3, List.of(
                 new ApplySuggestionsCommand.Item(32, 2), new ApplySuggestionsCommand.Item(31, 0))));
         verifyNoMoreInteractions(applications);
@@ -569,7 +576,7 @@ class ContentReviewControllerTest {
      * 첫 응답과 같이 false다. 요청에 {@code Idempotency-Key}가 있어도 읽지 않는다.
      */
     @Test void exactRepeatIs200WithoutLocationAndReplayedStaysFalse() throws Exception {
-        when(applications.apply(eq(REVIEW_ID), any())).thenReturn(
+        when(applications.apply(eq(1L), eq(REVIEW_ID), any())).thenReturn(
                 new ContentReviewApplicationService.Application(applyResult(true, null), true),
                 new ContentReviewApplicationService.Application(applyResult(true, null), false));
 
@@ -582,7 +589,7 @@ class ContentReviewControllerTest {
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
                 .andExpect(jsonPath("$.data.revision.contentRevisionId").value(APPLIED))
                 .andExpect(jsonPath("$.data.suggestions[0].decision").value("APPLIED"));
-        verify(applications, times(2)).apply(eq(REVIEW_ID), any());
+        verify(applications, times(2)).apply(eq(1L), eq(REVIEW_ID), any());
     }
 
     /**
@@ -590,7 +597,7 @@ class ContentReviewControllerTest {
      * 서비스가 읽은 값을 그대로 쓴다: 포인터를 되돌리거나 {@code isCurrent}를 고쳐 쓰지 않는다.
      */
     @Test void repeatOfAnOlderAppliedVersionKeepsTheServicePointersUntouched() throws Exception {
-        when(applications.apply(eq(REVIEW_ID), any())).thenReturn(
+        when(applications.apply(eq(1L), eq(REVIEW_ID), any())).thenReturn(
                 new ContentReviewApplicationService.Application(applyResult(false, TS), false));
 
         mvc.perform(apply(REVIEW, APPLY_BODY)).andExpect(status().isOk()).andExpect(header().doesNotExist("Location"))
@@ -686,12 +693,12 @@ class ContentReviewControllerTest {
         verifyNoInteractions(applications);
 
         // 경계: 제안 1개와 3개는 서비스까지 간다.
-        when(applications.apply(eq(REVIEW_ID), any()))
+        when(applications.apply(eq(1L), eq(REVIEW_ID), any()))
                 .thenReturn(new ContentReviewApplicationService.Application(applyResult(true, null), true));
         mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0)))).andExpect(status().isCreated());
         mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0) + "," + suggestionItem(32, 0) + ","
                 + suggestionItem(33, 0)))).andExpect(status().isCreated());
-        verify(applications, times(2)).apply(eq(REVIEW_ID), any());
+        verify(applications, times(2)).apply(eq(1L), eq(REVIEW_ID), any());
     }
 
     /** JSON이 아니거나 Content-Type이 없는 요청은 415이며 서비스를 부르지 않는다. */
@@ -713,7 +720,7 @@ class ContentReviewControllerTest {
         Map<String, Object> already = new LinkedHashMap<>();
         already.put("suggestionIds", List.of("12", "13"));
         already.put("appliedRevisionIds", List.of("8"));
-        when(applications.apply(eq(REVIEW_ID), any()))
+        when(applications.apply(eq(1L), eq(REVIEW_ID), any()))
                 .thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND))
                 .thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of(
                         "resourceType", "CONTENT_DOCUMENT", "resourceId", DOC, "currentVersion", "9")))
@@ -762,7 +769,7 @@ class ContentReviewControllerTest {
                 .andExpect(content().string(not(containsString("AI job 70"))))
                 .andExpect(content().string(not(containsString("놋 공방"))))
                 .andExpect(content().string(not(containsString("IllegalStateException"))));
-        verify(applications, times(11)).apply(eq(REVIEW_ID), any());
+        verify(applications, times(11)).apply(eq(1L), eq(REVIEW_ID), any());
     }
 
     /** 반영 경로의 요청. */

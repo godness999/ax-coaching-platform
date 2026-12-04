@@ -37,6 +37,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * Full stack (servlet filter → controller → service → MySQL) for D-ON-01 against the isolated
@@ -59,13 +64,35 @@ class OnboardingStateApiMysqlTest {
             "product_image_original", "work_project", "content_document", "content_revision");
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
     @Autowired ChoiceInputReader inputs;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -77,13 +104,13 @@ class OnboardingStateApiMysqlTest {
     }
 
     private JsonNode state() throws Exception {
-        return data(mvc.perform(get(PATH)).andExpect(status().isOk())
+        return data(authed(get(PATH)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.replayed").value(false)));
     }
 
     private ResultActions json(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
                                String body) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private JsonNode ok(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
@@ -120,8 +147,9 @@ class OnboardingStateApiMysqlTest {
             case BRAND -> "BRAND_LAYER";
             case DESIGN -> "DESIGN_ITEM";
         };
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (?, ?, REPEAT('a', 64), '{}', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, ?, ?, REPEAT('a', 64), '{}', "
                 + "'depth-template-v1', 'mock', 'depth-template-v1', 'SUCCEEDED', ?, ?, ?, ?)",
                 purpose, "state-api-job-" + KEYS.incrementAndGet(), TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -134,7 +162,7 @@ class OnboardingStateApiMysqlTest {
                     itemId, no, "후보 " + no, no == 0 ? text : text + " 다른 안 " + no, attributes, job, TS);
             if (no == 0) first = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         }
-        String basis = tx.execute(status -> inputs.read().inputs().basisHash(key));
+        String basis = tx.execute(status -> inputs.read(1L).inputs().basisHash(key));
         jdbc.update("UPDATE choice_item SET current_generation_no = 1, basis_hash = ? WHERE choice_item_id = ?", basis, itemId);
         return first;
     }
@@ -150,7 +178,7 @@ class OnboardingStateApiMysqlTest {
     /** POST build (no body) then POST acceptance with the built hash and the summary version. */
     private void buildAndAccept(CheckpointStage stage) throws Exception {
         String base = PATH + "/checkpoints/" + stage.name();
-        JsonNode built = data(mvc.perform(post(base + "/build")).andExpect(status().isOk())).get("checkpoint");
+        JsonNode built = data(authed(post(base + "/build")).andExpect(status().isOk())).get("checkpoint");
         ok(post(base + "/acceptance"), "{\"expectedVersion\":\"" + built.get("version").asString()
                 + "\",\"inputHash\":\"" + built.get("inputHash").asString() + "\"}");
     }
@@ -181,7 +209,7 @@ class OnboardingStateApiMysqlTest {
 
     /** Latest version per source from D-RS-01. */
     private Map<String, JsonNode> latestResults() throws Exception {
-        JsonNode page = data(mvc.perform(get("/api/results?size=100")).andExpect(status().isOk()));
+        JsonNode page = data(authed(get("/api/results?size=100")).andExpect(status().isOk()));
         Map<String, JsonNode> latest = new HashMap<>();
         for (JsonNode version : page.get("items")) {
             latest.merge(version.get("resultSource").asString(), version,
@@ -195,7 +223,7 @@ class OnboardingStateApiMysqlTest {
     /** New user: 200 empty state (not an error), ABOUT NOT_READY; repeated GETs are identical and change no row. */
     @Test void newUserGetsTheEmptyStateAndGetChangesNothing() throws Exception {
         var before = snapshot();
-        mvc.perform(get(PATH)).andExpect(status().isOk())
+        authed(get(PATH)).andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Location"))
                 .andExpect(jsonPath("$.data.progress.lastQuestionPath").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.storyAnswers.length()").value(5))
@@ -213,7 +241,7 @@ class OnboardingStateApiMysqlTest {
     /** Missing or partial startup rows: 503 INITIALIZATION_REQUIRED (not a new user), and GET creates nothing. */
     @Test void missingStartupRowsAre503AndGetCreatesNothing() throws Exception {
         IsolatedRows.deleteOnboarding(jdbc);
-        mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
+        authed(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"))
                 .andExpect(jsonPath("$.data").doesNotExist());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_progress", Integer.class)).isZero();
@@ -221,7 +249,7 @@ class OnboardingStateApiMysqlTest {
         resetToStartupRows();
         jdbc.update("DELETE FROM onboarding_checkpoint WHERE stage_key = 'PRODUCTS'");
         var before = snapshot();
-        mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
+        authed(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         assertThat(snapshot()).isEqualTo(before);
     }

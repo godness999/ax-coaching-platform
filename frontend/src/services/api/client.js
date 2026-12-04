@@ -25,7 +25,7 @@ export const readTimeoutMs = 15000
 export const writeTimeoutMs = 60000
 
 // options.accepted: 성공으로 받을 상태 코드(기본 200, 후보 생성 접수는 202). options.headers: 추가 요청 헤더(Idempotency-Key 등).
-async function requestJson(method, path, body, { accepted = [200], headers = {} } = {}) {
+async function requestJson(method, path, body, { accepted = [200], headers = {}, signal } = {}) {
   let response
   let text
   const controller = new AbortController()
@@ -38,7 +38,8 @@ async function requestJson(method, path, body, { accepted = [200], headers = {} 
       headers: { Accept: 'application/json', ...(body === undefined || body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       cache: 'no-store',
-      signal: controller.signal,
+      credentials: 'same-origin',
+      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
     })
     text = await response.text()
   } catch {
@@ -77,14 +78,15 @@ async function requestJson(method, path, body, { accepted = [200], headers = {} 
 
 // 이미지 파일(D-IM-03)처럼 envelope가 없는 바이너리 응답. 성공은 image/* 본문이며, 실패는 JSON 오류 envelope이다.
 // cache: 'no-cache'는 저장된 사본이 있어도 서버에 ETag로 다시 확인한다(교체한 사진이 같은 URL의 옛 사본으로 보이지 않게 함).
-export async function getBinary(path) {
+export async function getBinary(path, { headers = {}, signal } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), readTimeoutMs * 2)
   try {
     let response
     let blob
     try {
-      response = await fetch(path, { method: 'GET', headers: { Accept: 'image/*,application/json' }, cache: 'no-cache', signal: controller.signal })
+      response = await fetch(path, { method: 'GET', headers: { Accept: 'image/*,application/json', ...headers },
+        cache: 'no-store', credentials: 'same-origin', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal })
       blob = await response.blob()
     } catch {
       throw new ApiError('network', '서버에 연결할 수 없어요. 연결 상태를 확인해 주세요.')
@@ -103,8 +105,8 @@ export async function getBinary(path) {
   }
 }
 
-export function getJson(path) {
-  return requestJson('GET', path)
+export function getJson(path, options) {
+  return requestJson('GET', path, undefined, options)
 }
 
 export function sendJson(method, path, body, options) {

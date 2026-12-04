@@ -2,6 +2,10 @@ package com.axcoaching.backend.writing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.axcoaching.backend.ai.dto.AiJobResultResponse;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
@@ -13,7 +17,6 @@ import com.axcoaching.backend.ai.service.AiJobTarget;
 import com.axcoaching.backend.ai.service.AiJobTargets;
 import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
 import java.lang.reflect.InvocationTargetException;
@@ -60,7 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 8.0, one developer machine, mock provider, worker off, small tables. Real HTTP on the embedded Tomcat (127.0.0.1).
  *
  * <p>Per scenario it records the client latency of every request, the time of the gate statement
- * ({@code CreatorProfileRepository.lockRowById}: lock wait plus a primary-key read, the closest server-side measure of
+ * ({@code AiJobRepository.lockAcceptanceGate}, AUTH-1-2A부터 접수·실행 예약 공통 전용 행: lock wait plus a primary-key
+ * read, the closest server-side measure of
  * gate waiting available to the test account, which cannot read {@code performance_schema}) and the time of the
  * whole acceptance transaction ({@code AiJobAcceptance.accept}: begin to commit, the losing-race re-read included),
  * through test-only wrappers around the two beans. Each scenario prints one {@code LATENCY} line. Assertions are about
@@ -89,11 +93,14 @@ class AiJobAcceptanceLatencyMysqlTest {
     @Autowired OnboardingInitializer initializer;
     @Autowired AiJobRepository jobs;
     @Autowired AiProperties ai;
-    @Autowired CreatorProfileRepository profiles;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired java.time.Clock clock;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(쿠키·세션 문맥·CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
     private ExecutorService pool;
     private int keys;
 
@@ -101,6 +108,8 @@ class AiJobAcceptanceLatencyMysqlTest {
         pool = Executors.newFixedThreadPool(10);
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+        TestAccounts.resetLoginLimits(limits);
+        session = loginAsProfileOne();
         jdbc.update("UPDATE creator_profile SET creator_name = '작가', work_field = '유기' WHERE creator_profile_id = 1");
         jdbc.update("UPDATE story_answer SET answer_text = '처음 두드린 날의 기억이에요', version = version + 1 "
                 + "WHERE question_key = 'ORIGIN'");
@@ -153,8 +162,9 @@ class AiJobAcceptanceLatencyMysqlTest {
      * executor's claim also takes the gate. Scenarios, each 6 rounds of 5 EP-WR-05 acceptances on five documents sent
      * together: (1) no claim at all (baseline of this run); (2) two claims of other PENDING jobs started with the
      * acceptances while slots are free; (3) both slots held by RUNNING jobs and two dispatch loops (50 ms) claiming a
-     * PENDING job, always refused; (4) the claim and one acceptance waiting behind an uncommitted product INSERT (FK
-     * shared lock on the gate row) held 100 ms after both wait. The claimed jobs are BRAND_LAYER rows run by a test
+     * PENDING job, always refused; (4) the claim and one acceptance next to an uncommitted product INSERT (FK shared
+     * lock on the creator_profile row; AUTH-1-2A: not the gate, so neither waits). The claimed jobs are BRAND_LAYER rows
+     * run by a test
      * target (no provider; blocking where slots must stay held). Measurement only, no new pass/fail bound: outcomes,
      * limits, no 500 and no 1205/1213 are asserted.
      */
@@ -170,7 +180,7 @@ class AiJobAcceptanceLatencyMysqlTest {
         var claims = new ClaimTiming();
         var target = new HeldTarget();
         AiJobExecution executor = new AiJobExecution(jobs, new AiJobTargets(List.of(target)),
-                claims.template(transactionManager), ai, clock, profiles);
+                claims.template(transactionManager), ai, clock);
         java.util.function.Supplier<List<HttpRequest>> five = () -> {
             List<HttpRequest> requests = new ArrayList<>();
             for (long doc : docs) requests.add(generate(doc, key()));
@@ -228,7 +238,7 @@ class AiJobAcceptanceLatencyMysqlTest {
             holders.shutdownNow();
             assertThat(holders.awaitTermination(WAIT, TimeUnit.SECONDS)).isTrue();
         }
-        // (4) the claim and one acceptance behind an uncommitted product INSERT (FK shared lock on the gate row)
+        // (4) the claim and one acceptance next to an uncommitted product INSERT (FK shared lock on the profile row only)
         claims.reset();
         GATE_MICROS.clear();
         ACCEPT_MICROS.clear();
@@ -266,17 +276,16 @@ class AiJobAcceptanceLatencyMysqlTest {
                     throw new IllegalStateException(e);
                 }
             }, pool);
-            awaitGateWaiters(2);
-            TimeUnit.MILLISECONDS.sleep(100);
-            commit.countDown();
-            writer.get(WAIT, TimeUnit.SECONDS);
             fkClaim.add(claim.get(WAIT, TimeUnit.SECONDS));
             long[] accepted = accept.get(WAIT, TimeUnit.SECONDS);
+            assertThat(writer.isDone()).as("neither waited for the uncommitted product INSERT").isFalse();
+            commit.countDown();
+            writer.get(WAIT, TimeUnit.SECONDS);
             assertThat(accepted[0]).isEqualTo(202);
             fkAccept.add(accepted[1]);
             retire();
         }
-        lines.add("LATENCY r13-claim-and-accept-behind-fk-share-lock(held ~100ms after both wait) claimRun{"
+        lines.add("LATENCY auth12a-claim-and-accept-beside-uncommitted-fk-share-lock claimRun{"
                 + summary(fkClaim) + "} client{" + summary(fkAccept) + "} acceptGate{" + summary(new ArrayList<>(GATE_MICROS))
                 + "} claimGate{" + summary(new ArrayList<>(CLAIM_GATE_MICROS)) + "} claim{" + claims.summary() + "}");
         lines.forEach(System.out::println);
@@ -341,9 +350,9 @@ class AiJobAcceptanceLatencyMysqlTest {
     private void retireAccepted() throws Exception {
         for (Long id : jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE purpose = 'PRODUCT_DESCRIPTION' "
                 + "AND status IN ('PENDING', 'RUNNING')", Long.class)) {
-            HttpResponse<String> cancelled = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+            HttpResponse<String> cancelled = session.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
                     + "/api/ai-jobs/" + id + "/cancellation")).timeout(Duration.ofSeconds(30))
-                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+                    .POST(HttpRequest.BodyPublishers.noBody()).build());
             assertThat(cancelled.statusCode()).isEqualTo(200);
         }
         jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR WHERE purpose = 'PRODUCT_DESCRIPTION'");
@@ -351,7 +360,7 @@ class AiJobAcceptanceLatencyMysqlTest {
 
     /** A BRAND_LAYER PENDING job without product, created 2 minutes ago (outside the 60 s acceptance window). */
     private long brandJob() {
-        return new TransactionTemplate(transactionManager).execute(status -> jobs.save(AiJob.accept(AiJobPurpose.BRAND_LAYER,
+        return new TransactionTemplate(transactionManager).execute(status -> jobs.save(AiJob.accept(1L, AiJobPurpose.BRAND_LAYER,
                 null, key(), "a".repeat(64), "{}", 1, "latency-test-v1", "mock", "mock-model",
                 clock.instant().minusSeconds(120))).getAiJobId());
     }
@@ -361,18 +370,6 @@ class AiJobAcceptanceLatencyMysqlTest {
         while (!status.equals(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, id))
                 && System.nanoTime() < deadline) TimeUnit.MILLISECONDS.sleep(10);
         assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, id)).isEqualTo(status);
-    }
-
-    private void awaitGateWaiters(int expected) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> "
-                    + "CONNECTION_ID() AND COMMAND = 'Query' AND LOWER(INFO) LIKE '%from creator_profile%' "
-                    + "AND LOWER(INFO) LIKE '%for update%'", Integer.class);
-            if (waiting != null && waiting >= expected) return;
-            Thread.onSpinWait();
-        }
-        throw new AssertionError("no " + expected + " gate waiters");
     }
 
     /** Claim statistics: the first transaction of a run (the claim) and how the run ended. */
@@ -492,7 +489,7 @@ class AiJobAcceptanceLatencyMysqlTest {
                 try {
                     if (!start.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("start timed out");
                     long began = System.nanoTime();
-                    HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                    HttpResponse<String> response = session.send(request);
                     return new long[] {response.statusCode(), (System.nanoTime() - began) / 1_000};
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
@@ -521,9 +518,9 @@ class AiJobAcceptanceLatencyMysqlTest {
     /** Ends every unfinished job (D-AI-02 for real ones, so the DIRECTION pointer is released) and empties the window. */
     private void retire() throws Exception {
         for (Long id : jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE status IN ('PENDING', 'RUNNING')", Long.class)) {
-            HttpResponse<String> cancelled = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+            HttpResponse<String> cancelled = session.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
                     + "/api/ai-jobs/" + id + "/cancellation")).timeout(Duration.ofSeconds(30))
-                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+                    .POST(HttpRequest.BodyPublishers.noBody()).build());
             assertThat(cancelled.statusCode()).isEqualTo(200);
         }
         jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR");
@@ -542,9 +539,9 @@ class AiJobAcceptanceLatencyMysqlTest {
                 product, workKey, TS, TS);
         long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = ?",
                 Long.class, workKey);
-        HttpResponse<String> prepared = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+        HttpResponse<String> prepared = session.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
                 + "/api/work-projects/" + work + "/document")).timeout(Duration.ofSeconds(30))
-                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+                .POST(HttpRequest.BodyPublishers.noBody()).build());
         assertThat(prepared.statusCode()).isEqualTo(201);
         return Long.parseLong(mapper.readTree(prepared.body()).get("data").get("document").get("contentDocumentId").asString());
     }
@@ -579,7 +576,7 @@ class AiJobAcceptanceLatencyMysqlTest {
         @Bean static BeanPostProcessor acceptanceTiming() {
             return new BeanPostProcessor() {
                 @Override public Object postProcessAfterInitialization(Object bean, String beanName) {
-                    if (bean instanceof CreatorProfileRepository) {
+                    if (bean instanceof AiJobRepository) {
                         return Proxy.newProxyInstance(bean.getClass().getClassLoader(),
                                 ClassUtils.getAllInterfacesForClass(bean.getClass()), (proxy, method, args) -> {
                                     long began = System.nanoTime();
@@ -588,7 +585,7 @@ class AiJobAcceptanceLatencyMysqlTest {
                                     } catch (InvocationTargetException e) {
                                         throw e.getCause();
                                     } finally {
-                                        if (method.getName().equals("lockRowById")) {
+                                        if (method.getName().equals("lockAcceptanceGate")) {
                                             (calledByClaim() ? CLAIM_GATE_MICROS : GATE_MICROS)
                                                     .add((System.nanoTime() - began) / 1_000);
                                         }
@@ -613,6 +610,16 @@ class AiJobAcceptanceLatencyMysqlTest {
                     return bean;
                 }
             };
+        }
+    }
+
+    /** 시작 초기화의 프로필 1에 계정을 붙이고 실제 인증 API로 로그인한다(AUTH-1-2B). */
+    private AuthHttpSession loginAsProfileOne() {
+        try {
+            return AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                    TestAccounts.PASSWORD);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 }

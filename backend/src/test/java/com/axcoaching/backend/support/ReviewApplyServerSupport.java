@@ -80,6 +80,8 @@ public final class ReviewApplyServerSupport {
     private final AiJobRepository jobs;
     private final ReviewMysqlFixtures fixtures;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /** AUTH-1-2B: 설정되면 모든 요청을 이 인증 세션(쿠키·세션 문맥·CSRF)으로 보낸다. */
+    private volatile AuthHttpSession session;
     /** 이 시험이 받은 모든 HTTP 상태(5xx 관측용). */
     private final List<Integer> statuses = Collections.synchronizedList(new ArrayList<>());
 
@@ -98,13 +100,23 @@ public final class ReviewApplyServerSupport {
         this.fixtures = new ReviewMysqlFixtures(jdbc);
     }
 
+    /** 이후 {@link #send}·{@link #async}가 쓸 인증 세션(실제 로그인으로 얻은 것). */
+    public void authenticate(AuthHttpSession session) {
+        this.session = session;
+    }
+
     // ---- 자료 준비 -------------------------------------------------------------------------------------------
 
     /** 프로필·작업 값을 채운 상품·작업·빈 소개글(직접 INSERT·UPDATE). */
     public ReviewMysqlFixtures.Document draft() {
+        return draft(1L);
+    }
+
+    /** AUTH-1-2B: {@code profileId}의 프로필·작업 값을 채운 상품·작업·빈 소개글. */
+    public ReviewMysqlFixtures.Document draft(long profileId) {
         jdbc.update("UPDATE creator_profile SET workshop_name = '놋 공방', creator_name = '김유기', work_field = '유기', "
-                + "activity_years = 30 WHERE creator_profile_id = 1");
-        var document = fixtures.document();
+                + "activity_years = 30 WHERE creator_profile_id = ?", profileId);
+        var document = fixtures.documentOf(profileId);
         jdbc.update("UPDATE work_project SET context = '선물용', concept = '단정함', step = 3 WHERE work_project_id = ?",
                 document.workId());
         return document;
@@ -138,12 +150,17 @@ public final class ReviewApplyServerSupport {
      * (대체 = "고친 " + 원문). 위치는 원문 본문에서 유일하게 찾은 UTF-16 위치다.
      */
     public Prepared review(ReviewMysqlFixtures.Document d, long sourceId) {
+        return review(d, sourceId, 1L);
+    }
+
+    /** AUTH-1-2B: 같은 자료를 {@code profileId} 소유 문서·작업으로 만든다(작업 소유자 = 문서 소유자). */
+    public Prepared review(ReviewMysqlFixtures.Document d, long sourceId, long profileId) {
         long[] ids = new long[4];
         tx.executeWithoutResult(status -> {
-            ContentDocument document = documents.findProductDescriptionById(1L, d.documentId()).orElseThrow();
+            ContentDocument document = documents.findProductDescriptionById(profileId, d.documentId()).orElseThrow();
             ContentRevision source = revisions.findByIdAndDocumentId(sourceId, d.documentId()).orElseThrow();
             String snapshot = ContentReviewSnapshot.of(document, source, reader.read(document)).canonicalJson();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
+            AiJob job = jobs.save(AiJob.accept(profileId, AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
                     UUID.randomUUID().toString(), "d".repeat(64), snapshot, ContentReviewSnapshot.SCHEMA_VERSION,
                     "content-review-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -178,7 +195,7 @@ public final class ReviewApplyServerSupport {
         Long jobId = tx.execute(status -> {
             ContentDocument document = documents.findProductDescriptionById(1L, d.documentId()).orElseThrow();
             String snapshot = ProductDescriptionSnapshot.of(document, reader.read(document)).write();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), UUID.randomUUID().toString(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), UUID.randomUUID().toString(),
                     "c".repeat(64), snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION, "product-description-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -252,13 +269,16 @@ public final class ReviewApplyServerSupport {
     }
 
     public HttpResponse<String> send(HttpRequest request) throws Exception {
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        AuthHttpSession current = session;
+        var response = current != null ? current.send(request) : http.send(request, HttpResponse.BodyHandlers.ofString());
         statuses.add(response.statusCode());
         return response;
     }
 
     public CompletableFuture<HttpResponse<String>> async(HttpRequest request) {
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
+        AuthHttpSession current = session;
+        var sent = current != null ? current.sendAsync(request) : http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        return sent.thenApply(response -> {
             statuses.add(response.statusCode());
             return response;
         });

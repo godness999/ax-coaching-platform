@@ -2,6 +2,14 @@
 package com.axcoaching.backend.global.error;
 
 public enum ErrorCode {
+    AUTHENTICATION_REQUIRED(401, "로그인이 필요해요."),
+    INVALID_CREDENTIALS(401, "아이디 또는 비밀번호를 확인해 주세요."),
+    CSRF_INVALID(403, "보안 토큰을 다시 받아 주세요."),
+    OWNERSHIP_CHECK_REQUIRED(403, "이 기능은 계정별 데이터 분리를 준비하고 있어요."),
+    LOGIN_ID_TAKEN(409, "이미 사용 중인 아이디예요."),
+    ALREADY_AUTHENTICATED(409, "먼저 로그아웃해 주세요."),
+    SESSION_CONTEXT_CHANGED(409, "로그인 상태가 바뀌었어요. 다시 확인해 주세요."),
+    AUTH_RATE_LIMITED(429, "요청이 많아요. 잠시 후 다시 시도해 주세요."),
     INVALID_REQUEST(400, "요청 형식을 확인해 주세요."),
     RESOURCE_NOT_FOUND(404, "요청한 자료를 찾을 수 없어요."),
     VERSION_CONFLICT(409, "다른 곳에서 먼저 저장했어요. 최신 내용을 확인해 주세요."),

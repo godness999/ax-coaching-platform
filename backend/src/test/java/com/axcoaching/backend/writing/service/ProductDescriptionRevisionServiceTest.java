@@ -93,7 +93,7 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findConfirmedPageByDocumentId(any(Long.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(v3, v1), PageRequest.of(0, 20), 2));
 
-        var all = service.revisionPage(DOCUMENT, new RevisionListQuery(0, 2, false));
+        var all = service.revisionPage(1L, DOCUMENT, new RevisionListQuery(0, 2, false));
         assertThat(all.items()).extracting(r -> r.contentRevisionId()).containsExactly("104", "103");
         assertThat(all.items()).extracting(r -> r.isCurrent()).containsExactly(true, false);
         assertThat(all.items()).extracting(r -> r.isLatestConfirmed()).containsExactly(false, true);
@@ -103,7 +103,7 @@ class ProductDescriptionRevisionServiceTest {
         verify(revisions).findPageByDocumentId(DOCUMENT, PageRequest.of(0, 2));
         verify(revisions, never()).findConfirmedPageByDocumentId(anyLong(), any());
 
-        var confirmed = service.revisionPage(DOCUMENT, new RevisionListQuery(0, 20, true));
+        var confirmed = service.revisionPage(1L, DOCUMENT, new RevisionListQuery(0, 20, true));
         assertThat(confirmed.items()).extracting(r -> r.revisionNo()).containsExactly(3, 1);
         assertThat(confirmed.items()).extracting(r -> r.isLatestConfirmed()).as("past confirmed v1 is not the latest")
                 .containsExactly(true, false);
@@ -120,10 +120,10 @@ class ProductDescriptionRevisionServiceTest {
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(5, 20), 7));
 
-        var empty = service.revisionPage(DOCUMENT, new RevisionListQuery(0, 20, false));
+        var empty = service.revisionPage(1L, DOCUMENT, new RevisionListQuery(0, 20, false));
         assertThat(empty.items()).isEmpty();
         assertThat(empty.totalElements()).isEqualTo("0");
-        var beyond = service.revisionPage(DOCUMENT, new RevisionListQuery(5, 20, false));
+        var beyond = service.revisionPage(1L, DOCUMENT, new RevisionListQuery(5, 20, false));
         assertThat(beyond.items()).isEmpty();
         assertThat(beyond.page()).isEqualTo(5);
         assertThat(beyond.totalElements()).isEqualTo("7");
@@ -132,16 +132,16 @@ class ProductDescriptionRevisionServiceTest {
 
     @Test void readsOfUnknownOrNonW1DocumentsAndForeignVersionsAre404WithoutLocks() {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.revisionPage(DOCUMENT, new RevisionListQuery(0, 20, false))))
+        assertThat(code(() -> service.revisionPage(1L, DOCUMENT, new RevisionListQuery(0, 20, false))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(code(() -> service.revisionDetail(DOCUMENT, 101L))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.revisionDetail(1L, DOCUMENT, 101L))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(revisions, never()).findPageByDocumentId(anyLong(), any());
         verify(revisions, never()).findByIdAndDocumentId(anyLong(), anyLong());
 
         ContentDocument document = document(work(PRODUCT), 1L, 101L, null);
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.of(document));
         when(revisions.findByIdAndDocumentId(999L, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.revisionDetail(DOCUMENT, 999L))).as("unknown or another document's version")
+        assertThat(code(() -> service.revisionDetail(1L, DOCUMENT, 999L))).as("unknown or another document's version")
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(documents, never()).findProductDescriptionByIdForUpdate(anyLong(), anyLong());
     }
@@ -156,8 +156,8 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
         when(revisions.findByIdAndDocumentId(103L, DOCUMENT)).thenReturn(Optional.of(v3));
 
-        assertThat(service.revisionDetail(DOCUMENT, 101L).isCurrent()).isTrue();
-        var highest = service.revisionDetail(DOCUMENT, 103L);
+        assertThat(service.revisionDetail(1L, DOCUMENT, 101L).isCurrent()).isTrue();
+        var highest = service.revisionDetail(1L, DOCUMENT, 103L);
         assertThat(highest.isCurrent()).as("v3 is the highest number, but v1 is current").isFalse();
         assertThat(highest.isLatestConfirmed()).isFalse();
         verify(works, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
@@ -173,7 +173,7 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findMaxRevisionNo(DOCUMENT)).thenReturn(0);
         when(revisions.saveAndFlush(any(ContentRevision.class))).thenAnswer(call -> withId(call.getArgument(0), 101L));
 
-        var saved = service.saveRevision(DOCUMENT, new RevisionCreateCommand(0, "제목", "첫 본문"));
+        var saved = service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(0, "제목", "첫 본문"));
 
         assertThat(saved.created()).isTrue();
         assertThat(saved.result().revision().revisionNo()).isEqualTo(1);
@@ -206,7 +206,7 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findMaxRevisionNo(DOCUMENT)).thenReturn(3);
         when(revisions.saveAndFlush(any(ContentRevision.class))).thenAnswer(call -> withId(call.getArgument(0), 104L));
 
-        var saved = service.saveRevision(DOCUMENT, new RevisionCreateCommand(7, "제목", "확정 뒤 고친 본문"));
+        var saved = service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(7, "제목", "확정 뒤 고친 본문"));
 
         assertThat(saved.created()).isTrue();
         assertThat(saved.result().revision().revisionNo()).as("MAX+1, not current+1").isEqualTo(4);
@@ -226,7 +226,7 @@ class ProductDescriptionRevisionServiceTest {
             writeSetup(document(work, 2L, 101L, null), locked, work);
             when(revisions.findMaxRevisionNo(DOCUMENT)).thenReturn(1);
             when(revisions.saveAndFlush(any(ContentRevision.class))).thenAnswer(call -> withId(call.getArgument(0), 102L));
-            var saved = service.saveRevision(DOCUMENT, new RevisionCreateCommand(2, change[0], change[1]));
+            var saved = service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(2, change[0], change[1]));
             assertThat(saved.created()).as(change[0] + "|" + change[1]).isTrue();
             assertThat(saved.result().revision().title()).isEqualTo(change[0]);
             assertThat(saved.result().revision().body()).isEqualTo(change[1]);
@@ -237,7 +237,7 @@ class ProductDescriptionRevisionServiceTest {
         writeSetup(document(work, 2L, 101L, null), locked, work);
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(current));
         org.mockito.Mockito.clearInvocations(revisions, documents);
-        var same = service.saveRevision(DOCUMENT, new RevisionCreateCommand(2, "제목", "본문"));
+        var same = service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(2, "제목", "본문"));
         assertThat(same.created()).isFalse();
         assertThat(same.result().revision().contentRevisionId()).isEqualTo("101");
         assertThat(same.result().document().version()).isEqualTo("2");
@@ -254,7 +254,7 @@ class ProductDescriptionRevisionServiceTest {
         writeSetup(plain, locked, work);
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(revision(101L, locked, 1, null)));
 
-        ApiException stale = apiError(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(2, "제목", "본문")));
+        ApiException stale = apiError(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(2, "제목", "본문")));
         assertThat(stale.code()).as("same text, stale version: not a success").isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(stale.details()).containsExactly(Map.entry("resourceType", "CONTENT_DOCUMENT"),
                 Map.entry("resourceId", "41"), Map.entry("currentVersion", "3"));
@@ -265,7 +265,7 @@ class ProductDescriptionRevisionServiceTest {
         ContentDocument lockedMoved = document(moved, 3L, 101L, null);
         ReflectionTestUtils.setField(lockedMoved, "product", product);
         writeSetup(lockedMoved, lockedMoved, moved);
-        assertThat(code(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(2, "제목", "새 본문"))))
+        assertThat(code(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(2, "제목", "새 본문"))))
                 .as("version before product").isEqualTo(ErrorCode.VERSION_CONFLICT);
     }
 
@@ -275,7 +275,7 @@ class ProductDescriptionRevisionServiceTest {
             ContentDocument locked = document(work, 2L, null, null);
             ReflectionTestUtils.setField(locked, "product", product);
             writeSetup(locked, locked, work);
-            ApiException error = apiError(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(2, "제목", "본문")));
+            ApiException error = apiError(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(2, "제목", "본문")));
             assertThat(error.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
             assertThat(error.details()).containsEntry("documentProductId", "12")
                     .containsEntry("workProductId", workProduct == null ? null : "99");
@@ -287,9 +287,9 @@ class ProductDescriptionRevisionServiceTest {
 
     @Test void writesOfUnknownOrNonW1DocumentsAre404WithoutAnyLock() {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
+        assertThat(code(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(0, 101L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(0, 101L))))
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(works, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
         verify(documents, never()).findProductDescriptionByIdForUpdate(anyLong(), anyLong());
@@ -302,14 +302,14 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findMaxRevisionNo(DOCUMENT)).thenReturn(0);
         when(revisions.saveAndFlush(any(ContentRevision.class)))
                 .thenThrow(new DataIntegrityViolationException("uq_content_revision_document_no"));
-        assertThat(catchThrowable(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
+        assertThat(catchThrowable(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(locked.getCurrentRevisionId()).isNull();
         verify(documents, never()).flush();
         verify(transactions).rollback(transaction);
 
         when(revisions.findMaxRevisionNo(DOCUMENT)).thenReturn(Integer.MAX_VALUE);
-        assertThat(catchThrowable(() -> service.saveRevision(DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
+        assertThat(catchThrowable(() -> service.saveRevision(1L, DOCUMENT, new RevisionCreateCommand(0, "제목", "본문"))))
                 .as("INT revision_no cannot grow").isInstanceOf(ArithmeticException.class);
     }
 
@@ -322,7 +322,7 @@ class ProductDescriptionRevisionServiceTest {
         writeSetup(document(work, 1L, 101L, null), locked, work);
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
 
-        var confirmed = service.confirm(DOCUMENT, new ConfirmRevisionCommand(1, 101L));
+        var confirmed = service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(1, 101L));
 
         assertThat(confirmed.confirmedNow()).isTrue();
         assertThat(v1.getConfirmedAt()).isEqualTo(Instant.parse("2026-11-27T06:00:00.123456Z"));
@@ -343,7 +343,7 @@ class ProductDescriptionRevisionServiceTest {
         writeSetup(locked, locked, moved);
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
 
-        var repeat = service.confirm(DOCUMENT, new ConfirmRevisionCommand(1, 101L));   // stale version 1, product moved
+        var repeat = service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(1, 101L));   // stale version 1, product moved
 
         assertThat(repeat.confirmedNow()).isFalse();
         assertThat(v1.getConfirmedAt()).as("first confirmation time kept").isEqualTo(EARLIER);
@@ -360,19 +360,19 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findByIdAndDocumentId(102L, DOCUMENT)).thenReturn(Optional.of(revision(102L, locked, 2, null)));
         when(revisions.findByIdAndDocumentId(555L, DOCUMENT)).thenReturn(Optional.empty());
 
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(1, 555L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(1, 555L))))
                 .as("another document's version: 404 before the version check").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(1, 101L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(1, 101L))))
                 .as("stale version before 'not current'").isEqualTo(ErrorCode.VERSION_CONFLICT);
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(3, 101L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(3, 101L))))
                 .as("confirmed, past version is not the current text").isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED);
 
         ContentDocument empty = document(work, 0L, null, null);
         writeSetup(empty, empty, work);
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(revision(101L, empty, 1, null)));
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(0, 101L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(0, 101L))))
                 .as("a version exists only in history (W1-3 AI draft), no current text").isEqualTo(ErrorCode.DOCUMENT_EMPTY);
-        assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(5, 101L))))
+        assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(5, 101L))))
                 .as("version before empty").isEqualTo(ErrorCode.VERSION_CONFLICT);
 
         for (Long workProduct : new Long[] {99L, null}) {
@@ -381,7 +381,7 @@ class ProductDescriptionRevisionServiceTest {
             ReflectionTestUtils.setField(draft, "product", product);
             writeSetup(draft, draft, moved);
             when(revisions.findByIdAndDocumentId(102L, DOCUMENT)).thenReturn(Optional.of(revision(102L, draft, 2, null)));
-            assertThat(code(() -> service.confirm(DOCUMENT, new ConfirmRevisionCommand(3, 102L))))
+            assertThat(code(() -> service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(3, 102L))))
                     .isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         }
         verify(documents, never()).flush();
@@ -397,7 +397,7 @@ class ProductDescriptionRevisionServiceTest {
         when(revisions.findByIdAndDocumentId(101L, DOCUMENT)).thenReturn(Optional.of(v1));
         when(revisions.findByIdAndDocumentId(102L, DOCUMENT)).thenReturn(Optional.of(v2));
 
-        var result = service.confirm(DOCUMENT, new ConfirmRevisionCommand(8, 101L));
+        var result = service.confirm(1L, DOCUMENT, new ConfirmRevisionCommand(8, 101L));
 
         assertThat(result.confirmedNow()).as("not a repeat: confirmed pointer named v2").isTrue();
         assertThat(locked.getConfirmedRevisionId()).isEqualTo(101L);

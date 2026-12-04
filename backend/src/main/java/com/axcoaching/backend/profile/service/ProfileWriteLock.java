@@ -10,12 +10,12 @@ package com.axcoaching.backend.profile.service;
  * <ul>
  *   <li>Called inside the caller's write transaction, as its first lock and before any {@code creator_profile}
  *       read or lock. The lock is held until that transaction commits or rolls back.</li>
- *   <li>Identifies its target by fixed singleton keys only; it needs no prior profile read.</li>
+ *   <li>Identifies the onboarding root by the authenticated profile ID.</li>
  *   <li>Never creates rows. A missing lock target throws {@code ApiException(INITIALIZATION_REQUIRED)};
  *       a lock timeout or any other failure propagates. Either way the caller must not write the profile
  *       (the exception rolls the transaction back). There is no lock-free fallback.</li>
  * </ul>
  */
 public interface ProfileWriteLock {
-    void acquire();
+    void acquire(long profileId);
 }

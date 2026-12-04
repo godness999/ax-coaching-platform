@@ -4,8 +4,6 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -35,8 +33,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p><b>Global RUNNING limit (W2-3-7A-R1-2).</b> {@code ai.max-running} bounds the RUNNING jobs of every worker
  * that uses the same database, summed over all purposes (onboarding candidates, W1 drafts, W2 reviews), not the
- * jobs of one process: the claim counts RUNNING rows under the {@code creator_profile} gate that acceptances
- * ({@link AiJobAcceptance}) also take. Every JVM sharing a database must use the same {@code ai.max-running}; with
+ * jobs of one process: the claim counts RUNNING rows under the {@code ai_job_acceptance_gate} row
+ * ({@link AiJobRepository#lockAcceptanceGate}) that every acceptance ({@link AiJobAcceptance}) also takes.
+ * 게이트는 특정 계정의 {@code creator_profile} 행이 아니라 전용 행이므로, 한 계정의 프로필 잠금이 다른 계정의
+ * 실행 예약을 막지 않는다(AUTH-1-2A). 한도는 계정별이 아니라 같은 DB 전체의 합산이다. Every JVM sharing a database must use the same {@code ai.max-running}; with
  * different values each JVM judges the shared count against its own value and no absolute bound is claimed. The
  * worker's thread pool and in-flight set ({@link AiJobWorker}) only manage local threads.
  */
@@ -52,16 +52,14 @@ public class AiJobExecution {
     private final TransactionTemplate tx;
     private final AiProperties properties;
     private final Clock clock;
-    private final CreatorProfileRepository profiles;
 
     public AiJobExecution(AiJobRepository jobs, AiJobTargets targets, TransactionTemplate tx,
-                          AiProperties properties, Clock clock, CreatorProfileRepository profiles) {
+                          AiProperties properties, Clock clock) {
         this.jobs = jobs;
         this.targets = targets;
         this.tx = tx;
         this.properties = properties;
         this.clock = clock;
-        this.profiles = profiles;
     }
 
     /**
@@ -117,11 +115,12 @@ public class AiJobExecution {
 
     /**
      * The execution reservation, in one short transaction committed before the provider call. Lock order is
-     * {@code ai_job → creator_profile} (never the gate first: a cancellation holds the job and then waits for the
-     * onboarding root, while D-CH-02 holds the root and then waits for the gate):
+     * {@code ai_job → ai_job_acceptance_gate} (never the gate first: a cancellation holds the job and then waits for
+     * the onboarding root, while D-CH-02 holds the root and then waits for the gate):
      * <ol>
      *   <li>{@code ai_job} row {@code FOR UPDATE}; missing or not PENDING → null without taking the gate;</li>
-     *   <li>the gate {@link CreatorProfileRepository#lockRowById}; a missing row → null;</li>
+     *   <li>the gate {@link AiJobRepository#lockAcceptanceGate} (접수와 같은 전용 행, 키만 읽는 잠금 조회라
+     *   스냅샷을 시작하지 않는다); a missing row → null;</li>
      *   <li>{@code COUNT(RUNNING)}: the first plain read, so InnoDB REPEATABLE READ fixes the read view only now,
      *   after the gate (both earlier reads are locking reads and the entity has no associations to load);</li>
      *   <li>count ≥ {@code ai.max-running} → null, nothing written (the job stays PENDING with its version,
@@ -135,8 +134,8 @@ public class AiJobExecution {
     private AiJob claim(long aiJobId) {
         AiJob job = jobs.findByIdForUpdate(aiJobId).orElse(null);
         if (job == null || job.getStatus() != AiJobStatus.PENDING) return null;
-        if (profiles.lockRowById(CreatorProfile.SINGLETON_ID).isEmpty()) {
-            log.warn("AI job {} not started: the creator profile row (execution gate) is missing", aiJobId);
+        if (jobs.lockAcceptanceGate().isEmpty()) {
+            log.warn("AI job {} not started: the ai_job_acceptance_gate row (execution gate) is missing", aiJobId);
             return null;
         }
         if (jobs.countByStatusIn(RUNNING) >= properties.getMaxRunning()) return null;

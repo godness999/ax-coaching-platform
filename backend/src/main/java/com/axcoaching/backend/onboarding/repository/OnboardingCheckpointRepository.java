@@ -57,7 +57,7 @@ public interface OnboardingCheckpointRepository extends Repository<OnboardingChe
      * its acceptance. Requires creator_profile ID=1 (FK).
      */
     default void insertInitialRowsIfAbsent(Instant now) {
-        insertInitialRowsIfAbsentAt(now.truncatedTo(ChronoUnit.MICROS));
+        insertInitialRowsIfAbsentAt(1L, now.truncatedTo(ChronoUnit.MICROS));
     }
 
     /** Use {@link #insertInitialRowsIfAbsent}; {@code now} must already be microsecond precision. */
@@ -65,12 +65,12 @@ public interface OnboardingCheckpointRepository extends Repository<OnboardingChe
     @Query(nativeQuery = true, value = """
             INSERT INTO onboarding_checkpoint
                 (creator_profile_id, stage_key, sort_order, signature_version, version, created_at, updated_at)
-            VALUES (1, 'ABOUT', 0, 1, 0, :now, :now),
-                   (1, 'START', 1, 1, 0, :now, :now),
-                   (1, 'BRAND', 2, 1, 0, :now, :now),
-                   (1, 'PRODUCTS', 3, 1, 0, :now, :now),
-                   (1, 'DESIGN', 4, 1, 0, :now, :now)
+            VALUES (:profileId, 'ABOUT', 0, 1, 0, :now, :now),
+                   (:profileId, 'START', 1, 1, 0, :now, :now),
+                   (:profileId, 'BRAND', 2, 1, 0, :now, :now),
+                   (:profileId, 'PRODUCTS', 3, 1, 0, :now, :now),
+                   (:profileId, 'DESIGN', 4, 1, 0, :now, :now)
             ON DUPLICATE KEY UPDATE onboarding_checkpoint_id = onboarding_checkpoint_id
             """)
-    void insertInitialRowsIfAbsentAt(@Param("now") Instant now);
+    int insertInitialRowsIfAbsentAt(@Param("profileId") long profileId, @Param("now") Instant now);
 }

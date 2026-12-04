@@ -93,7 +93,7 @@ class ProductDescriptionSourceChangesTest {
         String stored = snapshotNow();
         AiJob job = job(70L, stored);
         ContentRevision draft = ai(101L, 1, 70L);
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(job));
 
         assertThat(changes.of(document, draft)).isFalse();
         ReflectionTestUtils.setField(product, "material", "청동");
@@ -110,7 +110,7 @@ class ProductDescriptionSourceChangesTest {
         String before = snapshotNow();
         ReflectionTestUtils.setField(profile, "workshopName", "새 공방");
         String after = snapshotNow();
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job(70L, before), job(71L, after)));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(job(70L, before), job(71L, after)));
         ContentRevision manual = revision(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 100L);
         ContentRevision old = ai(101L, 2, 70L);
         ContentRevision fresh = ai(102L, 3, 71L);
@@ -124,14 +124,14 @@ class ProductDescriptionSourceChangesTest {
         verify(profiles, times(1)).findById(1L);
         verify(products, times(1)).findByProductIdAndCreatorProfile_CreatorProfileId(12L, 1L);
         verify(revisions, times(1)).findLatestConfirmedResult(1L, ResultSource.BRAND_DOCUMENT);
-        verify(jobs, times(1)).findAllByAiJobIdIn(any());
+        verify(jobs, times(1)).findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any());
     }
 
     @Test void newerConfirmedBrandResultChangesOlderDrafts() {
         ContentRevision brandV1 = brand(88L, 1, "브랜드 A");
         when(revisions.findLatestConfirmedResult(1L, ResultSource.BRAND_DOCUMENT)).thenReturn(Optional.of(brandV1));
         AiJob withV1 = job(70L, snapshotNow());
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(withV1));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(withV1));
         ContentRevision draft = ai(101L, 1, 70L);
         assertThat(changes.of(document, draft)).isFalse();
 
@@ -141,24 +141,24 @@ class ProductDescriptionSourceChangesTest {
 
     @Test void missingForeignOrDamagedJobsAreErrorsNotGuessedFalse() {
         ContentRevision draft = ai(101L, 1, 70L);
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of());
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of());
         assertThatIllegalStateException().as("missing job").isThrownBy(() -> changes.of(document, draft))
                 .withMessageContaining("AI job 70");
 
-        AiJob otherPurpose = AiJob.accept(AiJobPurpose.BRAND_LAYER, null, "source-changes-job-0070", "c".repeat(64),
+        AiJob otherPurpose = AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, "source-changes-job-0070", "c".repeat(64),
                 snapshotNow(), 1, "depth-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0);
         ReflectionTestUtils.setField(otherPurpose, "aiJobId", 70L);
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(otherPurpose));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(otherPurpose));
         assertThatIllegalStateException().as("other purpose").isThrownBy(() -> changes.of(document, draft));
 
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job(70L, "{\"schemaVersion\":2,\"note\":\"작가 원문\"}")));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(job(70L, "{\"schemaVersion\":2,\"note\":\"작가 원문\"}")));
         assertThatIllegalStateException().as("unsupported schema").isThrownBy(() -> changes.of(document, draft))
                 .withMessageNotContaining("작가 원문");
 
         ReflectionTestUtils.setField(document, "contentDocumentId", 21L);
         String foreign = snapshotNow();
         ReflectionTestUtils.setField(document, "contentDocumentId", 20L);
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job(70L, foreign)));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(job(70L, foreign)));
         assertThatIllegalStateException().as("targets another document").isThrownBy(() -> changes.of(document, draft))
                 .withMessageContaining("another document");
     }
@@ -186,7 +186,7 @@ class ProductDescriptionSourceChangesTest {
         String before = snapshotNow();
         ReflectionTestUtils.setField(product, "material", "청동");
         String after = snapshotNow();
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(job(70L, before), job(71L, after)));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(job(70L, before), job(71L, after)));
         ContentRevision manual = revision(ContentRevision.manualEdit(document, 1, "제목", "본문", T0), 100L);
         ContentRevision old = ai(101L, 2, 70L);
         ContentRevision appliedToOld = applied(103L, 3);
@@ -202,7 +202,7 @@ class ProductDescriptionSourceChangesTest {
         assertThat(result.of(appliedToOld)).isNull();
         assertThat(result.of(appliedToFresh)).isNull();
         assertThat(result.of(manual)).isNull();
-        verify(jobs, times(1)).findAllByAiJobIdIn(argThat(ids -> Set.copyOf(ids).equals(Set.of(70L, 71L))));
+        verify(jobs, times(1)).findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), argThat(ids -> Set.copyOf(ids).equals(Set.of(70L, 71L))));
         verify(profiles, times(1)).findById(1L);
         verify(products, times(1)).findByProductIdAndCreatorProfile_CreatorProfileId(12L, 1L);
         verify(revisions, times(1)).findLatestConfirmedResult(1L, ResultSource.BRAND_DOCUMENT);
@@ -220,7 +220,7 @@ class ProductDescriptionSourceChangesTest {
 
         // 스냅샷은 mock 저장소를 읽으므로 when(...) 안에서 만들지 않고 먼저 만든다.
         AiJob current = job(70L, snapshotNow());
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(current));
+        when(jobs.findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(List.of(current));
         ProductDescriptionSourceChanges.Changes withAi = changes.of(document, List.of(ai(101L, 2, 70L), composed));
         assertThatIllegalStateException().as("with AI drafts").isThrownBy(() -> withAi.of(composed))
                 .withMessageContaining("COMPOSED");
@@ -229,7 +229,7 @@ class ProductDescriptionSourceChangesTest {
         ReflectionTestUtils.setField(stray, "aiJobId", 99L);
         clearInvocations(jobs);
         assertThat(changes.of(document, stray)).isNull();
-        verify(jobs, never()).findAllByAiJobIdIn(any());
+        verify(jobs, never()).findAllByProfileAndAiJobIdIn(org.mockito.ArgumentMatchers.anyLong(), any());
     }
 
     @Test void versionsOfAnotherDocumentAreRejected() {
@@ -254,7 +254,7 @@ class ProductDescriptionSourceChangesTest {
     }
 
     private static AiJob job(long id, String snapshot) {
-        AiJob job = AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, 12L, "source-changes-job-" + id + "00", "c".repeat(64),
+        AiJob job = AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, 12L, "source-changes-job-" + id + "00", "c".repeat(64),
                 snapshot, 1, "product-description-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0);
         ReflectionTestUtils.setField(job, "aiJobId", id);
         return job;

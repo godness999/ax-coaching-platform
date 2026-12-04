@@ -86,8 +86,9 @@ class OnboardingStateReadsMysqlTest {
     }
 
     private long insertJob(String key) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
-                + "provider, model_name, status, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('a', 64), "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
+                + "provider, model_name, status, created_at, updated_at) VALUES (1, 'BRAND_LAYER', ?, REPEAT('a', 64), "
                 + "'{}', 'depth-template-v1', 'mock', 'depth-template-v1', 'PENDING', ?, ?)", key, TS, TS);
         return id("SELECT LAST_INSERT_ID()");
     }
@@ -125,7 +126,7 @@ class OnboardingStateReadsMysqlTest {
 
     private long record(ResultSource source, String body, Instant at) {
         Long revisionId = tx.execute(status ->
-                recorder.recordComposed(source, "우리 공방 결과", body, "result-v1", at).revisionId());
+                recorder.recordComposed(1L, source, "우리 공방 결과", body, "result-v1", at).revisionId());
         assertThat(revisionId).isNotNull();
         return revisionId;
     }
@@ -139,7 +140,7 @@ class OnboardingStateReadsMysqlTest {
 
     /** All D-ON-01 reads, new and reused, in the order the service will call them (no locks anywhere). */
     private void readEverything() {
-        progress.findSingleton();
+        progress.findByProfileId(1L);
         profiles.findById(1L);
         answers.findByProfileOrderBySortOrder(1L);
         items.findAllByProfileInDisplayOrder(1L);
@@ -172,7 +173,7 @@ class OnboardingStateReadsMysqlTest {
     @Test void missingStartupRowsStayMissingAfterReading() {
         IsolatedRows.deleteOnboarding(jdbc);
         tx.executeWithoutResult(status -> {
-            assertThat(progress.findSingleton()).isEmpty();
+            assertThat(progress.findByProfileId(1L)).isEmpty();
             assertThat(answers.findByProfileOrderBySortOrder(1L)).isEmpty();
             assertThat(items.findAllByProfileInDisplayOrder(1L)).isEmpty();
             assertThat(checkpoints.findAllByProfileInStageOrder(1L)).isEmpty();
@@ -335,6 +336,6 @@ class OnboardingStateReadsMysqlTest {
         // Control: the same competitor would block on a locking read of a held row.
         LockAssertions.assertBlocks(tx, jdbc,
                 () -> jdbc.queryForList("SELECT * FROM onboarding_progress FOR UPDATE"),
-                () -> progress.findSingletonForUpdate());
+                () -> progress.findByProfileIdForUpdate(1L));
     }
 }

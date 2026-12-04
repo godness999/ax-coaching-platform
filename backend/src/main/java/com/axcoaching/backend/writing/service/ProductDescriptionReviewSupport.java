@@ -2,7 +2,6 @@ package com.axcoaching.backend.writing.service;
 
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import com.axcoaching.backend.writing.dto.ContentDocumentResponse;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
@@ -45,8 +44,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 public class ProductDescriptionReviewSupport {
-    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
-
     private final ContentDocumentRepository documents;
     private final ContentRevisionRepository revisions;
     private final ProductDescriptionSourceChanges sourceChanges;
@@ -72,15 +69,15 @@ public class ProductDescriptionReviewSupport {
         this.entityManager = entityManager;
     }
 
-    /** 별도 읽기 전용 트랜잭션에서 W1 자격을 확인한 뒤 불변 작업 ID만 반환한다. */
-    public long writeTarget(long documentId) {
-        return productDescriptions.writeTarget(documentId);
+    /** 별도 읽기 전용 트랜잭션에서 {@code profileId} 소유의 W1 자격을 확인한 뒤 불변 작업 ID만 반환한다. */
+    public long writeTarget(long profileId, long documentId) {
+        return productDescriptions.writeTarget(profileId, documentId);
     }
 
     /** 접수 트랜잭션의 첫 SQL로 작업 공유 잠금과 문서 쓰기 잠금을 차례로 잡는다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public LockedTarget lockForAcceptance(long documentId, long workProjectId) {
-        return new LockedTarget(productDescriptions.lockForWrite(documentId, workProjectId));
+    public LockedTarget lockForAcceptance(long profileId, long documentId, long workProjectId) {
+        return new LockedTarget(productDescriptions.lockForWrite(profileId, documentId, workProjectId));
     }
 
     /**
@@ -94,9 +91,9 @@ public class ProductDescriptionReviewSupport {
      * 잠그지 않고 {@link IllegalStateException}이다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public LockedTarget lockForApplication(long documentId, long workProjectId) {
+    public LockedTarget lockForApplication(long profileId, long documentId, long workProjectId) {
         requireWritableTransaction();
-        return new LockedTarget(productDescriptions.lockForWrite(documentId, workProjectId));
+        return new LockedTarget(productDescriptions.lockForWrite(profileId, documentId, workProjectId));
     }
 
     /**
@@ -227,16 +224,19 @@ public class ProductDescriptionReviewSupport {
         }
     }
 
-    /** W1 문서 일반 조회(EP-WR-03과 같은 자격 조건). W1 문서가 아니거나 없으면 빈 값이다. */
+    /**
+     * {@code profileId} 소유 W1 문서 일반 조회(EP-WR-03과 같은 자격 조건). 다른 프로필의 문서, W1 문서가 아니거나 없는 문서는
+     * 빈 값이다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ContentDocument> findDocument(long documentId) {
-        return documents.findProductDescriptionById(PROFILE, documentId);
+    public Optional<ContentDocument> findDocument(long profileId, long documentId) {
+        return documents.findProductDescriptionById(profileId, documentId);
     }
 
     /** {@link #findDocument}와 같되 없으면 404 {@code RESOURCE_NOT_FOUND}다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public ContentDocument requireDocument(long documentId) {
-        return findDocument(documentId).orElseThrow(ProductDescriptionReviewSupport::notFound);
+    public ContentDocument requireDocument(long profileId, long documentId) {
+        return findDocument(profileId, documentId).orElseThrow(ProductDescriptionReviewSupport::notFound);
     }
 
     /** {@code document}의 버전 {@code revisionId}. 없거나 다른 문서의 버전이면 404다(EP-RV-02 필터 등, B14.4). */

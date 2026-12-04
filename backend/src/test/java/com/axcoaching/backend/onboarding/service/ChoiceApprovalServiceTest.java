@@ -61,14 +61,14 @@ class ChoiceApprovalServiceTest {
         products = mock(OnboardingProductReadiness.class);
         choices = mock(ChoiceItemService.class);
         results = mock(ResultRecorder.class);
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         view = new ChoiceItemResponse("1", "DIRECTION", "DIRECTION", 0, 1, List.of(), "101", "x", true, null, false, null,
                 "6", "2026-11-24T10:00:00.000000Z");
-        when(choices.view(any())).thenReturn(view);
-        when(results.recordComposed(any(), anyString(), anyString(), anyString(), any()))
-                .thenAnswer(call -> recorded(call.getArgument(0), call.getArgument(2), true));
+        when(choices.view(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(view);
+        when(results.recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), anyString(), anyString(), anyString(), any()))
+                .thenAnswer(call -> recorded(call.getArgument(1), call.getArgument(3), true));
         service = new ChoiceApprovalService(progress, items, reader, products, choices, results,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -120,53 +120,53 @@ class ChoiceApprovalServiceTest {
 
     @Test void versionConflictComesBeforeTheRepeat() {
         ChoiceItem item = direction(101L, true);
-        var error = apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 4)));
+        var error = apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 4)));
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("resourceType", "CHOICE_ITEM").containsEntry("currentVersion", "5");
         assertThat(item.getUpdatedAt()).isEqualTo(APPROVED);
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
     }
 
     @Test void approvedWithTheSameVersionIsARepeatWithoutResults() {
         ChoiceItem item = direction(101L, true);
-        var result = service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5));
+        var result = service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5));
         assertThat(result.results()).isEmpty();
         assertThat(result.choiceItem()).isSameAs(view);
         assertThat(item.getApprovedAt()).as("nothing written").isEqualTo(APPROVED);
-        verify(reader, never()).read();
+        verify(reader, never()).read(1L);
         verify(items, never()).flush();
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
     }
 
     @Test void prerequisitesSelectionAndTextAreCheckedInOrder() {
         direction(null, false);
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false, List.of()));
-        var about = apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)));
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false, List.of()));
+        var about = apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)));
         assertThat(about.code()).isEqualTo(ErrorCode.PREREQUISITE_NOT_READY);
         assertThat(about.details()).containsEntry("stage", "ABOUT");
 
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true, List.of()));
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true, List.of()));
         directionSelection(null, false, "");
-        assertThat(apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5))).code())
+        assertThat(apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5))).code())
                 .isEqualTo(ErrorCode.CHOICE_NOT_SELECTED);
 
         ChoiceItem item = direction(101L, false);
         directionSelection(101L, false, " \t ");
-        var blank = apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)));
+        var blank = apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)));
         assertThat(blank.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(blank.fieldErrors()).extracting(f -> f.field()).containsExactly("text");
         assertThat(item.isApproved()).isFalse();
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
     }
 
     @Test void directionApprovalRecordsTheFirstBrandDocument() {
         ChoiceItem item = direction(101L, false);
         directionSelection(101L, false, " 작은 기쁨을 전하는 공방 ");
-        var result = service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5));
+        var result = service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5));
         assertThat(item.isApproved()).isTrue();
         assertThat(item.getApprovedAt()).isEqualTo(NOW);
         verify(items).flush();
-        verify(results).recordComposed(ResultSource.BRAND_FIRST_DOCUMENT, "새벽공방 첫 브랜드 문서", " 작은 기쁨을 전하는 공방 ",
+        verify(results).recordComposed(1L, ResultSource.BRAND_FIRST_DOCUMENT, "새벽공방 첫 브랜드 문서", " 작은 기쁨을 전하는 공방 ",
                 "result-v1", NOW);
         assertThat(result.results()).extracting(ResultVersionResponse::resultSource).containsExactly("BRAND_FIRST_DOCUMENT");
     }
@@ -174,23 +174,23 @@ class ChoiceApprovalServiceTest {
     @Test void unchangedBodyIsNotReportedAsANewVersion() {
         direction(101L, false);
         directionSelection(101L, false, "같은 문장");
-        doAnswer(call -> recorded(call.getArgument(0), call.getArgument(2), false))
-                .when(results).recordComposed(any(), anyString(), anyString(), anyString(), any());
-        assertThat(service.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)).results()).isEmpty();
+        doAnswer(call -> recorded(call.getArgument(1), call.getArgument(3), false))
+                .when(results).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), anyString(), anyString(), anyString(), any());
+        assertThat(service.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, 5)).results()).isEmpty();
     }
 
     @Test void brandApprovalRecordsOnlyWhenTheWholeGroupIsApproved() {
         ChoiceItem partial = brandGroup(false, "고객을 떠올리는 이야기");
-        var first = service.approve(new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5));
+        var first = service.approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5));
         assertThat(partial.isApproved()).isTrue();
         assertThat(first.results()).isEmpty();
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
 
         ChoiceItem last = brandGroup(true, "고객을 떠올리는 이야기");
-        var complete = service.approve(new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5));
+        var complete = service.approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5));
         assertThat(last.isApproved()).isTrue();
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(results).recordComposed(eq(ResultSource.BRAND_DOCUMENT), eq("새벽공방 브랜드 문서"), body.capture(),
+        verify(results).recordComposed(org.mockito.ArgumentMatchers.eq(1L), eq(ResultSource.BRAND_DOCUMENT), eq("새벽공방 브랜드 문서"), body.capture(),
                 eq("result-v1"), eq(NOW));
         assertThat(body.getValue()).contains("시작한 이야기 (브랜드 스토리)\n고객을 떠올리는 이야기\n\n")
                 .startsWith("브랜드의 약속 (미션·비전·가치)\n브랜드 문장 0");
@@ -199,7 +199,7 @@ class ChoiceApprovalServiceTest {
 
     @Test void brandTextNeedsFiveCharacters() {
         brandGroup(true, " 넷넷넷넷 ");
-        var error = apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5)));
+        var error = apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5)));
         assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(error.fieldErrors()).extracting(f -> f.field()).containsExactly("text");
     }
@@ -207,12 +207,12 @@ class ChoiceApprovalServiceTest {
     @Test void brandNeedsTheStartStageAndEarlierItems() {
         brandGroup(true, "고객을 떠올리는 이야기");
         directionSelection(101L, false, "첫 방향 문장");
-        assertThat(apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5))).details())
+        assertThat(apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5))).details())
                 .containsEntry("stage", "START");
         directionSelection(101L, true, "첫 방향 문장");
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(false, "브랜드 문장입니다")));
-        assertThat(apiError(() -> service.approve(new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5))).details())
+        assertThat(apiError(() -> service.approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_STORY, 5))).details())
                 .containsEntry("itemKey", "BRAND_MISSION");
     }
 }

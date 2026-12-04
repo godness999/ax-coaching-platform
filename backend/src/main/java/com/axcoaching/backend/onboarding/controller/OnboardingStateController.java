@@ -1,5 +1,7 @@
 package com.axcoaching.backend.onboarding.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.onboarding.dto.OnboardingStateResponse;
 import com.axcoaching.backend.onboarding.service.OnboardingQueryService;
@@ -26,7 +28,7 @@ public class OnboardingStateController {
     }
 
     @GetMapping
-    public ApiSuccess<OnboardingStateResponse> get() {
-        return ApiSuccess.of(service.read());
+    public ApiSuccess<OnboardingStateResponse> get(Principal principal) {
+        return ApiSuccess.of(service.read(AuthPrincipal.requireProfileId(principal)));
     }
 }

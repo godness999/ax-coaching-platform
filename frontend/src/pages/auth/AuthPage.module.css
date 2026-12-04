@@ -1,0 +1,43 @@
+.page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 3rem);
+  background: var(--brown-50);
+}
+
+.panel {
+  width: min(100%, 28rem);
+  padding: clamp(1.25rem, 6vw, 2.5rem);
+  border: 1px solid var(--brown-100);
+  border-radius: var(--radius-bento);
+  background: var(--brand-white);
+  color: var(--brand-charcoal);
+}
+
+.logo { width: 7rem; }
+.panel h1 { margin: 1.75rem 0 1.25rem; font-size: var(--text-page); line-height: var(--leading-page); }
+.form { display: grid; gap: 1rem; }
+.form > button { margin-top: .25rem; }
+.visibility {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--field-action-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.visibility:disabled { cursor: default; }
+.visibility svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.switch { margin: 1.25rem 0 0; font-size: var(--text-ui); }
+.switch a { color: var(--brand-brown); font-weight: var(--weight-bold); text-decoration: underline; }
+.error, .notice { margin: 0; font-size: var(--text-ui); overflow-wrap: anywhere; }
+.notice { margin-bottom: 1rem; }
+.error { color: var(--color-error, #8d2929); }
+.logout { display: grid; justify-items: start; gap: .375rem; padding-block: .5rem; }

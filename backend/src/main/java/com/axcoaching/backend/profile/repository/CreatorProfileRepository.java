@@ -17,12 +17,13 @@ import org.springframework.data.repository.query.Param;
  * there are no associations, so there is no list scan or N+1 path.
  *
  * <p>Lock order (API 8.9): the onboarding root ({@code onboarding_progress}) is locked before
- * {@link #findByIdForUpdate} (D-PF-02 through {@code ProfileWriteLock}). The AI job acceptance gate
- * ({@link #lockRowById}) takes the same row lock: D-CH-02 after the root, EP-WR-05 after its work/document locks,
- * and the AI executor's claim after the PENDING {@code ai_job} row (global RUNNING limit); no path locks this row and
- * then waits for the root, a work draft, a document or a job.
+ * {@link #findByIdForUpdate} (D-PF-02 through {@code ProfileWriteLock}); D-PF-02 then waits for nothing else. 이 행은
+ * AI 작업 게이트가 아니다: 접수와 실행 예약은 {@code ai_job_acceptance_gate} 행({@code AiJobRepository#lockAcceptanceGate},
+ * V12)을 잠근다(AUTH-1-1·AUTH-1-2A). 이 행에는 자식 INSERT(상품·제작·문서·{@code ai_job} 등)의 FK 공유 잠금만 걸린다.
  */
 public interface CreatorProfileRepository extends Repository<CreatorProfile, Long> {
+
+    CreatorProfile save(CreatorProfile profile);
 
     /** Plain read for D-PF-01. Empty means the initial row is missing (503, never created here). */
     Optional<CreatorProfile> findById(Long creatorProfileId);
@@ -36,16 +37,6 @@ public interface CreatorProfileRepository extends Repository<CreatorProfile, Lon
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from CreatorProfile p where p.creatorProfileId = :id")
     Optional<CreatorProfile> findByIdForUpdate(@Param("id") Long creatorProfileId);
-
-    /**
-     * The shared AI job gate (acceptance D-CH-02, EP-WR-05, EP-RV-01 and the executor's claim; API 4.2 limits including
-     * the global RUNNING limit): {@code SELECT ... FOR UPDATE} of the
-     * singleton row's key only. It loads no entity (so nothing can become dirty: version and {@code updated_at} never
-     * change) and, being a locking read, does not start the transaction's REPEATABLE READ snapshot. Callers take it
-     * before their first plain read. Empty means the initial row is missing.
-     */
-    @Query(nativeQuery = true, value = "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = :id FOR UPDATE")
-    Optional<Long> lockRowById(@Param("id") Long creatorProfileId);
 
     /**
      * Writes pending changes so Hibernate applies the {@code @Version} increment before the response

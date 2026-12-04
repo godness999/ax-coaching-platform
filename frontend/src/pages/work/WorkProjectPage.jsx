@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { findProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
@@ -21,8 +21,6 @@ import { More, Summary } from '../../components/work/WorkFocusParts'
 import WorkFocusShell from '../../components/work/WorkFocusShell'
 import WorkIcon from '../../components/work/WorkIcons'
 import { id } from '../../services/api/onboarding'
-import { getWorkDocument, prepareWorkDocument } from '../../services/api/productDescriptions'
-import { getWork } from '../../services/api/workProjects'
 import focus from '../../components/work/WorkFocus.module.css'
 
 // 첨부본 task-flows.js focusProjectView의 단계 문구. 작가가 입력하는 준비 정보(0~3단계)와 상품 소개글(4~7단계)이다.
@@ -81,9 +79,9 @@ function ProductOption({ product, pressed, onSelect }) {
 
 // 이 탭에 임시 보관한 미저장 입력을 읽어 화면의 시작 상태를 정한다.
 // 같은 저장본(revision)에서 시작한 입력만 다시 채우고, 그 뒤 저장본이 바뀌었으면 자동으로 채우지 않고 '이전 입력'으로 둔다.
-function bootFromRecovery(initial) {
+function bootFromRecovery(storage, initial) {
   const savedFields = workFields(initial)
-  const recovery = readWorkRecovery(initial.id)
+  const recovery = readWorkRecovery(storage, initial.id)
   if (recovery.kind !== 'entry') return { form: savedFields, recovered: null, stale: null, issue: recovery.kind === 'none' ? null : recovery.kind }
   let { input, stale } = recovery
   if (input && input.baseVersion !== initial.version) {
@@ -117,9 +115,10 @@ function entryErrorOf(err) {
 }
 
 function WorkEditor({ initial, initialDocument, stored, readError, retryRead, store }) {
+  const { storage, api: { getWork, getWorkDocument, prepareWorkDocument } } = store.session
   const navigate = useNavigate()
   const { data, store: onboardingStore } = useOnboarding()
-  const [boot] = useState(() => bootFromRecovery(initial))
+  const [boot] = useState(() => bootFromRecovery(storage, initial))
   // saved: 이 화면이 기준으로 삼는 마지막 성공 저장본. form: 화면의 입력(저장 전일 수 있음).
   const [saved, setSaved] = useState(initial)
   const [form, setForm] = useState(boot.form)
@@ -236,7 +235,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   function keepRecovery(nextForm = formRef.current, base = savedRef.current) {
     if (recoveryLock.current) return
     const input = !nextForm.productSelected && sameWorkFields(nextForm, workFields(base)) ? null : { baseVersion: base.version, fields: nextForm, at: new Date().toISOString() }
-    setRecoveryIssue(writeWorkRecovery(base.id, { input, stale: staleRef.current }))
+    setRecoveryIssue(writeWorkRecovery(storage, base.id, { input, stale: staleRef.current }))
   }
 
   // 커밋이 끝났을 때만 화면의 기준 저장본을 바꾼다. 실패하면 입력·임시 보관·기존 저장본을 그대로 둔다.
@@ -564,7 +563,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
 
   // 명시적으로 변경을 버리고 나갈 때만 이 작업·이 문서의 임시 보관 입력을 지운다(보류 중인 이전 입력과 서버 저장본은 남긴다).
   function discardAndExit() {
-    if (!recoveryLock.current) writeWorkRecovery(saved.id, { input: null, stale: staleRef.current })
+    if (!recoveryLock.current) writeWorkRecovery(storage, saved.id, { input: null, stale: staleRef.current })
     doc.discardInput()
     navigate('/work')
   }
@@ -693,7 +692,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
 
   function clearUnreadableRecovery() {
     recoveryLock.current = false
-    const error = writeWorkRecovery(saved.id, {})
+    const error = writeWorkRecovery(storage, saved.id, {})
     setRecoveryIssue(error)
     if (!error) keepRecovery()
   }
@@ -952,11 +951,12 @@ function MessageScreen({ title, description, children }) {
 }
 
 // 문서 조회가 필요 없는 작업(0~2단계, 상품 소개 페이지가 아닌 유형)은 요청하지 않는다.
-const readOpenedDocument = (workId) => workId ? getWorkDocument(workId) : Promise.resolve(null)
 
 // 작업을 연 뒤 재개 위치를 정하려고 작업의 문서(EP-WR-13)를 한 번 읽는다. 조회 실패는 ‘문서 없음’으로 보지 않고,
 // 작업·문서·임시 보관 입력을 건드리지 않은 채 다시 불러오기를 안내한다(새 문서를 만들지 않는다).
 function OpenedWork({ work, query, store }) {
+  const { getWorkDocument } = store.session.api
+  const readOpenedDocument = useCallback(workId => workId ? getWorkDocument(workId) : Promise.resolve(null), [getWorkDocument])
   const documentQuery = useServerRead(readOpenedDocument, needsWorkDocument(work) ? work.id : null)
   const [entry, setEntry] = useState(() => needsWorkDocument(work) ? null : { document: null })
   const loaded = !documentQuery.loading && !documentQuery.error

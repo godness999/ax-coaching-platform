@@ -62,7 +62,7 @@ public interface StoryAnswerRepository extends Repository<StoryAnswer, Long> {
      * re-running never overwrites answers, skips, summaries, versions or timestamps.
      */
     default void insertInitialRowsIfAbsent(Instant now) {
-        insertInitialRowsIfAbsentAt(now.truncatedTo(ChronoUnit.MICROS));
+        insertInitialRowsIfAbsentAt(1L, now.truncatedTo(ChronoUnit.MICROS));
     }
 
     /** Use {@link #insertInitialRowsIfAbsent}; {@code now} must already be microsecond precision. */
@@ -70,12 +70,12 @@ public interface StoryAnswerRepository extends Repository<StoryAnswer, Long> {
     @Query(nativeQuery = true, value = """
             INSERT INTO story_answer
                 (creator_profile_id, question_key, sort_order, skipped, version, created_at, updated_at)
-            VALUES (1, 'ORIGIN', 0, FALSE, 0, :now, :now),
-                   (1, 'PRINCIPLE', 1, FALSE, 0, :now, :now),
-                   (1, 'CUSTOMER', 2, FALSE, 0, :now, :now),
-                   (1, 'IMPRESSION', 3, FALSE, 0, :now, :now),
-                   (1, 'MONTHLY_GOAL', 4, FALSE, 0, :now, :now)
+            VALUES (:profileId, 'ORIGIN', 0, FALSE, 0, :now, :now),
+                   (:profileId, 'PRINCIPLE', 1, FALSE, 0, :now, :now),
+                   (:profileId, 'CUSTOMER', 2, FALSE, 0, :now, :now),
+                   (:profileId, 'IMPRESSION', 3, FALSE, 0, :now, :now),
+                   (:profileId, 'MONTHLY_GOAL', 4, FALSE, 0, :now, :now)
             ON DUPLICATE KEY UPDATE story_answer_id = story_answer_id
             """)
-    void insertInitialRowsIfAbsentAt(@Param("now") Instant now);
+    int insertInitialRowsIfAbsentAt(@Param("profileId") long profileId, @Param("now") Instant now);
 }

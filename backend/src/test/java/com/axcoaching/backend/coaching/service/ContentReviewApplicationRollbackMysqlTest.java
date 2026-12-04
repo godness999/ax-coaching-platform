@@ -99,7 +99,7 @@ class ContentReviewApplicationRollbackMysqlTest extends ReviewMysqlTestSupport {
         arm(point, c, version, evidence);
 
         RecordingStatementInspector.start();
-        Throwable thrown = catchThrowable(() -> service.apply(c.reviewId(), command));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, c.reviewId(), command));
         List<String> sql = RecordingStatementInspector.stop();
 
         assertThat(thrown).as(point.name()).isNotNull();
@@ -130,7 +130,7 @@ class ContentReviewApplicationRollbackMysqlTest extends ReviewMysqlTestSupport {
                 + "WHERE content_document_id = ?", c.doc())).containsEntry("current_revision_id", c.source())
                 .containsEntry("confirmed_revision_id", c.confirmed()).containsEntry("version", version);
 
-        var retry = service.apply(c.reviewId(), command);
+        var retry = service.apply(1L, c.reviewId(), command);
         assertThat(retry.created()).isTrue();
         assertThat(retry.result().revision().revisionNo()).isEqualTo(3);
         long applied = Long.parseLong(retry.result().revision().contentRevisionId());
@@ -209,17 +209,17 @@ class ContentReviewApplicationRollbackMysqlTest extends ReviewMysqlTestSupport {
                 + "activity_years = 30 WHERE creator_profile_id = 1");
         var d = new ReviewMysqlFixtures(jdbc).document();
         jdbc.update("UPDATE work_project SET context = '선물용', concept = '단정함', step = 3 WHERE work_project_id = ?", d.workId());
-        long v1 = Long.parseLong(descriptions.saveRevision(d.documentId(), new RevisionCreateCommand(0, TITLE, "확정한 글."))
+        long v1 = Long.parseLong(descriptions.saveRevision(1L, d.documentId(), new RevisionCreateCommand(0, TITLE, "확정한 글."))
                 .result().revision().contentRevisionId());
-        descriptions.confirm(d.documentId(), new ConfirmRevisionCommand(1, v1));
-        long v2 = Long.parseLong(descriptions.saveRevision(d.documentId(), new RevisionCreateCommand(2, TITLE, BODY))
+        descriptions.confirm(1L, d.documentId(), new ConfirmRevisionCommand(1, v1));
+        long v2 = Long.parseLong(descriptions.saveRevision(1L, d.documentId(), new RevisionCreateCommand(2, TITLE, BODY))
                 .result().revision().contentRevisionId());
         List<Long> ids = new ArrayList<>();
         long reviewId = tx.execute(status -> {
-            ContentDocument document = writing.requireDocument(d.documentId());
+            ContentDocument document = writing.requireDocument(1L, d.documentId());
             ContentRevision source = writing.requireRevision(document, v2);
             String snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document)).canonicalJson();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), UUID.randomUUID().toString(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(), UUID.randomUUID().toString(),
                     "d".repeat(64), snapshot, ContentReviewSnapshot.SCHEMA_VERSION, "content-review-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();

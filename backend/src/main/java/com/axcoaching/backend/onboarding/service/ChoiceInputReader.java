@@ -33,12 +33,12 @@ public class ChoiceInputReader {
         this.items = items;
     }
 
-    public Snapshot read() {
-        CreatorProfile profile = profiles.findById(CreatorProfile.SINGLETON_ID)
+    public Snapshot read(long profileId) {
+        CreatorProfile profile = profiles.findById(profileId)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
-        List<StoryAnswer> story = answers.findByProfileOrderBySortOrder(CreatorProfile.SINGLETON_ID);
+        List<StoryAnswer> story = answers.findByProfileOrderBySortOrder(profileId);
         if (story.size() != 5) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
-        List<ChoiceSelection> brand = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID, ChoiceItemGroup.BRAND);
+        List<ChoiceSelection> brand = items.findSelectionsByGroup(profileId, ChoiceItemGroup.BRAND);
         if (brand.size() != 7) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
 
         List<String> evidence = story.stream().map(ChoiceInputReader::evidence).toList();

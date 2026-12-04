@@ -12,7 +12,6 @@ import com.axcoaching.backend.work.service.WorkProjectService;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
@@ -48,6 +47,10 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * W1-2-6 final integration of EP-WR-06/07/08/10 on the real embedded Tomcat (random port bound to 127.0.0.1, mock AI
@@ -72,6 +75,18 @@ class ProductDescriptionRevisionServerMysqlTest {
     private static final long WAIT = 20;
 
     @LocalServerPort int port;
+
+    /** AUTH-FINAL: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(서버가 준 쿠키·세션 문맥·변경 요청의 CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인·세션 ID 교체 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        session = AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD);
+    }
     @Autowired Environment environment;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
@@ -81,9 +96,13 @@ class ProductDescriptionRevisionServerMysqlTest {
     @Autowired OnboardingInitializer initializer;
     @Autowired GatedClock clock;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         clock.disarm();
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
@@ -150,7 +169,8 @@ class ProductDescriptionRevisionServerMysqlTest {
         assertThat(json(boundary).get("data").get("totalElements").asString()).isEqualTo("1");
         assertError(send(get(revisions(doc.id) + "?page=21474837&size=100")), 422, "VALIDATION_FAILED");
         assertError(send(get(revisions(doc.id) + "/999999999")), 404, "RESOURCE_NOT_FOUND");
-        assertError(send(request("DELETE", revisions(doc.id), null, null)), 404, "RESOURCE_NOT_FOUND");
+        // AUTH-FINAL: 등록되지 않은 메서드는 로그인한 요청도 인증 체인에서 403 OWNERSHIP_CHECK_REQUIRED다(전에는 404).
+        assertError(send(request("DELETE", revisions(doc.id), null, null)), 403, "OWNERSHIP_CHECK_REQUIRED");
         assertThat(count("content_revision WHERE content_document_id = " + doc.id)).isOne();
     }
 
@@ -424,7 +444,7 @@ class ProductDescriptionRevisionServerMysqlTest {
             LockAssertions.whileHeld(tx, () -> jdbc.queryForList(
                     "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE"), () -> {
                 confirming[0] = async(confirm);
-                assertThat(awaitBlocked(() -> progress.findSingletonForUpdate().orElseThrow())).as("root held").isTrue();
+                assertThat(awaitBlocked(() -> progress.findByProfileIdForUpdate(1L).orElseThrow())).as("root held").isTrue();
                 HttpResponse<String> saved = within10s(async(save(doc.id, "1", "제목", "문답 확정 중 수정")));
                 assertThat(saved.statusCode()).isEqualTo(201);
                 HttpResponse<String> confirmedW1 = within10s(async(confirm(doc.id, "2", id(saved))));
@@ -536,11 +556,13 @@ class ProductDescriptionRevisionServerMysqlTest {
 
     // ---- onboarding fixtures (as ProductDescriptionOnboardingConcurrencyMysqlTest, over real HTTP) ---------------
 
-    private void resetOnboarding() {
+    /** 행 초기화는 계정도 지우므로(AUTH-FINAL) 초기화마다 새 시험 계정으로 다시 로그인한다. */
+    private void resetOnboarding() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET creator_name = '예시 작가', work_field = '도자', workshop_name = '새벽공방' "
                 + "WHERE creator_profile_id = 1");
+        loginAsProfileOne();
     }
 
     /** Brings the confirmation to "one HTTP call records the first result" and returns that call. */
@@ -561,8 +583,9 @@ class ProductDescriptionRevisionServerMysqlTest {
     }
 
     private List<String> directionBundle() {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, 'ONBOARDING_DIRECTION', "
                 + "'w1-2-server-job-0001', REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
                 + "'SUCCEEDED', ?, ?, ?, ?)", TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -690,7 +713,7 @@ class ProductDescriptionRevisionServerMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return session.send(request);
     }
 
     private HttpResponse<String> sendUnchecked(HttpRequest request) {
@@ -702,7 +725,7 @@ class ProductDescriptionRevisionServerMysqlTest {
     }
 
     private CompletableFuture<HttpResponse<String>> async(HttpRequest request) {
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        return session.sendAsync(request);
     }
 
     /** The answer within 10 s (a request that waited for the other side's locks would not finish in time). */

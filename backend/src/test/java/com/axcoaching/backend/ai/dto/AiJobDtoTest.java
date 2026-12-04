@@ -26,7 +26,7 @@ class AiJobDtoTest {
     }
 
     private static AiJob job(String provider) {
-        AiJob job = AiJob.accept(AiJobPurpose.DESIGN_ITEM, null, "019a52d0-0000-7000-8000-000000000101",
+        AiJob job = AiJob.accept(1L, AiJobPurpose.DESIGN_ITEM, null, "019a52d0-0000-7000-8000-000000000101",
                 "a".repeat(64), "{\"secret\":\"snapshot\"}", 1, "depth-template-v1", provider, "depth-template-v1", T0);
         ReflectionTestUtils.setField(job, "aiJobId", Long.MAX_VALUE);
         ReflectionTestUtils.setField(job, "version", 0L);

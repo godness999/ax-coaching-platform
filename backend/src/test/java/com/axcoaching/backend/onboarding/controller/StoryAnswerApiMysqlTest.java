@@ -30,6 +30,11 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * D-ST-01 end to end: HTTP (filter → strict converter → controller → error handler) → service → DIRECTION
@@ -52,17 +57,35 @@ class StoryAnswerApiMysqlTest {
     private static final String UTC = "'%Y-%m-%dT%H:%i:%s.%fZ'";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
 
     private int jobs;
 
-    @BeforeEach void freshRows() {
+    @BeforeEach void freshRows() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET creator_name = '예시 작가', work_field = '도자', workshop_name = '새벽공방' "
                 + "WHERE creator_profile_id = 1");
+        loginAsProfileOne();
     }
 
     @AfterEach void restore() {
@@ -74,8 +97,9 @@ class StoryAnswerApiMysqlTest {
 
     /** A current bundle (generation 1) of {@code itemKey} inserted with SQL; returns the candidate IDs. */
     private List<String> bundle(String itemKey, String purpose) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (?, ?, REPEAT('a', 64), "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, ?, ?, REPEAT('a', 64), "
                 + "'{}', 'depth-template-v1', 'mock', 'depth-template-v1', 'SUCCEEDED', ?, ?, ?, ?)",
                 purpose, "story-api-job-" + String.format("%04d", ++jobs), TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -120,7 +144,7 @@ class StoryAnswerApiMysqlTest {
     }
 
     private ResultActions json(MockHttpServletRequestBuilder request, String body) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions patchAnswer(String key, String body) throws Exception {
@@ -327,7 +351,7 @@ class StoryAnswerApiMysqlTest {
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("answerText"));
         patchAnswer("ORIGIN", "{\"expectedVersion\":\"0\",\"answerText\":\"" + "가".repeat(5_001) + "\"}")
                 .andExpect(status().isUnprocessableContent());
-        mvc.perform(patch(STORY + "ORIGIN").contentType(MediaType.TEXT_PLAIN).content("{}"))
+        authed(patch(STORY + "ORIGIN").contentType(MediaType.TEXT_PLAIN).content("{}"))
                 .andExpect(status().isUnsupportedMediaType());
         assertThat(answers()).isEqualTo(answersBefore);
         assertThat(direction()).isEqualTo(directionBefore);

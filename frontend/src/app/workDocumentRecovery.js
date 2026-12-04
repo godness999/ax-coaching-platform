@@ -16,10 +16,10 @@ function isInput(value) {
  * kind: none | entry | unreadable | unavailable
  * entry.input: 이어 쓰던 입력, entry.stale: 문서 version이 바뀌어 자동 적용하지 않은 이전 입력
  */
-export function readDocumentRecovery(documentId) {
+export function readDocumentRecovery(storage, documentId) {
   let raw
   try {
-    raw = window.sessionStorage.getItem(keyPrefix + documentId)
+    raw = storage.getItem(keyPrefix + documentId)
   } catch {
     return { kind: 'unavailable' }
   }
@@ -37,10 +37,10 @@ export function readDocumentRecovery(documentId) {
 }
 
 // 둘 다 없으면 키를 지운다. 실패하면 'quota' | 'failed'를 돌려준다. 화면은 이 실패를 숨기지 않는다.
-export function writeDocumentRecovery(documentId, { input = null, stale = null }) {
+export function writeDocumentRecovery(storage, documentId, { input = null, stale = null }) {
   try {
-    if (!input && !stale) window.sessionStorage.removeItem(keyPrefix + documentId)
-    else window.sessionStorage.setItem(keyPrefix + documentId, JSON.stringify({ version: recoveryVersion, documentId, input, stale }))
+    if (!input && !stale) storage.removeItem(keyPrefix + documentId)
+    else storage.setItem(keyPrefix + documentId, JSON.stringify({ version: recoveryVersion, documentId, input, stale }))
     return null
   } catch (error) {
     return error?.name === 'QuotaExceededError' ? 'quota' : 'failed'

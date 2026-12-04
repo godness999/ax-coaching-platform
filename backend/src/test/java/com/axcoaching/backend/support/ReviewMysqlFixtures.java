@@ -24,26 +24,36 @@ public final class ReviewMysqlFixtures {
 
     /** 시작 초기화가 만든 프로필 1에 상품과 제작 작업을 연결한다. */
     public Document document() {
+        return documentOf(1L);
+    }
+
+    /** AUTH-1-2B: {@code profileId}가 소유한 상품·제작 작업·W1 소개글(소유 프로필을 명시한다). */
+    public Document documentOf(long profileId) {
         long product = insert("""
                 INSERT INTO product (creator_profile_id, name, material, price, creation_idempotency_key,
                     creation_request_hash, created_at, updated_at)
-                VALUES (1, '유기 그릇', '놋쇠', 38000, ?, REPEAT('a', 64), ?, ?)
-                """, key(), STAMP, STAMP);
+                VALUES (?, '유기 그릇', '놋쇠', 38000, ?, REPEAT('a', 64), ?, ?)
+                """, profileId, key(), STAMP, STAMP);
         long work = insert("""
                 INSERT INTO work_project (creator_profile_id, work_type, title, product_id,
                     creation_idempotency_key, creation_request_hash, created_at, updated_at)
-                VALUES (1, 'DETAIL_PAGE', '유기 그릇 상세페이지', ?, ?, REPEAT('b', 64), ?, ?)
-                """, product, key(), STAMP, STAMP);
-        return new Document(product, work, document(product, work));
+                VALUES (?, 'DETAIL_PAGE', '유기 그릇 상세페이지', ?, ?, REPEAT('b', 64), ?, ?)
+                """, profileId, product, key(), STAMP, STAMP);
+        return new Document(product, work, documentOf(profileId, product, work));
     }
 
     /** 기존 상품과 작업을 소유하는 W1 소개글을 만든다. */
     public long document(long product, long work) {
+        return documentOf(1L, product, work);
+    }
+
+    /** AUTH-1-2B: {@code profileId} 소유 상품·작업의 W1 소개글. */
+    public long documentOf(long profileId, long product, long work) {
         return insert("""
                 INSERT INTO content_document (creator_profile_id, product_id, work_project_id, document_type,
                     created_at, updated_at)
-                VALUES (1, ?, ?, 'PRODUCT_DESCRIPTION', ?, ?)
-                """, product, work, STAMP, STAMP);
+                VALUES (?, ?, ?, 'PRODUCT_DESCRIPTION', ?, ?)
+                """, profileId, product, work, STAMP, STAMP);
     }
 
     /** 호출자가 지정한 원문 또는 반영 버전을 현재·확정 포인터 없이 저장한다. */
@@ -56,6 +66,20 @@ public final class ReviewMysqlFixtures {
 
     /** DB에만 성공한 mock 작업을 기록해 실제 제공자 호출 없이 결과의 부모를 마련한다. */
     public long job(long product, String purpose) {
+        // V12: 작업 소유 프로필은 NOT NULL FK다. 이 작업의 부모 상품을 소유한 프로필을 그대로 쓴다.
+        return insert("""
+                INSERT INTO ai_job (creator_profile_id, product_id, purpose, idempotency_key, request_hash, input_snapshot,
+                    prompt_version, provider, model_name, status, started_at, finished_at, created_at, updated_at)
+                SELECT p.creator_profile_id, p.product_id, ?, ?, REPEAT('c', 64), '{}', 'v1', 'mock', 'test', 'SUCCEEDED',
+                    ?, ?, ?, ? FROM product p WHERE p.product_id = ?
+                """, purpose, key(), STAMP, STAMP, STAMP, STAMP, product);
+    }
+
+    /**
+     * V11 이전 스키마(V1~V10, {@code ai_job.creator_profile_id} 없음)용 성공 mock 작업. 업그레이드 시험의 V8·V9 자료에만
+     * 쓴다(AUTH-2-1: {@link #job}은 V12 소유자 컬럼을 넣으므로 그 이전 스키마에서는 쓸 수 없다).
+     */
+    public long legacyJob(long product, String purpose) {
         return insert("""
                 INSERT INTO ai_job (product_id, purpose, idempotency_key, request_hash, input_snapshot,
                     prompt_version, provider, model_name, status, started_at, finished_at, created_at, updated_at)

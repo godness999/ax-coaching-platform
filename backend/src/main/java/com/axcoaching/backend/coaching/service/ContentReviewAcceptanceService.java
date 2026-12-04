@@ -37,16 +37,17 @@ public class ContentReviewAcceptanceService {
     }
 
     /** 별도 읽기 전용 트랜잭션으로 대상을 확인하고, 접수 커밋 뒤 신규 또는 재생 응답을 반환한다. */
-    public AiJobAcceptedResponse accept(ContentReviewAcceptanceCommand command) {
-        long workProjectId = writing.writeTarget(command.documentId());
-        return acceptance.accept(command.idempotencyKey(), command.requestHash(), () -> attempt(command, workProjectId));
+    public AiJobAcceptedResponse accept(long profileId, ContentReviewAcceptanceCommand command) {
+        long workProjectId = writing.writeTarget(profileId, command.documentId());
+        return acceptance.accept(profileId, command.idempotencyKey(), command.requestHash(),
+                () -> attempt(profileId, command, workProjectId));
     }
 
     /** 문서 잠금과 게이트 뒤 멱등 키를 첫 일반 읽기로 조회하고 B14.3 순서대로 신규 접수를 판정한다. */
-    private AiJobAcceptedResponse attempt(ContentReviewAcceptanceCommand command, long workProjectId) {
-        LockedTarget locked = writing.lockForAcceptance(command.documentId(), workProjectId);
+    private AiJobAcceptedResponse attempt(long profileId, ContentReviewAcceptanceCommand command, long workProjectId) {
+        LockedTarget locked = writing.lockForAcceptance(profileId, command.documentId(), workProjectId);
         acceptance.lockGate();
-        Optional<AiJobAcceptedResponse> replay = acceptance.replay(command.idempotencyKey(), command.requestHash());
+        Optional<AiJobAcceptedResponse> replay = acceptance.replay(profileId, command.idempotencyKey(), command.requestHash());
         if (replay.isPresent()) {
             return replay.get();
         }
@@ -69,7 +70,7 @@ public class ContentReviewAcceptanceService {
         acceptance.requireCapacity(now);
 
         ContentReviewSnapshot snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document));
-        AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
+        AiJob job = jobs.save(AiJob.accept(profileId, AiJobPurpose.CONTENT_REVIEW, document.getProductId(),
                 command.idempotencyKey(), command.requestHash(), snapshot.canonicalJson(), ContentReviewSnapshot.SCHEMA_VERSION,
                 provider.promptVersion(), provider.provider(), provider.currentModelName(), now));
         jobs.flush();

@@ -7,7 +7,6 @@ import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -26,6 +25,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * W1-3-6B: the whole W1 product description flow in one test, over real HTTP (embedded Tomcat, 127.0.0.1) and the
@@ -45,20 +48,32 @@ import tools.jackson.databind.json.JsonMapper;
 @ContextConfiguration(initializers = IsolatedMysqlInitializer.class)
 class ProductDescriptionFinalFlowServerMysqlTest {
     @LocalServerPort int port;
+
+    /** AUTH-FINAL: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(서버가 준 쿠키·세션 문맥·변경 요청의 CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인·세션 ID 교체 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        session = AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD);
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired AiJobExecution execution;
     @Autowired OnboardingInitializer initializer;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final Map<Long, Map<String, Object>> frozen = new LinkedHashMap<>();
     private int keys;
 
-    @BeforeEach void resetToStartupRows() {
+    @BeforeEach void resetToStartupRows() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET workshop_name = '놋 공방', creator_name = '김유기', work_field = '유기' "
                 + "WHERE creator_profile_id = 1");
+        loginAsProfileOne();
     }
 
     @AfterEach void cleanRows() {
@@ -278,7 +293,7 @@ class ProductDescriptionFinalFlowServerMysqlTest {
                 .method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
         if (json != null) builder.header("Content-Type", "application/json");
         if (idempotencyKey != null) builder.header("Idempotency-Key", idempotencyKey);
-        HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = session.send(builder.build());
         assertThat(response.statusCode()).as(method + " " + path + " → " + response.body()).isEqualTo(expected);
         return response;
     }

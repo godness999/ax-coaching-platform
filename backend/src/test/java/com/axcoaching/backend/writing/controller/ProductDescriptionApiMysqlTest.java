@@ -31,6 +31,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * EP-WR-12/13/03 full stack (servlet filter → controller → service → MySQL) against the isolated
@@ -46,13 +51,35 @@ class ProductDescriptionApiMysqlTest {
     private static final String STAMP = "2026-11-26 00:00:00.000000";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
     @Autowired ResultRecorder recorder;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -60,14 +87,14 @@ class ProductDescriptionApiMysqlTest {
     @Test void documentIsPreparedOnceAndServedByBothReadRoutes() throws Exception {
         long product = product("doc-api-product-00001", "놋쇠", "120000");
         String work = readyWork(product, "doc-api-work-000000001");
-        JsonNode workBefore = data(mvc.perform(get("/api/work-projects/" + work)).andReturn());
+        JsonNode workBefore = data(authed(get("/api/work-projects/" + work)).andReturn());
 
-        mvc.perform(get(workDocument(work))).andExpect(status().isOk())
+        authed(get(workDocument(work))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.workProjectId").value(work))
                 .andExpect(jsonPath("$.data.document").value((Object) null));
         assertThat(rows("content_document")).as("reading creates nothing").isZero();
 
-        MvcResult created = mvc.perform(post(workDocument(work))).andExpect(status().isCreated())
+        MvcResult created = authed(post(workDocument(work))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.meta.replayed").value(false)).andReturn();
         JsonNode first = data(created);
         String documentId = first.get("document").get("contentDocumentId").asString();
@@ -79,17 +106,17 @@ class ProductDescriptionApiMysqlTest {
         assertThat(first.get("currentRevision").isNull()).isTrue();
         assertThat(first.get("confirmedRevision").isNull()).isTrue();
 
-        MvcResult again = mvc.perform(post(workDocument(work)).contentType(MediaType.APPLICATION_JSON))
+        MvcResult again = authed(post(workDocument(work)).contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk()).andExpect(header().doesNotExist(HttpHeaders.LOCATION))
                 .andExpect(jsonPath("$.meta.replayed").value(false)).andReturn();
         assertThat(data(again)).isEqualTo(first);
 
-        assertThat(data(mvc.perform(get(workDocument(work))).andExpect(status().isOk()).andReturn()).get("document"))
+        assertThat(data(authed(get(workDocument(work))).andExpect(status().isOk()).andReturn()).get("document"))
                 .as("EP-WR-13").isEqualTo(first);
-        assertThat(data(mvc.perform(get(created.getResponse().getHeader(HttpHeaders.LOCATION))).andExpect(status().isOk())
+        assertThat(data(authed(get(created.getResponse().getHeader(HttpHeaders.LOCATION))).andExpect(status().isOk())
                 .andReturn())).as("EP-WR-03 at the Location").isEqualTo(first);
         assertThat(rows("content_document WHERE work_project_id = " + work)).isOne();
-        assertThat(data(mvc.perform(get("/api/work-projects/" + work)).andReturn()))
+        assertThat(data(authed(get("/api/work-projects/" + work)).andReturn()))
                 .as("the work draft is not written").isEqualTo(workBefore);
     }
 
@@ -97,12 +124,12 @@ class ProductDescriptionApiMysqlTest {
         long product = product("doc-api-product-00002", "놋쇠", "1000");
         String a = readyWork(product, "doc-api-work-000000002");
         String b = readyWork(product, "doc-api-work-000000003");
-        String docA = documentIdOf(mvc.perform(post(workDocument(a))).andExpect(status().isCreated()).andReturn());
-        String docB = documentIdOf(mvc.perform(post(workDocument(b))).andExpect(status().isCreated()).andReturn());
+        String docA = documentIdOf(authed(post(workDocument(a))).andExpect(status().isCreated()).andReturn());
+        String docB = documentIdOf(authed(post(workDocument(b))).andExpect(status().isCreated()).andReturn());
 
         assertThat(docA).isNotEqualTo(docB);
-        mvc.perform(get(workDocument(b))).andExpect(jsonPath("$.data.document.document.contentDocumentId").value(docB));
-        mvc.perform(get("/api/documents/" + docA)).andExpect(jsonPath("$.data.document.workProjectId").value(a));
+        authed(get(workDocument(b))).andExpect(jsonPath("$.data.document.document.contentDocumentId").value(docB));
+        authed(get("/api/documents/" + docA)).andExpect(jsonPath("$.data.document.workProjectId").value(a));
         assertThat(rows("content_document WHERE product_id = " + product)).isEqualTo(2);
     }
 
@@ -110,27 +137,27 @@ class ProductDescriptionApiMysqlTest {
         long product = product("doc-api-product-00003", "놋쇠", "1000");
         long other = product("doc-api-product-00004", "은", "2000");
         String work = readyWork(product, "doc-api-work-000000004");
-        String documentId = documentIdOf(mvc.perform(post(workDocument(work))).andExpect(status().isCreated()).andReturn());
+        String documentId = documentIdOf(authed(post(workDocument(work))).andExpect(status().isCreated()).andReturn());
 
         patchWork(work, "{\"expectedVersion\":\"1\",\"productId\":\"" + other + "\"}").andExpect(status().isOk());
-        error(mvc.perform(post(workDocument(work))), 409, "WORK_PRODUCT_CHANGED")
+        error(authed(post(workDocument(work))), 409, "WORK_PRODUCT_CHANGED")
                 .andExpect(jsonPath("$.error.details.documentProductId").value(Long.toString(product)))
                 .andExpect(jsonPath("$.error.details.workProductId").value(Long.toString(other)));
-        mvc.perform(get(workDocument(work))).andExpect(status().isOk())
+        authed(get(workDocument(work))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.document.document.productMatchesWork").value(false))
                 .andExpect(jsonPath("$.data.document.document.productId").value(Long.toString(product)));
 
         patchWork(work, "{\"expectedVersion\":\"2\",\"productId\":null}").andExpect(status().isOk());
-        String cleared = error(mvc.perform(post(workDocument(work))), 409, "WORK_PRODUCT_CHANGED")
+        String cleared = error(authed(post(workDocument(work))), 409, "WORK_PRODUCT_CHANGED")
                 .andExpect(jsonPath("$.error.details.documentProductId").value(Long.toString(product)))
                 .andExpect(jsonPath("$.error.details.workProductId").value((Object) null))
                 .andReturn().getResponse().getContentAsString();
         assertThat(mapper.readTree(cleared).get("error").get("details").has("workProductId")).as("key kept").isTrue();
-        mvc.perform(get("/api/documents/" + documentId)).andExpect(status().isOk())
+        authed(get("/api/documents/" + documentId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.document.productMatchesWork").value(false));
 
         patchWork(work, "{\"expectedVersion\":\"3\",\"productId\":\"" + product + "\"}").andExpect(status().isOk());
-        mvc.perform(post(workDocument(work))).andExpect(status().isOk())
+        authed(post(workDocument(work))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.document.contentDocumentId").value(documentId))
                 .andExpect(jsonPath("$.data.document.productMatchesWork").value(true));
         assertThat(rows("content_document")).isOne();
@@ -143,21 +170,21 @@ class ProductDescriptionApiMysqlTest {
         String unready = readyWork(product, "doc-api-work-000000007");
         jdbc.update("UPDATE product SET material = NULL WHERE product_id = ?", product);
 
-        error(mvc.perform(post(workDocument(print))), 422, "VALIDATION_FAILED")
+        error(authed(post(workDocument(print))), 422, "VALIDATION_FAILED")
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("workType"));
-        error(mvc.perform(post(workDocument(unready))), 422, "PRODUCT_NOT_READY");
+        error(authed(post(workDocument(unready))), 422, "PRODUCT_NOT_READY");
         jdbc.update("UPDATE product SET material = '놋쇠' WHERE product_id = ?", product);
-        error(mvc.perform(post(workDocument(early))), 422, "WORK_STEP_INCOMPLETE")
+        error(authed(post(workDocument(early))), 422, "WORK_STEP_INCOMPLETE")
                 .andExpect(jsonPath("$.error.fieldErrors[*].field").value(org.hamcrest.Matchers.contains("step", "context", "concept")));
-        error(mvc.perform(post(workDocument("999999999"))), 404, "RESOURCE_NOT_FOUND");
-        error(mvc.perform(get(workDocument("999999999"))), 404, "RESOURCE_NOT_FOUND");
-        error(mvc.perform(post(workDocument("01"))), 400, "INVALID_REQUEST");
-        error(mvc.perform(post(workDocument(unready)).contentType(MediaType.APPLICATION_JSON).content("{}")), 400, "INVALID_REQUEST");
+        error(authed(post(workDocument("999999999"))), 404, "RESOURCE_NOT_FOUND");
+        error(authed(get(workDocument("999999999"))), 404, "RESOURCE_NOT_FOUND");
+        error(authed(post(workDocument("01"))), 400, "INVALID_REQUEST");
+        error(authed(post(workDocument(unready)).contentType(MediaType.APPLICATION_JSON).content("{}")), 400, "INVALID_REQUEST");
         assertThat(rows("content_document")).isZero();
     }
 
     @Test void onboardingResultDocumentsStayOutOfW1AndW1StaysOutOfResults() throws Exception {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문",
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문",
                 "result-v1", Instant.parse("2026-11-26T01:00:00Z")));
         long resultDocument = jdbc.queryForObject(
                 "SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'", Long.class);
@@ -167,18 +194,18 @@ class ProductDescriptionApiMysqlTest {
         long withoutWork = jdbc.queryForObject("SELECT content_document_id FROM content_document "
                 + "WHERE result_source IS NULL AND work_project_id IS NULL", Long.class);
         String work = readyWork(product, "doc-api-work-000000008");
-        mvc.perform(post(workDocument(work))).andExpect(status().isCreated());
+        authed(post(workDocument(work))).andExpect(status().isCreated());
 
-        error(mvc.perform(get("/api/documents/" + resultDocument)), 404, "RESOURCE_NOT_FOUND");
-        error(mvc.perform(get("/api/documents/" + withoutWork)), 404, "RESOURCE_NOT_FOUND");
-        error(mvc.perform(get("/api/documents/999999999")), 404, "RESOURCE_NOT_FOUND");
-        error(mvc.perform(get("/api/documents/abc")), 400, "INVALID_REQUEST");
+        error(authed(get("/api/documents/" + resultDocument)), 404, "RESOURCE_NOT_FOUND");
+        error(authed(get("/api/documents/" + withoutWork)), 404, "RESOURCE_NOT_FOUND");
+        error(authed(get("/api/documents/999999999")), 404, "RESOURCE_NOT_FOUND");
+        error(authed(get("/api/documents/abc")), 400, "INVALID_REQUEST");
 
-        JsonNode results = data(mvc.perform(get("/api/results")).andExpect(status().isOk()).andReturn());
+        JsonNode results = data(authed(get("/api/results")).andExpect(status().isOk()).andReturn());
         assertThat(results.get("items")).hasSize(1);
         assertThat(results.get("items").get(0).get("resultSource").asString()).isEqualTo("BRAND_DOCUMENT");
         assertThat(results.get("totalElements").asString()).isEqualTo("1");
-        JsonNode heads = data(mvc.perform(get("/api/onboarding")).andExpect(status().isOk()).andReturn()).get("resultHeads");
+        JsonNode heads = data(authed(get("/api/onboarding")).andExpect(status().isOk()).andReturn()).get("resultHeads");
         assertThat(heads).hasSize(1);
         assertThat(heads.get(0).get("resultSource").asString()).isEqualTo("BRAND_DOCUMENT");
     }
@@ -198,13 +225,13 @@ class ProductDescriptionApiMysqlTest {
     }
 
     private String created(String body, String key) throws Exception {
-        MvcResult result = mvc.perform(post("/api/work-projects").header("Idempotency-Key", key)
+        MvcResult result = authed(post("/api/work-projects").header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated()).andReturn();
         return data(result).get("workProjectId").asString();
     }
 
     private ResultActions patchWork(String id, String body) throws Exception {
-        return mvc.perform(patch("/api/work-projects/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(patch("/api/work-projects/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private String documentIdOf(MvcResult result) throws Exception {

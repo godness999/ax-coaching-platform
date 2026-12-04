@@ -61,8 +61,9 @@ class ChoiceRepositoryMysqlTest {
     }
 
     private long insertJob(String key) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
-                + "provider, model_name, status, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('a', 64), "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
+                + "provider, model_name, status, created_at, updated_at) VALUES (1, 'BRAND_LAYER', ?, REPEAT('a', 64), "
                 + "'{}', 'depth-template-v1', 'mock', 'depth-template-v1', 'PENDING', ?, ?)", key, TS, TS);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
@@ -227,9 +228,9 @@ class ChoiceRepositoryMysqlTest {
         tx.executeWithoutResult(status -> {
             Fixture f = fixtures();
             jdbc.update("UPDATE choice_item SET pending_ai_job_id = ? WHERE choice_item_id = ?", f.job3(), f.story());
-            assertThat(items.findByPendingAiJobIdForUpdate(f.job3())).get()
+            assertThat(items.findByPendingAiJobIdForUpdate(1L, f.job3())).get()
                     .extracting(ChoiceItem::getItemKey).isEqualTo(ChoiceItemKey.BRAND_STORY);
-            assertThat(items.findByPendingAiJobIdForUpdate(f.job1()))
+            assertThat(items.findByPendingAiJobIdForUpdate(1L, f.job1()))
                     .as("replaced/cleared pointer → result not applied").isEmpty();
             status.setRollbackOnly();
         });
@@ -291,7 +292,7 @@ class ChoiceRepositoryMysqlTest {
             return f.job3();
         });
         LockAssertions.assertBlocksCompetingTransaction(tx, jdbc,
-                () -> items.findByPendingAiJobIdForUpdate(job).orElseThrow());
+                () -> items.findByPendingAiJobIdForUpdate(1L, job).orElseThrow());
     }
 
     @Test void candidateLockBlocksCompetingTransaction() throws Exception {

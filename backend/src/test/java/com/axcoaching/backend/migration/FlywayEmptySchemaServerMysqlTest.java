@@ -2,6 +2,7 @@ package com.axcoaching.backend.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.support.AuthHttpSession;
 import com.axcoaching.backend.support.IsolatedMysqlServerConfiguration;
 import java.io.File;
 import java.io.IOException;
@@ -27,6 +28,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.flywaydb.core.api.output.ValidateResult;
 import org.junit.jupiter.api.AfterAll;
@@ -41,7 +43,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 독립된 빈 스키마에 Flyway V1~V9를 적용하고 A부·W1 서버 회귀와 V9 정의를 확인한다.
+ * 독립된 빈 스키마에 Flyway V1~V12를 적용하고 A부·W1 서버 회귀와 V12 정의를 확인한다.
+ *
+ * <p>AUTH-2-1: 계정 전환(V10~V12) 뒤로 현행화했다. 구조 비교 기준은 V1~V12를 받은 {@value #REFERENCE}이고(V9 격리
+ * 스키마는 변경 여부만 읽는다), 서버 HTTP 흐름은 시작 초기화의 프로필 1에 이 시험 스키마에서만 붙인 시험 계정의 실제
+ * 세션·CSRF로 보낸다(기존 자료의 실제 계정 귀속이 아님).
  *
  * <p>Target: a dedicated, separately created schema {@value #SCHEMA} (never the development schema, never the shared
  * isolated schema). It runs only when {@code EMPTY_SCHEMA_TEST_DB_URL} names exactly
@@ -66,6 +72,9 @@ class FlywayEmptySchemaServerMysqlTest {
     // FlywayV9UpgradeMysqlTest만 그 이름을 사용한다.
     static final String SCHEMA = "ax_coaching_flyway_fresh_test";
     private static final String ISOLATED = "ax_coaching_isolated_test";
+    /** V1~V12 신규 설치 기준(AUTH-1-2A-R1). 읽기만 한다. */
+    private static final String REFERENCE = "ax_coaching_auth_isolated_test";
+    private static final String PASSWORD = "fresh-schema-test-password";
     private static final List<String> MIGRATIONS = List.of(
             "V1__create_creator_profile.sql",
             "V2__create_onboarding_progress_and_story_answer.sql",
@@ -75,7 +84,10 @@ class FlywayEmptySchemaServerMysqlTest {
             "V6__create_work_project.sql",
             "V7__create_content_documents_and_checkpoints.sql",
             "V8__add_work_project_to_content_document.sql",
-            "V9__create_content_reviews.sql");
+            "V9__create_content_reviews.sql",
+            "V10__create_user_account.sql",
+            "V11__backfill_ai_job_creator_profile.sql",
+            "V12__enforce_ai_ownership_and_scope_idempotency.sql");
     private static final long WAIT_SECONDS = 60;
 
     private static String url;
@@ -90,6 +102,8 @@ class FlywayEmptySchemaServerMysqlTest {
     private static List<Map<String, Object>> isolatedHistoryBefore;
     private static long documentId;
     private static long profileVersionAfterFlow;
+    /** 현재 서버 프로세스의 로그인 세션(세션은 프로세스마다 따로라 재기동하면 다시 로그인한다). */
+    private static AuthHttpSession session;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -136,8 +150,8 @@ class FlywayEmptySchemaServerMysqlTest {
         }
     }
 
-    /** 새 스키마 최초 시작은 mock·워커 비활성으로 V1~V9와 Hibernate validate를 실행한다. */
-    @Test @Order(1) void firstStartAppliesV1ToV9InOrderOnTheEmptySchema() throws Exception {
+    /** 새 스키마 최초 시작은 mock·워커 비활성으로 V1~V12와 Hibernate validate를 실행한다. */
+    @Test @Order(1) void firstStartAppliesV1ToV12InOrderOnTheEmptySchema() throws Exception {
         startServer(false);
         try (Connection c = connect()) {
             firstHistory = history(c, SCHEMA);
@@ -150,21 +164,26 @@ class FlywayEmptySchemaServerMysqlTest {
             assertThat(row.get("success")).isEqualTo("1");
             assertThat(row.get("checksum")).isNotNull();
         }
-        // 클래스 경로의 9개 파일이 모두 적용되었고 체크섬도 일치해야 한다.
+        // 클래스 경로의 12개 파일이 모두 적용되었고 체크섬도 일치해야 한다.
         Flyway flyway = flyway();
         assertThat(Arrays.stream(flyway.info().all()).map(info -> info.getScript()).toList()).containsExactlyElementsOf(MIGRATIONS);
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
     }
 
-    /** 신규 설치와 증분 적용의 실제 컬럼·제약이 같고 V9의 두 테이블과 FK도 존재하는지 확인한다. */
-    @Test @Order(2) void freshSchemaEqualsTheIncrementallyMigratedIsolatedSchema() throws Exception {
+    /** 신규 설치와 V12 기준 스키마의 실제 컬럼·제약이 같고 V9·V12의 테이블과 FK도 존재하는지 확인한다. */
+    @Test @Order(2) void freshSchemaEqualsTheV12ReferenceSchema() throws Exception {
         try (Connection c = connect()) {
-            assertThat(tables(c, SCHEMA)).isEqualTo(tables(c, ISOLATED));
-            assertThat(columns(c, SCHEMA)).isEqualTo(columns(c, ISOLATED));
-            assertThat(indexes(c, SCHEMA)).isEqualTo(indexes(c, ISOLATED));
-            assertThat(checks(c, SCHEMA)).isEqualTo(checks(c, ISOLATED));
-            assertThat(foreignKeys(c, SCHEMA)).isEqualTo(foreignKeys(c, ISOLATED));
+            assertThat(tables(c, SCHEMA)).isEqualTo(tables(c, REFERENCE));
+            assertThat(columns(c, SCHEMA)).isEqualTo(columns(c, REFERENCE));
+            assertThat(indexes(c, SCHEMA)).isEqualTo(indexes(c, REFERENCE));
+            // CHECK 리터럴의 문자 집합 표시는 테이블 재구성 여부에 따라 달라지므로 그 표시만 빼고 비교한다(AUTH-2-1).
+            assertThat(FlywayV12UpgradeMysqlTest.normalizedChecks(checks(c, SCHEMA)))
+                    .isEqualTo(FlywayV12UpgradeMysqlTest.normalizedChecks(checks(c, REFERENCE)));
+            assertThat(foreignKeys(c, SCHEMA)).isEqualTo(foreignKeys(c, REFERENCE));
+            assertThat(tables(c, SCHEMA)).contains("user_account", "ai_job_acceptance_gate");
+            assertThat(foreignKeys(c, SCHEMA)).containsEntry("ai_job.fk_ai_job_creator_profile", "creator_profile RESTRICT/RESTRICT")
+                    .containsEntry("user_account.fk_user_account_creator_profile", "creator_profile RESTRICT/RESTRICT");
 
             // The W1 tables' keys named in ERD 4.6, 4.9, 4.10 and V8
             Map<String, String> constraints = constraintTypes(c, SCHEMA);
@@ -197,6 +216,9 @@ class FlywayEmptySchemaServerMysqlTest {
             assertThat(single(c, "SELECT CONCAT(creator_profile_id, ':', version, ':', COALESCE(workshop_name, 'NULL')) "
                     + "FROM creator_profile")).isEqualTo("1:0:NULL");
             assertThat(single(c, "SELECT COUNT(*) FROM onboarding_progress")).isEqualTo("1");
+            assertThat(single(c, "SELECT COUNT(*) FROM user_account")).as("마이그레이션·시작 초기화는 계정을 만들지 않는다")
+                    .isEqualTo("0");
+            assertThat(single(c, "SELECT GROUP_CONCAT(gate_id) FROM ai_job_acceptance_gate")).isEqualTo("1");
             for (String table : List.of("product", "work_project", "content_document", "content_revision", "ai_job",
                     "product_image", "content_review", "content_review_suggestion")) {
                 assertThat(single(c, "SELECT COUNT(*) FROM " + table)).as(table).isEqualTo("0");
@@ -208,6 +230,7 @@ class FlywayEmptySchemaServerMysqlTest {
     @Test @Order(4) void minimalFlowOverHttpOnTheFreshSchema() throws Exception {
         stopServer();
         startServer(true);
+        session = loginAsProfileOne(true);
         JsonNode product = data(send("POST", "/api/products", key(),
                 "{\"name\":\"빈 스키마 유기 그릇\",\"material\":\"놋쇠\",\"price\":\"38000\",\"productionMethod\":\"방짜\"}", 201));
         String productId = product.get("productId").asString();
@@ -266,6 +289,7 @@ class FlywayEmptySchemaServerMysqlTest {
     @Test @Order(5) void repeatedStartAndMigrateApplyNothingAndValidate() throws Exception {
         stopServer();
         startServer(false);
+        session = loginAsProfileOne(false);
         try (Connection c = connect()) {
             assertThat(history(c, SCHEMA)).isEqualTo(firstHistory);
         }
@@ -322,8 +346,9 @@ class FlywayEmptySchemaServerMysqlTest {
         while (System.nanoTime() < deadline) {
             assertThat(server.isAlive()).as("server exited; see " + home.resolve("server.log")).isTrue();
             try {
+                // AUTH-1-2B: 인증 체인이 /actuator/health를 401로 막으므로 공개 CSRF 조회로 준비를 본다(인증 세션으로 쓰지 않음).
                 HttpResponse<String> health = client.send(HttpRequest.newBuilder(
-                        URI.create("http://127.0.0.1:" + port + "/actuator/health")).timeout(Duration.ofSeconds(2)).build(),
+                        URI.create("http://127.0.0.1:" + port + "/api/auth/csrf")).timeout(Duration.ofSeconds(2)).build(),
                         HttpResponse.BodyHandlers.ofString());
                 if (health.statusCode() == 200) return;
             } catch (IOException notYet) {
@@ -348,9 +373,29 @@ class FlywayEmptySchemaServerMysqlTest {
                 .method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json));
         if (json != null) builder.header("Content-Type", "application/json");
         if (idempotencyKey != null) builder.header("Idempotency-Key", idempotencyKey);
-        HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = session.send(builder.build());
         assertThat(response.statusCode()).as(method + " " + path + " → " + response.body()).isEqualTo(expected);
         return response;
+    }
+
+    /**
+     * 시작 초기화의 프로필 1에 시험 계정을 붙이고({@code create}일 때 한 번) 실제 인증 API로 로그인한다. 이 전용 신규 설치
+     * 스키마에서만 하는 시험 준비이며 기존 자료의 계정 귀속 정책이 아니다.
+     */
+    private static AuthHttpSession loginAsProfileOne(boolean create) throws Exception {
+        String loginId = "fresh-owner";
+        if (create) {
+            try (Connection c = connect(); var statement = c.prepareStatement("INSERT INTO user_account (login_id, "
+                    + "password_hash, creator_profile_id, created_at, updated_at) VALUES (?, ?, 1, UTC_TIMESTAMP(6), "
+                    + "UTC_TIMESTAMP(6))")) {
+                statement.setString(1, loginId);
+                statement.setString(2, new Argon2PasswordEncoder(16, 32, 1, 19 * 1024, 2).encode(PASSWORD));
+                statement.executeUpdate();
+            }
+        }
+        AuthHttpSession login = AuthHttpSession.login(port, loginId, PASSWORD);
+        assertThat(login.profileId()).isEqualTo(1L);
+        return login;
     }
 
     private JsonNode awaitJob(String jobId) throws Exception {
@@ -383,14 +428,14 @@ class FlywayEmptySchemaServerMysqlTest {
         return DriverManager.getConnection(url, user, password);
     }
 
-    private static String single(Connection c, String sql) throws SQLException {
+    static String single(Connection c, String sql) throws SQLException {
         try (var statement = c.createStatement(); ResultSet rs = statement.executeQuery(sql)) {
             assertThat(rs.next()).isTrue();
             return rs.getString(1);
         }
     }
 
-    private static List<Map<String, Object>> rows(Connection c, String sql) throws SQLException {
+    static List<Map<String, Object>> rows(Connection c, String sql) throws SQLException {
         List<Map<String, Object>> rows = new ArrayList<>();
         try (var statement = c.createStatement(); ResultSet rs = statement.executeQuery(sql)) {
             int n = rs.getMetaData().getColumnCount();
@@ -403,17 +448,17 @@ class FlywayEmptySchemaServerMysqlTest {
         return rows;
     }
 
-    private static List<Map<String, Object>> history(Connection c, String schema) throws SQLException {
+    static List<Map<String, Object>> history(Connection c, String schema) throws SQLException {
         return rows(c, "SELECT installed_rank, version, script, checksum, success, installed_on FROM " + schema
                 + ".flyway_schema_history ORDER BY installed_rank");
     }
 
-    private static List<String> tables(Connection c, String schema) throws SQLException {
+    static List<String> tables(Connection c, String schema) throws SQLException {
         return rows(c, "SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = '" + schema
                 + "' ORDER BY TABLE_NAME").stream().map(row -> (String) row.get("t")).toList();
     }
 
-    private static Map<String, Long> rowCounts(Connection c, String schema) throws SQLException {
+    static Map<String, Long> rowCounts(Connection c, String schema) throws SQLException {
         Map<String, Long> counts = new TreeMap<>();
         for (String table : tables(c, schema)) {
             counts.put(table, Long.parseLong(single(c, "SELECT COUNT(*) FROM " + schema + "." + table)));
@@ -426,18 +471,18 @@ class FlywayEmptySchemaServerMysqlTest {
      * it with the schema's default collation, which is a property of how the schema was created (the isolated schema
      * defaults to {@code utf8mb4_unicode_ci}), not of the migrations; every V-file table names its collation.
      */
-    private static List<Map<String, Object>> columns(Connection c, String schema) throws SQLException {
+    static List<Map<String, Object>> columns(Connection c, String schema) throws SQLException {
         return rows(c, "SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, "
                 + "CHARACTER_SET_NAME, COLLATION_NAME, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '" + schema
                 + "' AND TABLE_NAME <> 'flyway_schema_history' ORDER BY TABLE_NAME, ORDINAL_POSITION");
     }
 
-    private static List<Map<String, Object>> indexes(Connection c, String schema) throws SQLException {
+    static List<Map<String, Object>> indexes(Connection c, String schema) throws SQLException {
         return rows(c, "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS "
                 + "WHERE TABLE_SCHEMA = '" + schema + "' ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX");
     }
 
-    private static Map<String, String> constraintTypes(Connection c, String schema) throws SQLException {
+    static Map<String, String> constraintTypes(Connection c, String schema) throws SQLException {
         Map<String, String> types = new TreeMap<>();
         for (var row : rows(c, "SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE FROM information_schema.TABLE_CONSTRAINTS "
                 + "WHERE TABLE_SCHEMA = '" + schema + "'")) {
@@ -447,7 +492,7 @@ class FlywayEmptySchemaServerMysqlTest {
     }
 
     /** CHECK name → clause, the schema qualifier removed so two schemas compare. */
-    private static Map<String, String> checks(Connection c, String schema) throws SQLException {
+    static Map<String, String> checks(Connection c, String schema) throws SQLException {
         Map<String, String> checks = new TreeMap<>();
         for (var row : rows(c, "SELECT tc.TABLE_NAME, cc.CONSTRAINT_NAME, cc.CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS cc "
                 + "JOIN information_schema.TABLE_CONSTRAINTS tc ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA "
@@ -459,7 +504,7 @@ class FlywayEmptySchemaServerMysqlTest {
         return checks;
     }
 
-    private static Map<String, String> foreignKeys(Connection c, String schema) throws SQLException {
+    static Map<String, String> foreignKeys(Connection c, String schema) throws SQLException {
         Map<String, String> keys = new TreeMap<>();
         for (var row : rows(c, "SELECT TABLE_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME, UPDATE_RULE, DELETE_RULE "
                 + "FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = '" + schema + "'")) {

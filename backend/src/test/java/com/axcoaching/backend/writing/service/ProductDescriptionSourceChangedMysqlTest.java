@@ -137,7 +137,7 @@ class ProductDescriptionSourceChangedMysqlTest {
         long fresh = insertAi(d.documentId, newJob, false);
         assertThat(brand("브랜드 B")).as("same body again: same result, no new version").isEqualTo(brandV2);
 
-        Map<String, Boolean> page = changedByRevision(service.revisionPage(d.documentId, new RevisionListQuery(0, 20, false)).items());
+        Map<String, Boolean> page = changedByRevision(service.revisionPage(1L, d.documentId, new RevisionListQuery(0, 20, false)).items());
         assertThat(page).containsEntry(String.valueOf(old), true).containsEntry(String.valueOf(fresh), false);
         assertThat(ProductDescriptionSnapshot.parse(snapshot(newJob)).inputs().brandDocument().resultId()).isEqualTo(brandV2);
         assertThat(ProductDescriptionSnapshot.parse(snapshot(oldJob)).inputs().brandDocument().resultId())
@@ -166,15 +166,15 @@ class ProductDescriptionSourceChangedMysqlTest {
         long ai = insertAi(d.documentId, job, true);
         jdbc.update("UPDATE product SET material = '청동' WHERE product_id = ?", d.productId);
 
-        DocumentDetailResponse confirmed = service.confirm(d.documentId, new ConfirmRevisionCommand(1L, ai)).document();
+        DocumentDetailResponse confirmed = service.confirm(1L, d.documentId, new ConfirmRevisionCommand(1L, ai)).document();
         assertThat(confirmed.confirmedRevision().contentRevisionId()).isEqualTo(String.valueOf(ai));
         assertThat(confirmed.confirmedRevision().sourceChanged()).isTrue();
         assertThat(confirmed.currentRevision()).isSameAs(confirmed.confirmedRevision());
 
-        var saved = service.saveRevision(d.documentId, new RevisionCreateCommand(2L, "직접 쓴 제목", "직접 쓴 본문"));
+        var saved = service.saveRevision(1L, d.documentId, new RevisionCreateCommand(2L, "직접 쓴 제목", "직접 쓴 본문"));
         assertThat(saved.created()).isTrue();
         assertThat(saved.result().revision().sourceChanged()).as("MANUAL_EDIT").isNull();
-        DocumentDetailResponse after = service.document(d.documentId);
+        DocumentDetailResponse after = service.document(1L, d.documentId);
         assertThat(after.currentRevision().sourceChanged()).isNull();
         assertThat(after.confirmedRevision().sourceChanged()).as("confirmed AI draft keeps its comparison").isTrue();
         assertThat(after.document().version()).isEqualTo("3");
@@ -190,10 +190,10 @@ class ProductDescriptionSourceChangedMysqlTest {
     private record Draft(long documentId, long workId, long productId) {}
 
     private void assertEndpoints(Draft d, long revisionId, boolean expected) {
-        DocumentDetailResponse byId = service.document(d.documentId);
-        DocumentDetailResponse byWork = service.workDocument(d.workId).document();
+        DocumentDetailResponse byId = service.document(1L, d.documentId);
+        DocumentDetailResponse byWork = service.workDocument(1L, d.workId).document();
         ContentRevisionResponse one = detail(d.documentId, revisionId);
-        Map<String, Boolean> page = changedByRevision(service.revisionPage(d.documentId, new RevisionListQuery(0, 20, false)).items());
+        Map<String, Boolean> page = changedByRevision(service.revisionPage(1L, d.documentId, new RevisionListQuery(0, 20, false)).items());
         String id = String.valueOf(revisionId);
         assertThat(one.sourceChanged()).as("EP-WR-07").isEqualTo(expected);
         assertThat(page.get(id)).as("EP-WR-06").isEqualTo(expected);
@@ -205,7 +205,7 @@ class ProductDescriptionSourceChangedMysqlTest {
     }
 
     private ContentRevisionResponse detail(long documentId, long revisionId) {
-        return service.revisionDetail(documentId, revisionId);
+        return service.revisionDetail(1L, documentId, revisionId);
     }
 
     private static Map<String, Boolean> changedByRevision(List<ContentRevisionResponse> items) {
@@ -218,7 +218,7 @@ class ProductDescriptionSourceChangedMysqlTest {
         Long id = tx.execute(status -> {
             ContentDocument document = document(d.documentId);
             ProductDescriptionSnapshot snapshot = ProductDescriptionSnapshot.of(document, reader.read(document));
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId, key, "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId, key, "c".repeat(64),
                     snapshot.write(), ProductDescriptionSnapshot.SCHEMA_VERSION, "product-description-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -250,7 +250,7 @@ class ProductDescriptionSourceChangedMysqlTest {
     }
 
     private long brand(String body) {
-        Long id = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", body,
+        Long id = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", body,
                 "result-v1", T0).revisionId());
         assertThat(id).isNotNull();
         return id;

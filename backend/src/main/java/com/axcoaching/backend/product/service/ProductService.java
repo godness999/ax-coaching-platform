@@ -50,19 +50,19 @@ public class ProductService {
     public record CreationResult(ProductResponse product, boolean replayed) {}
 
     /** D-PD-02. The insert transaction ends before a losing request reads the winning row. */
-    public CreationResult create(String key, ProductCreateRequest request) {
+    public CreationResult create(long profileId, String key, ProductCreateRequest request) {
         if (key == null || !CREATION_KEY.matcher(key).matches()) {
             throw new ApiException(ErrorCode.INVALID_REQUEST);
         }
         Product.Content content = request.toContent();
         String hash = ProductCreationHash.of(content);
-        Optional<CreationResult> existing = findReplay(key, hash);
+        Optional<CreationResult> existing = findReplay(profileId, key, hash);
         if (existing.isPresent()) {
             return existing.get();
         }
         try {
             return write.execute(status -> {
-                CreatorProfile profile = profiles.findById(CreatorProfile.SINGLETON_ID)
+                CreatorProfile profile = profiles.findById(profileId)
                         .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
                 Product product = new Product(profile, content, key, hash, clock.instant());
                 return new CreationResult(ProductResponse.from(products.saveAndFlush(product), List.of()), false);
@@ -71,14 +71,19 @@ public class ProductService {
             if (!isCreationKeyViolation(exception)) {
                 throw exception;
             }
-            return findReplay(key, hash).orElseThrow(() -> exception);
+            return findReplay(profileId, key, hash).orElseThrow(() -> exception);
         }
     }
 
     /** D-PD-04. The response leaves the service only after the write transaction commits. */
-    public ProductResponse update(long productId, ProductPatchCommand command) {
+    public ProductResponse update(long profileId, long productId, ProductPatchCommand command) {
+        // AUTH-2-2: 잠금 전 소유 확인(별도 읽기 전용 트랜잭션의 일반 조회). 프로필 조건을 붙인 FOR UPDATE만으로는 InnoDB가
+        // PK 행 잠금을 먼저 기다린 뒤 조건을 보므로, 다른 계정이 그 상품을 쥔 동안 남의 요청이 기다린다. 소유자는 바뀌지 않으므로
+        // 이 확인은 낡지 않고, 아래 잠금 조회가 같은 조건으로 다시 확인한다.
+        read.executeWithoutResult(status -> products.findByProductIdAndCreatorProfile_CreatorProfileId(productId, profileId)
+                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND)));
         return write.execute(status -> {
-            Product product = products.findByIdAndCreatorProfileIdForUpdate(productId, CreatorProfile.SINGLETON_ID)
+            Product product = products.findByIdAndCreatorProfileIdForUpdate(productId, profileId)
                     .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
             if (product.getArchivedAt() != null) {
                 throw new ApiException(ErrorCode.RESOURCE_ARCHIVED);
@@ -97,8 +102,8 @@ public class ProductService {
         });
     }
 
-    private Optional<CreationResult> findReplay(String key, String hash) {
-        return read.execute(status -> products.findByCreationIdempotencyKey(key).map(product -> {
+    private Optional<CreationResult> findReplay(long profileId, String key, String hash) {
+        return read.execute(status -> products.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(profileId, key).map(product -> {
             if (!hash.equals(product.getCreationRequestHash())) {
                 throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
             }

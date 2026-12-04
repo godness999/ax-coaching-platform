@@ -90,26 +90,26 @@ public class OnboardingQueryService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OnboardingStateResponse read() {
-        OnboardingProgress root = progress.findSingleton().orElseThrow(OnboardingQueryService::notInitialized);
-        CreatorProfile profile = profiles.findById(CreatorProfile.SINGLETON_ID)
+    public OnboardingStateResponse read(long profileId) {
+        OnboardingProgress root = progress.findByProfileId(profileId).orElseThrow(OnboardingQueryService::notInitialized);
+        CreatorProfile profile = profiles.findById(profileId)
                 .orElseThrow(OnboardingQueryService::notInitialized);
-        List<StoryAnswer> story = requireSize(answers.findByProfileOrderBySortOrder(CreatorProfile.SINGLETON_ID),
+        List<StoryAnswer> story = requireSize(answers.findByProfileOrderBySortOrder(profileId),
                 StoryQuestionKey.values().length);
-        List<ChoiceItem> itemRows = requireSize(items.findAllByProfileInDisplayOrder(CreatorProfile.SINGLETON_ID),
+        List<ChoiceItem> itemRows = requireSize(items.findAllByProfileInDisplayOrder(profileId),
                 ChoiceItemKey.values().length);
         Map<Long, List<ChoiceCandidate>> bundles = new HashMap<>();
-        for (ItemCandidate row : candidates.findCurrentBundlesByProfile(CreatorProfile.SINGLETON_ID)) {
+        for (ItemCandidate row : candidates.findCurrentBundlesByProfile(profileId)) {
             bundles.computeIfAbsent(row.choiceItemId(), id -> new ArrayList<>()).add(row.candidate());
         }
         List<OnboardingCheckpoint> summaries = requireSize(
-                checkpoints.findAllByProfileInStageOrder(CreatorProfile.SINGLETON_ID), CheckpointStage.values().length);
+                checkpoints.findAllByProfileInStageOrder(profileId), CheckpointStage.values().length);
 
-        ChoiceInputs inputs = choiceInputs.read().inputs();
+        ChoiceInputs inputs = choiceInputs.read(profileId).inputs();
         Map<CheckpointStage, CheckpointTemplates.StageInputs> stages = new EnumMap<>(CheckpointStage.class);
-        for (CheckpointStage stage : CheckpointStage.values()) stages.put(stage, stageInputs.read(stage));
-        List<ProductResponse> productList = products.listForProfile();
-        List<ResultHeadResponse> heads = results.heads();
+        for (CheckpointStage stage : CheckpointStage.values()) stages.put(stage, stageInputs.read(profileId, stage));
+        List<ProductResponse> productList = products.listForProfile(profileId);
+        List<ResultHeadResponse> heads = results.heads(profileId);
 
         boolean anyBasicReady = productList.stream().anyMatch(ProductResponse::basicReady);
         if (stages.get(CheckpointStage.PRODUCTS).ready() != anyBasicReady) {

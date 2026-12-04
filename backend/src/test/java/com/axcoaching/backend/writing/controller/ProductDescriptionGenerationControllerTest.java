@@ -74,6 +74,7 @@ class ProductDescriptionGenerationControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ProductDescriptionController(service, generation))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -82,7 +83,7 @@ class ProductDescriptionGenerationControllerTest {
     // ---- EP-WR-05 -------------------------------------------------------------------------------------
 
     @Test void acceptanceIs202WithLocationAndTheParsedCommand() throws Exception {
-        when(generation.accept(any())).thenReturn(ACCEPTED);
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ACCEPTED);
         generate(KEY, "{\"expectedVersion\":\"3\"}")
                 .andExpect(status().isAccepted())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -96,14 +97,14 @@ class ProductDescriptionGenerationControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")));
         var captor = ArgumentCaptor.forClass(ProductDescriptionGenerationCommand.class);
-        verify(generation).accept(captor.capture());
+        verify(generation).accept(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new ProductDescriptionGenerationCommand(DOC_ID, 3, KEY,
                 ProductDescriptionGenerationRequest.requestHash(DOC_ID, 3)));
         verifyNoInteractions(service);
     }
 
     @Test void replayIsAlso202WithTheJobsCurrentStateAndMarkedReplayed() throws Exception {
-        when(generation.accept(any())).thenReturn(
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(
                 new AiJobAcceptedResponse("501", "PRODUCT_DESCRIPTION", "FAILED", "/api/ai-jobs/501", 0, true));
         generate(KEY, "{ \"expectedVersion\" : \"3\" }")
                 .andExpect(status().isAccepted())
@@ -162,10 +163,10 @@ class ProductDescriptionGenerationControllerTest {
     }
 
     @Test void keyIsCaseSensitiveAndUsedAsSent() throws Exception {
-        when(generation.accept(any())).thenReturn(ACCEPTED);
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ACCEPTED);
         generate("Key_With-Mixed_CASE01", "{\"expectedVersion\":\"0\"}").andExpect(status().isAccepted());
         var captor = ArgumentCaptor.forClass(ProductDescriptionGenerationCommand.class);
-        verify(generation).accept(captor.capture());
+        verify(generation).accept(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         assertThat(captor.getValue().idempotencyKey()).isEqualTo("Key_With-Mixed_CASE01");
         assertThat(captor.getValue().expectedVersion()).isZero();
     }
@@ -195,7 +196,7 @@ class ProductDescriptionGenerationControllerTest {
         };
         for (Object[] c : cases) {
             reset(generation);
-            when(generation.accept(any())).thenThrow((RuntimeException) c[0]);
+            when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) c[0]);
             ResultActions result = generate(KEY, "{\"expectedVersion\":\"3\"}");
             error(result, (int) c[1], (String) c[2]);
             result.andExpect(content().string(not(containsString("secret"))))
@@ -203,11 +204,11 @@ class ProductDescriptionGenerationControllerTest {
                     .andExpect(content().string(not(containsString("INSERT race"))));
         }
         reset(generation);
-        when(generation.accept(any())).thenThrow((RuntimeException) cases[3][0]);
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) cases[3][0]);
         generate(KEY, "{\"expectedVersion\":\"3\"}").andExpect(jsonPath("$.error.details.documentProductId").value("12"))
                 .andExpect(content().string(containsString("\"workProductId\":null")));
         reset(generation);
-        when(generation.accept(any())).thenThrow((RuntimeException) cases[4][0]);
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) cases[4][0]);
         generate(KEY, "{\"expectedVersion\":\"3\"}")
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("productName"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].code").value("INSUFFICIENT_INPUT"))
@@ -215,7 +216,7 @@ class ProductDescriptionGenerationControllerTest {
     }
 
     @Test void rateLimitCarriesRetryAfter() throws Exception {
-        when(generation.accept(any())).thenThrow(new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(),
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(),
                 Map.of("retryAfterSeconds", "42")));
         ResultActions result = generate(KEY, "{\"expectedVersion\":\"3\"}");
         error(result, 429, "AI_RATE_LIMITED");
@@ -226,7 +227,7 @@ class ProductDescriptionGenerationControllerTest {
     // ---- EP-WR-09 -------------------------------------------------------------------------------------
 
     @Test void selectionIs200WithTheDocumentDetail() throws Exception {
-        when(service.selectGenerated(DOC_ID, new SelectGeneratedRevisionCommand(3, 8L))).thenReturn(selected());
+        when(service.selectGenerated(1L, DOC_ID, new SelectGeneratedRevisionCommand(3, 8L))).thenReturn(selected());
         for (int i = 0; i < 2; i++) {   // first selection and the no-op look the same on the wire
             select("{\"expectedVersion\":\"3\",\"contentRevisionId\":\"8\"}").andExpect(status().isOk())
                     .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
@@ -243,7 +244,7 @@ class ProductDescriptionGenerationControllerTest {
     }
 
     @Test void selectionErrors() throws Exception {
-        when(service.selectGenerated(anyLong(), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
+        when(service.selectGenerated(org.mockito.ArgumentMatchers.eq(1L), anyLong(), any())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND),
                 new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of("currentVersion", "4")),
                 new ApiException(ErrorCode.WORK_PRODUCT_CHANGED, List.of(), Map.of("documentProductId", "12",
                         "workProductId", "99")),

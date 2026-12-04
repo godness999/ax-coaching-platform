@@ -8,8 +8,8 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
+import com.axcoaching.backend.global.error.ApiException;
+import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.RecordingStatementInspector;
 import com.axcoaching.backend.support.ReviewMysqlTestSupport;
@@ -47,6 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * contacted (no mock or BAZE HTTP at all). Rows are BRAND_LAYER jobs without a product, removed by
  * {@code IsolatedRows} before and after each test. The Spring context is the one {@code ContentReviewJobsMysqlTest}
  * uses (same properties), so no extra connection pool is created.
+ *
+ * <p>AUTH-1-2A: 실행 예약의 게이트는 접수와 같은 {@code ai_job_acceptance_gate} 행이다. 작업 소유 프로필이 여러 개여도
+ * 한도는 전역 합산이며, {@code creator_profile} 행 잠금(프로필 수정·자식 INSERT의 FK 공유 잠금)은 실행 예약을 막지 않는다.
  */
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
         + "com.axcoaching.backend.support.RecordingStatementInspector")
@@ -58,7 +61,7 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
             + "cancel_requested_at, error_code, error_message, input_tokens, output_tokens";
 
     @Autowired AiJobRepository jobs;
-    @Autowired CreatorProfileRepository profiles;
+    @Autowired AiJobAcceptance acceptance;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired Clock clock;
 
@@ -135,7 +138,7 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         var properties = new AiProperties();
         properties.setProvider("mock");
         properties.setMaxRunning(2);
-        return new AiJobExecution(jobs, new AiJobTargets(List.of(target)), template, properties, clock, profiles);
+        return new AiJobExecution(jobs, new AiJobTargets(List.of(target)), template, properties, clock);
     }
 
     // ---- R1-2-A: no free slot keeps the job PENDING with every field ----
@@ -187,10 +190,45 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         List<String> claim = sql.subList(0, update + 1);
         assertThat(claim).satisfiesExactly(
                 s -> assertThat(s).contains("from ai_job ", "for update"),
-                s -> assertThat(s).contains("from creator_profile ", "for update"),
+                s -> assertThat(s).contains("from ai_job_acceptance_gate ", "for update"),
                 s -> assertThat(s).startsWith("select count(").contains("from ai_job ").doesNotContain("for update"),
                 s -> assertThat(s).startsWith("update ai_job"));
         assertThat(status(job)).isEqualTo("FAILED");
+        assertThat(sql).as("실행 예약·종료 어디에서도 프로필 행을 읽거나 잠그지 않는다")
+                .noneMatch(s -> s.contains("creator_profile "));
+    }
+
+    /**
+     * AUTH-1-2A: RUNNING 한도는 소유 프로필별이 아니라 전역 합산이다. 서로 다른 두 프로필의 작업이 슬롯 2개를 차지하면
+     * 어느 프로필(이미 실행 중인 작업이 1개뿐인 프로필 포함)의 작업도 시작하지 않고 모든 필드가 그대로 PENDING이다.
+     */
+    @Test void runningLimitIsGlobalAcrossProfiles() throws Exception {
+        long other = profile(2);
+        long first = pending(1L);
+        long second = pending(other);
+        long sameAsSecond = pending(other);
+        long sameAsFirst = pending(1L);
+        Future<Boolean> one = runHeld(first);
+        Future<Boolean> two = runHeld(second);
+        Map<String, Object> beforeOther = row(sameAsSecond);
+        Map<String, Object> beforeFirst = row(sameAsFirst);
+
+        assertThat(execution.run(sameAsSecond)).as("프로필 2의 실행 중 작업은 1개뿐이지만 전역 슬롯이 없다").isFalse();
+        assertThat(execution.run(sameAsFirst)).as("프로필 1도 같은 전역 한도").isFalse();
+        assertThat(row(sameAsSecond)).isEqualTo(beforeOther);
+        assertThat(row(sameAsFirst)).isEqualTo(beforeFirst);
+        assertThat(runningIds()).containsExactlyInAnyOrder(first, second);
+
+        target.free(second);
+        assertThat(two.get(WAIT, TimeUnit.SECONDS)).isTrue();
+        assertThat(execution.run(sameAsFirst)).as("다른 프로필이 돌려준 슬롯도 쓴다").isTrue();
+        target.free(first);
+        assertThat(one.get(WAIT, TimeUnit.SECONDS)).isTrue();
+        assertThat(execution.run(sameAsSecond)).isTrue();
+        assertThat(target.executed).containsExactlyInAnyOrder(first, second, sameAsFirst, sameAsSecond);
+        assertThat(target.maxInProgress).hasValue(2);
+        assertThat(jdbc.queryForList("SELECT creator_profile_id FROM ai_job WHERE status = 'SUCCEEDED' "
+                + "ORDER BY ai_job_id", Long.class)).containsExactly(1L, other, other, 1L);
     }
 
     // ---- R1-2-B: the last slot is taken once even when both claims wait at the gate ----
@@ -205,7 +243,7 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         var gateHeld = new CountDownLatch(1);
         var releaseGate = new CountDownLatch(1);
         Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).isPresent();
+            assertThat(jobs.lockAcceptanceGate()).isPresent();
             gateHeld.countDown();
             await(releaseGate);
         }));
@@ -213,7 +251,7 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         Future<Boolean> a = pool.submit(() -> execution.run(left));
         Future<Boolean> b = pool.submit(() -> execution.run(right));
         // Both claims hold their own job row and wait for the gate: their transactions started before either commits.
-        awaitWaiting("from creator_profile", "for update", 2);
+        awaitWaiting("from ai_job_acceptance_gate", "for update", 2);
         releaseGate.countDown();
         holder.get(WAIT, TimeUnit.SECONDS);
 
@@ -243,9 +281,8 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
     }
 
     /**
-     * An open transaction holding a shared lock on the gate row (what an uncommitted INSERT of a creator_profile child
-     * — product, work draft, document, story answer — takes for its FK check) delays the claim until it commits; the
-     * job then starts. The claim holds its own job row meanwhile and changes nothing before the gate.
+     * An open transaction holding a shared lock on the gate row delays the claim until it commits; the job then starts.
+     * The claim holds its own job row meanwhile and changes nothing before the gate.
      */
     @Test void claimWaitsForASharedLockOnTheGateRowThenStarts() throws Exception {
         long job = pending();
@@ -253,20 +290,82 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.queryForObject("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR SHARE",
-                    Long.class);
+            jdbc.queryForObject("SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR SHARE", Long.class);
             held.countDown();
             await(release);
         }));
         await(held);
         Future<Boolean> claim = pool.submit(() -> execution.run(job));
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
         assertThat(claim.isDone()).isFalse();
         assertThat(row(job)).isEqualTo(before);
         assertThat(target.executed).isEmpty();
         release.countDown();
         holder.get(WAIT, TimeUnit.SECONDS);
         assertThat(claim.get(WAIT, TimeUnit.SECONDS)).isTrue();
+        assertThat(status(job)).isEqualTo("SUCCEEDED");
+    }
+
+    /**
+     * AUTH-1-2A: 열린 트랜잭션이 {@code creator_profile} 행을 잠가도(프로필 1 {@code FOR UPDATE}: 프로필 수정 중,
+     * 프로필 2 {@code FOR SHARE}: 미커밋 자식 INSERT의 FK 공유 잠금과 같은 잠금) 두 프로필 작업의 실행 예약과 종료는
+     * 기다리지 않고 끝난다. 실행 예약 게이트가 특정 계정의 프로필 행이 아니라는 것을 잠금 대기로 확인한다.
+     */
+    @Test void claimNeverWaitsForLocksOnCreatorProfileRows() throws Exception {
+        long other = profile(2);
+        long ownJob = pending(1L);
+        long otherJob = pending(other);
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE",
+                    Long.class);
+            jdbc.queryForObject("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = ? FOR SHARE",
+                    Long.class, other);
+            held.countDown();
+            await(release);
+        }));
+        try {
+            await(held);
+            assertThat(pool.submit(() -> execution.run(otherJob)).get(WAIT, TimeUnit.SECONDS))
+                    .as("프로필 1 잠금 중에도 다른 계정 작업 실행").isTrue();
+            assertThat(pool.submit(() -> execution.run(ownJob)).get(WAIT, TimeUnit.SECONDS))
+                    .as("소유 프로필 행 잠금도 실행 예약을 막지 않는다").isTrue();
+            assertThat(holder.isDone()).as("프로필 잠금은 실행 내내 유지됐다").isFalse();
+        } finally {
+            release.countDown();
+            holder.get(WAIT, TimeUnit.SECONDS);
+        }
+        assertThat(status(otherJob)).isEqualTo("SUCCEEDED");
+        assertThat(status(ownJob)).isEqualTo("SUCCEEDED");
+    }
+
+    /**
+     * AUTH-1-2A-R1: 게이트 행이 없으면(초기화 누락) 실행 예약은 작업을 바꾸지 않고 시작하지 않으며, 접수는 503
+     * {@code INITIALIZATION_REQUIRED}로 거절되고 작업 행을 남기지 않는다. 격리 스키마 안에서만 행을 지우고 끝에 복원한다.
+     */
+    @Test void missingGateRowStopsClaimAndAcceptance() {
+        IsolatedMysqlInitializer.requireConnectedSchema(jdbc.queryForObject("SELECT DATABASE()", String.class));
+        long job = pending();
+        Map<String, Object> before = row(job);
+        long jobsBefore = count("ai_job");
+        assertThat(jdbc.update("DELETE FROM ai_job_acceptance_gate WHERE gate_id = 1")).isOne();
+        try {
+            assertThat(execution.run(job)).as("no gate, no start").isFalse();
+            assertThat(row(job)).isEqualTo(before);
+            assertThat(target.executed).isEmpty();
+            String key = "r1-no-gate-" + keys.incrementAndGet();
+            assertThatThrownBy(() -> acceptance.accept(2L, key, "b".repeat(64), () -> {
+                acceptance.lockGate();
+                throw new AssertionError("must not pass the gate");
+            })).isInstanceOfSatisfying(ApiException.class,
+                    e -> assertThat(e.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
+            assertThat(count("ai_job")).as("no job row from the refused acceptance").isEqualTo(jobsBefore);
+        } finally {
+            jdbc.update("INSERT INTO ai_job_acceptance_gate (gate_id) VALUES (1)");
+        }
+        assertThat(count("ai_job_acceptance_gate")).isOne();
+        assertThat(execution.run(job)).as("restored gate: the job starts").isTrue();
         assertThat(status(job)).isEqualTo("SUCCEEDED");
     }
 
@@ -278,15 +377,16 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
         var gateHeld = new CountDownLatch(1);
         var releaseGate = new CountDownLatch(1);
         Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).isPresent();
+            assertThat(jobs.lockAcceptanceGate()).isPresent();
             gateHeld.countDown();
             await(releaseGate);
         }));
         await(gateHeld);
         Future<Boolean> first = pool.submit(() -> execution.run(job));
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
         Future<Boolean> second = pool.submit(() -> execution.run(job));
-        awaitWaiting("from ai_job", "for update", 1);
+        // 공백까지 맞춰 작업 행 잠금만 센다("from ai_job"은 게이트 문장도 포함한다).
+        awaitWaiting("from ai_job ", "for update", 1);
         releaseGate.countDown();
         holder.get(WAIT, TimeUnit.SECONDS);
         target.awaitStarted(job);
@@ -380,10 +480,22 @@ class AiJobRunningLimitMysqlTest extends ReviewMysqlTestSupport {
     }
 
     private long pending() {
+        return pending(1L);
+    }
+
+    /** {@code profileId} 소유의 PENDING 작업(프로필별 멱등 키 범위, 실행 한도는 전역). */
+    private long pending(long profileId) {
         int n = keys.incrementAndGet();
-        return tx.execute(status -> jobs.save(AiJob.accept(AiJobPurpose.BRAND_LAYER, null,
+        return tx.execute(status -> jobs.save(AiJob.accept(profileId, AiJobPurpose.BRAND_LAYER, null,
                 String.format("r1-2-limit-%012d", n), "a".repeat(64), "{}", 1, "limit-test-v1", "mock", "mock-model",
                 clock.instant().minusSeconds(60).plusMillis(n))).getAiJobId());
+    }
+
+    /** 시험용 추가 프로필 행(값 없음, version 0). {@code IsolatedRows.deleteAll}이 정리한다. */
+    private long profile(long id) {
+        jdbc.update("INSERT INTO creator_profile (creator_profile_id, version, created_at, updated_at) "
+                + "VALUES (?, 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))", id);
+        return id;
     }
 
     private Map<String, Object> row(long id) {

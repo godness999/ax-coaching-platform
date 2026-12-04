@@ -35,8 +35,8 @@ public class OnboardingProgressService {
      * before commit and must be sent only after this method returns.
      */
     @Transactional
-    public OnboardingProgressResponse update(ProgressUpdateCommand command) {
-        OnboardingProgress root = OnboardingRoot.lock(progress);
+    public OnboardingProgressResponse update(long profileId, ProgressUpdateCommand command) {
+        OnboardingProgress root = OnboardingRoot.lock(profileId, progress);
         var positions = command.positions();
         boolean changed = root.recordProgress(
                 command.lastQuestionPath().present() ? command.lastQuestionPath().value() : null,

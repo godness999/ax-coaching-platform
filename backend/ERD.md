@@ -4,6 +4,14 @@
 
 ## 1. 사용 전제와 설계 범위
 
+### feat/auth 계정 스키마
+
+- 아래 싱글턴 설명은 V1~V8 기준 업무 구현에 적용한다. V10은 두 ID=1 제약을 제거하고 프로필·문답 진행 PK에 자동 발급을 적용한다. 진행 상태의 프로필별 UNIQUE는 유지한다.
+- V10의 `user_account`는 자동 발급 BIGINT PK, ASCII 이진 비교의 소문자 `login_id` UNIQUE, Argon2id `password_hash`, UNIQUE·NOT NULL인 `creator_profile_id` FK, UTC `DATETIME(6)` 생성·수정 시각을 둔다. FK 삭제·수정은 RESTRICT다. 마이그레이션은 기존 PK와 행을 유지하고 계정을 자동 생성하지 않는다. 가입 트랜잭션에서 새 프로필·계정·문답 진행 1행·이야기 답변 5행·선택 항목 13행·정리 확인 5행을 생성한다.
+- V11은 상품 FK, 문답 대상·후보·진행 중 작업, 콘텐츠 버전과 W1 스냅샷 근거를 대조해 AI 작업 소유자를 채운다. 근거가 없거나 참조가 해소되지 않거나 소유자가 충돌하면 컬럼 추가 전에 실패한다. V11의 진단 조회에서 작업 ID와 집계만 확인한다. V9 최종 DDL과 검토 이력의 참조는 통합 단계에서 대조한다.
+- V12는 AI 소유자를 NOT NULL FK로 확정한다. 상품·제작·AI 생성 키는 프로필 범위, 이미지 생성 키는 상품 범위의 UNIQUE다. 전역 AI 한도 직렬화를 위한 `ai_job_acceptance_gate`의 행을 추가한다. AI 접수(AUTH-1-1)와 실행 예약(AUTH-1-2A)이 모두 이 행을 공통 게이트로 잠그며 `creator_profile` 행은 더 이상 게이트가 아니다(스키마 변경 없음, V12 그대로). W2 검토·제안의 소유는 별도 컬럼 없이 `content_review` → 원문 `content_revision` → `content_document.creator_profile_id`로 판정하고, 검토 작업은 `ai_job.creator_profile_id`가 그 문서 소유자와 같아야 한다(AUTH-1-2B, 스키마 변경 없음).
+- V9 → V12 업그레이드 검증(AUTH-2-1, 2026-12-04, 전용 스키마 `ax_coaching_auth_upgrade_test`, 대표 V9 자료, 마이그레이션 파일 변경 없음): V10~V12가 차례로 성공했고 V1~V9 이력·체크섬, 기존 15개 테이블의 모든 행(PK·FK·내용·version·시각·현재/확정 포인터·제안 PENDING/DEFERRED/APPLIED·REVIEW_APPLIED 관계)이 그대로였다. 의도한 차이는 `ai_job.creator_profile_id` 추가뿐이다. V9의 프로필은 싱글턴(ID 1)이므로 V11은 모든 정상 작업에 프로필 1을 넣었고 근거 충돌은 생길 수 없다. V11은 CONTENT_REVIEW 작업의 소유자를 상품 근거로만 정하므로, 스냅샷 대상 문서·작업·원문과 저장된 검토의 원문 문서를 교차 확인하는 읽기 전용 사전 검사(`docs/verification/auth-upgrade/v9-to-v12-preflight.sql`, P0~P6)를 V10 전에 실행한다. 마이그레이션은 기존 프로필에 로그인 계정을 만들지 않으며(`user_account` 0행) 기존 자료의 계정 귀속은 정해지지 않았다. 업그레이드한 스키마의 테이블·컬럼·인덱스·CHECK·FK는 V1~V12 신규 설치와 같다(CHECK 문자열 리터럴의 `_utf8mb4`/`_ascii` 표시는 테이블 재구성 여부에 따른 MySQL 저장 형태 차이라 비교에서 뺀다). V9가 포함된 상태에서만 V10 이후를 적용한다.
+
 ### 1.1 로그인 없는 서비스의 의미
 
 - **설계 가정:** 실제 서버 연동 시 공방 한 곳·창작자 한 명이 같은 MySQL 데이터를 사용하는 전용 설치형 서비스를 전제한다. 현재 브라우저 저장 필드와 서버 컬럼의 대응은 1.4절, 브라우저 저장소의 역할 변화는 [API.md 2.4절](API.md#depth-onboarding)을 참조한다. 여러 명의 서로 독립적인 익명 창작자가 동시에 가입 없이 쓰는 공개 SaaS는 아니다.
@@ -414,8 +422,8 @@ AI 생성·진단·검토의 요청 입력, 상태, 실패·취소 정보를 공
 - 조회 인덱스: `(status, created_at, ai_job_id)`; `(product_id, purpose, created_at, ai_job_id)`.
 - 행 내부 CHECK: `snapshot_schema_version >= 1`; `input_tokens IS NULL OR input_tokens >= 0`; `output_tokens IS NULL OR output_tokens >= 0`; `(status IN ('PENDING','RUNNING') AND finished_at IS NULL) OR (status IN ('SUCCEEDED','FAILED','CANCELLED') AND finished_at IS NOT NULL)`; `status <> 'CANCELLED' OR cancel_requested_at IS NOT NULL`.
 - 서비스 불변조건(DB CHECK 아님): 문답 목적은 `product_id IS NULL`, 상품 글·진단·펀딩·SNS 목적은 `product_id IS NOT NULL`. 문답 후보 작업의 대상 항목은 `input_snapshot.target.choiceItemId`와 `choice_item.pending_ai_job_id`로 식별한다. W1 상품 소개글 작업(`PRODUCT_DESCRIPTION`)은 `product_id`=문서 상품이고 대상 문서는 `input_snapshot.target.contentDocumentId`(스냅샷 `target.productId`가 `product_id`와 같아야 함)이며, 진행 중 작업 포인터 컬럼은 없고 성공 결과는 `content_revision.ai_job_id`(UNIQUE) 한 행이다. W2 검토 작업(`CONTENT_REVIEW`, 실행·저장은 W2-3-5, EP-RV-01 접수는 W2-3-6에서 작업 브랜치에 구현)도 `product_id`=문서 상품, 대상은 `input_snapshot.target.contentDocumentId`·`contentRevisionId`, 진행 중 포인터 없음, 성공 결과는 `content_review.ai_job_id`(UNIQUE) 한 행과 제안 0~3행이다(API B14.5·B14.6).
-- 접수 한도(API 4.2): 미완료(PENDING·RUNNING) 수와 60초 접수 수는 `(status, created_at, ai_job_id)` 인덱스로 센다. 동시 접수가 한도를 넘지 않도록 모든 접수는 `creator_profile` ID 1 행을 `FOR UPDATE`로 잠근 뒤(공통 접수 게이트, 행 값은 바꾸지 않음) 키 조회·건수 확인·INSERT를 한다. 별도 카운터 테이블·컬럼은 두지 않는다(건수는 파생값).
-- 실행 한도(API 4.2, W2-3-7A-R1-2): RUNNING 동시 수는 같은 DB를 쓰는 모든 워커의 합산이다. 실행 예약은 작업 행 `FOR UPDATE` → 같은 `creator_profile` 게이트 `FOR UPDATE` → 같은 인덱스로 RUNNING 수 확인 → PENDING → RUNNING을 한 짧은 트랜잭션에서 하고 커밋 뒤에 제공자를 호출한다. 슬롯이 없으면 행을 바꾸지 않는다. 슬롯 테이블·컬럼과 마이그레이션은 추가하지 않았다(V1~V9 그대로).
+- 접수 한도(API 4.2): 미완료(PENDING·RUNNING) 수와 60초 접수 수는 `(status, created_at, ai_job_id)` 인덱스로 센다. 동시 접수가 한도를 넘지 않도록 모든 접수는 `ai_job_acceptance_gate` 행(V12, AUTH-1-1 전에는 `creator_profile` ID 1 행)을 `FOR UPDATE`로 잠근 뒤(공통 게이트, 행 값은 바꾸지 않음) 키 조회(프로필 범위)·건수 확인(전체 계정 합산)·INSERT를 한다. 별도 카운터 테이블·컬럼은 두지 않는다(건수는 파생값).
+- 실행 한도(API 4.2, W2-3-7A-R1-2): RUNNING 동시 수는 같은 DB를 쓰는 모든 워커의 합산이다. 실행 예약은 작업 행 `FOR UPDATE` → 같은 `ai_job_acceptance_gate` 게이트 `FOR UPDATE`(AUTH-1-2A, 이전에는 `creator_profile` ID 1 행) → 같은 인덱스로 RUNNING 수 확인 → PENDING → RUNNING을 한 짧은 트랜잭션에서 하고 커밋 뒤에 제공자를 호출한다. 슬롯이 없으면 행을 바꾸지 않는다. 슬롯 테이블·컬럼과 마이그레이션은 추가하지 않았다(V1~V9 그대로).
 
 한 작업은 한 목적의 결과 묶음만 생성한다. 성공 결과와 SUCCEEDED 전환을 같은 트랜잭션에 저장한다. 취소는 결과 적용 중단이다: PENDING이면 외부 호출 없이 CANCELLED, RUNNING이면 `cancel_requested_at`만 기록하고 호출이 끝나면 결과를 버린 채 CANCELLED로 닫는다(8.7절). FK만으로는 여러 결과 테이블에 동시 저장되는 것을 막을 수 없으므로 서비스에서 purpose를 확인한다. 요청 스냅샷은 접수 후 수정하지 않는다. JSON에는 비밀키·인증 토큰을 넣지 않는다.
 
@@ -1238,7 +1246,7 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 
 ### 8.7 문답 후보: 생성 → 선택 → 후보별 편집 → 확정
 
-1. 생성 접수(D-CH-02): 루트 잠금 → 공통 AI 접수 게이트(`creator_profile` 행 `FOR UPDATE`, API 4.2) → `choice_item` 잠금 → 멱등 키·version·진행 중 작업 확인 → `ai_job`(PENDING, 스냅샷에 근거·공방명·확정 브랜드 문장, `target.choiceItemId`, `expectedItemVersion`, `basisHash`, 생성 입력 해시 `inputHash`) INSERT → `pending_ai_job_id` 설정·version 증가 → 커밋. 현재 묶음·선택·확정·편집은 바꾸지 않는다.
+1. 생성 접수(D-CH-02): 루트 잠금 → 공통 AI 접수 게이트(`ai_job_acceptance_gate` 행 `FOR UPDATE`, API 4.2) → `choice_item` 잠금 → 멱등 키·version·진행 중 작업 확인 → `ai_job`(PENDING, 스냅샷에 근거·공방명·확정 브랜드 문장, `target.choiceItemId`, `expectedItemVersion`, `basisHash`, 생성 입력 해시 `inputHash`) INSERT → `pending_ai_job_id` 설정·version 증가 → 커밋. 현재 묶음·선택·확정·편집은 바꾸지 않는다.
 2. 실행: 짧은 트랜잭션으로 PENDING→RUNNING 후 트랜잭션 밖에서 제공자 호출(현재 mock).
 3. 결과 적용: `ai_job` 잠금(RUNNING·`cancel_requested_at IS NULL`) → 루트 → `choice_item` 잠금 → `pending_ai_job_id` 일치, `version = expectedItemVersion`, 현재 값으로 다시 계산한 생성 입력 해시 = 스냅샷 `inputHash`(세 목적 모두)를 확인 → `generation_no = MAX+1`로 후보 3행 INSERT, `current_generation_no`·`basis_hash` 갱신, `selected_candidate_id`·`approved_at`·`pending_ai_job_id`를 NULL, version 증가 → `ai_job` SUCCEEDED와 함께 커밋. 조건이 하나라도 깨지면 후보를 저장하지 않고 FAILED/SOURCE_CHANGED(취소 요청이면 CANCELLED)이며 오래된 입력의 결과를 적용하지 않는다. 이때와 제공자 오류·결과 검증 실패·복구 작업의 FAILED 전환에서도 같은 트랜잭션에서 `pending_ai_job_id`가 이 작업이면 NULL·version 증가만 한다(그래야 다음 생성 접수가 `AI_JOB_IN_PROGRESS`에 막히지 않는다).
 4. 취소(D-AI-02): `ai_job` 잠금 → PENDING이면 CANCELLED·`finished_at`, RUNNING이면 `cancel_requested_at` → 루트 → 대상 항목의 `pending_ai_job_id`가 이 작업이면 NULL·version 증가.

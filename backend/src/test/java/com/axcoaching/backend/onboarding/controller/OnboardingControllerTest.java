@@ -66,6 +66,7 @@ class OnboardingControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new OnboardingProgressController(progress), new StoryAnswerController(story))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -91,7 +92,7 @@ class OnboardingControllerTest {
     // ---- D-ON-02 ----
 
     @Test void progressReturns200EnvelopeWithAllPositionKeysAndNoVersion() throws Exception {
-        when(progress.update(any())).thenReturn(PROGRESS_BODY);
+        when(progress.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(PROGRESS_BODY);
         putProgress("{\"lastQuestionPath\":\"/questions/start?q=2\",\"positions\":{\"START\":\"?q=2\"}}")
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -106,7 +107,7 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(header().doesNotExist("Location"));
         var captor = ArgumentCaptor.forClass(ProgressUpdateCommand.class);
-        verify(progress).update(captor.capture());
+        verify(progress).update(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         assertThat(captor.getValue().positions()).isEqualTo(Map.of("START", "?q=2"));
         assertThat(captor.getValue().brandIntroSeen().present()).isFalse();
     }
@@ -143,17 +144,17 @@ class OnboardingControllerTest {
     }
 
     @Test void progressServiceOutcomesKeepContractStatuses() throws Exception {
-        when(progress.update(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(progress.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(putProgress("{\"brandIntroSeen\":true}"), 503, "INITIALIZATION_REQUIRED");
         reset(progress);
-        when(progress.update(any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(progress.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(putProgress("{\"brandIntroSeen\":true}"), 503, "SERVICE_UNAVAILABLE");
     }
 
     // ---- D-ST-01 ----
 
     @Test void patchPassesTheParsedCommandAndReturnsStoryAnswerResultWithDirectionItem() throws Exception {
-        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, DIRECTION));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new StoryAnswerPatchResult(ANSWER, DIRECTION));
         json(patch(STORY + "ORIGIN"), "{\"expectedVersion\":\"2\",\"answerText\":\"처음 배운 날이에요\",\"detailText\":null}")
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -170,7 +171,7 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(header().doesNotExist("Location"));
         var captor = ArgumentCaptor.forClass(StoryAnswerPatchCommand.class);
-        verify(story).patch(captor.capture());
+        verify(story).patch(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         var command = captor.getValue();
         assertThat(command.questionKey()).isEqualTo(StoryQuestionKey.ORIGIN);
         assertThat(command.expectedVersion()).isEqualTo(2L);
@@ -181,7 +182,7 @@ class OnboardingControllerTest {
     }
 
     @Test void patchWithoutReleaseReturnsDirectionItemNull() throws Exception {
-        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
         json(patch(STORY + "MONTHLY_GOAL"), "{\"expectedVersion\":\"0\",\"answerText\":\"30\"}")
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"directionItem\":null")))
@@ -231,7 +232,7 @@ class OnboardingControllerTest {
 
     @Test void patchServiceOutcomesKeepContractStatusesAndDetails() throws Exception {
         String body = "{\"expectedVersion\":\"3\",\"skipped\":true}";
-        when(story.patch(any())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
                 Map.of("resourceType", "STORY_ANSWER", "resourceId", "11", "currentVersion", "4")));
         error(json(patch(STORY + "ORIGIN"), body), 409, "VERSION_CONFLICT");
         json(patch(STORY + "ORIGIN"), body)
@@ -239,15 +240,15 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.error.details.currentVersion").value("4"));
 
         reset(story);
-        when(story.patch(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(json(patch(STORY + "ORIGIN"), body), 503, "INITIALIZATION_REQUIRED");
 
         reset(story);
-        when(story.patch(any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(json(patch(STORY + "ORIGIN"), body), 503, "SERVICE_UNAVAILABLE");
 
         reset(story);
-        when(story.patch(any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
         error(json(patch(STORY + "ORIGIN"), body), 500, "INTERNAL_ERROR");
         json(patch(STORY + "ORIGIN"), body).andExpect(content().string(not(containsString("secret"))));
     }
@@ -255,7 +256,7 @@ class OnboardingControllerTest {
     // ---- D-ST-02 / D-ST-03 ----
 
     @Test void summaryAndFollowupPassPathKeyAndVersionAndReturnStoryAnswer() throws Exception {
-        when(story.summarize(StoryQuestionKey.ORIGIN, 2L)).thenReturn(ANSWER);
+        when(story.summarize(1L, StoryQuestionKey.ORIGIN, 2L)).thenReturn(ANSWER);
         json(post(STORY + "ORIGIN/summary"), "{\"expectedVersion\":\"2\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.storyAnswerId").value("11"))
@@ -270,10 +271,10 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(header().doesNotExist("Location"));
 
-        when(story.recordFollowup(StoryQuestionKey.CUSTOMER, 0L)).thenReturn(ANSWER);
+        when(story.recordFollowup(1L, StoryQuestionKey.CUSTOMER, 0L)).thenReturn(ANSWER);
         json(post(STORY + "CUSTOMER/followup"), "{\"expectedVersion\":\"0\"}").andExpect(status().isOk());
-        verify(story).summarize(StoryQuestionKey.ORIGIN, 2L);
-        verify(story).recordFollowup(StoryQuestionKey.CUSTOMER, 0L);
+        verify(story).summarize(1L, StoryQuestionKey.ORIGIN, 2L);
+        verify(story).recordFollowup(1L, StoryQuestionKey.CUSTOMER, 0L);
     }
 
     @Test void pathCodesAreExactUppercaseCodesAndFollowupSubsetIs422() throws Exception {
@@ -310,7 +311,7 @@ class OnboardingControllerTest {
     }
 
     @Test void storyServiceOutcomesKeepContractStatusesAndDetails() throws Exception {
-        when(story.summarize(any(), anyLong())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
+        when(story.summarize(org.mockito.ArgumentMatchers.eq(1L), any(), anyLong())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
                 Map.of("resourceType", "STORY_ANSWER", "resourceId", "11", "currentVersion", "4")));
         error(json(post(STORY + "ORIGIN/summary"), "{\"expectedVersion\":\"3\"}"), 409, "VERSION_CONFLICT");
         json(post(STORY + "ORIGIN/summary"), "{\"expectedVersion\":\"3\"}")
@@ -319,7 +320,7 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.error.details.currentVersion").value("4"));
 
         reset(story);
-        when(story.summarize(any(), anyLong())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED,
+        when(story.summarize(org.mockito.ArgumentMatchers.eq(1L), any(), anyLong())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED,
                 List.of(new ApiError.FieldError("answerText", "VALIDATION_FAILED", "정리하려면 답을 먼저 적어 주세요.")),
                 Map.of()));
         json(post(STORY + "ORIGIN/summary"), "{\"expectedVersion\":\"0\"}")
@@ -327,14 +328,14 @@ class OnboardingControllerTest {
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("answerText"));
 
         reset(story);
-        when(story.recordFollowup(any(), anyLong())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(story.recordFollowup(org.mockito.ArgumentMatchers.eq(1L), any(), anyLong())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(json(post(STORY + "ORIGIN/followup"), "{\"expectedVersion\":\"0\"}"), 503, "INITIALIZATION_REQUIRED");
     }
 
     @Test void commitFailureIsNeverReportedAsSuccess() throws Exception {
-        when(progress.update(any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
-        when(story.summarize(any(), anyLong())).thenThrow(new TransactionSystemException("commit failed: secret"));
-        when(story.recordFollowup(any(), anyLong())).thenThrow(new TransactionSystemException("commit failed: secret"));
+        when(progress.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        when(story.summarize(org.mockito.ArgumentMatchers.eq(1L), any(), anyLong())).thenThrow(new TransactionSystemException("commit failed: secret"));
+        when(story.recordFollowup(org.mockito.ArgumentMatchers.eq(1L), any(), anyLong())).thenThrow(new TransactionSystemException("commit failed: secret"));
         for (var result : List.of(putProgress("{\"brandIntroSeen\":true}"),
                 json(post(STORY + "ORIGIN/summary"), "{\"expectedVersion\":\"0\"}"),
                 json(post(STORY + "ORIGIN/followup"), "{\"expectedVersion\":\"0\"}"))) {
@@ -346,11 +347,11 @@ class OnboardingControllerTest {
     // ---- routes, media types, limits ----
 
     @Test void storyAnswerPatchD_ST_01IsRegisteredOnlyForPatchOnTheAnswerPath() throws Exception {
-        when(story.patch(any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
+        when(story.patch(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new StoryAnswerPatchResult(ANSWER, null));
         for (String code : new String[]{"ORIGIN", "MONTHLY_GOAL"}) {
             json(patch(STORY + code), "{\"expectedVersion\":\"0\",\"skipped\":true}").andExpect(status().isOk());
         }
-        verify(story, times(2)).patch(any());
+        verify(story, times(2)).patch(org.mockito.ArgumentMatchers.eq(1L), any());
         reset(story);
         for (var request : List.of(get(STORY + "ORIGIN"), put(STORY + "ORIGIN"), post(STORY + "ORIGIN"),
                 delete(STORY + "ORIGIN"), patch(STORY + "ORIGIN/summary"), patch("/api/onboarding/story-answers"))) {
@@ -379,13 +380,13 @@ class OnboardingControllerTest {
     }
 
     @Test void bodyLimitIsOneMebibyte() throws Exception {
-        when(progress.update(any())).thenReturn(PROGRESS_BODY);
+        when(progress.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(PROGRESS_BODY);
         String prefix = "{\"brandIntroSeen\":true}";
         int exact = (int) RequestBodyLimitFilter.MAX_BODY_BYTES;
         String atLimit = prefix + " ".repeat(exact - prefix.getBytes(StandardCharsets.UTF_8).length);
         putProgress(atLimit).andExpect(status().isOk());
         error(putProgress(atLimit + " "), 413, "REQUEST_TOO_LARGE");
-        verify(progress, times(1)).update(any());
-        verify(story, never()).summarize(eq(StoryQuestionKey.ORIGIN), anyLong());
+        verify(progress, times(1)).update(org.mockito.ArgumentMatchers.eq(1L), any());
+        verify(story, never()).summarize(org.mockito.ArgumentMatchers.eq(1L), eq(StoryQuestionKey.ORIGIN), anyLong());
     }
 }

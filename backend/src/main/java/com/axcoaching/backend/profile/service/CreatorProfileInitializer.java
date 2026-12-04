@@ -2,6 +2,7 @@ package com.axcoaching.backend.profile.service;
 
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 /**
  * Re-runnable server-start initialization for unit 1 (API 9.1, ERD 4.1): adds only the missing
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
  * Later units add their own rows here or through a shared bootstrap step.
  */
 @Component
+@Profile("isolated")
 public class CreatorProfileInitializer implements SmartInitializingSingleton {
     private final CreatorProfileService service;
 

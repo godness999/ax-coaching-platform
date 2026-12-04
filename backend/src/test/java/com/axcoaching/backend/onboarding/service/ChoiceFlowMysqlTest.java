@@ -76,7 +76,7 @@ class ChoiceFlowMysqlTest {
 
     private AiJobAcceptedResponse accept(ChoiceItemKey key, String idempotencyKey) {
         long v = version(key);
-        return generation.accept(new ChoiceGenerationCommand(key, v, idempotencyKey,
+        return generation.accept(1L, new ChoiceGenerationCommand(key, v, idempotencyKey,
                 ChoiceGenerationRequest.requestHash(key, v)));
     }
 
@@ -130,7 +130,7 @@ class ChoiceFlowMysqlTest {
         assertThat(jdbc.queryForObject("SELECT original_text FROM choice_candidate WHERE ai_job_id = ? AND candidate_no = 0",
                 String.class, id)).isEqualTo("새벽공방의 시작: 처음 배운 날의 기억이에요");
 
-        var status = aiJobs.get(id);
+        var status = aiJobs.get(1L, id);
         assertThat(status.status()).isEqualTo("SUCCEEDED");
         assertThat(status.simulated()).isTrue();
         assertThat(status.sourceChanged()).isFalse();
@@ -142,16 +142,16 @@ class ChoiceFlowMysqlTest {
     @Test void sameKeyReplaysAndOtherRequestsWithTheKeyAre409() {
         var first = accept(ChoiceItemKey.DIRECTION, "flow-replay-key-0001");
         long v = version(ChoiceItemKey.DIRECTION) - 1;  // the version the first request carried
-        var again = generation.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, "flow-replay-key-0001",
+        var again = generation.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, "flow-replay-key-0001",
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, v)));
         assertThat(again.aiJobId()).isEqualTo(first.aiJobId());
         assertThat(again.replayed()).isTrue();
         assertThat(count("SELECT COUNT(*) FROM ai_job")).as("ERD-30").isOne();
-        assertThat(code(() -> generation.accept(new ChoiceGenerationCommand(ChoiceItemKey.BRAND_STORY, 0,
+        assertThat(code(() -> generation.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.BRAND_STORY, 0,
                 "flow-replay-key-0001", ChoiceGenerationRequest.requestHash(ChoiceItemKey.BRAND_STORY, 0)))))
                 .isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         execution.run(Long.parseLong(first.aiJobId()));
-        var afterRun = generation.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, "flow-replay-key-0001",
+        var afterRun = generation.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, v, "flow-replay-key-0001",
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, v)));
         assertThat(afterRun.status()).as("replay shows the current state").isEqualTo("SUCCEEDED");
         assertThat(count("SELECT COUNT(*) FROM ai_job")).isOne();
@@ -166,7 +166,7 @@ class ChoiceFlowMysqlTest {
         try {
             List<Future<AiJobAcceptedResponse>> results = new ArrayList<>();
             for (int i = 0; i < 2; i++) {
-                Callable<AiJobAcceptedResponse> call = () -> { start.await(); return generation.accept(command); };
+                Callable<AiJobAcceptedResponse> call = () -> { start.await(); return generation.accept(1L, command); };
                 results.add(pool.submit(call));
             }
             start.countDown();
@@ -185,12 +185,12 @@ class ChoiceFlowMysqlTest {
         assertThat(code(() -> accept(ChoiceItemKey.DIRECTION, "flow-cancel-key-0002"))).isEqualTo(ErrorCode.AI_JOB_IN_PROGRESS);
         long before = version(ChoiceItemKey.DIRECTION);
 
-        var cancelled = aiJobs.cancel(first);
+        var cancelled = aiJobs.cancel(1L, first);
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
         assertThat(cancelled.errorCode()).isNull();
         assertThat(column(ChoiceItemKey.DIRECTION, "pending_ai_job_id")).isNull();
         assertThat(version(ChoiceItemKey.DIRECTION)).isEqualTo(before + 1);
-        assertThat(aiJobs.cancel(first).status()).as("repeat is a no-op").isEqualTo("CANCELLED");
+        assertThat(aiJobs.cancel(1L, first).status()).as("repeat is a no-op").isEqualTo("CANCELLED");
         assertThat(version(ChoiceItemKey.DIRECTION)).isEqualTo(before + 1);
         assertThat(execution.run(first)).as("a cancelled job is never executed").isFalse();
 
@@ -216,7 +216,7 @@ class ChoiceFlowMysqlTest {
     @Test void resultIsNotAppliedWhenInputsOrTheItemChanged() {
         long changedAnswer = Long.parseLong(accept(ChoiceItemKey.DIRECTION, "flow-stale-key-00001").aiJobId());
         answer("ORIGIN", "다른 계기를 새로 적었어요");                              // ERD-43
-        assertThat(aiJobs.get(changedAnswer).sourceChanged()).isTrue();
+        assertThat(aiJobs.get(1L, changedAnswer).sourceChanged()).isTrue();
         execution.run(changedAnswer);
         assertThat(jdbc.queryForObject("SELECT error_code FROM ai_job WHERE ai_job_id = ?", String.class, changedAnswer))
                 .isEqualTo("SOURCE_CHANGED");
@@ -226,7 +226,7 @@ class ChoiceFlowMysqlTest {
         generate(ChoiceItemKey.DIRECTION, "flow-stale-key-00002");
         List<Long> bundle = currentCandidates(ChoiceItemKey.DIRECTION);
         long regenerate = Long.parseLong(accept(ChoiceItemKey.DIRECTION, "flow-stale-key-00003").aiJobId());
-        choices.select(new SelectionCommand(ChoiceItemKey.DIRECTION, version(ChoiceItemKey.DIRECTION), bundle.get(1)));
+        choices.select(1L, new SelectionCommand(ChoiceItemKey.DIRECTION, version(ChoiceItemKey.DIRECTION), bundle.get(1)));
         execution.run(regenerate);                                                  // ERD-29
         assertThat(jdbc.queryForObject("SELECT error_code FROM ai_job WHERE ai_job_id = ?", String.class, regenerate))
                 .isEqualTo("SOURCE_CHANGED");
@@ -241,29 +241,29 @@ class ChoiceFlowMysqlTest {
         long b = first.get(1);
         var key = ChoiceItemKey.DIRECTION;
 
-        choices.select(new SelectionCommand(key, version(key), a));
-        assertThat(code(() -> choices.edit(new CandidateEditCommand(key, b, version(key), "x"))))
+        choices.select(1L, new SelectionCommand(key, version(key), a));
+        assertThat(code(() -> choices.edit(1L, new CandidateEditCommand(key, b, version(key), "x"))))
                 .isEqualTo(ErrorCode.CANDIDATE_NOT_SELECTED);
         long beforeEdit = version(key);
-        assertThat(choices.edit(new CandidateEditCommand(key, a, beforeEdit, "고친 첫 방향")).choiceItem().text())
+        assertThat(choices.edit(1L, new CandidateEditCommand(key, a, beforeEdit, "고친 첫 방향")).choiceItem().text())
                 .isEqualTo("고친 첫 방향");
         assertThat(version(key)).isEqualTo(beforeEdit + 1);
-        assertThat(code(() -> choices.edit(new CandidateEditCommand(key, a, beforeEdit, "늦은 편집"))))
+        assertThat(code(() -> choices.edit(1L, new CandidateEditCommand(key, a, beforeEdit, "늦은 편집"))))
                 .as("resent/late edit").isEqualTo(ErrorCode.VERSION_CONFLICT);
-        choices.select(new SelectionCommand(key, version(key), b));
-        var back = choices.select(new SelectionCommand(key, version(key), a));       // ERD-27
+        choices.select(1L, new SelectionCommand(key, version(key), b));
+        var back = choices.select(1L, new SelectionCommand(key, version(key), a));       // ERD-27
         assertThat(back.choiceItem().text()).isEqualTo("고친 첫 방향");
         long noOp = version(key);
-        choices.edit(new CandidateEditCommand(key, a, noOp, "고친 첫 방향"));
+        choices.edit(1L, new CandidateEditCommand(key, a, noOp, "고친 첫 방향"));
         assertThat(version(key)).as("same text is a no-op").isEqualTo(noOp);
 
-        assertThat(code(() -> choices.select(new SelectionCommand(ChoiceItemKey.BRAND_STORY,
+        assertThat(code(() -> choices.select(1L, new SelectionCommand(ChoiceItemKey.BRAND_STORY,
                 version(ChoiceItemKey.BRAND_STORY), a)))).as("another item's candidate").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
         generate(key, "flow-edit-key-000002");                                       // ERD-28
         assertThat(column(key, "current_generation_no")).isEqualTo(2L);
         assertThat(column(key, "selected_candidate_id")).isNull();
-        assertThat(code(() -> choices.select(new SelectionCommand(key, version(key), a))))
+        assertThat(code(() -> choices.select(1L, new SelectionCommand(key, version(key), a))))
                 .isEqualTo(ErrorCode.CANDIDATE_NOT_CURRENT);
         assertThat(jdbc.queryForObject("SELECT edited_text FROM choice_candidate WHERE choice_candidate_id = ?",
                 String.class, a)).as("earlier bundle's edit preserved").isEqualTo("고친 첫 방향");

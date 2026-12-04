@@ -115,7 +115,7 @@ class ContentReviewApplicationServiceTest {
         when(reviews.findById(REVIEW)).thenReturn(Optional.of(review));
         when(jobs.findById(JOB)).thenReturn(Optional.of(job));
         when(writing.documentIdOfRevision(SOURCE)).thenReturn(Optional.of(DOCUMENT));
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.of(document));
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.of(document));
         when(suggestionRepository.findAllByReviewIdAndSuggestionIdIn(eq(REVIEW), any())).thenAnswer(call -> {
             Collection<Long> ids = call.getArgument(1);
             List<ContentReviewSuggestion> found = new ArrayList<>();
@@ -142,7 +142,7 @@ class ContentReviewApplicationServiceTest {
             return null;
         }).when(suggestionRepository).flush();
 
-        when(writing.lockForApplication(DOCUMENT, WORK)).thenAnswer(call -> {
+        when(writing.lockForApplication(1L, DOCUMENT, WORK)).thenAnswer(call -> {
             lockedRows.values().forEach(s -> versionsBeforeFlush.put(s.getContentReviewSuggestionId(), s.getVersion()));
             return locked;
         });
@@ -175,7 +175,7 @@ class ContentReviewApplicationServiceTest {
     // ---- A. 정상 반영 -----------------------------------------------------------------------------------
 
     @Test void appliesOneTwoOrThreeSuggestionsFromTheBackAndRecordsThemTogether() {
-        var one = service.apply(REVIEW, command(3, item(702, 0)));
+        var one = service.apply(1L, REVIEW, command(3, item(702, 0)));
         assertThat(one.created()).isTrue();
         assertThat(recordedBody.get()).isEqualTo("첫 문장. 둘. 세 번째 문장.");
         assertApplied(one.result().suggestions(), 702);
@@ -183,7 +183,7 @@ class ContentReviewApplicationServiceTest {
     }
 
     @Test void appliesThreeSuggestionsInRequestOrderUnrelatedToPositionsAndAnswersInSequenceOrder() {
-        var result = service.apply(REVIEW, command(3, item(703, 0), item(701, 0), item(702, 0)));
+        var result = service.apply(1L, REVIEW, command(3, item(703, 0), item(701, 0), item(702, 0)));
 
         assertThat(result.created()).isTrue();
         assertThat(recordedBody.get()).isEqualTo("처음으로 길게 고친 문장. 둘. 셋째 문장.");
@@ -209,7 +209,7 @@ class ContentReviewApplicationServiceTest {
         ContentReviewSuggestion unselected = lockedRows.get(703L);
         Instant unselectedDecidedAt = unselected.getDecidedAt();
 
-        var result = service.apply(REVIEW, command(3, item(701, 0), item(702, 0)));
+        var result = service.apply(1L, REVIEW, command(3, item(701, 0), item(702, 0)));
 
         assertApplied(result.result().suggestions(), 701, 702);
         assertThat(recordedBody.get()).isEqualTo("처음으로 길게 고친 문장. 둘. 세 번째 문장.");
@@ -223,23 +223,23 @@ class ContentReviewApplicationServiceTest {
 
     @Test void unknownReviewsNonW1DocumentsAndForeignOrMissingSuggestionsAre404WithoutAWriteTransaction() {
         when(reviews.findById(999L)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.apply(999L, command(3, item(701, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.apply(1L, 999L, command(3, item(701, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.of(document));
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.empty());
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.of(document));
 
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0), item(799, 0)))))
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0), item(799, 0)))))
                 .as("없는 제안·다른 검토의 제안은 조회 결과에 없다").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
-        verify(writing, never()).lockForApplication(anyLong(), anyLong());
+        verify(writing, never()).lockForApplication(anyLong(), anyLong(), anyLong());
         verify(suggestionRepository, never()).findByIdForUpdate(anyLong());
         verify(transactions, times(3)).getTransaction(any());          // 사전 읽기 트랜잭션만
     }
 
     @Test void aSourceVersionWithoutItsDocumentIsADataErrorNotA404() {
         when(writing.documentIdOfRevision(SOURCE)).thenReturn(Optional.empty());
-        Throwable thrown = catchThrowable(() -> service.apply(REVIEW, command(3, item(701, 0))));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, REVIEW, command(3, item(701, 0))));
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("is missing");
     }
 
@@ -247,7 +247,7 @@ class ContentReviewApplicationServiceTest {
         ContentReview other = ContentReview.create(SOURCE, JOB, "다른 검토", null, null, T0);
         ReflectionTestUtils.setField(other, "contentReviewId", 72L);
         ReflectionTestUtils.setField(lockedRows.get(702L), "contentReview", other);
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(702, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(702, 0))))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         assertNothingWritten();
     }
 
@@ -255,10 +255,10 @@ class ContentReviewApplicationServiceTest {
 
     /** 작업·문서 잠금 → 제안 ID 오름차순 잠금(요청 순서 무관) → 그 뒤에야 일반 읽기(검토·작업·원문·현재 입력). */
     @Test void locksWorkDocumentThenSuggestionsInAscendingIdOrderBeforeAnyPlainRead() {
-        service.apply(REVIEW, command(3, item(703, 0), item(701, 0), item(702, 0)));
+        service.apply(1L, REVIEW, command(3, item(703, 0), item(701, 0), item(702, 0)));
 
         var order = inOrder(writing, suggestionRepository, reviews, jobs);
-        order.verify(writing).lockForApplication(DOCUMENT, WORK);
+        order.verify(writing).lockForApplication(1L, DOCUMENT, WORK);
         order.verify(suggestionRepository).findByIdForUpdate(701L);
         order.verify(suggestionRepository).findByIdForUpdate(702L);
         order.verify(suggestionRepository).findByIdForUpdate(703L);
@@ -268,7 +268,7 @@ class ContentReviewApplicationServiceTest {
         order.verify(writing).currentInputHash(any());
         order.verify(writing).recordReviewApplied(eq(locked), eq(SOURCE), anyString());
         verify(reviews, times(2)).findById(REVIEW);                    // 사전 읽기 1 + 쓰기 1
-        verify(writing, never()).writeTarget(anyLong());                // 사전 읽기에서 작업 ID를 얻어 중복 조회 없음
+        verify(writing, never()).writeTarget(anyLong(), anyLong());                // 사전 읽기에서 작업 ID를 얻어 중복 조회 없음
     }
 
     // ---- A. 반복 판정 -----------------------------------------------------------------------------------
@@ -279,7 +279,7 @@ class ContentReviewApplicationServiceTest {
         ReflectionTestUtils.setField(document, "currentRevisionId", 109L);   // 반영 뒤 다른 저장
         currentHash = "f".repeat(64);                                         // 근거도 바뀜
 
-        var result = service.apply(REVIEW, command(0, item(702, 0), item(701, 0)));
+        var result = service.apply(1L, REVIEW, command(0, item(702, 0), item(701, 0)));
 
         assertThat(result.created()).isFalse();
         assertThat(result.result().revision().contentRevisionId()).isEqualTo("105");
@@ -299,15 +299,15 @@ class ContentReviewApplicationServiceTest {
     @Test void subsetsSupersetsAndMixedVersionsAreAlreadyAppliedWithSortedDistinctDetails() {
         markApplied(105L, 701, 702);
 
-        ApiException subset = apiError(() -> service.apply(REVIEW, command(3, item(702, 1))));
+        ApiException subset = apiError(() -> service.apply(1L, REVIEW, command(3, item(702, 1))));
         assertAlreadyApplied(subset, List.of("702"), List.of("105"));
 
-        ApiException superset = apiError(() -> service.apply(REVIEW, command(3, item(703, 0), item(702, 1), item(701, 1))));
+        ApiException superset = apiError(() -> service.apply(1L, REVIEW, command(3, item(703, 0), item(702, 1), item(701, 1))));
         assertAlreadyApplied(superset, List.of("701", "702"), List.of("105"));
 
         ReflectionTestUtils.setField(lockedRows.get(703L), "decision", SuggestionDecision.APPLIED);
         ReflectionTestUtils.setField(lockedRows.get(703L), "appliedRevisionId", 104L);
-        ApiException mixed = apiError(() -> service.apply(REVIEW, command(3, item(703, 1), item(701, 1))));
+        ApiException mixed = apiError(() -> service.apply(1L, REVIEW, command(3, item(703, 1), item(701, 1))));
         assertAlreadyApplied(mixed, List.of("701", "703"), List.of("104", "105"));
 
         assertNothingWritten();
@@ -317,13 +317,13 @@ class ContentReviewApplicationServiceTest {
 
     @Test void alreadyAppliedWinsOverTheDocumentVersion() {
         markApplied(105L, 701);
-        assertThat(code(() -> service.apply(REVIEW, command(0, item(701, 5), item(702, 7)))))
+        assertThat(code(() -> service.apply(1L, REVIEW, command(0, item(701, 5), item(702, 7)))))
                 .isEqualTo(ErrorCode.SUGGESTION_ALREADY_APPLIED);
         assertNothingWritten();
     }
 
     @Test void theDocumentVersionWinsOverSuggestionVersions() {
-        ApiException error = apiError(() -> service.apply(REVIEW, command(2, item(701, 5))));
+        ApiException error = apiError(() -> service.apply(1L, REVIEW, command(2, item(701, 5))));
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("resourceType", "CONTENT_DOCUMENT");
         assertNothingWritten();
@@ -335,7 +335,7 @@ class ContentReviewApplicationServiceTest {
         ReflectionTestUtils.setField(lockedRows.get(701L), "version", 4L);
         ReflectionTestUtils.setField(lockedRows.get(703L), "version", 6L);
 
-        ApiException error = apiError(() -> service.apply(REVIEW, command(3, item(703, 0), item(701, 0))));
+        ApiException error = apiError(() -> service.apply(1L, REVIEW, command(3, item(703, 0), item(701, 0))));
 
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).isEqualTo(Map.of(
@@ -346,14 +346,14 @@ class ContentReviewApplicationServiceTest {
     @Test void theProductWinsOverTheCurrentRevision() {
         doThrow(new ApiException(ErrorCode.WORK_PRODUCT_CHANGED)).when(locked).requireSameProduct();
         ReflectionTestUtils.setField(document, "currentRevisionId", 109L);
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertNothingWritten();
     }
 
     @Test void theCurrentRevisionWinsOverTheInputHash() {
         ReflectionTestUtils.setField(document, "currentRevisionId", 109L);
         currentHash = "f".repeat(64);
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED);
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED);
         verify(writing, never()).currentInputHash(any());
         assertNothingWritten();
     }
@@ -361,19 +361,19 @@ class ContentReviewApplicationServiceTest {
     @Test void theInputHashWinsOverTheRanges() {
         currentHash = "f".repeat(64);
         ReflectionTestUtils.setField(lockedRows.get(701L), "originalText", "어긋난 발췌");
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.REVIEW_SOURCE_CHANGED);
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0))))).isEqualTo(ErrorCode.REVIEW_SOURCE_CHANGED);
         assertNothingWritten();
     }
 
     /** 문서 version만 검토 때와 다른 것(확정 등)은 막지 않는다. 스냅샷의 version과 비교하지 않는다. */
     @Test void aDifferentDocumentVersionThanAtReviewTimeIsNotASourceChange() {
         ReflectionTestUtils.setField(document, "version", 9L);
-        assertThat(service.apply(REVIEW, command(9, item(701, 0))).created()).isTrue();
+        assertThat(service.apply(1L, REVIEW, command(9, item(701, 0))).created()).isTrue();
     }
 
     @Test void theRangesWinOverTheFinalBody() {
         ReflectionTestUtils.setField(lockedRows.get(701L), "endOffset", 6);
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0), item(702, 0)))))
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0), item(702, 0)))))
                 .as("701(0~6)과 702(6~)는 맞닿지만 701 발췌가 맞지 않음").isEqualTo(ErrorCode.SUGGESTION_RANGE_INVALID);
         assertNothingWritten();
     }
@@ -381,7 +381,7 @@ class ContentReviewApplicationServiceTest {
     @Test void overlappingSelectedRangesAreRejectedBeforeAnyWrite() {
         ReflectionTestUtils.setField(lockedRows.get(702L), "startOffset", 4);
         ReflectionTestUtils.setField(lockedRows.get(702L), "originalText", BODY.substring(4, 14));
-        assertThat(code(() -> service.apply(REVIEW, command(3, item(701, 0), item(702, 0)))))
+        assertThat(code(() -> service.apply(1L, REVIEW, command(3, item(701, 0), item(702, 0)))))
                 .isEqualTo(ErrorCode.SUGGESTION_RANGE_INVALID);
         assertNothingWritten();
     }
@@ -390,7 +390,7 @@ class ContentReviewApplicationServiceTest {
     @Test void anInvalidFinalBodyLeavesTheSuggestionsUntouched() {
         when(writing.recordReviewApplied(eq(locked), eq(SOURCE), anyString())).thenThrow(new ApiException(
                 ErrorCode.VALIDATION_FAILED, List.of(new ApiError.FieldError("body", "VALIDATION_FAILED", "x")), Map.of()));
-        ApiException error = apiError(() -> service.apply(REVIEW, command(3, item(701, 0))));
+        ApiException error = apiError(() -> service.apply(1L, REVIEW, command(3, item(701, 0))));
         assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(error.fieldErrors()).extracting(ApiError.FieldError::field).containsExactly("body");
         assertThat(lockedRows.get(701L).getDecision()).isEqualTo(SuggestionDecision.PENDING);
@@ -400,21 +400,21 @@ class ContentReviewApplicationServiceTest {
 
     /** 저장된 스냅샷 자체의 결함은 500(IllegalStateException)이며 REVIEW_SOURCE_CHANGED로 숨기지 않는다. */
     @Test void snapshotIntegrityFailuresAreServerErrors() {
-        AiJob running = AiJob.accept(AiJobPurpose.CONTENT_REVIEW, PRODUCT, "apply-test-job-running-0000", "d".repeat(64),
+        AiJob running = AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, PRODUCT, "apply-test-job-running-0000", "d".repeat(64),
                 snapshot(inputs("놋쇠"), BODY).canonicalJson(), 1, "content-review-template-v1", "mock", "depth", T0);
         ReflectionTestUtils.setField(running, "aiJobId", JOB);
         when(jobs.findById(JOB)).thenReturn(Optional.of(running));
         currentHash = "f".repeat(64);
-        assertServerError(() -> service.apply(REVIEW, command(3, item(701, 0))), "not SUCCEEDED");
+        assertServerError(() -> service.apply(1L, REVIEW, command(3, item(701, 0))), "not SUCCEEDED");
 
         when(jobs.findById(JOB)).thenReturn(Optional.of(reviewJob(inputs("놋쇠"), BODY + " 다른 사본")));
-        assertServerError(() -> service.apply(REVIEW, command(3, item(701, 0))), "differs from source");
+        assertServerError(() -> service.apply(1L, REVIEW, command(3, item(701, 0))), "differs from source");
 
-        AiJob wrongPurpose = AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, PRODUCT, "apply-test-job-purpose-000",
+        AiJob wrongPurpose = AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, PRODUCT, "apply-test-job-purpose-000",
                 "d".repeat(64), "{}", 1, "product-description-template-v1", "mock", "depth", T0);
         ReflectionTestUtils.setField(wrongPurpose, "aiJobId", JOB);
         when(jobs.findById(JOB)).thenReturn(Optional.of(wrongPurpose));
-        assertServerError(() -> service.apply(REVIEW, command(3, item(701, 0))), "not a content review job");
+        assertServerError(() -> service.apply(1L, REVIEW, command(3, item(701, 0))), "not a content review job");
         assertNothingWritten();
     }
 
@@ -423,7 +423,7 @@ class ContentReviewApplicationServiceTest {
     /** writing 기록 뒤 제안 flush가 실패하면 성공으로 돌려주지 않고 트랜잭션을 롤백한다. */
     @Test void aFailureAfterTheWritingStepRollsBackTheWholeTransaction() {
         doThrow(new IllegalStateException("suggestion flush failed")).when(suggestionRepository).flush();
-        Throwable thrown = catchThrowable(() -> service.apply(REVIEW, command(3, item(701, 0))));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, REVIEW, command(3, item(701, 0))));
         assertThat(thrown).hasMessageContaining("suggestion flush failed");
         verify(writing).recordReviewApplied(eq(locked), eq(SOURCE), anyString());
         verify(transactions).rollback(transaction);
@@ -438,7 +438,7 @@ class ContentReviewApplicationServiceTest {
             return new DocumentRevisionMutationResponse(ContentDocumentResponse.from(document, PRODUCT),
                     ContentRevisionResponse.from(wrong, document, null));
         });
-        Throwable thrown = catchThrowable(() -> service.apply(REVIEW, command(3, item(701, 0))));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, REVIEW, command(3, item(701, 0))));
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("not a review applied version");
         verify(transactions).rollback(transaction);
         verify(transactions, never()).commit(transaction);
@@ -535,7 +535,7 @@ class ContentReviewApplicationServiceTest {
     }
 
     private AiJob reviewJob(ProductDescriptionInputs inputs, String body) {
-        AiJob job = AiJob.accept(AiJobPurpose.CONTENT_REVIEW, PRODUCT, "apply-test-job-" + body.length() + "-00000000",
+        AiJob job = AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, PRODUCT, "apply-test-job-" + body.length() + "-00000000",
                 "d".repeat(64), snapshot(inputs, body).canonicalJson(), 1, "content-review-template-v1", "mock",
                 "depth-template-v1", T0);
         ReflectionTestUtils.setField(job, "aiJobId", JOB);

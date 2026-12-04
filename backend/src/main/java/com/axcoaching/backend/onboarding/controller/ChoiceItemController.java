@@ -1,5 +1,7 @@
 package com.axcoaching.backend.onboarding.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
 import com.axcoaching.backend.global.response.ApiSuccess;
 import com.axcoaching.backend.global.web.IdempotencyKeys;
@@ -50,27 +52,28 @@ public class ChoiceItemController {
     /** D-CH-02: 202 AiJobAccepted (new or replayed); the job runs after commit. */
     @PostMapping(path = "/generations", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiSuccess<AiJobAcceptedResponse>> generate(
+            Principal principal,
             @PathVariable("itemKey") String itemKey,
             @RequestHeader(value = IdempotencyKeys.HEADER, required = false) String idempotencyKey,
             @RequestBody ChoiceGenerationRequest request) {
-        AiJobAcceptedResponse accepted = generation.accept(request.toCommand(itemKey, idempotencyKey));
+        AiJobAcceptedResponse accepted = generation.accept(AuthPrincipal.requireProfileId(principal), request.toCommand(itemKey, idempotencyKey));
         return ResponseEntity.accepted().location(URI.create(accepted.statusUrl()))
                 .body(ApiSuccess.of(accepted, accepted.replayed()));
     }
 
     /** D-CH-03: 200 ChoiceItemResult {choiceItem, results: []}. */
     @PutMapping(path = "/selection", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ChoiceItemResult> select(@PathVariable("itemKey") String itemKey,
+    public ApiSuccess<ChoiceItemResult> select(Principal principal, @PathVariable("itemKey") String itemKey,
                                                @RequestBody SelectionRequest request) {
-        return ApiSuccess.of(choices.select(request.toCommand(itemKey)));
+        return ApiSuccess.of(choices.select(AuthPrincipal.requireProfileId(principal), request.toCommand(itemKey)));
     }
 
     /** D-CH-04: 200 ChoiceItemResult {choiceItem, results: []}. */
     @PutMapping(path = "/candidates/{candidateId}/edit", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ChoiceItemResult> edit(@PathVariable("itemKey") String itemKey,
+    public ApiSuccess<ChoiceItemResult> edit(Principal principal, @PathVariable("itemKey") String itemKey,
                                              @PathVariable("candidateId") String candidateId,
                                              @RequestBody CandidateEditRequest request) {
-        return ApiSuccess.of(choices.edit(request.toCommand(itemKey, candidateId)));
+        return ApiSuccess.of(choices.edit(AuthPrincipal.requireProfileId(principal), request.toCommand(itemKey, candidateId)));
     }
 
     /**
@@ -79,8 +82,8 @@ public class ChoiceItemController {
      * response carries the old version and gets 409, so it never records twice.
      */
     @PostMapping(path = "/approval", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ApiSuccess<ChoiceItemResult> approve(@PathVariable("itemKey") String itemKey,
+    public ApiSuccess<ChoiceItemResult> approve(Principal principal, @PathVariable("itemKey") String itemKey,
                                                 @RequestBody VersionRequest request) {
-        return ApiSuccess.of(approvals.approve(request.toApprovalCommand(itemKey)));
+        return ApiSuccess.of(approvals.approve(AuthPrincipal.requireProfileId(principal), request.toApprovalCommand(itemKey)));
     }
 }

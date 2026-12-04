@@ -50,12 +50,12 @@ public class ResultRecorder {
      * @param compositionVersion the server template version that composed title and body (e.g. result-v1)
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public RecordedResult recordComposed(ResultSource source, String title, String body, String compositionVersion,
+    public RecordedResult recordComposed(long profileId, ResultSource source, String title, String body, String compositionVersion,
                                          Instant recordedAt) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(body, "body");
         try {
-            ContentDocument document = documents.findResultDocumentForUpdate(CreatorProfile.SINGLETON_ID, source)
+            ContentDocument document = documents.findResultDocumentForUpdate(profileId, source)
                     .orElse(null);
             if (document != null) {
                 Long confirmedId = document.getConfirmedRevisionId();
@@ -66,7 +66,7 @@ public class ResultRecorder {
                     return new RecordedResult(confirmedId, false, ResultVersionResponse.from(confirmed));
                 }
             } else {
-                CreatorProfile profile = profiles.findById(CreatorProfile.SINGLETON_ID)
+                CreatorProfile profile = profiles.findById(profileId)
                         .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
                 document = documents.saveAndFlush(ContentDocument.forResult(profile, source, recordedAt));
             }
@@ -83,8 +83,8 @@ public class ResultRecorder {
 
     /** The confirmed onboarding result version {@code revisionId} (e.g. an accepted summary's version). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public ResultVersionResponse confirmedVersion(long revisionId) {
-        return revisions.findResultById(CreatorProfile.SINGLETON_ID, revisionId).map(ResultVersionResponse::from)
+    public ResultVersionResponse confirmedVersion(long profileId, long revisionId) {
+        return revisions.findResultById(profileId, revisionId).map(ResultVersionResponse::from)
                 .orElseThrow(() -> new IllegalStateException("result version " + revisionId + " is missing"));
     }
 }
