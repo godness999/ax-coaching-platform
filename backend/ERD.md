@@ -568,7 +568,7 @@ AC-01. 어떤 필드가 부족한지와 보완 방법을 항목별 저장.
 
 ### 4.13. `content_review` — ContentReview
 
-소유 도메인: `coaching` · 단계: **B부 W2(V9는 W2-1로 develop 병합; 조회 EP-RV-02·03은 W2-2로 develop 병합(PR #35, `b52577e`), 접수 EP-RV-01·반영 EP-RV-05 미구현)**(이전 Must) · API: EP-RV-01~03·05(API B14장)
+소유 도메인: `coaching` · 단계: **B부 W2(V9는 W2-1로 develop 병합; 조회 EP-RV-02·03은 W2-2로 develop 병합(PR #35, `b52577e`), 접수 EP-RV-01은 W2-3으로 develop 병합(PR #37, `aa5ec3d`), 반영 EP-RV-05는 W2-4 작업 브랜치 구현·develop 병합 전)**(이전 Must) · API: EP-RV-01~03·05(API B14장)
 
 AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검토 원문이 유지된다.
 
@@ -603,7 +603,7 @@ AC-02. 특정 글 버전에 대한 검토. 현재 글을 나중에 바꿔도 검
 
 ### 4.14. `content_review_suggestion` — ContentReviewSuggestion
 
-소유 도메인: `coaching` · 단계: **B부 W2(V9는 W2-1로 develop 병합; 상세 조회 EP-RV-03은 W2-2로 develop 병합(PR #35, `b52577e`), 보류·반영 EP-RV-04·05 미구현)**(이전 Must) · API: EP-RV-03~05(API B14장)
+소유 도메인: `coaching` · 단계: **B부 W2(V9는 W2-1로 develop 병합; 상세 조회 EP-RV-03은 W2-2로 develop 병합(PR #35, `b52577e`), 보류·반영 EP-RV-04·05는 W2-4 작업 브랜치 구현·develop 병합 전)**(이전 Must) · API: EP-RV-03~05(API B14장)
 
 AC-02. 최대 3개 제안과 반영/보류 결정.
 
@@ -641,6 +641,8 @@ AC-02. 최대 3개 제안과 반영/보류 결정.
 구현 상태(2026-11-30, `feat/api-content-review-foundation`, W2-1, develop 병합 전): V9로 위 컬럼·`uq_content_review_suggestion_review_no`·`ix_content_review_suggestion_applied`·FK 2개(RESTRICT/RESTRICT)·CHECK 5개를 만들었다. `coaching/entity/ContentReviewSuggestion`(`SuggestionDecision`, PENDING ↔ DEFERRED, → APPLIED, `@Version`), `coaching/repository/ContentReviewSuggestionRepository`(검토별 순번 정렬·소속 조회·제안 수 집계·같은 반영 버전 집합, `findByIdForUpdate`: PK 한 행 `PESSIMISTIC_WRITE`). 보류·반영 API(EP-RV-04·05)와 반영 트랜잭션은 아직 없다. 검증은 API B14.15절(ERD-13·57, 낙관적 잠금, 같은 제안 잠금 대기). (W2-1 작성 시점 기록, 이후 PR #34로 develop 병합 `90eaf14`.) W2-2(2026-12-01, PR #35로 develop 병합 `b52577e`, 스키마 변경 없음): EP-RV-03 상세가 검토의 제안을 `sequence_no ASC`로 읽어 응답하고(목록 크기가 제안 수라 count 없음), 이력은 검토별 제안 수를 한 번에 집계한다. 결정 변경·반영(EP-RV-04·05, W2-4)과 잠금 조회 사용처는 아직 없다.
 
 구현 상태(2026-12-02, W2-3-5, `feat/api-content-review-generation`). 실행기 완료 트랜잭션에서 검증된 제안의 순번과 UTF-16 위치로 0~3행을 INSERT한다. 초기값은 `PENDING`·version 0이며 `applied_revision_id`와 `decided_at`은 NULL이다. 격리 MySQL에서 행·최초 결정·제안 순서와 롤백을 확인했다(API B14.15).
+
+구현 상태(2026-12-04, W2-4, `feat/api-content-review-application`, `origin/develop` `aa5ec3d` 위 미커밋, 스키마 변경 없음·V1~V9 그대로). 보류·미결정(EP-RV-04)과 반영(EP-RV-05)이 이 테이블의 상태 전이를 구현한다. PENDING↔DEFERRED는 제안 한 행만 `FOR UPDATE`로 잠가 version +1(`decided_at` 설정·비움)이고, 반영은 작업 `FOR SHARE` → 문서 `FOR UPDATE` → 고른 제안 `FOR UPDATE`(ID 오름차순) 뒤 `content_revision`에 `REVIEW_APPLIED` 행(4.10절, `ai_job_id`·`confirmed_at` NULL, `MAX(revision_no)+1`)을 INSERT하고 문서 current를 옮기며 문서 version을 1 올리고 고른 제안을 `APPLIED`·`applied_revision_id`=새 버전·같은 `decided_at`·version +1로 한 트랜잭션에 저장한다. 확정 포인터와 과거 `confirmed_at`은 바뀌지 않고 어느 단계에서 실패해도 새 버전·포인터·문서 version·제안 결정이 모두 롤백된다. 같은 제안 집합의 동시 반영은 직렬화되어 새 버전은 정확히 1개이며 다른 집합과 겹치면 409다. 격리 MySQL(실제 Tomcat)에서 동시 반영·직접 수정·AI 초안 선택·확정·보류·작업 상품 변경 경합, 잠금 시간 초과 503, SQL 실행 뒤 장애 4개 지점의 전체 롤백, 응답 유실 뒤 반복 200을 확인했다(ERD-58·59·60·62 대응, API B14.15 ‘W2-4 구현 및 최종 검증’; 정상 경합에서 1213·1205는 관찰되지 않았으나 교착 부재의 증명은 아님).
 
 ### 4.15. `funding_check_run` — FundingCheckRun
 
@@ -1202,7 +1204,7 @@ AI 실패·시간 초과는 FAILED와 완료 시각·정제한 오류를 기록�
 
 UTF-16 위치는 검토 원문의 body 기준이다. Java·JavaScript의 문자열 위치를 같은 기준으로 맞추며 이모지·동일 문장 반복도 처리한다. 원문 부분 문자열이 original_text와 정확히 같은지 저장/반영 시 확인한다. 브라우저에서만 글자를 바꾼 뒤 서버에는 반영 결정을 기록하지 않는 구현은 완료가 아니다.
 
-W2(API B14장, 반영 흐름 미구현)는 이 흐름을 W1 상품 소개글에 다음처럼 구체화한다: (가) 검토 대상은 접수 때 문서 잠금 아래 확인한 current 버전이며 EMPTY 문서는 거절한다. (나) AI는 위치를 내지 않고 서버가 `original_text`의 원문 유일 일치로 위치를 정한다(없거나 여러 번이면 결과 전체 실패). (다) 검토 결과는 원문이 바뀐 뒤 도착해도 저장하되 문서를 바꾸지 않는다. (라) 반영은 문서 잠금 뒤 제안 잠금(ID 오름차순), 반복 반영 판정을 버전 검사보다 먼저, 근거 변경은 B13.5 `inputHash`로 판정하고, 뒤쪽 범위부터 치환한 `REVIEW_APPLIED` 한 행·current 이동·제안 결정을 한 트랜잭션으로 저장한다. (마) confirmed 포인터·과거 `confirmed_at`은 바뀌지 않고, 반영된 새 버전의 확정은 사용자의 EP-WR-10이다.
+W2(API B14장, 반영 흐름은 W2-4 작업 브랜치에서 구현·develop 병합 전)는 이 흐름을 W1 상품 소개글에 다음처럼 구체화한다: (가) 검토 대상은 접수 때 문서 잠금 아래 확인한 current 버전이며 EMPTY 문서는 거절한다. (나) AI는 위치를 내지 않고 서버가 `original_text`의 원문 유일 일치로 위치를 정한다(없거나 여러 번이면 결과 전체 실패). (다) 검토 결과는 원문이 바뀐 뒤 도착해도 저장하되 문서를 바꾸지 않는다. (라) 반영은 문서 잠금 뒤 제안 잠금(ID 오름차순), 반복 반영 판정을 버전 검사보다 먼저, 근거 변경은 B13.5 `inputHash`로 판정하고, 뒤쪽 범위부터 치환한 `REVIEW_APPLIED` 한 행·current 이동·제안 결정을 한 트랜잭션으로 저장한다. (마) confirmed 포인터·과거 `confirmed_at`은 바뀌지 않고, 반영된 새 버전의 확정은 사용자의 EP-WR-10이다.
 
 ### 8.4 펀딩 점검과 보완 표시
 

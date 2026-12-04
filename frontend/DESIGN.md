@@ -198,13 +198,13 @@ W1-4-3 구현 상태(같은 브랜치, develop 병합 전; 계약·백엔드 변
 - 미저장 본문 임시 보관: 제작 초안과 같은 방식으로 이 탭의 sessionStorage `ax-coaching-platform:depth:work-document-recovery:<문서 ID>`에 `{ version: 1, documentId, input, stale }`(`input`·`stale` = `{ baseVersion, fields: { title, body }, at }`)를 보관한다. `baseVersion`이 지금 문서 version과 같을 때만 다시 채우고, 다르면 ‘이전 입력’으로 바꾸기·버리기를 고르게 한다. 이탈 대화상자·`beforeunload` 규칙도 제작 초안과 같다.
 - 브라우저 시연 저장(IndexedDB 제작 초안)에는 4단계 이후 자료를 만들지 않는다. 서버 연동 화면만 이 기능을 쓴다.
 
-### 제작 5단계 AI 검토·개선 제안 (W2-5A 응답 호환 완료, W2-5B 검토 화면 연동 예정)
+### 제작 5단계 AI 검토·개선 제안 (W2-5A 응답 호환 완료, W2-4 서버 보류·반영 API 작업 브랜치 구현, W2-5B 검토 화면 연동 예정)
 
-서버 계약은 [API.md B14장](../backend/API.md#writing-w2)이다. W2-1 저장 기반은 PR #34(`90eaf14`), W2-2의 W1 서버 응답 호환과 검토 이력·상세 조회(EP-RV-02·03)는 PR #35(`b52577e`)로 develop에 병합됐다. 결정 RU-01~06은 API.md B14.12절, 확정과 비동기 결과 보호는 B14.13절을 따른다.
+서버 계약은 [API.md B14장](../backend/API.md#writing-w2)이다. W2-1 저장 기반은 PR #34(`90eaf14`), W2-2의 W1 서버 응답 호환과 검토 이력·상세 조회(EP-RV-02·03)는 PR #35(`b52577e`)로 develop에 병합됐다. 결정 RU-01~06은 API.md B14.12절, 확정과 비동기 결과 보호는 B14.13절을 따른다. W2-3(EP-RV-01 접수·검토 실행·결과 저장)은 PR #37(`aa5ec3d`)로 develop에 병합됐다.
 
 **W2-5A 현황(2026-12-01)**. `feat/frontend-review-applied-compatibility`에서 구현해 PR #36으로 develop에 병합했다(`1f0c59b`). `productDescriptions.js`가 `REVIEW_APPLIED`의 `aiJobId`·`sourceChanged`를 각각 명시적 null로 검증한다. 4단계의 현재 글·확정본, 5단계의 확인 대상, 7단계의 확정본, 전체·확정 버전 기록에 ‘검토 제안 반영’을 표시한다. 4단계의 반영된 현재 글, 5단계의 확인 대상과 반영 버전 상세에는 바뀐 문장의 사실을 직접 확인하라고 안내한다. 반영 버전 상세는 읽기 전용이다. `AI_GENERATED`만 초안 선택이 가능하고 기존 확정과 내보내기 흐름을 그대로 쓴다. 모의 HTTP와 격리 실서버로 W1 회귀를 검증했고, REVIEW_APPLIED 화면은 PC·태블릿·모바일·확대 해당 폭에서 스크롤·키보드로 확인했다. 실제 외부 AI 호출 0회, 스키마 변경 없음(API.md B14.15).
 
-**이후 작업**. W2-3은 EP-RV-01 접수, 정규 스냅샷 256 KiB 초과 422 `INPUT_TOO_LARGE` 검사, `CONTENT_REVIEW` 작업 실행, mock·BAZE 제공자, 결과 검증 및 저장을 맡는다. W2-3-1의 요청 DTO와 입력 스냅샷은 작업 브랜치에 구현됐다. W2-4에서 보류·반영(EP-RV-04·05)을 추가한다. 아래 검토 화면은 W2-5B에서 실제 연동하고, W2-6에서 최종 통합 및 승인 범위의 실제 BAZE 호출을 검증한다.
+**이후 작업**. W2-3은 EP-RV-01 접수, 정규 스냅샷 256 KiB 초과 422 `INPUT_TOO_LARGE` 검사, `CONTENT_REVIEW` 작업 실행, mock·BAZE 제공자, 결과 검증 및 저장을 맡는다. W2-3 전체는 PR #37로 develop에 병합됐다. **W2-4(2026-12-04)는 보류·미결정(EP-RV-04)과 선택 제안 반영(EP-RV-05)의 서버 API를 `feat/api-content-review-application`에서 구현·최종 검증했다(develop 병합 전·미커밋).** 프론트는 아직 이 두 API를 호출하지 않으며, 실제 EP-RV-05로 만든 `REVIEW_APPLIED` 버전을 기존 W1 화면(4·5·7단계·버전 기록·내보내기)이 읽는다는 점만 격리 실서버 브라우저로 확인했다(`docs/verification/server-writing/live-review-applied.cjs`, 검토 화면 검증이 아님). 아래 검토 화면은 W2-5B에서 실제 연동한다: 반영 뒤 5단계 유지와 확인 대상 재고정(RU-01), 접수·추적·보류·반영 상태, 그리고 공통 오류 문구 `CURRENT_REVISION_CHANGED`(‘현재 글이 바뀌었어요. 최신 글을 확인한 뒤 다시 확정해 주세요.’)가 반영 상황에는 어색하므로 반영 요청의 409에는 반영 상황에 맞는 안내를 화면에서 따로 보이는 일(서버 오류 코드·문구는 바꾸지 않는다)이 남아 있다. W2-6에서 최종 통합 및 승인 범위의 실제 BAZE 호출을 검증한다.
 
 **원본 동작(`task-flows.js` 5단계·`actions.js`)**: 5단계 ‘내용이 실제 상품과 맞나요?’의 본문 아래 접힌 영역 ‘추가 검토와 수정 의견’에 ‘문맥 검토 받기’(진행 대화상자 ‘문맥 검토·수정안’)가 있고, 의견마다 ‘적용’(적용됨)·‘보류’(보류됨) 버튼이 있다. 원본 의견은 고정 예시 문장 3개이고 ‘적용’은 의견을 본문 끝에 ‘확인 메모’로 덧붙인다. 다음 버튼은 ‘확인한 내용으로 저장’이며 검토 없이도 누를 수 있다.
 
