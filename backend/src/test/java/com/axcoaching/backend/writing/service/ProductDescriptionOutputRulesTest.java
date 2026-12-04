@@ -133,4 +133,20 @@ class ProductDescriptionOutputRulesTest {
         var grounded = inputs(with(product(), "description", decomposed + "이 만든 그릇"), profile(), work(), null);
         ProductDescriptionOutputRules.validate(grounded, draft("반상기", "명장이 만든 그릇입니다."));
     }
+
+    /**
+     * W2-3-2: 검토 검증과 공유하려고 공개한 근거 목록은 출처의 문자열 값(NFC)과 브랜드 본문뿐이며(키·ID·version·정수 값 없음)
+     * 호출자가 바꿀 수 없다. W1 판정은 같은 목록으로 그대로다.
+     */
+    @Test void publicSourcesAreUnmodifiableNfcStringValuesOnly() {
+        String decomposed = Normalizer.normalize("명장 공방", Normalizer.Form.NFD);
+        var in = inputs(with(product(), "description", decomposed), profile(), work(), new BrandResult(88L, 2, "브랜드 본문"));
+        var sources = ProductDescriptionOutputRules.sources(in);
+
+        assertThat(sources).contains("명장 공방", "브랜드 본문").doesNotContain(decomposed, "88", "description");
+        assertThat(sources).allSatisfy(source -> assertThat(Normalizer.isNormalized(source, Normalizer.Form.NFC)).isTrue());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sources.add("명장"))
+                .isInstanceOf(UnsupportedOperationException.class);
+        ProductDescriptionOutputRules.validate(in, draft("반상기", "명장 공방의 그릇입니다."));
+    }
 }

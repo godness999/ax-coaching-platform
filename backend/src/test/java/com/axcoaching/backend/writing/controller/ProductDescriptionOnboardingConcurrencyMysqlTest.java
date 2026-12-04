@@ -14,6 +14,7 @@ import com.axcoaching.backend.work.repository.WorkProjectRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -22,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -70,7 +72,13 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
     @Autowired ProductRepository products;
     @Autowired ContentDocumentRepository documents;
 
+    /** Upper bound of the lock observation; inside the 15 s the lock holder of {@link LockAssertions#whileHeld} keeps its row. */
+    private static final long OBSERVATION_LIMIT_MS = 10_000;
+
+    @Autowired DataSource dataSource;
+
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private String lastObservation = "";
 
     @BeforeEach void freshRows() {
         resetOnboarding();
@@ -102,7 +110,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
             MockHttpServletResponse[] prepared = new MockHttpServletResponse[1];
             LockAssertions.whileHeld(tx, () -> lockOwnRow(confirmation), () -> {
                 confirming[0] = pool.submit(confirm);
-                assertThat(awaitRootHeld()).as(confirmation + " holds the root").isTrue();
+                assertThat(awaitRootHeld(confirming[0])).as(() -> confirmation + " holds the root: " + lastObservation).isTrue();
                 prepared[0] = call(() -> prepare(work));
                 assertThat(confirming[0].isDone()).as("still waiting for the held row").isFalse();
             });
@@ -124,7 +132,7 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
             Future<MockHttpServletResponse>[] running = new Future[2];
             LockAssertions.whileHeld(tx, this::lockProfileRow, () -> {
                 running[0] = pool.submit(confirm);
-                assertThat(awaitRootHeld()).isTrue();
+                assertThat(awaitRootHeld(running[0])).as(() -> confirmation + " holds the root: " + lastObservation).isTrue();
                 running[1] = pool.submit(() -> prepare(work));
                 assertThat(stillRunningAfterOneSecond(running[1])).as("preparation waits at its INSERT (FK parent)").isTrue();
             });
@@ -147,8 +155,8 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
             MockHttpServletResponse[] confirmed = new MockHttpServletResponse[1];
             LockAssertions.whileHeld(tx, () -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow(), () -> {
                 preparing[0] = pool.submit(() -> prepare(work));
-                assertThat(awaitBlocked(() -> works.findByIdAndCreatorProfileIdForUpdate(work, 1L).orElseThrow()))
-                        .as("the preparation holds the work share lock").isTrue();
+                assertThat(awaitBlocked(preparing[0], () -> works.findByIdAndCreatorProfileIdForUpdate(work, 1L).orElseThrow()))
+                        .as(() -> "the preparation holds the work share lock: " + lastObservation).isTrue();
                 confirmed[0] = call(confirm);
                 assertThat(preparing[0].isDone()).isFalse();
             });
@@ -168,8 +176,8 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
             Future<MockHttpServletResponse>[] running = new Future[2];
             LockAssertions.whileHeld(tx, this::lockProfileRow, () -> {
                 running[0] = pool.submit(() -> prepare(work));
-                assertThat(awaitBlocked(() -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow()))
-                        .as("the preparation holds the product share lock (it is at its INSERT)").isTrue();
+                assertThat(awaitBlocked(running[0], () -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow()))
+                        .as(() -> "the preparation holds the product share lock (it is at its INSERT): " + lastObservation).isTrue();
                 running[1] = pool.submit(confirm);
                 assertThat(stillRunningAfterOneSecond(running[1])).as("confirmation waits at its INSERT (FK parent)").isTrue();
             });
@@ -267,20 +275,71 @@ class ProductDescriptionOnboardingConcurrencyMysqlTest {
         jdbc.queryForList("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE");
     }
 
-    private boolean awaitRootHeld() {
-        return awaitBlocked(() -> progress.findSingletonForUpdate().orElseThrow());
+    private boolean awaitRootHeld(Future<?> request) {
+        return awaitBlocked(request, () -> progress.findSingletonForUpdate().orElseThrow());
     }
 
-    /** Bounded poll (no sleep): true once {@code lock} times out (1 s lock wait), i.e. another transaction holds it. */
-    private boolean awaitBlocked(Runnable lock) {
-        for (int attempt = 0; attempt < 20; attempt++) {
+    /**
+     * Polls (bounded by time, not by attempt count) until {@code lock} times out (1 s lock wait), i.e. until
+     * another transaction holds it. A probe that gets the lock proves the request has not reached it yet, so the
+     * poll goes on; it stops with {@code false} when {@code request} finished without the lock having been seen
+     * or when {@link #OBSERVATION_LIMIT_MS} has passed. The reason is kept in {@link #lastObservation}. The old
+     * budget of 20 back-to-back probes lasted only some tens of milliseconds when the probes were granted at once,
+     * so a request thread delayed by CPU load missed it (reproduced under load in R1-4-R1).
+     */
+    private boolean awaitBlocked(Future<?> request, Runnable lock) {
+        long start = System.nanoTime();
+        int attempts = 0;
+        while (true) {
+            long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+            if (request.isDone()) {
+                lastObservation = describeWait("request finished before the lock was seen held", request, attempts, elapsedMs, true);
+                return false;
+            }
+            if (elapsedMs > OBSERVATION_LIMIT_MS) {
+                lastObservation = describeWait("lock not seen held within the limit", request, attempts, elapsedMs, true);
+                return false;
+            }
+            attempts++;
             try {
                 LockAssertions.withShortLockWait(tx, jdbc, lock);
             } catch (PessimisticLockingFailureException held) {
+                lastObservation = describeWait("lock seen held", request, attempts, (System.nanoTime() - start) / 1_000_000, false);
+                System.out.println("W1-OB-WAIT " + lastObservation);
                 return true;
             }
         }
-        return false;
+    }
+
+    /** Failure diagnostics only (no request bodies, headers or credentials): timing, request state, own-schema sessions, pool. */
+    private String describeWait(String verdict, Future<?> request, int attempts, long elapsedMs, boolean detailed) {
+        StringBuilder text = new StringBuilder(verdict).append(": attempts=").append(attempts)
+                .append(", elapsedMs=").append(elapsedMs).append(", requestDone=").append(request.isDone());
+        if (!detailed) {
+            return text.toString();
+        }
+        if (request.isDone()) {
+            try {
+                Object result = request.get();
+                text.append(", requestStatus=").append(result instanceof MockHttpServletResponse r ? r.getStatus() : result);
+            } catch (Exception e) {
+                text.append(", requestFailed=").append(e);
+            }
+        }
+        try {
+            text.append(", sessions=").append(jdbc.queryForList("SELECT id, command, time, state, LEFT(info, 100) AS info "
+                    + "FROM information_schema.processlist WHERE db = DATABASE()"));
+        } catch (RuntimeException e) {
+            text.append(", sessions unavailable: ").append(e.getClass().getSimpleName());
+        }
+        try {
+            var poolBean = dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+            text.append(", pool(active=").append(poolBean.getActiveConnections()).append(", idle=").append(poolBean.getIdleConnections())
+                    .append(", waiting=").append(poolBean.getThreadsAwaitingConnection()).append(')');
+        } catch (Exception e) {
+            text.append(", pool unavailable: ").append(e.getClass().getSimpleName());
+        }
+        return text.toString();
     }
 
     private static boolean stillRunningAfterOneSecond(Future<?> future) {

@@ -16,6 +16,8 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceCandidateRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -66,7 +68,14 @@ class BazeChoiceJobsTest {
         var target = new ChoiceGenerationJobs(progress, items, candidates, reader, providers);
         execution = new AiJobExecution(aiJobs, new AiJobTargets(List.of(target)),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)), properties,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), openGate());
+    }
+
+    /** The executor claim's gate row exists (no RUNNING job is counted by the mock repository). */
+    private static CreatorProfileRepository openGate() {
+        CreatorProfileRepository gate = mock(CreatorProfileRepository.class);
+        when(gate.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
+        return gate;
     }
 
     private AiJob stored(ChoiceItemKey key, String provider, String promptVersion, String model) {

@@ -1,8 +1,17 @@
 package com.axcoaching.backend.writing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
+import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.ai.service.AiJobExecution;
+import com.axcoaching.backend.ai.service.AiJobTargets;
+import com.axcoaching.backend.ai.service.AiProperties;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationJobs;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
@@ -75,6 +84,10 @@ class ProductDescriptionGenerationServerMysqlTest {
     @Autowired TransactionTemplate tx;
     @Autowired ContentDocumentRepository documents;
     @Autowired AiJobExecution execution;
+    @Autowired AiJobRepository jobs;
+    @Autowired AiProperties ai;
+    @Autowired CreatorProfileRepository profiles;
+    @Autowired ProductDescriptionGenerationJobs w1Jobs;
     @Autowired OnboardingInitializer initializer;
     @Autowired GatedClock clock;
 
@@ -320,25 +333,52 @@ class ProductDescriptionGenerationServerMysqlTest {
         assertThat(count("ai_job")).isEqualTo(2);
     }
 
-    /** Acceptance holds the document lock; the apply (holding its job row) waits for it; no cycle, both finish. */
+    /**
+     * Acceptance holds the document lock and the gate; the apply of a job claimed before it (holding its job row)
+     * waits for the document, and a claim of another PENDING job of the same document (holding that job row) waits for
+     * the gate (W2-3-7A-R1-2); no cycle, all three finish.
+     */
     @Test void applyWaitingForAnAcceptanceDocumentLockIsNotADeadlock() throws Exception {
         for (int round = 0; round < 3; round++) {
             long doc = document("gsrv-apply-2" + round);
             String jobId = json(send(generate(doc, key(), "0"))).get("data").get("aiJobId").asString();
+            String claimId = json(send(generate(doc, key(), "0"))).get("data").get("aiJobId").asString();
+            var generating = new CountDownLatch(1);
+            var finishGenerating = new CountDownLatch(1);
+            Future<Boolean> run = pool.submit(() -> heldExecution(generating, finishGenerating).run(Long.parseLong(jobId)));
+            assertThat(generating.await(WAIT, TimeUnit.SECONDS)).as("claimed before the acceptance").isTrue();
             Gate gate = clock.arm(ProductDescriptionGenerationService.class, "attempt");
             CompletableFuture<HttpResponse<String>> accepting = async(generate(doc, key(), "0"));
             gate.awaitReached();
-            Future<Boolean> run = pool.submit(() -> execution.run(Long.parseLong(jobId)));
+            finishGenerating.countDown();
             awaitWaiting("from content_document", "for update", 1);
+            Future<Boolean> claim = pool.submit(() -> execution.run(Long.parseLong(claimId)));
+            awaitWaiting("from creator_profile", "for update", 1);
+            assertThat(run.isDone() || claim.isDone()).isFalse();
             gate.release();
 
             assertThat(accepting.get(WAIT, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
             assertThat(run.get(WAIT, TimeUnit.SECONDS)).isTrue();
-            assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, Long.parseLong(jobId)))
-                    .isEqualTo("SUCCEEDED");
-            assertThat(documentRow(doc)).containsEntry("version", 1L);
+            assertThat(claim.get(WAIT, TimeUnit.SECONDS)).isTrue();
+            for (String job : List.of(jobId, claimId)) {
+                assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, Long.parseLong(job)))
+                        .isEqualTo("SUCCEEDED");
+            }
+            assertThat(documentRow(doc)).as("one draft moved the current text, the other stayed in the history")
+                    .containsEntry("version", 1L);
             retire();
         }
+    }
+
+    /** The production executor whose W1 provider call stops after the claim until {@code release} opens. */
+    private AiJobExecution heldExecution(CountDownLatch started, CountDownLatch release) {
+        ProductDescriptionGenerationJobs held = mock(ProductDescriptionGenerationJobs.class, delegatesTo(w1Jobs));
+        doAnswer(call -> {
+            started.countDown();
+            if (!release.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("provider not released");
+            return w1Jobs.execute(call.getArgument(0));
+        }).when(held).execute(any());
+        return new AiJobExecution(jobs, new AiJobTargets(List.of(held)), tx, ai, clock, profiles);
     }
 
     // ---- EP-WR-09 races --------------------------------------------------------------------------------------

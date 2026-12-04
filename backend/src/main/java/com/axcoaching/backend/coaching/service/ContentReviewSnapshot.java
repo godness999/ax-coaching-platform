@@ -1,10 +1,16 @@
 package com.axcoaching.backend.coaching.service;
 
+import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
+import com.axcoaching.backend.global.error.ApiException;
+import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.CanonicalJson;
 import com.axcoaching.backend.global.json.DecimalStrings;
+import com.axcoaching.backend.writing.entity.ContentDocument;
+import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.service.ProductDescriptionInputs;
+import com.axcoaching.backend.writing.service.ProductDescriptionReviewSupport;
 import com.axcoaching.backend.writing.service.ProductDescriptionSnapshot;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -19,7 +25,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * W2-2-3(API B14.5): {@code CONTENT_REVIEW} 작업의 {@code ai_job.input_snapshot}, 스키마 버전 1을 읽고 검증한다.
+ * API B14.5의 {@code CONTENT_REVIEW} 작업 입력 스냅샷(스키마 버전 1)을 만들고 읽는다.
  * <pre>{"schemaVersion":1,"purpose":"CONTENT_REVIEW",
  *  "target":{"contentDocumentId","workProjectId","productId","expectedDocumentVersion","contentRevisionId"},
  *  "text":{"revisionId","revisionNo","sourceType","title","body"},
@@ -40,8 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 컬럼이라 읽을 때 키 순서·공백이 바뀌어 돌아오지만(값은 같음), 접수 때의 상한(EP-RV-01 422 {@code INPUT_TOO_LARGE})은 정규
  * 형태 기준이기 때문이다.
  *
- * <p>이번 단계(W2-2-3)는 조회에 필요한 파싱·검증만 둔다. 접수용 생성 팩터리, 제공자·프롬프트, 결과 검증, 작업 실행은 W2-3이다.
- * {@link #canonicalJson()}은 크기 검사를 위해 둔 정규 직렬화이며 W2-3 접수가 그대로 저장 문자열로 쓸 수 있다.
+ * <p>{@link #of}는 접수에서 검증한 문서와 원문으로 스냅샷을 고정한다. {@link #canonicalJson()}은 용량 검사와 저장에
+ * 쓰는 형식이다.
  */
 public record ContentReviewSnapshot(Target target, Text text, ProductDescriptionInputs inputs, String inputHash) {
     public static final int SCHEMA_VERSION = 1;
@@ -89,6 +95,35 @@ public record ContentReviewSnapshot(Target target, Text text, ProductDescription
     }
 
     /**
+     * 같은 트랜잭션에서 읽은 상품 소개글 문서·원문·출처로 접수용 스냅샷을 만든다. 호출자는
+     * {@link ProductDescriptionReviewSupport}로 원문 소속을 조회하고, 문서 version·현재 글·작업 상품을 검증한 뒤 호출한다.
+     * 원문 제목과 본문은 저장값을 그대로 쓰며, 정규 JSON만 256 KiB를 넘을 때 422 {@code INPUT_TOO_LARGE}를 반환한다.
+     */
+    public static ContentReviewSnapshot of(ContentDocument document, ContentRevision revision, ProductDescriptionInputs inputs) {
+        Long documentId = Objects.requireNonNull(document.getContentDocumentId(), "document must be persisted");
+        Long revisionId = Objects.requireNonNull(revision.getContentRevisionId(), "revision must be persisted");
+        if (!documentId.equals(revision.getContentDocument().getContentDocumentId())) {
+            throw new IllegalArgumentException("revision belongs to another document");
+        }
+        if (document.isResultDocument() || !document.isWorkProductDescription()
+                || !REVIEWABLE.contains(revision.getSourceType())) {
+            throw new IllegalArgumentException("revision is not reviewable product description text");
+        }
+        long productId = document.getProductId();
+        long workProjectId = document.getWorkProjectId();
+        if (inputs.product().id() != productId || inputs.workProject().id() != workProjectId) {
+            throw new IllegalArgumentException("inputs are not the document's product and work draft");
+        }
+        Target target = new Target(documentId, workProjectId, productId, document.getVersion(), revisionId);
+        Text text = new Text(revisionId, revision.getRevisionNo(), revision.getSourceType(), revision.getTitle(), revision.getBody());
+        ContentReviewSnapshot snapshot = new ContentReviewSnapshot(target, text, inputs, inputs.inputHash());
+        if (snapshot.canonicalSize() > MAX_BYTES) {
+            throw new ApiException(ErrorCode.INPUT_TOO_LARGE);
+        }
+        return snapshot;
+    }
+
+    /**
      * 저장된 스냅샷을 엄격히 읽는다(클래스 설명 참고).
      *
      * @throws IllegalStateException 완전하고 스스로 일관된 스키마 1의 {@code CONTENT_REVIEW} 스냅샷이 아닌 모든 경우
@@ -130,11 +165,61 @@ public record ContentReviewSnapshot(Target target, Text text, ProductDescription
             // JSON 문법·중복 키·뒤따르는 토큰·숫자 형식 등. 원인 종류만 남기고 스냅샷 내용은 싣지 않는다.
             throw invalid("unreadable (" + e.getClass().getSimpleName() + ")");
         }
-        int bytes = snapshot.canonicalJson().getBytes(StandardCharsets.UTF_8).length;
+        int bytes = snapshot.canonicalSize();
         if (bytes > MAX_BYTES) {
             throw invalid("canonical snapshot is " + bytes + " bytes, over " + MAX_BYTES);
         }
         return snapshot;
+    }
+
+    /** 실행·결과 적용·조회가 작업 메타데이터와 저장 스냅샷을 같은 기준으로 검증한다. */
+    static ContentReviewSnapshot fromJob(AiJob job) {
+        if (job.getPurpose() != AiJobPurpose.CONTENT_REVIEW) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " is not a content review job");
+        }
+        if (!Objects.equals(job.getSnapshotSchemaVersion(), SCHEMA_VERSION)) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " records snapshot schema "
+                    + job.getSnapshotSchemaVersion());
+        }
+        ContentReviewSnapshot snapshot;
+        try {
+            snapshot = parse(job.getInputSnapshot());
+        } catch (IllegalStateException exception) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + ": " + exception.getMessage());
+        }
+        if (!Objects.equals(job.getProductId(), snapshot.target().productId())) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " product does not match its snapshot");
+        }
+        return snapshot;
+    }
+
+    /** W1 일반 조회로 읽은 문서의 고정 참조를 확인한다. 작업의 현재 상품과 문서 version은 변할 수 있다. */
+    void requireDocument(ContentDocument document) {
+        if (!Objects.equals(document.getContentDocumentId(), target.contentDocumentId())
+                || !Objects.equals(document.getWorkProjectId(), target.workProjectId())
+                || !Objects.equals(document.getProductId(), target.productId())) {
+            throw new IllegalStateException("document " + document.getContentDocumentId() + " does not match review target "
+                    + target.contentDocumentId());
+        }
+    }
+
+    /** 문서 소속을 확인해 읽은 버전과 스냅샷의 불변 원문 사본을 대조한다. */
+    void requireSource(ContentRevision source) {
+        if (!Objects.equals(source.getContentRevisionId(), target.contentRevisionId())
+                || text.revisionNo() != source.getRevisionNo() || text.sourceType() != source.getSourceType()
+                || !text.title().equals(source.getTitle()) || !source.hasBody(text.body())) {
+            throw new IllegalStateException("review snapshot differs from source version " + source.getContentRevisionId());
+        }
+    }
+
+    /** 원문이나 현재 포인터 변경과 별개로 W1 출처 해시만 비교한다. */
+    static boolean sourceChanged(String snapshotInputHash, String currentInputHash) {
+        return !snapshotInputHash.equals(currentInputHash);
+    }
+
+    /** 생성과 저장본 읽기에 같은 정규 JSON UTF-8 바이트 수를 사용한다. */
+    private int canonicalSize() {
+        return canonicalJson().getBytes(StandardCharsets.UTF_8).length;
     }
 
     /**

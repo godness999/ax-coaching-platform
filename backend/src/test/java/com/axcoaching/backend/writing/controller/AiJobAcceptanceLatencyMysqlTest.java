@@ -2,7 +2,16 @@ package com.axcoaching.backend.writing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.ai.dto.AiJobResultResponse;
+import com.axcoaching.backend.ai.entity.AiJob;
+import com.axcoaching.backend.ai.entity.AiJobPurpose;
+import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.ai.service.AiJobAcceptance;
+import com.axcoaching.backend.ai.service.AiJobApplyOutcome;
+import com.axcoaching.backend.ai.service.AiJobExecution;
+import com.axcoaching.backend.ai.service.AiJobTarget;
+import com.axcoaching.backend.ai.service.AiJobTargets;
+import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
@@ -40,6 +49,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -68,11 +80,18 @@ class AiJobAcceptanceLatencyMysqlTest {
     private static final long WAIT = 30;
     static final ConcurrentLinkedQueue<Long> GATE_MICROS = new ConcurrentLinkedQueue<>();
     static final ConcurrentLinkedQueue<Long> ACCEPT_MICROS = new ConcurrentLinkedQueue<>();
+    /** W2-3-7A-R1-3-G: gate statements taken by the executor's claim (kept apart from acceptance gate times). */
+    static final ConcurrentLinkedQueue<Long> CLAIM_GATE_MICROS = new ConcurrentLinkedQueue<>();
 
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
+    @Autowired AiJobRepository jobs;
+    @Autowired AiProperties ai;
+    @Autowired CreatorProfileRepository profiles;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired java.time.Clock clock;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private ExecutorService pool;
@@ -128,6 +147,312 @@ class AiJobAcceptanceLatencyMysqlTest {
             return requests;
         }, Map.of(202, 20, 429, 12));
     }
+
+    /**
+     * W2-3-7A-R1-3-G (one JVM; the two-JVM scenarios are in {@code AiJobMultiJvmExecutionMysqlTest}). Since R1-2 the
+     * executor's claim also takes the gate. Scenarios, each 6 rounds of 5 EP-WR-05 acceptances on five documents sent
+     * together: (1) no claim at all (baseline of this run); (2) two claims of other PENDING jobs started with the
+     * acceptances while slots are free; (3) both slots held by RUNNING jobs and two dispatch loops (50 ms) claiming a
+     * PENDING job, always refused; (4) the claim and one acceptance waiting behind an uncommitted product INSERT (FK
+     * shared lock on the gate row) held 100 ms after both wait. The claimed jobs are BRAND_LAYER rows run by a test
+     * target (no provider; blocking where slots must stay held). Measurement only, no new pass/fail bound: outcomes,
+     * limits, no 500 and no 1205/1213 are asserted.
+     */
+    @Test @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void acceptanceLatencyWithExecutionClaimsIsRecorded(
+            org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        long[] docs = new long[5];
+        for (int i = 0; i < docs.length; i++) docs[i] = document("r13g-doc-" + i);
+        for (int i = 0; i < 3; i++) {   // warm-up, not recorded
+            timed(List.of(generate(docs[0], key())));
+            retire();
+        }
+        var claims = new ClaimTiming();
+        var target = new HeldTarget();
+        AiJobExecution executor = new AiJobExecution(jobs, new AiJobTargets(List.of(target)),
+                claims.template(transactionManager), ai, clock, profiles);
+        java.util.function.Supplier<List<HttpRequest>> five = () -> {
+            List<HttpRequest> requests = new ArrayList<>();
+            for (long doc : docs) requests.add(generate(doc, key()));
+            return requests;
+        };
+        List<String> lines = new ArrayList<>();
+
+        // (1) no claims
+        lines.add(scenario("r13-no-claims", claims, List::of, five, true));
+        // (2) two claims with free slots, started with the acceptances
+        lines.add(scenario("r13-accept-and-claim-free-slots", claims, () -> {
+            long first = brandJob();
+            long second = brandJob();
+            return List.of(() -> claims.timedRun(executor, first), () -> claims.timedRun(executor, second));
+        }, five, true));
+        // (3) slots full: two RUNNING held, two dispatch loops claiming one PENDING job (refused each time)
+        long held1 = brandJob();
+        long held2 = brandJob();
+        target.hold(held1);
+        target.hold(held2);
+        var holders = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            holders.submit(() -> executor.run(held1));
+            holders.submit(() -> executor.run(held2));
+            target.awaitStarted(held1);
+            target.awaitStarted(held2);
+            long waiting = brandJob();
+            var looping = new java.util.concurrent.atomic.AtomicBoolean(true);
+            claims.reset();
+            for (int loop = 0; loop < 2; loop++) {
+                holders.submit(() -> {
+                    while (looping.get()) {
+                        claims.timedRun(executor, waiting);
+                        try {
+                            TimeUnit.MILLISECONDS.sleep(50);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                    }
+                });
+            }
+            lines.add(scenario("r13-accept-slots-full-two-dispatch-loops", claims, List::of, five, false));
+            looping.set(false);
+            TimeUnit.MILLISECONDS.sleep(150);
+            assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, waiting))
+                    .isEqualTo("PENDING");
+            assertThat(claims.started.get()).isZero();
+            target.free(held1);
+            target.free(held2);
+            awaitStatus(held1, "SUCCEEDED");
+            awaitStatus(held2, "SUCCEEDED");
+            assertThat(executor.run(waiting)).isTrue();
+        } finally {
+            target.releaseAll();
+            holders.shutdownNow();
+            assertThat(holders.awaitTermination(WAIT, TimeUnit.SECONDS)).isTrue();
+        }
+        // (4) the claim and one acceptance behind an uncommitted product INSERT (FK shared lock on the gate row)
+        claims.reset();
+        GATE_MICROS.clear();
+        ACCEPT_MICROS.clear();
+        CLAIM_GATE_MICROS.clear();
+        List<Long> fkClaim = new ArrayList<>();
+        List<Long> fkAccept = new ArrayList<>();
+        var tx = new TransactionTemplate(transactionManager);
+        for (int round = 0; round < 6; round++) {
+            long job = brandJob();
+            var inserted = new CountDownLatch(1);
+            var commit = new CountDownLatch(1);
+            String mark = ("r13g-fk-" + round + "-" + System.nanoTime()).substring(0, 20);
+            CompletableFuture<Void> writer = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
+                jdbc.update("INSERT INTO product (creator_profile_id, name, material, price, creation_idempotency_key, "
+                        + "creation_request_hash, created_at, updated_at) VALUES (1, '유기 그릇', '놋쇠', 1000, ?, REPEAT('a', 64), "
+                        + "?, ?)", mark, TS, TS);
+                inserted.countDown();
+                try {
+                    commit.await(WAIT, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }), pool);
+            assertThat(inserted.await(WAIT, TimeUnit.SECONDS)).isTrue();
+            long began = System.nanoTime();
+            CompletableFuture<Long> claim = CompletableFuture.supplyAsync(() -> {
+                assertThat(claims.timedRun(executor, job)).isTrue();
+                return (System.nanoTime() - began) / 1_000;
+            }, pool);
+            long doc = docs[round % docs.length];
+            CompletableFuture<long[]> accept = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return timed(List.of(generate(doc, key()))).getFirst();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }, pool);
+            awaitGateWaiters(2);
+            TimeUnit.MILLISECONDS.sleep(100);
+            commit.countDown();
+            writer.get(WAIT, TimeUnit.SECONDS);
+            fkClaim.add(claim.get(WAIT, TimeUnit.SECONDS));
+            long[] accepted = accept.get(WAIT, TimeUnit.SECONDS);
+            assertThat(accepted[0]).isEqualTo(202);
+            fkAccept.add(accepted[1]);
+            retire();
+        }
+        lines.add("LATENCY r13-claim-and-accept-behind-fk-share-lock(held ~100ms after both wait) claimRun{"
+                + summary(fkClaim) + "} client{" + summary(fkAccept) + "} acceptGate{" + summary(new ArrayList<>(GATE_MICROS))
+                + "} claimGate{" + summary(new ArrayList<>(CLAIM_GATE_MICROS)) + "} claim{" + claims.summary() + "}");
+        lines.forEach(System.out::println);
+        assertThat(output.getAll()).doesNotContain("ErrorCode: 1205").doesNotContain("ErrorCode: 1213")
+                .doesNotContain("Deadlock found");
+    }
+
+    @FunctionalInterface interface Claims {
+        List<Runnable> claims() throws Exception;
+    }
+
+    /** 6 rounds: the round's claims and acceptances start together; prints client, gate and claim statistics. */
+    private String scenario(String name, ClaimTiming claims, Claims setup,
+                            java.util.function.Supplier<List<HttpRequest>> requests, boolean resetClaims) throws Exception {
+        GATE_MICROS.clear();
+        ACCEPT_MICROS.clear();
+        CLAIM_GATE_MICROS.clear();
+        if (resetClaims) claims.reset();
+        List<Long> client = new ArrayList<>();
+        Map<Integer, Integer> outcomes = new TreeMap<>();
+        for (int round = 0; round < 6; round++) {
+            List<Runnable> roundClaims = setup.claims();
+            CountDownLatch start = new CountDownLatch(1);
+            List<CompletableFuture<?>> started = new ArrayList<>();
+            for (Runnable claim : roundClaims) {
+                started.add(CompletableFuture.runAsync(() -> {
+                    try {
+                        start.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    claim.run();
+                }, pool));
+            }
+            List<HttpRequest> round5 = requests.get();
+            CompletableFuture<List<long[]>> accepted = CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return timed(round5);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }, pool);
+            start.countDown();
+            for (var claim : started) claim.get(WAIT, TimeUnit.SECONDS);
+            for (long[] t : accepted.get(WAIT, TimeUnit.SECONDS)) {
+                outcomes.merge((int) t[0], 1, Integer::sum);
+                client.add(t[1]);
+            }
+            assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isLessThanOrEqualTo(5);
+            assertThat(count("ai_job WHERE status IN ('PENDING', 'RUNNING')")).isLessThanOrEqualTo(10);
+            assertThat(count("ai_job WHERE status = 'RUNNING'")).isLessThanOrEqualTo(2);
+            retireAccepted();
+        }
+        assertThat(outcomes).as(name).isEqualTo(new TreeMap<>(Map.of(202, 30)));
+        return "LATENCY " + name + " client{" + summary(client) + "} acceptGate{" + summary(new ArrayList<>(GATE_MICROS))
+                + "} acceptTx{" + summary(new ArrayList<>(ACCEPT_MICROS)) + "} claimGate{"
+                + summary(new ArrayList<>(CLAIM_GATE_MICROS)) + "} claim{" + claims.summary() + "} outcomes=" + outcomes;
+    }
+
+    /** {@link #retire} for the W1 jobs only: the BRAND_LAYER test rows (held or waiting) are left to the scenario. */
+    private void retireAccepted() throws Exception {
+        for (Long id : jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE purpose = 'PRODUCT_DESCRIPTION' "
+                + "AND status IN ('PENDING', 'RUNNING')", Long.class)) {
+            HttpResponse<String> cancelled = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                    + "/api/ai-jobs/" + id + "/cancellation")).timeout(Duration.ofSeconds(30))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(cancelled.statusCode()).isEqualTo(200);
+        }
+        jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR WHERE purpose = 'PRODUCT_DESCRIPTION'");
+    }
+
+    /** A BRAND_LAYER PENDING job without product, created 2 minutes ago (outside the 60 s acceptance window). */
+    private long brandJob() {
+        return new TransactionTemplate(transactionManager).execute(status -> jobs.save(AiJob.accept(AiJobPurpose.BRAND_LAYER,
+                null, key(), "a".repeat(64), "{}", 1, "latency-test-v1", "mock", "mock-model",
+                clock.instant().minusSeconds(120))).getAiJobId());
+    }
+
+    private void awaitStatus(long id, String status) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT);
+        while (!status.equals(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, id))
+                && System.nanoTime() < deadline) TimeUnit.MILLISECONDS.sleep(10);
+        assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, id)).isEqualTo(status);
+    }
+
+    private void awaitGateWaiters(int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT);
+        while (System.nanoTime() < deadline) {
+            Integer waiting = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID <> "
+                    + "CONNECTION_ID() AND COMMAND = 'Query' AND LOWER(INFO) LIKE '%from creator_profile%' "
+                    + "AND LOWER(INFO) LIKE '%for update%'", Integer.class);
+            if (waiting != null && waiting >= expected) return;
+            Thread.onSpinWait();
+        }
+        throw new AssertionError("no " + expected + " gate waiters");
+    }
+
+    /** Claim statistics: the first transaction of a run (the claim) and how the run ended. */
+    static final class ClaimTiming {
+        final ConcurrentLinkedQueue<Long> claimMicros = new ConcurrentLinkedQueue<>();
+        final java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger();
+        final ThreadLocal<boolean[]> first = new ThreadLocal<>();
+
+        void reset() {
+            claimMicros.clear();
+            started.set(0);
+            refused.set(0);
+        }
+
+        TransactionTemplate template(PlatformTransactionManager manager) {
+            return new TransactionTemplate(manager) {
+                @Override public <T> T execute(TransactionCallback<T> action) {
+                    boolean[] state = first.get();
+                    if (state == null || state[0]) return super.execute(action);
+                    state[0] = true;
+                    long began = System.nanoTime();
+                    try {
+                        return super.execute(action);
+                    } finally {
+                        claimMicros.add((System.nanoTime() - began) / 1_000);
+                    }
+                }
+            };
+        }
+
+        boolean timedRun(AiJobExecution executor, long id) {
+            first.set(new boolean[] {false});
+            try {
+                boolean ran = executor.run(id);
+                (ran ? started : refused).incrementAndGet();
+                return ran;
+            } finally {
+                first.remove();
+            }
+        }
+
+        String summary() {
+            return "started=" + started + " notStarted=" + refused + " claimTx{"
+                    + AiJobAcceptanceLatencyMysqlTest.summary(new ArrayList<>(claimMicros)) + "}";
+        }
+    }
+
+    /** BRAND_LAYER test target: returns at once unless held; no provider, no business rows. */
+    static final class HeldTarget implements AiJobTarget<String> {
+        final Map<Long, CountDownLatch> holds = new java.util.concurrent.ConcurrentHashMap<>();
+        final Map<Long, CountDownLatch> started = new java.util.concurrent.ConcurrentHashMap<>();
+
+        void hold(long id) { holds.put(id, new CountDownLatch(1)); }
+        void free(long id) { holds.get(id).countDown(); }
+        void releaseAll() { holds.values().forEach(CountDownLatch::countDown); }
+        void awaitStarted(long id) throws InterruptedException {
+            assertThat(started.computeIfAbsent(id, k -> new CountDownLatch(1)).await(WAIT, TimeUnit.SECONDS)).isTrue();
+        }
+
+        @Override public boolean supports(AiJobPurpose purpose) { return purpose == AiJobPurpose.BRAND_LAYER; }
+        @Override public String execute(AiJob job) {
+            started.computeIfAbsent(job.getAiJobId(), k -> new CountDownLatch(1)).countDown();
+            CountDownLatch hold = holds.get(job.getAiJobId());
+            try {
+                if (hold != null && !hold.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("not released");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            return "ok";
+        }
+        @Override public AiJobApplyOutcome apply(AiJob job, String result, java.time.Instant now) {
+            return AiJobApplyOutcome.applied(AiJobResultResponse.choiceCandidates(job.getAiJobId(), 1));
+        }
+        @Override public void release(AiJob job, java.time.Instant now) {}
+        @Override public AiJobResultResponse resultOf(AiJob job) { return null; }
+        @Override public boolean sourceChanged(AiJob job) { return false; }
+    }
+
 
     // ---- measurement -------------------------------------------------------------------------------------------
 
@@ -242,6 +567,12 @@ class AiJobAcceptanceLatencyMysqlTest {
         return "lat-key-" + System.nanoTime() + "-" + (++keys);
     }
 
+    /** True when the gate statement runs inside {@code AiJobExecution} (the claim), not inside an acceptance. */
+    static boolean calledByClaim() {
+        return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame ->
+                frame.getClassName().startsWith(AiJobExecution.class.getName())));
+    }
+
     /** Test-only timing wrappers: the gate statement and the acceptance transaction. Behaviour is delegated unchanged. */
     @TestConfiguration(proxyBeanMethods = false)
     static class Timing {
@@ -258,7 +589,8 @@ class AiJobAcceptanceLatencyMysqlTest {
                                         throw e.getCause();
                                     } finally {
                                         if (method.getName().equals("lockRowById")) {
-                                            GATE_MICROS.add((System.nanoTime() - began) / 1_000);
+                                            (calledByClaim() ? CLAIM_GATE_MICROS : GATE_MICROS)
+                                                    .add((System.nanoTime() - began) / 1_000);
                                         }
                                     }
                                 });

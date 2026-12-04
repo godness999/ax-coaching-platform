@@ -1,6 +1,7 @@
 package com.axcoaching.backend.coaching.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
@@ -25,10 +26,11 @@ import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
 import com.axcoaching.backend.writing.entity.ContentDocument;
 import com.axcoaching.backend.writing.entity.ContentRevision;
 import com.axcoaching.backend.writing.entity.ResultSource;
+import com.axcoaching.backend.writing.entity.RevisionSourceType;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.repository.ContentRevisionRepository;
 import com.axcoaching.backend.writing.service.ProductDescriptionInputReader;
-import com.axcoaching.backend.writing.service.ProductDescriptionInputs;
+import com.axcoaching.backend.writing.service.ProductDescriptionReviewSupport;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import com.axcoaching.backend.writing.service.ProductDescriptionSnapshot;
 import com.axcoaching.backend.writing.service.ResultRecorder;
@@ -71,6 +73,8 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
 
     @Autowired ContentReviewQueryService service;
     @Autowired ProductDescriptionInputReader reader;
+    /** 검토 스냅샷의 문서·원문·출처를 같은 트랜잭션에서 읽는 writing 계약이다. */
+    @Autowired ProductDescriptionReviewSupport writing;
     @Autowired ContentDocumentRepository documents;
     @Autowired ContentRevisionRepository revisions;
     @Autowired AiJobRepository jobs;
@@ -412,7 +416,94 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         assertThatIllegalStateException().isThrownBy(() -> page(d.documentId(), 0, 20, null));
     }
 
+    // ---- W2-3-1 입력 스냅샷 ---------------------------------------------------------------------------
+
+    /** 저장 원문의 세 가지 유형을 읽고 W1 생성 스냅샷의 출처·해시와 직접 비교한다. */
+    @Test void capturesStoredRevisionTypesAndSharesSourcesAndHashWithW1() {
+        var d = draft();
+        String title = "  보관된 제목 🪴 ";
+        String body = "  첫 문장 \"원문\"\r\n\n다음 줄 \\ 🪴  ";
+        long manual = insertCurrent(d.documentId(), (document, next) ->
+                ContentRevision.manualEdit(document, next, title, body, T0));
+        long generation = generationJob(d);
+        long generated = insertCurrent(d.documentId(), (document, next) ->
+                ContentRevision.aiGenerated(document, next, title, body + "\t초안 ", generation, T0));
+        long applied = insertCurrent(d.documentId(), (document, next) ->
+                ContentRevision.reviewApplied(document, next, title, body + "\n반영 ", T0));
+        var w1 = ProductDescriptionSnapshot.parse(jobs.findById(generation).orElseThrow().getInputSnapshot());
+
+        var original = capture(d.documentId(), manual);
+        var ai = capture(d.documentId(), generated);
+        var edited = capture(d.documentId(), applied);
+        assertThat(List.of(original.text(), ai.text(), edited.text())).containsExactly(
+                new ContentReviewSnapshot.Text(manual, 1, RevisionSourceType.MANUAL_EDIT, title, body),
+                new ContentReviewSnapshot.Text(generated, 2, RevisionSourceType.AI_GENERATED, title, body + "\t초안 "),
+                new ContentReviewSnapshot.Text(applied, 3, RevisionSourceType.REVIEW_APPLIED, title, body + "\n반영 "));
+        for (var snapshot : List.of(original, ai, edited)) {
+            assertThat(snapshot.inputs()).isEqualTo(w1.inputs());
+            assertThat(snapshot.inputHash()).isEqualTo(w1.inputHash());
+            assertThat(ContentReviewSnapshot.parse(snapshot.canonicalJson())).isEqualTo(snapshot);
+        }
+        assertThat(edited.target()).isEqualTo(new ContentReviewSnapshot.Target(
+                d.documentId(), d.workId(), d.productId(), w1.target().expectedDocumentVersion() + 2, applied));
+    }
+
+    /** 이름이나 확정 브랜드 문서가 없으면 null을 보존하고 저장 출처가 바뀌면 해시를 갱신한다. */
+    @Test void capturesNullableStoredSourcesAndLatestConfirmedBrand() {
+        var d = draft();
+        jdbc.update("UPDATE product SET name = NULL WHERE product_id = ?", d.productId());
+        long revision = manual(d.documentId(), "검토할 글.");
+        var initial = capture(d.documentId(), revision);
+        assertThat(initial.inputs().product().values()).containsEntry("name", null).containsEntry("sizeDescription", null);
+        assertThat(initial.inputs().creatorProfile().values()).containsEntry("region", null);
+        assertThat(initial.inputs().brandDocument()).isNull();
+        assertThat(initial.canonicalJson()).contains("\"brandDocument\":null", "\"name\":null");
+
+        jdbc.update("UPDATE product SET material = '청동' WHERE product_id = ?", d.productId());
+        var changed = capture(d.documentId(), revision);
+        assertThat(changed.text()).isEqualTo(initial.text());
+        assertThat(changed.inputs().product().values()).containsEntry("material", "청동");
+        assertThat(changed.inputHash()).isNotEqualTo(initial.inputHash());
+
+        tx.executeWithoutResult(status ->
+                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "이전 브랜드 본문", "result-v1", T0));
+        String brandBody = "새 브랜드 문서 🪴\n둘째 줄";
+        long brandId = tx.execute(status ->
+                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", brandBody, "result-v1", at(1)).revisionId());
+        var branded = capture(d.documentId(), revision);
+        assertThat(branded.inputs().brandDocument().resultId()).isEqualTo(brandId);
+        assertThat(branded.inputs().brandDocument().version()).isEqualTo(2);
+        assertThat(branded.inputs().brandDocument().body()).isEqualTo(brandBody);
+        assertThat(branded.inputHash()).isNotEqualTo(changed.inputHash());
+    }
+
+    /** writing 조회는 다른 문서의 원문을 404로 알리고, 팩터리도 잘못 넘긴 엔티티의 조합을 거절한다. */
+    @Test void rejectsRevisionsFromAnotherDocumentBeforeCapturingSources() {
+        var d = draft();
+        var other = draft();
+        long revision = manual(other.documentId(), "다른 문서의 원문.");
+        assertNotFound(() -> capture(d.documentId(), revision));
+
+        tx.executeWithoutResult(status -> {
+            var document = writing.requireDocument(d.documentId());
+            var foreign = writing.requireRevision(writing.requireDocument(other.documentId()), revision);
+            var inputs = writing.currentInputs(document);
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> ContentReviewSnapshot.of(document, foreign, inputs))
+                    .withMessageContaining("another document");
+        });
+    }
+
     // ---- 자료 준비 -------------------------------------------------------------------------------------
+
+    /** writing의 좁은 계약으로 실제 저장값을 읽어 검토 스냅샷을 구성한다. */
+    private ContentReviewSnapshot capture(long documentId, long revisionId) {
+        return tx.execute(status -> {
+            var document = writing.requireDocument(documentId);
+            var revision = writing.requireRevision(document, revisionId);
+            return ContentReviewSnapshot.of(document, revision, writing.currentInputs(document));
+        });
+    }
 
     /** W2-1 fixture로 상품·작업·빈 소개글을 만들고 입력 스냅샷이 읽는 프로필·작업 값을 채운다. */
     private ReviewMysqlFixtures.Document draft() {
@@ -477,14 +568,9 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
      */
     private long review(long documentId, long sourceId, String provider, Instant at, SuggestionDecision... decisions) {
         Long id = tx.execute(status -> {
-            ContentDocument document = documents.findProductDescriptionById(1L, documentId).orElseThrow();
-            ContentRevision source = revisions.findByIdAndDocumentId(sourceId, documentId).orElseThrow();
-            ProductDescriptionInputs inputs = reader.read(document);
-            String snapshot = new ContentReviewSnapshot(
-                    new ContentReviewSnapshot.Target(documentId, document.getWorkProjectId(), document.getProductId(),
-                            document.getVersion(), sourceId),
-                    new ContentReviewSnapshot.Text(sourceId, source.getRevisionNo(), source.getSourceType(),
-                            source.getTitle(), source.getBody()), inputs, inputs.inputHash()).canonicalJson();
+            ContentDocument document = writing.requireDocument(documentId);
+            ContentRevision source = writing.requireRevision(document, sourceId);
+            String snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document)).canonicalJson();
             boolean mock = AiJob.MOCK_PROVIDER.equals(provider);
             AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
                     snapshot, ContentReviewSnapshot.SCHEMA_VERSION, mock ? "content-review-template-v1" : "content-review-baze-v1",

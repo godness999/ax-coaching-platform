@@ -4,19 +4,25 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Runs and closes jobs (API 4.2, ERD 8.7 steps 2~3). Every step is its own short transaction; the provider
  * call ({@link AiJobTarget#execute}) runs between them, outside any transaction:
  * <ol>
- *   <li>claim: lock ai_job, PENDING → RUNNING (a job that is no longer PENDING is skipped);</li>
+ *   <li>claim (execution reservation): lock ai_job; a job that is no longer PENDING is skipped without the gate;
+ *   otherwise take the shared gate, count RUNNING jobs and start the job only while that count is below
+ *   {@code ai.max-running} — see {@link #claim};</li>
  *   <li>execute without a transaction (mock templates or the BAZE call; provider error or invalid output →
  *   FAILED);</li>
  *   <li>complete: lock ai_job; if no longer RUNNING (recovered meanwhile) do nothing; if cancellation was
@@ -26,34 +32,50 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ol>
  * Recovery closes jobs left PENDING/RUNNING too long (QUEUE_EXPIRED / WORKER_INTERRUPTED), re-checking
  * the state under the row lock. Nothing is retried automatically (API 4.2: 0 retries).
+ *
+ * <p><b>Global RUNNING limit (W2-3-7A-R1-2).</b> {@code ai.max-running} bounds the RUNNING jobs of every worker
+ * that uses the same database, summed over all purposes (onboarding candidates, W1 drafts, W2 reviews), not the
+ * jobs of one process: the claim counts RUNNING rows under the {@code creator_profile} gate that acceptances
+ * ({@link AiJobAcceptance}) also take. Every JVM sharing a database must use the same {@code ai.max-running}; with
+ * different values each JVM judges the shared count against its own value and no absolute bound is claimed. The
+ * worker's thread pool and in-flight set ({@link AiJobWorker}) only manage local threads.
  */
 @Service
 public class AiJobExecution {
     private static final Logger log = LoggerFactory.getLogger(AiJobExecution.class);
     /** {@code error_message} of an execution that failed with an unexpected exception (any purpose). */
     static final String UNEXPECTED_FAILURE_MESSAGE = "결과를 만들지 못했어요. 다시 시도해 주세요.";
+    private static final List<AiJobStatus> RUNNING = List.of(AiJobStatus.RUNNING);
 
     private final AiJobRepository jobs;
     private final AiJobTargets targets;
     private final TransactionTemplate tx;
     private final AiProperties properties;
     private final Clock clock;
+    private final CreatorProfileRepository profiles;
 
     public AiJobExecution(AiJobRepository jobs, AiJobTargets targets, TransactionTemplate tx,
-                          AiProperties properties, Clock clock) {
+                          AiProperties properties, Clock clock, CreatorProfileRepository profiles) {
         this.jobs = jobs;
         this.targets = targets;
         this.tx = tx;
         this.properties = properties;
         this.clock = clock;
+        this.profiles = profiles;
     }
 
     /**
-     * Runs one job end-to-end in the calling thread.
+     * Runs one job end-to-end in the calling thread, which must not be inside a transaction: the claim needs its own
+     * transaction (and so its own REPEATABLE READ read view) and the provider call must run outside any transaction.
      *
-     * @return false when the job was not PENDING any more (cancelled, recovered or claimed elsewhere)
+     * @return true when this call started the job and ran it to its end; false when it did not start it and changed
+     *         nothing: the job is missing or no longer PENDING (cancelled, recovered or claimed elsewhere), no global
+     *         RUNNING slot is free (the job stays PENDING for a later dispatch), or the gate row is missing
      */
     public boolean run(long aiJobId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AI job execution must not join the caller's transaction");
+        }
         AiJob claimed = tx.execute(status -> claim(aiJobId));
         if (claimed == null) return false;
         AiJobTarget<Object> target = targets.forPurpose(claimed.getPurpose());
@@ -93,9 +115,31 @@ public class AiJobExecution {
         }
     }
 
+    /**
+     * The execution reservation, in one short transaction committed before the provider call. Lock order is
+     * {@code ai_job → creator_profile} (never the gate first: a cancellation holds the job and then waits for the
+     * onboarding root, while D-CH-02 holds the root and then waits for the gate):
+     * <ol>
+     *   <li>{@code ai_job} row {@code FOR UPDATE}; missing or not PENDING → null without taking the gate;</li>
+     *   <li>the gate {@link CreatorProfileRepository#lockRowById}; a missing row → null;</li>
+     *   <li>{@code COUNT(RUNNING)}: the first plain read, so InnoDB REPEATABLE READ fixes the read view only now,
+     *   after the gate (both earlier reads are locking reads and the entity has no associations to load);</li>
+     *   <li>count ≥ {@code ai.max-running} → null, nothing written (the job stays PENDING with its version,
+     *   {@code updated_at} and {@code started_at}); otherwise PENDING → RUNNING and flush.</li>
+     * </ol>
+     * Why the count cannot be low: PENDING → RUNNING happens only here, under the gate held to commit, so every start
+     * committed before this transaction got the gate is inside the read view and no other start can be uncommitted.
+     * RUNNING jobs that end meanwhile (complete, failure, cancellation, recovery; none takes the gate) can only make
+     * the count too high, which leaves the job PENDING until a later dispatch.
+     */
     private AiJob claim(long aiJobId) {
         AiJob job = jobs.findByIdForUpdate(aiJobId).orElse(null);
         if (job == null || job.getStatus() != AiJobStatus.PENDING) return null;
+        if (profiles.lockRowById(CreatorProfile.SINGLETON_ID).isEmpty()) {
+            log.warn("AI job {} not started: the creator profile row (execution gate) is missing", aiJobId);
+            return null;
+        }
+        if (jobs.countByStatusIn(RUNNING) >= properties.getMaxRunning()) return null;
         job.start(clock.instant());
         jobs.flush();
         return job;

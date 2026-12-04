@@ -6,6 +6,8 @@ import com.axcoaching.backend.ai.entity.AiJobErrorCode;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
+import com.axcoaching.backend.profile.entity.CreatorProfile;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -15,8 +17,14 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -29,6 +37,8 @@ class AiJobExecutionTest {
     private static final Instant NOW = Instant.parse("2026-11-23T12:00:00Z");
 
     private AiJobRepository jobs;
+    private CreatorProfileRepository profiles;
+    private PlatformTransactionManager transactions;
     private FakeTarget target;
     private AiProperties properties;
     private AiJobExecution execution;
@@ -60,12 +70,16 @@ class AiJobExecutionTest {
 
     @BeforeEach void setUp() {
         jobs = mock(AiJobRepository.class);
+        profiles = mock(CreatorProfileRepository.class);
+        when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
         target = new FakeTarget();
         properties = new AiProperties();
         properties.setProvider("mock");
-        var tx = new TransactionTemplate(mock(PlatformTransactionManager.class));
+        properties.setMaxRunning(2);
+        transactions = mock(PlatformTransactionManager.class);
+        var tx = new TransactionTemplate(transactions);
         execution = new AiJobExecution(jobs, new AiJobTargets(List.of(target)), tx, properties,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), profiles);
     }
 
     private AiJob stored(long id, Instant createdAt) {
@@ -91,6 +105,141 @@ class AiJobExecutionTest {
         assertThat(target.calls).as("a cancelled job is never executed").isEmpty();
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.empty());
         assertThat(execution.run(9)).isFalse();
+    }
+
+    // ---- W2-3-7A-R1-2: global RUNNING limit in the claim (job row → gate → RUNNING count) ----
+
+    private static final List<AiJobStatus> RUNNING_ONLY = List.of(AiJobStatus.RUNNING);
+
+    /** The claim takes the job row, then the gate, then counts RUNNING jobs, and only then starts the job. */
+    @Test void claimLocksTheJobThenTheGateThenCountsRunningJobs() {
+        AiJob job = stored(1, NOW);
+        when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(1L);
+        assertThat(execution.run(1)).isTrue();
+        InOrder order = inOrder(jobs, profiles);
+        order.verify(jobs).findByIdForUpdate(1L);
+        order.verify(profiles).lockRowById(CreatorProfile.SINGLETON_ID);
+        order.verify(jobs).countByStatusIn(RUNNING_ONLY);
+        order.verify(jobs).flush();
+        verify(jobs, never()).countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING));
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(job.getStartedAt()).isEqualTo(NOW);
+        assertThat(target.calls).containsExactly("execute", "apply:result");
+    }
+
+    /** Below the limit (0 and max-1 RUNNING) the job starts and the provider is called once. */
+    @ParameterizedTest @ValueSource(longs = {0, 1})
+    void belowTheLimitTheJobStarts(long running) {
+        AiJob job = stored(1, NOW);
+        when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(running);
+        assertThat(execution.run(1)).isTrue();
+        assertThat(job.getStartedAt()).isEqualTo(NOW);
+        assertThat(target.calls).containsExactly("execute", "apply:result");
+    }
+
+    /**
+     * At or above the limit (a state above it, e.g. from an earlier per-process limit, never lets another job in):
+     * nothing is written and the provider is never called; the job stays PENDING for a later dispatch.
+     */
+    @ParameterizedTest @ValueSource(longs = {2, 3})
+    void atOrAboveTheLimitNothingStarts(long running) {
+        AiJob job = stored(1, NOW.minusSeconds(5));
+        Long version = job.getVersion();
+        Instant updatedAt = job.getUpdatedAt();
+        when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(running);
+        assertThat(execution.run(1)).isFalse();
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+        assertThat(job.getVersion()).isEqualTo(version);
+        assertThat(job.getUpdatedAt()).isEqualTo(updatedAt);
+        assertThat(job.getStartedAt()).isNull();
+        assertThat(job.getFinishedAt()).isNull();
+        assertThat(job.getErrorCode()).isNull();
+        assertThat(job.getInputTokens()).isNull();
+        assertThat(target.calls).as("no provider call, no apply, no release").isEmpty();
+        verify(jobs, never()).flush();
+
+        when(jobs.countByStatusIn(RUNNING_ONLY)).thenReturn(1L);  // a slot was returned meanwhile
+        assertThat(execution.run(1)).as("the next dispatch starts it").isTrue();
+        assertThat(target.calls).containsExactly("execute", "apply:result");
+    }
+
+    /** A job that is missing, cancelled, already RUNNING or finished is skipped without the gate or the count. */
+    @Test void jobsThatAreNotPendingNeverTakeTheGate() {
+        AiJob cancelled = stored(1, NOW);
+        cancelled.requestCancellation(NOW);
+        AiJob running = stored(2, NOW);
+        running.start(NOW);
+        AiJob finished = stored(3, NOW);
+        finished.start(NOW);
+        finished.succeed(NOW, null, null);
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.empty());
+        for (long id : new long[] {1, 2, 3, 9}) assertThat(execution.run(id)).as("job " + id).isFalse();
+        verifyNoInteractions(profiles);
+        verify(jobs, never()).countByStatusIn(any());
+        assertThat(target.calls).isEmpty();
+    }
+
+    /** Duplicate claim of one job (second dispatch or another JVM): the second sees RUNNING and never runs it. */
+    @Test void secondClaimOfTheSameJobDoesNothing() {
+        AiJob job = stored(1, NOW);
+        target.onExecute = running -> assertThat(execution.run(1)).as("claim while it runs").isFalse();
+        assertThat(execution.run(1)).isTrue();
+        assertThat(execution.run(1)).as("claim after it finished").isFalse();
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(target.calls).containsExactly("execute", "apply:result");
+        verify(profiles, times(1)).lockRowById(CreatorProfile.SINGLETON_ID);
+    }
+
+    /** A missing gate row (broken initialization) starts nothing and counts nothing. */
+    @Test void missingGateRowStartsNothing() {
+        AiJob job = stored(1, NOW);
+        when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.empty());
+        assertThat(execution.run(1)).isFalse();
+        assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+        assertThat(job.getStartedAt()).isNull();
+        verify(jobs, never()).countByStatusIn(any());
+        assertThat(target.calls).isEmpty();
+    }
+
+    /** A lock wait timeout on the gate, a failing count or a failing flush propagate before any provider call. */
+    @ParameterizedTest @ValueSource(strings = {"gate", "count", "flush"})
+    void reservationErrorsNeverReachTheProvider(String failing) {
+        AiJob job = stored(1, NOW);
+        var error = new PessimisticLockingFailureException("Lock wait timeout exceeded");
+        switch (failing) {
+            case "gate" -> when(profiles.lockRowById(CreatorProfile.SINGLETON_ID)).thenThrow(error);
+            case "count" -> when(jobs.countByStatusIn(RUNNING_ONLY)).thenThrow(error);
+            default -> doThrow(error).when(jobs).flush();
+        }
+        assertThatThrownBy(() -> execution.run(1)).isSameAs(error);
+        assertThat(target.calls).isEmpty();
+        verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
+        if (!failing.equals("flush")) assertThat(job.getStatus()).isEqualTo(AiJobStatus.PENDING);
+    }
+
+    /** The provider is called only after the reservation committed: a failing commit stops the run. */
+    @Test void failedReservationCommitNeverReachesTheProvider() {
+        stored(1, NOW);
+        var error = new TransactionSystemException("commit failed");
+        doThrow(error).when(transactions).commit(any());
+        assertThatThrownBy(() -> execution.run(1)).isSameAs(error);
+        assertThat(target.calls).isEmpty();
+        verify(transactions, times(1)).commit(any());
+    }
+
+    /** The claim never joins a caller's transaction (its read view would be older than the gate). */
+    @Test void runRefusesToJoinAnActiveTransaction() {
+        stored(1, NOW);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThatThrownBy(() -> execution.run(1)).isInstanceOf(IllegalStateException.class);
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        verifyNoInteractions(transactions, profiles);
+        verify(jobs, never()).findByIdForUpdate(anyLong());
+        assertThat(target.calls).isEmpty();
     }
 
     @Test void providerFailureEndsFailedAndReleases() {

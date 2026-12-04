@@ -122,10 +122,14 @@ class ProductDescriptionGenerationMysqlTest extends ProductDescriptionGeneration
         int claimLock = indexOf(sql, 0, s -> s.contains("from ai_job") && locking(s));
         int completeLock = indexOf(sql, claimLock + 1, s -> s.contains("from ai_job") && locking(s));
         assertThat(claimLock).as("claim").isZero();
-        assertThat(sql.get(1)).startsWith("update ai_job");
-        assertThat(completeLock).as("completion transaction starts with the job lock").isEqualTo(2);
-        assertThat(sql.get(3)).as("then the document lock").contains("from content_document").matches(LOCKING);
-        List<String> rest = sql.subList(4, sql.size());
+        // W2-3-7A-R1-2 claim: job row → gate → RUNNING count (first plain read) → start
+        assertThat(sql.get(1)).as("claim gate").contains("from creator_profile").matches(LOCKING);
+        assertThat(sql.get(2)).as("claim RUNNING count").startsWith("select count(").contains("from ai_job")
+                .doesNotContain(" for update").doesNotContain(" for share");
+        assertThat(sql.get(3)).startsWith("update ai_job");
+        assertThat(completeLock).as("completion transaction starts with the job lock").isEqualTo(4);
+        assertThat(sql.get(5)).as("then the document lock").contains("from content_document").matches(LOCKING);
+        List<String> rest = sql.subList(6, sql.size());
         assertThat(rest).noneMatch(s -> s.contains(" for update") || s.contains(" for share"));
         assertThat(rest).anyMatch(s -> s.startsWith("insert into content_revision"));
         assertThat(rest).anyMatch(s -> s.startsWith("update content_document"));

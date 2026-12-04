@@ -26,6 +26,10 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
  * threads; every {@code ai.recovery-interval} it runs {@link AiJobExecution#recover}. Claiming happens
  * inside the worker thread, so a rejected hand-off leaves the job PENDING (no stuck RUNNING job). The
  * pool is private to this class (not a Spring Executor bean, so Boot's default task executor stays).
+ * The pool and {@code inFlight} only manage this process's threads and keep one job from being handed off twice
+ * here; the global RUNNING limit across every worker on the database is enforced by the claim
+ * ({@link AiJobExecution#run}): a job handed off while no global slot is free is not started, stays PENDING and is
+ * handed off again by a later dispatch.
  * Leaving the screen never cancels a job (API 4.3): jobs run to the end unless cancelled.
  */
 @Configuration(proxyBeanMethods = false)

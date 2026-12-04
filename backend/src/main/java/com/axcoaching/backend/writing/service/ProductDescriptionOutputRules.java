@@ -24,12 +24,20 @@ import java.util.Map;
  *   Hangul spelling neither slips through nor counts as missing. This is the contract's minimum defence: a term
  *   found in the input proves nothing about its truth, and the author still reviews the draft before confirming.</li>
  * </ul>
+ *
+ * <p>W2-3-2(API B14.5 "{@code GUARDED_TERMS}·NFC 대조 방식은 재사용한다"): coaching의 검토 결과 검증이 같은 금지 표현
+ * 목록·근거 범위·NFC 비교·서로게이트 판정을 쓰도록 {@link #GUARDED_TERMS}, {@link #sources}, {@link #nfc},
+ * {@link #hasUnpairedSurrogate}만 공개한다. 상품 소개글 검증({@link #validate})과 그 상한·문구는 공개하지 않으며 W1 동작은
+ * 바뀌지 않는다(의존 방향 coaching → writing).
  */
-final class ProductDescriptionOutputRules {
+public final class ProductDescriptionOutputRules {
     static final int TITLE_MAX = 100;
     static final int BODY_MAX = 3_000;
-    /** Exactly the B13.5 list (WU-04); changing it is a contract change and a new prompt version. */
-    static final List<String> GUARDED_TERMS = List.of("명장", "무형문화재", "수상", "특허", "인증", "효능", "%");
+    /**
+     * Exactly the B13.5 list (WU-04); changing it is a contract change and a new prompt version.
+     * 검토(B14.5 7번)도 같은 목록을 쓰므로 공개한다(목록을 바꾸면 생성·검토 프롬프트 버전을 함께 올린다, B14.5.1).
+     */
+    public static final List<String> GUARDED_TERMS = List.of("명장", "무형문화재", "수상", "특허", "인증", "효능", "%");
 
     private ProductDescriptionOutputRules() {}
 
@@ -71,14 +79,18 @@ final class ProductDescriptionOutputRules {
         }
     }
 
-    /** Every snapshot {@code values} text and the brand result body, NFC; each compared on its own. */
-    static List<String> sources(ProductDescriptionInputs inputs) {
+    /**
+     * Every snapshot {@code values} text and the brand result body, NFC; each compared on its own.
+     * 출처 행의 ID·version·결과 ID·해시와 JSON 키는 넣지 않는다(문자열 값과 브랜드 본문만 근거). 검토 검증이 같은 근거 범위를
+     * 쓰도록 공개하며, 호출자가 바꾸지 못하게 변경 불가 목록을 돌려준다.
+     */
+    public static List<String> sources(ProductDescriptionInputs inputs) {
         List<String> sources = new ArrayList<>();
         addValues(sources, inputs.product().values());
         addValues(sources, inputs.creatorProfile().values());
         addValues(sources, inputs.workProject().values());
         if (inputs.brandDocument() != null) sources.add(nfc(inputs.brandDocument().body()));
-        return sources;
+        return List.copyOf(sources);
     }
 
     private static void addValues(List<String> sources, Map<String, Object> values) {
@@ -87,11 +99,13 @@ final class ProductDescriptionOutputRules {
         }
     }
 
-    private static String nfc(String value) {
+    /** 금지 표현 비교 전용 NFC 정규화. 저장 문자열·원문 위치에는 쓰지 않는다(검토 검증과 공유하려고 공개). */
+    public static String nfc(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFC);
     }
 
-    static boolean hasUnpairedSurrogate(String value) {
+    /** 짝 없는 UTF-16 상위·하위 서로게이트가 있으면 true(utf8mb4로 저장할 수 없음). 검토 검증과 공유하려고 공개한다. */
+    public static boolean hasUnpairedSurrogate(String value) {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             if (Character.isHighSurrogate(c)) {
