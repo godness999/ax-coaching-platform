@@ -17,6 +17,7 @@ import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import com.axcoaching.backend.writing.dto.DocumentDetailResponse;
 import com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse;
 import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
+import com.axcoaching.backend.writing.dto.RevisionCreateRequest;
 import com.axcoaching.backend.writing.dto.RevisionListQuery;
 import com.axcoaching.backend.writing.dto.SelectGeneratedRevisionCommand;
 import com.axcoaching.backend.writing.dto.WorkDocumentResponse;
@@ -230,16 +231,66 @@ public class ProductDescriptionService {
                     return new SavedRevision(mutation(document, current, locked.work()), false);
                 }
             }
-            int next = Math.addExact(revisions.findMaxRevisionNo(documentId), 1);
-            Instant now = clock.instant();
-            ContentRevision created = revisions.saveAndFlush(
+            ContentRevision created = appendCurrent(document, (next, now) ->
                     ContentRevision.manualEdit(document, next, command.title(), command.body(), now));
-            if (!document.moveCurrent(created, now)) {
-                throw new IllegalStateException("new version " + created.getContentRevisionId() + " was already current");
-            }
-            documents.flush();
             return new SavedRevision(mutation(document, created, locked.work()), true);
         });
+    }
+
+    /**
+     * W2 EP-RV-05 12번(API B14.3, B14.8)의 writing 단계: 검토 원문 버전의 제목과 coaching이 만든 반영 뒤 본문으로
+     * {@code REVIEW_APPLIED} 버전을 INSERT하고 현재 글로 옮긴다. {@link ProductDescriptionReviewSupport#recordReviewApplied}만
+     * 호출하며, 그 메서드가 호출자 쓰기 트랜잭션·잠금 보유를 먼저 확인한다. 자체 트랜잭션을 열지 않는다.
+     *
+     * <p>순서: 원문 버전이 이 문서 소속이고 현재 글인지, 문서 상품이 작업 상품과 같은지(저장 전제조건, 위반은 호출 흐름의
+     * 결함이므로 {@link IllegalStateException}) → 반영 뒤 본문 검사(422 {@code VALIDATION_FAILED}, {@code field=body}) →
+     * {@link #appendCurrent}(번호 {@code MAX(revision_no)+1}, INSERT·flush, current 이동, 문서 flush로 version +1) → W1 응답.
+     * 공개 업무 오류(409 {@code CURRENT_REVISION_CHANGED}·{@code WORK_PRODUCT_CHANGED} 등)의 판정은 coaching이 앞에서 끝내며,
+     * 여기의 전제조건 검사는 그 순서를 대신하지 않는다.
+     *
+     * <p>본문이 원문과 같아도 새 버전을 만든다(W1 EP-WR-08의 no-op 규칙과 다름). 최초 반영인지 반복 요청인지는 coaching이
+     * 판정하고, 이 단계는 호출되면 항상 한 버전을 기록한다. 확정 포인터·각 버전의 {@code confirmedAt}·이전 버전은 그대로다.
+     */
+    DocumentRevisionMutationResponse recordReviewApplied(LockedDocument locked, long sourceRevisionId, String body) {
+        Objects.requireNonNull(locked, "locked");
+        Objects.requireNonNull(body, "body");
+        ContentDocument document = locked.document();
+        ContentRevision source = requireRevision(document, sourceRevisionId);
+        if (!Objects.equals(document.getCurrentRevisionId(), sourceRevisionId)) {
+            throw new IllegalStateException("review source " + sourceRevisionId + " is not the current version "
+                    + document.getCurrentRevisionId() + " of document " + document.getContentDocumentId());
+        }
+        if (!document.getProductId().equals(locked.work().getProductId())) {
+            throw new IllegalStateException("document " + document.getContentDocumentId()
+                    + " no longer matches its work draft's product");
+        }
+        RevisionCreateRequest.requireValidBody(body);
+        ContentRevision created = appendCurrent(document, (next, now) ->
+                ContentRevision.reviewApplied(document, next, source.getTitle(), body, now));
+        return mutation(document, created, locked.work());
+    }
+
+    /** 잠금 아래에서 다음 번호와 저장 시각을 받아 새 상품 소개글 버전을 만든다. */
+    @FunctionalInterface
+    private interface NewRevision {
+        ContentRevision create(int revisionNo, Instant createdAt);
+    }
+
+    /**
+     * EP-WR-08과 EP-RV-05가 공유하는 새 현재 글 기록 단계다. 호출자는 같은 쓰기 트랜잭션에서 문서를 {@code FOR UPDATE}로 잠근
+     * 상태여야 한다. 번호는 현재 버전 번호 + 1이 아니라 문서 전체 이력의 {@code MAX(revision_no)+1}이다(현재 글보다 높은 번호가
+     * 있어도 됨). 새 버전을 INSERT·flush해 ID를 얻고, current를 옮긴 뒤 문서를 flush해 JPA {@code @Version}이 version을 정확히
+     * 1 올리게 한다. flush는 커밋이 아니며, 이후 호출자 트랜잭션이 실패하면 INSERT와 포인터 변경이 함께 롤백된다.
+     */
+    private ContentRevision appendCurrent(ContentDocument document, NewRevision newRevision) {
+        int next = Math.addExact(revisions.findMaxRevisionNo(document.getContentDocumentId()), 1);
+        Instant now = clock.instant();
+        ContentRevision created = revisions.saveAndFlush(newRevision.create(next, now));
+        if (!document.moveCurrent(created, now)) {
+            throw new IllegalStateException("new version " + created.getContentRevisionId() + " was already current");
+        }
+        documents.flush();
+        return created;
     }
 
     /**

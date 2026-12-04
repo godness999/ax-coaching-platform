@@ -33,8 +33,10 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> business(ApiException exception) {
         ResponseEntity<ApiError> response = response(exception.code(), exception.fieldErrors(), exception.details());
-        String retryAfter = exception.details().get("retryAfterSeconds");
-        if (exception.code() == ErrorCode.AI_RATE_LIMITED && retryAfter != null && retryAfter.matches("[1-9][0-9]{0,8}")) {
+        // details 값은 문자열·null·문자열 배열이다. 헤더에는 문자열 값만 쓰고, 배열 등은 문자열로 바꿔 넣지 않는다.
+        if (exception.code() == ErrorCode.AI_RATE_LIMITED
+                && exception.details().get("retryAfterSeconds") instanceof String retryAfter
+                && retryAfter.matches("[1-9][0-9]{0,8}")) {
             return ResponseEntity.status(response.getStatusCode()).headers(response.getHeaders())
                     .header(HttpHeaders.RETRY_AFTER, retryAfter).body(response.getBody());
         }
@@ -124,7 +126,7 @@ public class ApiExceptionHandler {
     }
 
     private ResponseEntity<ApiError> response(ErrorCode code, List<ApiError.FieldError> fields,
-                                               Map<String, String> details) {
+                                               Map<String, Object> details) {
         return ResponseEntity.status(code.status).contentType(MediaType.APPLICATION_JSON).body(new ApiError(
                 new ApiError.Error(code.name(), code.message, fields, details),
                 ApiError.Meta.fresh()));

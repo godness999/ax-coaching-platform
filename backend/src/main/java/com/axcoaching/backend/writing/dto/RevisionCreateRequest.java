@@ -2,7 +2,6 @@ package com.axcoaching.backend.writing.dto;
 
 import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.text.BlankText;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,15 +35,19 @@ public record RevisionCreateRequest(String expectedVersion, String title, String
         } else if (title.length() > TITLE_MAX_LENGTH || WritingDtoValidation.hasUnpairedSurrogate(title)) {
             WritingDtoValidation.error(errors, "title", "올바른 문자로 300자 이하로 입력해 주세요.");
         }
-        if (body == null) {
-            WritingDtoValidation.error(errors, "body", "필수 항목이에요.");
-        } else if (BlankText.isBlank(body)) {
-            WritingDtoValidation.error(errors, "body", "본문을 입력해 주세요.");
-        } else if (body.length() > BODY_MAX_LENGTH || WritingDtoValidation.hasUnpairedSurrogate(body)
-                || body.getBytes(StandardCharsets.UTF_8).length > BODY_MAX_UTF8_BYTES) {
-            WritingDtoValidation.error(errors, "body", "올바른 문자로 50,000자 이하로 입력해 주세요.");
-        }
+        WritingDtoValidation.body(body, errors);
         WritingDtoValidation.rejectErrors(errors);
         return new RevisionCreateCommand(version, title, body);
+    }
+
+    /**
+     * W2 EP-RV-05 11번(API B14.3, B14.5.1): 서버가 제안을 치환해 만든 반영 뒤 본문에 EP-WR-08과 같은 본문 규칙을 적용한다.
+     * 위반이면 422 {@code VALIDATION_FAILED}, {@code field=body} 하나다. 값은 trim·자르기·정규화 없이 검사만 한다.
+     * 원문 범위·제안 충돌 검증은 호출자(coaching)가 이보다 먼저 끝낸다.
+     */
+    public static void requireValidBody(String body) {
+        List<ApiError.FieldError> errors = new ArrayList<>();
+        WritingDtoValidation.body(body, errors);
+        WritingDtoValidation.rejectErrors(errors);
     }
 }

@@ -17,6 +17,10 @@ public enum ErrorCode {
     DOCUMENT_EMPTY(409, "확정할 글이 아직 없어요. 본문을 먼저 저장해 주세요."),
     /** W1 EP-WR-10 (API B13.7): the version on screen is no longer the document's current text. */
     CURRENT_REVISION_CHANGED(409, "현재 글이 바뀌었어요. 최신 글을 확인한 뒤 다시 확정해 주세요."),
+    /** W2 EP-RV-05 (API B14.4): the product, workshop or brand inputs changed after the review was made. */
+    REVIEW_SOURCE_CHANGED(409, "검토한 뒤 상품·공방 정보가 바뀌었어요. 다시 검토를 받아 주세요."),
+    /** W2 EP-RV-04·05 (API B14.4): a suggestion is already applied, or the request differs from the one that applied it. */
+    SUGGESTION_ALREADY_APPLIED(409, "이미 반영한 제안이 있어요. 검토 내용을 다시 확인해 주세요."),
     REQUEST_TOO_LARGE(413, "요청 내용이 너무 커요."),
     FILE_TOO_LARGE(413, "사진 파일이 너무 커요."),
     UNSUPPORTED_MEDIA_TYPE(415, "지원하지 않는 요청 형식이에요."),
@@ -36,6 +40,8 @@ public enum ErrorCode {
     INSUFFICIENT_INPUT(422, "소개글을 만들 상품 정보가 부족해요. 상품 정보를 먼저 보완해 주세요."),
     /** W1 EP-WR-09 (API B13.7): only an AI draft from the history can be selected as the current text. */
     REVISION_NOT_AI_GENERATED(422, "AI 초안만 현재 글로 고를 수 있어요."),
+    /** W2 EP-RV-05 (API B14.3 step 10, B14.4): a stored suggestion range no longer matches the review's source text. */
+    SUGGESTION_RANGE_INVALID(422, "제안이 원문과 맞지 않아 반영하지 못했어요."),
     AI_RATE_LIMITED(429, "요청이 많아요. 잠시 후 다시 시도해 주세요."),
     /** Purpose-neutral (onboarding candidates and W1 product descriptions share it). */
     AI_NOT_CONFIGURED(503, "AI 생성 기능이 설정되지 않았어요."),
