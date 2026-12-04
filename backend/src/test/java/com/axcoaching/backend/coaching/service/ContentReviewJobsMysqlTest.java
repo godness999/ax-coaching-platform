@@ -11,6 +11,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.beans.factory.annotation.Qualifier;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
@@ -25,7 +32,6 @@ import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.CanonicalJson;
 import com.axcoaching.backend.global.json.PatchValue;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.LockAssertions;
 import com.axcoaching.backend.support.RecordingStatementInspector;
@@ -113,7 +119,6 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
     private static final String TITLE = "유기 그릇";
 
     @Autowired AiJobExecution execution;
-    @Autowired CreatorProfileRepository profiles;
     @Autowired AiJobService jobService;
     @Autowired AiJobAcceptance acceptance;
     @Autowired ContentReviewAcceptanceService reviewAcceptance;
@@ -133,9 +138,21 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
     private ReviewMysqlFixtures fixtures;
 
     /** 기존 Spring 문맥에서 실제 MVC 경로를 열고 격리 자료 생성기를 준비한다. */
-    @BeforeEach void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+    /** AUTH-1-2B: 운영 보안 필터 체인과 프로필 1에 붙인 시험 계정의 실제 로그인 세션. */
+    @Autowired @Qualifier("springSecurityFilterChain") jakarta.servlet.Filter securityFilter;
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    @BeforeEach void setUp() throws Exception {
+        mvc = MockMvcBuilders.webAppContextSetup(webContext).addFilters(securityFilter).build();
         fixtures = new ReviewMysqlFixtures(jdbc);
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("j1")), TestAccounts.PASSWORD);
+    }
+
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
     }
 
     /** SQL 실패 주입과 기록을 이 테스트 스레드 밖으로 넘기지 않는다. */
@@ -185,7 +202,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         assertThat(sql.get(0)).startsWith("select").contains("from content_document ").doesNotContain("for update", "for share");
         assertThat(sql.get(1)).startsWith("select").contains("from work_project ", "for share");
         assertThat(sql.get(2)).startsWith("select").contains("from content_document ", "for update");
-        assertThat(sql.get(3)).startsWith("select").contains("from creator_profile ", "for update");
+        assertThat(sql.get(3)).startsWith("select").contains("from ai_job_acceptance_gate ", "for update");
         assertThat(sql.get(4)).startsWith("select").contains("from ai_job ", ".idempotency_key=?")
                 .doesNotContain("for update", "for share");
         assertThat(sql.get(5)).startsWith("select").contains("from content_revision ");
@@ -249,7 +266,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
     private long acceptOverHttp(Draft draft) throws Exception {
         String path = "/api/documents/" + draft.documentId() + "/reviews";
         var body = Map.of("expectedVersion", "" + documentVersion(draft.documentId()), "contentRevisionId", "" + draft.source());
-        var response = mvc.perform(post(path).header("Idempotency-Key", UUID.randomUUID().toString())
+        var response = authed(post(path).header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
                 .andExpect(status().isAccepted()).andExpect(header().exists("Location")).andReturn().getResponse();
         JsonNode envelope = json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
@@ -315,7 +332,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 return reviewTarget.execute(call.getArgument(0));
             }).when(observed).execute(any());
-            var worker = new AiJobExecution(jobs, new AiJobTargets(List.of(observed)), tx, properties, clock, profiles);
+            var worker = new AiJobExecution(jobs, new AiJobTargets(List.of(observed)), tx, properties, clock);
             RecordingStatementInspector.start();
             assertThat(worker.run(job)).isTrue();
             List<String> statements = RecordingStatementInspector.stop();
@@ -323,7 +340,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
             // 실행 예약: 작업 행 → 공통 게이트(전역 RUNNING 한도), 결과 저장: 작업 행
             assertThat(locks).satisfiesExactly(
                     sql -> assertThat(sql).contains("from ai_job ", "for update"),
-                    sql -> assertThat(sql).contains("from creator_profile ", "for update"),
+                    sql -> assertThat(sql).contains("from ai_job_acceptance_gate ", "for update"),
                     sql -> assertThat(sql).contains("from ai_job ", "for update"));
             assertThat(statements).filteredOn(sql -> sql.startsWith("insert") || sql.startsWith("update"))
                     .satisfiesExactly(sql -> assertThat(sql).startsWith("update ai_job"),
@@ -355,7 +372,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         confirm(draft);
         String before = allBusinessRows();
         String snapshot = tx.execute(status -> {
-            var document = writing.requireDocument(draft.documentId());
+            var document = writing.requireDocument(1L, draft.documentId());
             return ContentReviewSnapshot.of(document, writing.requireRevision(document, draft.source()),
                     writing.currentInputs(document)).canonicalJson();
         });
@@ -370,9 +387,9 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
             var inserted = new CountDownLatch(1);
             var competing = pool.submit(() -> tx.execute(status -> {
                 long id = fixtures.insert("""
-                        INSERT INTO ai_job (product_id, purpose, idempotency_key, request_hash, input_snapshot,
-                            prompt_version, provider, model_name, status, created_at, updated_at)
-                        VALUES (?, 'CONTENT_REVIEW', ?, ?, ?, 'content-review-template-v1', 'mock',
+                        INSERT INTO ai_job (creator_profile_id, product_id, purpose, idempotency_key, request_hash,
+                            input_snapshot, prompt_version, provider, model_name, status, created_at, updated_at)
+                        VALUES (1, ?, 'CONTENT_REVIEW', ?, ?, ?, 'content-review-template-v1', 'mock',
                             'depth-template-v1', 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                         """, draft.data().productId(), command.idempotencyKey(), hash, snapshot);
                 inserted.countDown();
@@ -398,7 +415,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
                         });
                     });
                     try {
-                        var response = mvc.perform(post("/api/documents/" + draft.documentId() + "/reviews")
+                        var response = authed(post("/api/documents/" + draft.documentId() + "/reviews")
                                         .header("Idempotency-Key", command.idempotencyKey()).contentType(MediaType.APPLICATION_JSON)
                                         .content(json.writeValueAsString(Map.of("expectedVersion", "" + command.expectedVersion(),
                                                 "contentRevisionId", "" + draft.source()))))
@@ -440,11 +457,11 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         String key = jobs.findById(existing).orElseThrow().getIdempotencyKey();
         String before = allBusinessRows();
         for (boolean duplicate : List.of(true, false)) {
-            assertThatThrownBy(() -> acceptance.accept(key, "0".repeat(64), () -> {
+            assertThatThrownBy(() -> acceptance.accept(1L, key, "0".repeat(64), () -> {
                 em.createNativeQuery("""
-                        INSERT INTO ai_job (ai_job_id, product_id, purpose, idempotency_key, request_hash,
-                            input_snapshot, prompt_version, provider, model_name, status, created_at, updated_at)
-                        VALUES (?, ?, 'CONTENT_REVIEW', ?, REPEAT('b', 64), '{}', 'v1', 'mock', 'test',
+                        INSERT INTO ai_job (ai_job_id, creator_profile_id, product_id, purpose, idempotency_key,
+                            request_hash, input_snapshot, prompt_version, provider, model_name, status, created_at, updated_at)
+                        VALUES (?, 1, ?, 'CONTENT_REVIEW', ?, REPEAT('b', 64), '{}', 'v1', 'mock', 'test',
                             'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                         """).setParameter(1, duplicate ? existing : existing + 1)
                         .setParameter(2, duplicate ? draft.data().productId() : Long.MAX_VALUE)
@@ -480,15 +497,15 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         var accepted = new AtomicReference<AiJobAcceptedResponse>();
         Runnable review = () -> {
             if (reviewFirst) {
-                accepted.set(reviewAcceptance.accept(command));
+                accepted.set(reviewAcceptance.accept(1L, command));
             } else {
-                assertThatThrownBy(() -> reviewAcceptance.accept(command)).isInstanceOfSatisfying(ApiException.class,
+                assertThatThrownBy(() -> reviewAcceptance.accept(1L, command)).isInstanceOfSatisfying(ApiException.class,
                         error -> assertThat(error.code()).isEqualTo(product ? ErrorCode.WORK_PRODUCT_CHANGED : ErrorCode.VERSION_CONFLICT));
             }
         };
         Runnable change = () -> {
             if (product) {
-                workProjects.update(draft.data().workId(), new WorkPatchCommand(0, PatchValue.absent(),
+                workProjects.update(1L, draft.data().workId(), new WorkPatchCommand(0, PatchValue.absent(),
                         PatchValue.supplied(newProduct), PatchValue.absent(), PatchValue.absent(), PatchValue.absent()));
             } else if (scenario.startsWith("edit")) {
                 save(draft.documentId(), "작가가 새로 저장한 본문입니다.");
@@ -528,15 +545,15 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
             if (scenario.startsWith("edit")) {
                 var refreshed = new ReviewRequest("" + documentVersion(draft.documentId()), "" + draft.source())
                         .toCommand(draft.documentId(), UUID.randomUUID().toString());
-                assertThatThrownBy(() -> reviewAcceptance.accept(refreshed)).isInstanceOfSatisfying(
+                assertThatThrownBy(() -> reviewAcceptance.accept(1L, refreshed)).isInstanceOfSatisfying(
                         ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CURRENT_REVISION_CHANGED));
                 assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_job", Long.class)).isZero();
             }
             if (scenario.startsWith("confirm")) {
-                assertThat(descriptions.confirm(draft.documentId(),
+                assertThat(descriptions.confirm(1L, draft.documentId(),
                         new ConfirmRevisionCommand(documentVersion(draft.documentId()), draft.source())).confirmedNow()).isFalse();
                 String confirmedRows = writingRows();
-                long job = Long.parseLong(reviewAcceptance.accept(new ReviewRequest("" + documentVersion(draft.documentId()),
+                long job = Long.parseLong(reviewAcceptance.accept(1L, new ReviewRequest("" + documentVersion(draft.documentId()),
                         "" + draft.source()).toCommand(draft.documentId(), UUID.randomUUID().toString())).aiJobId());
                 assertThat(execution.run(job)).isTrue();
                 assertReview(draft, reviewId(job), 1, true, false);
@@ -637,7 +654,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
                     }
                     case WORK_PRODUCT -> {
                         var other = fixtures.document();
-                        workProjects.update(draft.data().workId(), new WorkPatchCommand(0, PatchValue.absent(),
+                        workProjects.update(1L, draft.data().workId(), new WorkPatchCommand(0, PatchValue.absent(),
                                 PatchValue.supplied(other.productId()), PatchValue.absent(), PatchValue.absent(),
                                 PatchValue.absent()));
                     }
@@ -768,7 +785,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
         String before = allBusinessRows();
         try (var gateway = new Gateway(200, successEnvelope(BAZE_OUTPUT), false)) {
             long job = pendingBaze(draft);
-            commitWhileWaiting(() -> jobService.cancel(job), sql -> isLockingRead(sql) && sql.contains("from ai_job "),
+            commitWhileWaiting(() -> jobService.cancel(1L, job), sql -> isLockingRead(sql) && sql.contains("from ai_job "),
                     () -> assertThat(execution.run(job)).isFalse(), "ai_job");
             assertThat(assertJob(job, "CANCELLED", null, false).path("result").isNull()).isTrue();
             assertThat(gateway.calls.get()).isZero();
@@ -786,7 +803,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
             long job = pendingBaze(draft);
             if (successFirst) {
                 commitWhileWaiting(() -> assertThat(execution.run(job)).isTrue(),
-                        sql -> sql.startsWith("insert into content_review ("), () -> jobService.cancel(job), "ai_job");
+                        sql -> sql.startsWith("insert into content_review ("), () -> jobService.cancel(1L, job), "ai_job");
                 JsonNode result = assertJob(job, "SUCCEEDED", null, false);
                 assertThat(result.at("/result/resourceIds/contentReviewId").asString()).isEqualTo("" + reviewId(job));
                 assertThat(suggestionCount(reviewId(job))).isOne();
@@ -799,7 +816,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
                     var running = pool.submit(() -> execution.run(job));
                     try {
                         gateway.awaitRequest();
-                        commitWhileWaiting(() -> jobService.cancel(job),
+                        commitWhileWaiting(() -> jobService.cancel(1L, job),
                                 sql -> isLockingRead(sql) && sql.contains("from ai_job "), gateway::release, "ai_job");
                         assertThat(running.get(10, TimeUnit.SECONDS)).isTrue();
                     } finally {
@@ -1063,14 +1080,14 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
 
     /** 현재 version으로 W1 사용자 본문을 저장해 새 버전 ID를 구한다. */
     private long save(long document, String body) {
-        descriptions.saveRevision(document, new RevisionCreateCommand(documentVersion(document), TITLE, body));
+        descriptions.saveRevision(1L, document, new RevisionCreateCommand(documentVersion(document), TITLE, body));
         return jdbc.queryForObject("SELECT current_revision_id FROM content_document WHERE content_document_id = ?",
                 Long.class, document);
     }
 
     /** 현재 글을 기존 W1 확정 서비스로 확정한다. */
     private void confirm(Draft draft) {
-        assertThat(descriptions.confirm(draft.documentId(),
+        assertThat(descriptions.confirm(1L, draft.documentId(),
                 new ConfirmRevisionCommand(documentVersion(draft.documentId()), draft.source())).confirmedNow()).isTrue();
     }
 
@@ -1082,14 +1099,14 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
     /** EP-RV-01 계약의 요청 해시·스냅샷·메타데이터로 PENDING 작업만 직접 준비한다. */
     private long pending(Draft draft, Instant at, ContentReviewProvider provider) {
         return tx.execute(status -> {
-            var document = writing.requireDocument(draft.documentId());
+            var document = writing.requireDocument(1L, draft.documentId());
             var source = writing.requireRevision(document, draft.source());
             var snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document));
             String hash = CanonicalJson.sha256Hex(Map.of("method", "POST", "path",
                     "/api/documents/" + draft.documentId() + "/reviews", "body",
                     Map.of("expectedVersion", "" + document.getVersion(), "contentRevisionId", "" + draft.source())));
             String model = AiJob.BAZE_PROVIDER.equals(provider.provider()) ? STORED_MODEL : provider.currentModelName();
-            return jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), UUID.randomUUID().toString(),
+            return jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(), UUID.randomUUID().toString(),
                     hash, snapshot.canonicalJson(), ContentReviewSnapshot.SCHEMA_VERSION, provider.promptVersion(),
                     provider.provider(), model, at)).getAiJobId();
         });
@@ -1146,7 +1163,7 @@ class ContentReviewJobsMysqlTest extends ReviewMysqlTestSupport {
 
     /** 운영 Controller와 JSON 매핑을 거친 200 응답에서 본문 데이터를 꺼낸다. */
     private JsonNode data(MockHttpServletRequestBuilder request) throws Exception {
-        return json.readTree(mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse()
+        return json.readTree(authed(request).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8)).path("data");
     }
 

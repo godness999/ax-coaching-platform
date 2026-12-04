@@ -67,6 +67,7 @@ class OnboardingStateControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new OnboardingStateController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -100,7 +101,7 @@ class OnboardingStateControllerTest {
 
     /** 200 with the shared envelope and every OnboardingState field; no Location, no extra wrapper. */
     @Test void getReturns200EnvelopeWithTheWholeState() throws Exception {
-        when(service.read()).thenReturn(newUser());
+        when(service.read(1L)).thenReturn(newUser());
         mvc.perform(get(PATH))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -120,39 +121,39 @@ class OnboardingStateControllerTest {
                 .andExpect(jsonPath("$.data.status.firstBlocked.reason").value("NOT_READY"))
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(service).read();
+        verify(service).read(1L);
     }
 
     /** No parameters: a query string and an explicit JSON Accept change nothing. */
     @Test void queryStringIsIgnoredAndJsonAcceptIsServed() throws Exception {
-        when(service.read()).thenReturn(newUser());
+        when(service.read(1L)).thenReturn(newUser());
         mvc.perform(get(PATH + "?page=1&managementPath=/work")).andExpect(status().isOk());
         mvc.perform(get(PATH).accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
         mvc.perform(get(PATH).accept(MediaType.ALL)).andExpect(status().isOk());
-        verify(service, times(3)).read();
+        verify(service, times(3)).read(1L);
     }
 
     /** Missing startup rows and database failures are errors, never an empty state; nothing internal leaks. */
     @Test void serviceFailuresKeepContractStatuses() throws Exception {
-        when(service.read()).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(service.read(1L)).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(mvc.perform(get(PATH)), 503, "INITIALIZATION_REQUIRED");
 
         reset(service);
-        when(service.read()).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(service.read(1L)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(mvc.perform(get(PATH)), 503, "SERVICE_UNAVAILABLE");
 
         reset(service);
-        when(service.read()).thenThrow(new DataAccessResourceFailureException("connection refused: secret-host"));
+        when(service.read(1L)).thenThrow(new DataAccessResourceFailureException("connection refused: secret-host"));
         error(mvc.perform(get(PATH)), 503, "SERVICE_UNAVAILABLE");
         mvc.perform(get(PATH)).andExpect(content().string(not(containsString("secret"))));
 
         reset(service);
-        when(service.read()).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        when(service.read(1L)).thenThrow(new TransactionSystemException("commit failed: secret detail"));
         error(mvc.perform(get(PATH)), 500, "INTERNAL_ERROR");
         mvc.perform(get(PATH)).andExpect(content().string(not(containsString("secret"))));
 
         reset(service);
-        when(service.read()).thenThrow(new IllegalStateException("PRODUCTS readiness disagrees: secret"));
+        when(service.read(1L)).thenThrow(new IllegalStateException("PRODUCTS readiness disagrees: secret"));
         error(mvc.perform(get(PATH)), 500, "INTERNAL_ERROR");
         mvc.perform(get(PATH)).andExpect(content().string(not(containsString("secret"))));
     }

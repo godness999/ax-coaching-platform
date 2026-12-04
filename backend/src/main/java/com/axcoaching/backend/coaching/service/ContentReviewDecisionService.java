@@ -76,9 +76,10 @@ public class ContentReviewDecisionService {
      *
      * @throws ApiException 404 소속 불일치, 409 {@code SUGGESTION_ALREADY_APPLIED}·{@code VERSION_CONFLICT}
      */
-    public ContentReviewSuggestionResponse decide(long reviewId, long suggestionId, SuggestionDecisionCommand command) {
+    public ContentReviewSuggestionResponse decide(long profileId, long reviewId, long suggestionId,
+                                                  SuggestionDecisionCommand command) {
         Objects.requireNonNull(command, "command");
-        requireMembership(reviewId, suggestionId);
+        requireMembership(profileId, reviewId, suggestionId);
         return write.execute(status -> {
             // 첫 SQL이 제안 행 잠금이다. 이전 트랜잭션의 영속성 컨텍스트를 쓰지 않으므로 항상 잠금 뒤 최신 행이다.
             ContentReviewSuggestion suggestion = suggestions.findByIdForUpdate(suggestionId)
@@ -106,13 +107,13 @@ public class ContentReviewDecisionService {
      * 사전 읽기: 검토가 있고, 그 원문 버전의 문서가 W1 상품 소개글이며, 제안이 이 검토 소속인지 일반 조회로 확인한다.
      * 확인만 하고 읽은 행은 버린다. 원문 버전은 검토의 FK(RESTRICT)로 존재가 보장되므로 없으면 데이터 불일치(500)다.
      */
-    private void requireMembership(long reviewId, long suggestionId) {
+    private void requireMembership(long profileId, long reviewId, long suggestionId) {
         read.executeWithoutResult(status -> {
             ContentReview review = reviews.findById(reviewId).orElseThrow(ContentReviewDecisionService::notFound);
             long sourceId = review.getContentRevisionId();
             long documentId = writing.documentIdOfRevision(sourceId).orElseThrow(() -> new IllegalStateException(
                     "source version " + sourceId + " of review " + reviewId + " is missing"));
-            writing.findDocument(documentId).orElseThrow(ContentReviewDecisionService::notFound);
+            writing.findDocument(profileId, documentId).orElseThrow(ContentReviewDecisionService::notFound);
             suggestions.findByReviewIdAndSuggestionId(reviewId, suggestionId)
                     .orElseThrow(ContentReviewDecisionService::notFound);
         });

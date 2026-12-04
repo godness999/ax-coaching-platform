@@ -51,9 +51,9 @@ class DirectionApprovalReleaserTest {
     @Test void approvedDirectionIsReleasedFlushedAndReturnedAsTheItemView() {
         ChoiceItem item = stored(ChoiceTestFixtures.itemWithBundle(ChoiceItemKey.DIRECTION, 21, 4, 2,
                 "e".repeat(64), 101L, true));
-        when(choices.view(item)).thenAnswer(call -> view(call.getArgument(0)));
+        when(choices.view(1L, item)).thenAnswer(call -> view(call.getArgument(1)));
 
-        var released = releaser.releaseApproval(NOW);
+        var released = releaser.releaseApproval(1L, NOW);
 
         assertThat(released).isPresent();
         assertThat(released.get().approved()).isFalse();
@@ -65,7 +65,7 @@ class DirectionApprovalReleaserTest {
         InOrder order = inOrder(items, choices);
         order.verify(items).findByProfileAndItemKeyForUpdate(1L, ChoiceItemKey.DIRECTION);
         order.verify(items).flush();
-        order.verify(choices).view(item);
+        order.verify(choices).view(1L, item);
         verifyNoMoreInteractions(items, choices);
     }
 
@@ -73,7 +73,7 @@ class DirectionApprovalReleaserTest {
         ChoiceItem item = stored(ChoiceTestFixtures.itemWithBundle(ChoiceItemKey.DIRECTION, 21, 4, 1,
                 "e".repeat(64), 101L, false));
 
-        assertThat(releaser.releaseApproval(NOW)).isEmpty();
+        assertThat(releaser.releaseApproval(1L, NOW)).isEmpty();
 
         assertThat(item.getUpdatedAt()).isEqualTo(ChoiceTestFixtures.UPDATED);
         assertThat(item.getSelectedCandidateId()).isEqualTo(101L);
@@ -84,14 +84,14 @@ class DirectionApprovalReleaserTest {
 
     @Test void neverGeneratedDirectionIsAlsoANoOp() {
         stored(ChoiceTestFixtures.item(ChoiceItemKey.DIRECTION, 21, 0));
-        assertThat(releaser.releaseApproval(NOW)).isEmpty();
+        assertThat(releaser.releaseApproval(1L, NOW)).isEmpty();
         verify(items, never()).flush();
         verifyNoInteractions(choices);
     }
 
     @Test void missingDirectionRowIs503SoTheCallerRollsBack() {
         when(items.findByProfileAndItemKeyForUpdate(any(), any())).thenReturn(Optional.empty());
-        var thrown = catchThrowable(() -> releaser.releaseApproval(NOW));
+        var thrown = catchThrowable(() -> releaser.releaseApproval(1L, NOW));
         assertThat(thrown).isInstanceOf(ApiException.class);
         assertThat(((ApiException) thrown).code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED);
         verify(items, never()).flush();
@@ -101,12 +101,12 @@ class DirectionApprovalReleaserTest {
     @Test void viewFailurePropagates() {
         ChoiceItem item = stored(ChoiceTestFixtures.itemWithBundle(ChoiceItemKey.DIRECTION, 21, 4, 1,
                 "e".repeat(64), 101L, true));
-        when(choices.view(item)).thenThrow(new IllegalStateException("current bundle of DIRECTION is not 3 candidates"));
-        assertThatThrownBy(() -> releaser.releaseApproval(NOW)).isInstanceOf(IllegalStateException.class);
+        when(choices.view(1L, item)).thenThrow(new IllegalStateException("current bundle of DIRECTION is not 3 candidates"));
+        assertThatThrownBy(() -> releaser.releaseApproval(1L, NOW)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test void onlyJoinsAnExistingTransaction() throws Exception {
-        Transactional tx = DirectionApprovalReleaser.class.getMethod("releaseApproval", Instant.class)
+        Transactional tx = DirectionApprovalReleaser.class.getMethod("releaseApproval", long.class, Instant.class)
                 .getAnnotation(Transactional.class);
         assertThat(tx).isNotNull();
         assertThat(tx.propagation()).isEqualTo(Propagation.MANDATORY);

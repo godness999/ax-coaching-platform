@@ -83,8 +83,9 @@ class OnboardingResultsMysqlTest {
             case BRAND -> "BRAND_LAYER";
             case DESIGN -> "DESIGN_ITEM";
         };
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (?, ?, REPEAT('a', 64), '{}', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, ?, ?, REPEAT('a', 64), '{}', "
                 + "'depth-template-v1', 'mock', 'depth-template-v1', 'SUCCEEDED', ?, ?, ?, ?)",
                 purpose, "results-test-job-" + KEYS.incrementAndGet(), TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -109,11 +110,11 @@ class OnboardingResultsMysqlTest {
     }
 
     private void select(ChoiceItemKey key, long candidate) {
-        choices.select(new SelectionCommand(key, version(key), candidate));
+        choices.select(1L, new SelectionCommand(key, version(key), candidate));
     }
 
     private ChoiceItemResult approve(ChoiceItemKey key) {
-        return approvals.approve(new ApprovalCommand(key, version(key)));
+        return approvals.approve(1L, new ApprovalCommand(key, version(key)));
     }
 
     /** DIRECTION with three candidates, the first selected and approved. */
@@ -151,8 +152,8 @@ class OnboardingResultsMysqlTest {
     }
 
     private CheckpointResult acceptBuilt(CheckpointStage stage) {
-        CheckpointResult built = checkpoints.build(stage);
-        return checkpoints.accept(new CheckpointAcceptCommand(stage, checkpointVersion(stage), built.checkpoint().inputHash()));
+        CheckpointResult built = checkpoints.build(1L, stage);
+        return checkpoints.accept(1L, new CheckpointAcceptCommand(stage, checkpointVersion(stage), built.checkpoint().inputHash()));
     }
 
     private long insertProduct(String name, String material, String price, String createdAt) {
@@ -175,7 +176,7 @@ class OnboardingResultsMysqlTest {
         select(ChoiceItemKey.DIRECTION, ids[0]);
         long shown = version(ChoiceItemKey.DIRECTION);
 
-        ChoiceItemResult first = approvals.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, shown));
+        ChoiceItemResult first = approvals.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, shown));
         assertThat(first.choiceItem().approved()).isTrue();
         assertThat(first.choiceItem().version()).isEqualTo(Long.toString(shown + 1));
         assertThat(first.results()).singleElement().satisfies(r -> {
@@ -186,7 +187,7 @@ class OnboardingResultsMysqlTest {
             assertThat(r.version()).isEqualTo(1);
         });
 
-        var resend = apiError(() -> approvals.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, shown)));
+        var resend = apiError(() -> approvals.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, shown)));
         assertThat(resend.code()).as("lost response resent with the old version").isEqualTo(ErrorCode.VERSION_CONFLICT);
         ChoiceItemResult repeat = approve(ChoiceItemKey.DIRECTION);
         assertThat(repeat.results()).as("already approved: 200 repeat").isEmpty();
@@ -287,7 +288,7 @@ class OnboardingResultsMysqlTest {
                 Callable<Object> call = () -> {
                     start.await();
                     try {
-                        return approvals.approve(new ApprovalCommand(ChoiceItemKey.DIRECTION, shown));
+                        return approvals.approve(1L, new ApprovalCommand(ChoiceItemKey.DIRECTION, shown));
                     } catch (ApiException e) {
                         return e.code();
                     }
@@ -308,37 +309,37 @@ class OnboardingResultsMysqlTest {
     // --- D-CP-01 / D-CP-02 -------------------------------------------------------------------------------
 
     @Test void aboutSummaryBuildAcceptRepeatAndInputChange() {
-        CheckpointResult built = checkpoints.build(CheckpointStage.ABOUT);
+        CheckpointResult built = checkpoints.build(1L, CheckpointStage.ABOUT);
         assertThat(built.result()).isNull();
         assertThat(built.checkpoint().status()).isEqualTo("READY");
         assertThat(built.checkpoint().sections().getFirst().body()).startsWith("작가님: 예시 작가\n작업 분야: 도자");
         String hash = built.checkpoint().inputHash();
-        assertThat(checkpoints.build(CheckpointStage.ABOUT).checkpoint().version()).as("same inputs: no-op")
+        assertThat(checkpoints.build(1L, CheckpointStage.ABOUT).checkpoint().version()).as("same inputs: no-op")
                 .isEqualTo(built.checkpoint().version());
 
         long shown = checkpointVersion(CheckpointStage.ABOUT);
-        CheckpointResult accepted = checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, shown, hash));
+        CheckpointResult accepted = checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, shown, hash));
         assertThat(accepted.checkpoint().status()).isEqualTo("ACCEPTED");
         assertThat(accepted.result().resultSource()).isEqualTo("CHECKPOINT_ABOUT");
         assertThat(accepted.result().title()).isEqualTo("작가님 소개 정리 문서");
         assertThat(accepted.result().body()).startsWith("작가님과 작업\n작가님: 예시 작가");
         assertThat(accepted.checkpoint().acceptedResultId()).isEqualTo(accepted.result().resultId());
 
-        CheckpointResult repeat = checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, shown, hash));
+        CheckpointResult repeat = checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, shown, hash));
         assertThat(repeat.result().resultId()).as("resend with the old version: 200, same version").isEqualTo(accepted.result().resultId());
         assertThat(versions(ResultSource.CHECKPOINT_ABOUT)).hasSize(1);
 
         jdbc.update("UPDATE creator_profile SET workshop_name = '노을공방' WHERE creator_profile_id = 1");
-        var changed = apiError(() -> checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT,
+        var changed = apiError(() -> checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT,
                 checkpointVersion(CheckpointStage.ABOUT), hash)));
         assertThat(changed.code()).isEqualTo(ErrorCode.CHECKPOINT_INPUT_CHANGED);
         assertThat(changed.details().get("currentInputHash")).isNotEqualTo(hash);
 
-        CheckpointResult rebuilt = checkpoints.build(CheckpointStage.ABOUT);
+        CheckpointResult rebuilt = checkpoints.build(1L, CheckpointStage.ABOUT);
         assertThat(rebuilt.checkpoint().status()).isEqualTo("READY");
         assertThat(rebuilt.checkpoint().acceptedResultId()).as("rebuilt summary must be accepted again").isNull();
         assertThat(rebuilt.checkpoint().inputHash()).isEqualTo(changed.details().get("currentInputHash"));
-        CheckpointResult second = checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT,
+        CheckpointResult second = checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT,
                 checkpointVersion(CheckpointStage.ABOUT), rebuilt.checkpoint().inputHash()));
         assertThat(second.result().version()).isEqualTo(2);
         assertThat(versions(ResultSource.CHECKPOINT_ABOUT)).extracting(r -> r.get("body"))
@@ -348,7 +349,7 @@ class OnboardingResultsMysqlTest {
 
     /** START: not ready before DIRECTION approval; a signature-only change reuses the previous version. */
     @Test void startSummaryIsIndependentAndReusesAnUnchangedBody() {
-        var notReady = apiError(() -> checkpoints.build(CheckpointStage.START));
+        var notReady = apiError(() -> checkpoints.build(1L, CheckpointStage.START));
         assertThat(notReady.code()).isEqualTo(ErrorCode.STAGE_NOT_READY);
         assertThat(notReady.details()).containsEntry("stageKey", "START");
         acceptBuilt(CheckpointStage.ABOUT);
@@ -374,9 +375,9 @@ class OnboardingResultsMysqlTest {
     /** Decision: acceptance re-checks readiness the signature does not carry (DIRECTION approval). */
     @Test void acceptanceIsRefusedWhenTheStageIsNoLongerReady() {
         long[] direction = approvedDirection();
-        CheckpointResult built = checkpoints.build(CheckpointStage.START);
+        CheckpointResult built = checkpoints.build(1L, CheckpointStage.START);
         select(ChoiceItemKey.DIRECTION, direction[2]);                           // same text, approval released
-        var error = apiError(() -> checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.START,
+        var error = apiError(() -> checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.START,
                 checkpointVersion(CheckpointStage.START), built.checkpoint().inputHash())));
         assertThat(error.code()).isEqualTo(ErrorCode.STAGE_NOT_READY);
         assertThat(versions(ResultSource.CHECKPOINT_START)).isEmpty();
@@ -393,20 +394,20 @@ class OnboardingResultsMysqlTest {
 
         LockAssertions.assertDoesNotBlock(tx, jdbc,
                 () -> jdbc.queryForList("SELECT product_id FROM product WHERE product_id = ? FOR UPDATE", ready),
-                () -> checkpoints.build(CheckpointStage.PRODUCTS));
+                () -> checkpoints.build(1L, CheckpointStage.PRODUCTS));
 
         jdbc.update("UPDATE product SET price = 990000 WHERE product_id = ?", ready);
-        var changed = apiError(() -> checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.PRODUCTS,
+        var changed = apiError(() -> checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.PRODUCTS,
                 checkpointVersion(CheckpointStage.PRODUCTS), accepted.checkpoint().inputHash())));
         assertThat(changed.code()).as("product changed after acceptance: re-check").isEqualTo(ErrorCode.CHECKPOINT_INPUT_CHANGED);
     }
 
     @Test void aFailedSummaryRecordRollsTheAcceptanceBack() {
-        CheckpointResult built = checkpoints.build(CheckpointStage.ABOUT);
+        CheckpointResult built = checkpoints.build(1L, CheckpointStage.ABOUT);
         long before = checkpointVersion(CheckpointStage.ABOUT);
         jdbc.update("INSERT INTO content_document (creator_profile_id, document_type, result_source, created_at, updated_at) "
                 + "VALUES (1, 'STAGE_SUMMARY', 'CHECKPOINT_ABOUT', ?, ?)", TS, TS);
-        assertThat(catchThrowable(() -> checkpoints.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, before,
+        assertThat(catchThrowable(() -> checkpoints.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, before,
                 built.checkpoint().inputHash())))).isInstanceOf(IllegalStateException.class);
         assertThat(checkpointVersion(CheckpointStage.ABOUT)).isEqualTo(before);
         assertThat(jdbc.queryForObject("SELECT accepted_at IS NULL FROM onboarding_checkpoint WHERE stage_key = 'ABOUT'",
@@ -431,13 +432,13 @@ class OnboardingResultsMysqlTest {
         jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, creation_idempotency_key, creation_request_hash, "
                 + "created_at, updated_at) VALUES (1, 'PRINT', 'results-test-work-0001', REPEAT('b', 64), ?, ?)", TS, TS);
 
-        var all = resultsQuery.list(new ResultListQuery(0, 100, null, null));
+        var all = resultsQuery.list(1L, new ResultListQuery(0, 100, null, null));
         assertThat(all.items()).extracting(ResultVersionResponse::resultSource)
                 .containsExactly("CHECKPOINT_ABOUT", "BRAND_FIRST_DOCUMENT", "BRAND_DOCUMENT");
         assertThat(all.totalElements()).as("work drafts are not results").isEqualTo("3");
-        assertThat(resultsQuery.list(new ResultListQuery(0, 100, DocumentType.BRAND_DOCUMENT, null)).items())
+        assertThat(resultsQuery.list(1L, new ResultListQuery(0, 100, DocumentType.BRAND_DOCUMENT, null)).items())
                 .extracting(ResultVersionResponse::resultSource).containsExactly("BRAND_FIRST_DOCUMENT", "BRAND_DOCUMENT");
-        assertThat(resultsQuery.list(new ResultListQuery(0, 100, null, ResultSource.DESIGN_SYSTEM)).items()).isEmpty();
-        assertThat(resultsQuery.list(new ResultListQuery(0, 100, null, null))).as("re-read").isEqualTo(all);
+        assertThat(resultsQuery.list(1L, new ResultListQuery(0, 100, null, ResultSource.DESIGN_SYSTEM)).items()).isEmpty();
+        assertThat(resultsQuery.list(1L, new ResultListQuery(0, 100, null, null))).as("re-read").isEqualTo(all);
     }
 }

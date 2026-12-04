@@ -37,6 +37,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * W1-3-5: EP-WR-05 (AI draft acceptance) and EP-WR-09 (select an AI draft) full stack (servlet filter → controller →
@@ -54,6 +59,23 @@ class ProductDescriptionGenerationApiMysqlTest {
     private static final String STAMP = "2026-11-27 00:00:00.000000";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
@@ -64,7 +86,12 @@ class ProductDescriptionGenerationApiMysqlTest {
 
     private int keys;
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         properties.setProvider("mock");
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
@@ -109,7 +136,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         assertThat(rows("content_revision WHERE content_document_id = " + doc)).isZero();
 
         // 4. D-AI-01 before the run
-        mvc.perform(get("/api/ai-jobs/" + jobId)).andExpect(status().isOk())
+        authed(get("/api/ai-jobs/" + jobId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.purpose").value("PRODUCT_DESCRIPTION"))
                 .andExpect(jsonPath("$.data.productId").value(Long.toString(productOf(doc))))
@@ -118,14 +145,14 @@ class ProductDescriptionGenerationApiMysqlTest {
 
         // 5~6. the mock worker step on this thread, then the result
         assertThat(execution.run(Long.parseLong(jobId))).isTrue();
-        JsonNode status = data(mvc.perform(get("/api/ai-jobs/" + jobId)).andExpect(status().isOk())
+        JsonNode status = data(authed(get("/api/ai-jobs/" + jobId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data.result.type").value("CONTENT_REVISION")).andReturn());
         String draft = status.get("result").get("resourceIds").get("contentRevisionId").asString();
         assertThat(status.get("result").get("url").asString()).isEqualTo("/api/documents/" + doc + "/revisions/" + draft);
 
         // 7. EP-WR-03 / 06 / 07 agree
-        JsonNode detail = data(mvc.perform(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
+        JsonNode detail = data(authed(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
         assertThat(detail.get("document").get("currentRevisionId").asString()).isEqualTo(draft);
         assertThat(detail.get("document").get("version").asString()).isEqualTo("1");
         assertThat(detail.get("document").get("state").asString()).isEqualTo("DRAFT");
@@ -133,9 +160,9 @@ class ProductDescriptionGenerationApiMysqlTest {
         assertThat(current.get("sourceType").asString()).isEqualTo("AI_GENERATED");
         assertThat(current.get("aiJobId").asString()).isEqualTo(jobId);
         assertThat(current.get("sourceChanged").asBoolean()).isFalse();
-        JsonNode version = data(mvc.perform(get(status.get("result").get("url").asString())).andExpect(status().isOk()).andReturn());
+        JsonNode version = data(authed(get(status.get("result").get("url").asString())).andExpect(status().isOk()).andReturn());
         assertThat(version).isEqualTo(current);
-        JsonNode list = data(mvc.perform(get("/api/documents/" + doc + "/revisions")).andExpect(status().isOk()).andReturn());
+        JsonNode list = data(authed(get("/api/documents/" + doc + "/revisions")).andExpect(status().isOk()).andReturn());
         assertThat(list.get("items").get(0)).isEqualTo(current);
 
         // the same key again: the same job, now SUCCEEDED, without a second job or a document change
@@ -162,17 +189,17 @@ class ProductDescriptionGenerationApiMysqlTest {
         assertThat(revisionRows(doc)).as("no version created or changed").isEqualTo(versionsBefore);
 
         // 9. EP-WR-10 confirms the selected draft
-        JsonNode confirmed = data(mvc.perform(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
+        JsonNode confirmed = data(authed(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"3\",\"contentRevisionId\":\"" + draft + "\"}")).andExpect(status().isOk()).andReturn());
         assertThat(confirmed.get("document").get("state").asString()).isEqualTo("CONFIRMED");
 
         // 10. re-read: AI draft current and confirmed, the edit in the history, D-AI-01 unchanged
-        JsonNode reread = data(mvc.perform(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
+        JsonNode reread = data(authed(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
         assertThat(reread).isEqualTo(confirmed);
         assertThat(reread.get("confirmedRevision").get("contentRevisionId").asString()).isEqualTo(draft);
         assertThat(reread.get("confirmedRevision").get("confirmedAt").isString()).isTrue();
         assertThat(reread.get("document").get("version").asString()).isEqualTo("4");
-        JsonNode editVersion = data(mvc.perform(get("/api/documents/" + doc + "/revisions/" + edit)).andReturn());
+        JsonNode editVersion = data(authed(get("/api/documents/" + doc + "/revisions/" + edit)).andReturn());
         assertThat(editVersion.get("isCurrent").asBoolean()).isFalse();
         assertThat(editVersion.get("sourceType").asString()).isEqualTo("MANUAL_EDIT");
         assertThat(rows("content_revision WHERE content_document_id = " + doc)).isEqualTo(2);
@@ -204,7 +231,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         String doc = prepare(readyWork(product("gen-api-p-0004"), "gen-api-w-000000004"));
         String cancelKey = key();
         String cancelled = data(generate(doc, cancelKey, "0").andReturn()).get("aiJobId").asString();
-        mvc.perform(post("/api/ai-jobs/" + cancelled + "/cancellation")).andExpect(status().isOk());
+        authed(post("/api/ai-jobs/" + cancelled + "/cancellation")).andExpect(status().isOk());
         generate(doc, cancelKey, "0").andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.aiJobId").value(cancelled))
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
@@ -215,7 +242,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         // the provider recorded in the job is gone at execution time: FAILED / PROVIDER_UNAVAILABLE, no version
         jdbc.update("UPDATE ai_job SET prompt_version = 'product-description-template-v0' WHERE ai_job_id = ?", Long.parseLong(failing));
         execution.run(Long.parseLong(failing));
-        mvc.perform(get("/api/ai-jobs/" + failing)).andExpect(jsonPath("$.data.status").value("FAILED"))
+        authed(get("/api/ai-jobs/" + failing)).andExpect(jsonPath("$.data.status").value("FAILED"))
                 .andExpect(jsonPath("$.data.errorCode").value("PROVIDER_UNAVAILABLE"));
         generate(doc, failKey, "0").andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.status").value("FAILED"))
@@ -318,7 +345,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         String doc = prepare(readyWork(product, "gen-api-w-000000008"));
         String other = prepare(readyWork(product("gen-api-p-0009"), "gen-api-w-000000009"));
         String manual = save(doc, "0", "직접 쓴 제목", "직접 쓴 본문");
-        mvc.perform(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
+        authed(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"1\",\"contentRevisionId\":\"" + manual + "\"}")).andExpect(status().isOk());
         String confirmedAt = confirmedAt(manual);
         // an AI draft accepted at version 2, then the inputs change and the author edits again: it lands in history
@@ -326,7 +353,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         jdbc.update("UPDATE product SET material = '구리와 주석' WHERE product_id = ?", product);
         String later = save(doc, "2", "나중 제목", "나중 본문");
         assertThat(execution.run(Long.parseLong(jobId))).isTrue();
-        String draft = data(mvc.perform(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
+        String draft = data(authed(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
                 .get("contentRevisionId").asString();
         Map<String, Object> row = documentRow(doc);
         assertThat(row).containsEntry("version", 3L);
@@ -370,21 +397,21 @@ class ProductDescriptionGenerationApiMysqlTest {
 
     @Test void onboardingResultsAndHeadsAreUnchangedByW1Generation() throws Exception {
         resultDocument();
-        String results = mvc.perform(get("/api/results")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        JsonNode heads = mapper.readTree(mvc.perform(get("/api/onboarding")).andExpect(status().isOk()).andReturn()
+        String results = authed(get("/api/results")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode heads = mapper.readTree(authed(get("/api/onboarding")).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString()).get("data").get("resultHeads");
 
         String doc = prepare(readyWork(product("gen-api-p-0010"), "gen-api-w-000000010"));
         String jobId = data(generate(doc, key(), "0").andReturn()).get("aiJobId").asString();
         execution.run(Long.parseLong(jobId));
-        String draft = data(mvc.perform(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
+        String draft = data(authed(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
                 .get("contentRevisionId").asString();
-        mvc.perform(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
+        authed(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"1\",\"contentRevisionId\":\"" + draft + "\"}")).andExpect(status().isOk());
 
-        assertThat(withoutRequestId(mvc.perform(get("/api/results")).andReturn().getResponse().getContentAsString()))
+        assertThat(withoutRequestId(authed(get("/api/results")).andReturn().getResponse().getContentAsString()))
                 .isEqualTo(withoutRequestId(results));
-        assertThat(mapper.readTree(mvc.perform(get("/api/onboarding")).andReturn().getResponse().getContentAsString())
+        assertThat(mapper.readTree(authed(get("/api/onboarding")).andReturn().getResponse().getContentAsString())
                 .get("data").get("resultHeads")).isEqualTo(heads);
     }
 
@@ -395,17 +422,17 @@ class ProductDescriptionGenerationApiMysqlTest {
     }
 
     private ResultActions generate(String doc, String key, String version) throws Exception {
-        return mvc.perform(post("/api/documents/" + doc + "/generations").header("Idempotency-Key", key)
+        return authed(post("/api/documents/" + doc + "/generations").header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":\"" + version + "\"}"));
     }
 
     private ResultActions select(String doc, String version, String revision) throws Exception {
-        return mvc.perform(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
+        return authed(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + version + "\",\"contentRevisionId\":\"" + revision + "\"}"));
     }
 
     private String save(String doc, String version, String title, String body) throws Exception {
-        MvcResult saved = mvc.perform(post("/api/documents/" + doc + "/revisions").contentType(MediaType.APPLICATION_JSON)
+        MvcResult saved = authed(post("/api/documents/" + doc + "/revisions").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of("expectedVersion", version, "title", title, "body", body))))
                 .andExpect(status().isCreated()).andReturn();
         return data(saved).get("revision").get("contentRevisionId").asString();
@@ -416,18 +443,18 @@ class ProductDescriptionGenerationApiMysqlTest {
         String jobId = data(generate(other, key(), "0").andReturn()).get("aiJobId").asString();
         execution.run(Long.parseLong(jobId));
         jdbc.update("UPDATE ai_job SET created_at = created_at - INTERVAL 1 HOUR, updated_at = updated_at - INTERVAL 1 HOUR");
-        return data(mvc.perform(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
+        return data(authed(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
                 .get("contentRevisionId").asString();
     }
 
     private String prepare(String work) throws Exception {
-        return data(mvc.perform(post("/api/work-projects/" + work + "/document")).andExpect(status().isCreated())
+        return data(authed(post("/api/work-projects/" + work + "/document")).andExpect(status().isCreated())
                 .andReturn()).get("document").get("contentDocumentId").asString();
     }
 
     /** A DETAIL_PAGE draft created and advanced to step 3 through D-WK-02/04 (version 1). */
     private String readyWork(long product, String key) throws Exception {
-        MvcResult created = mvc.perform(post("/api/work-projects").header("Idempotency-Key", key)
+        MvcResult created = authed(post("/api/work-projects").header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"workType\":\"DETAIL_PAGE\",\"productId\":\"" + product + "\",\"title\":\"유기 그릇 상세페이지\"}"))
                 .andExpect(status().isCreated()).andReturn();
@@ -438,11 +465,11 @@ class ProductDescriptionGenerationApiMysqlTest {
     }
 
     private ResultActions patchWork(String id, String body) throws Exception {
-        return mvc.perform(patch("/api/work-projects/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(patch("/api/work-projects/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private long resultDocument() {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서",
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서",
                 "차분한 말투", "result-v1", Instant.parse("2026-11-27T00:00:00Z")));
         return jdbc.queryForObject("SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'",
                 Long.class);
@@ -450,8 +477,9 @@ class ProductDescriptionGenerationApiMysqlTest {
 
     /** An onboarding-purpose job row (no product), for the shared queue and rate counts. */
     private void otherJob(String status, String createdAt) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', ?, REPEAT('d', 64), '{}', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, created_at, updated_at) VALUES (1, 'ONBOARDING_DIRECTION', ?, REPEAT('d', 64), '{}', "
                 + "'depth-template-v1', 'mock', 'depth-template-v1', ?, " + createdAt + ", " + createdAt + ")", key(), status);
     }
 

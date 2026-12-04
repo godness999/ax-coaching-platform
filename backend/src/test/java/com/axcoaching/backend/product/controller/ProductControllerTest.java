@@ -57,6 +57,7 @@ class ProductControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ProductController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -65,7 +66,7 @@ class ProductControllerTest {
     @Test
     void creationReturns201WithLocationAndReplayReturns200WithCurrentState() throws Exception {
         var request = new ProductCreateRequest(" 유기 그릇 ", null, "0", null, null, null);
-        when(service.create(KEY, request))
+        when(service.create(1L, KEY, request))
                 .thenReturn(new ProductService.CreationResult(product(" 유기 그릇 ", "0", "0"), false),
                         new ProductService.CreationResult(product("수정된 이름", "0", "1"), true));
         String body = """
@@ -95,20 +96,20 @@ class ProductControllerTest {
 
     @Test
     void differentRequestWithTheSameKeyReturns409() throws Exception {
-        when(service.create(eq(KEY), any())).thenThrow(new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
+        when(service.create(org.mockito.ArgumentMatchers.eq(1L), eq(KEY), any())).thenThrow(new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
         error(create("{\"name\":\"다른 상품\"}"), 409, "IDEMPOTENCY_KEY_REUSED");
     }
 
     @Test
     void patchReturns200AndBindsStrictIdAndNormalizedChanges() throws Exception {
-        when(service.update(eq(Long.parseLong(ID)), any())).thenReturn(product(null, "999999999999", "1"));
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(Long.parseLong(ID)), any())).thenReturn(product(null, "999999999999", "1"));
         update(UPDATE).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value("1"))
                 .andExpect(jsonPath("$.data.price").value("999999999999"))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
 
         var captor = ArgumentCaptor.forClass(ProductPatchCommand.class);
-        verify(service).update(eq(Long.parseLong(ID)), captor.capture());
+        verify(service).update(org.mockito.ArgumentMatchers.eq(1L), eq(Long.parseLong(ID)), captor.capture());
         var command = captor.getValue();
         assertThat(command.expectedVersion()).isZero();
         assertThat(command.name().present()).isTrue();
@@ -121,7 +122,7 @@ class ProductControllerTest {
 
     @Test
     void versionConflictReturns409WithCurrentVersion() throws Exception {
-        when(service.update(eq(Long.parseLong(ID)), any())).thenThrow(new ApiException(
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(Long.parseLong(ID)), any())).thenThrow(new ApiException(
                 ErrorCode.VERSION_CONFLICT, List.of(),
                 Map.of("resourceType", "PRODUCT", "resourceId", ID, "currentVersion", "3")));
         error(update(UPDATE), 409, "VERSION_CONFLICT")
@@ -168,12 +169,12 @@ class ProductControllerTest {
 
     @Test
     void serviceFailuresKeepTheirErrorStatus() throws Exception {
-        when(service.create(eq("short"), any())).thenThrow(new ApiException(ErrorCode.INVALID_REQUEST));
+        when(service.create(org.mockito.ArgumentMatchers.eq(1L), eq("short"), any())).thenThrow(new ApiException(ErrorCode.INVALID_REQUEST));
         error(mvc.perform(post(PATH).header("Idempotency-Key", "short").contentType(MediaType.APPLICATION_JSON)
                 .content("{}")), 400, "INVALID_REQUEST");
-        when(service.create(eq(KEY), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(service.create(org.mockito.ArgumentMatchers.eq(1L), eq(KEY), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(create("{}"), 503, "INITIALIZATION_REQUIRED");
-        when(service.update(eq(Long.parseLong(ID)), any()))
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(Long.parseLong(ID)), any()))
                 .thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND))
                 .thenThrow(new ApiException(ErrorCode.RESOURCE_ARCHIVED))
                 .thenThrow(new CannotAcquireLockException("lock timeout"));
@@ -185,8 +186,8 @@ class ProductControllerTest {
     @Test
     void commitFailureNeverReturnsSuccessOrLocation() throws Exception {
         var failure = new TransactionSystemException("internal commit failure");
-        when(service.create(eq(KEY), any())).thenThrow(failure);
-        when(service.update(eq(Long.parseLong(ID)), any())).thenThrow(failure);
+        when(service.create(org.mockito.ArgumentMatchers.eq(1L), eq(KEY), any())).thenThrow(failure);
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(Long.parseLong(ID)), any())).thenThrow(failure);
 
         error(create("{}"), 500, "INTERNAL_ERROR")
                 .andExpect(header().doesNotExist(HttpHeaders.LOCATION))

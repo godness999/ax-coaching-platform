@@ -7,7 +7,6 @@ import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
 import com.axcoaching.backend.support.ReviewMysqlFixtures;
@@ -50,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * W2-3-7A-R1-3-F: a real MySQL lock wait timeout (1205) inside the executor's claim (execution reservation). The
  * Spring context is the one of {@code ProductDescriptionRevisionLockTimeoutServerMysqlTest}: only its pool starts its
  * connections with {@code innodb_lock_wait_timeout = 2} (the server's global value is unchanged). A test transaction
- * holds the gate ({@code creator_profile} 1) or the job's own {@code ai_job} row; the claim times out, its
+ * holds the gate ({@code ai_job_acceptance_gate} 1, 접수와 같은 행) or the job's own {@code ai_job} row; the claim times out, its
  * transaction rolls back and the job stays PENDING with every column; no provider call, no result. Through the
  * production {@link AiJobWorker} the exception is logged, the worker thread and the {@code inFlight} entry are
  * released, and the next dispatch after the lock is gone runs the job to SUCCEEDED (mock provider). This is not the
@@ -75,7 +74,6 @@ class AiJobClaimLockTimeoutMysqlTest {
     @Autowired AiJobTargets targets;
     @Autowired AiProperties ai;
     @Autowired Clock clock;
-    @Autowired CreatorProfileRepository profiles;
     @Autowired ProductDescriptionGenerationService drafts;
 
     private final AtomicInteger keys = new AtomicInteger();
@@ -122,7 +120,7 @@ class AiJobClaimLockTimeoutMysqlTest {
         assertThat(jdbc.queryForObject("SELECT @@SESSION.innodb_lock_wait_timeout", Integer.class)).isEqualTo(2);
         var counting = new CountingTarget(targets.forPurpose(AiJobPurpose.PRODUCT_DESCRIPTION));
         var counted = new AiJobExecution(jobs, new AiJobTargets(List.of(counting)), new TransactionTemplate(transactionManager),
-                ai, clock, profiles);
+                ai, clock);
         List<Long> timeouts = new ArrayList<>();
         for (int rep = 1; rep <= 5; rep++) {
             // 1) the claim itself: a direct run times out with a real 1205 and changes nothing
@@ -133,7 +131,7 @@ class AiJobClaimLockTimeoutMysqlTest {
             long began = System.nanoTime();
             Throwable thrown = holding(lock, () -> {
                 Future<Boolean> run = pool.submit(() -> counted.run(job));
-                awaitWaiting(held.equals("gate") ? "from creator_profile" : "from ai_job");
+                awaitWaiting(held.equals("gate") ? "from ai_job_acceptance_gate" : "from ai_job ");
                 try {
                     run.get(WAIT, TimeUnit.SECONDS);
                     return null;
@@ -170,7 +168,7 @@ class AiJobClaimLockTimeoutMysqlTest {
                 int logged = occurrences(output.getAll(), "AI job " + job + " could not be run");
                 holding(lockSql(held, job), () -> {
                     worker.dispatch();
-                    awaitWaiting(held.equals("gate") ? "from creator_profile" : "from ai_job");
+                    awaitWaiting(held.equals("gate") ? "from ai_job_acceptance_gate" : "from ai_job ");
                     assertThat(inFlight(worker)).containsExactly(job);
                     // the claim's own timeout (2 s) ends the worker thread while the lock is still held
                     awaitTrue(() -> inFlight(worker).isEmpty() && pool(worker).getActiveCount() == 0);
@@ -198,13 +196,13 @@ class AiJobClaimLockTimeoutMysqlTest {
     // ---- helpers ----
 
     private String lockSql(String held, long job) {
-        return held.equals("gate") ? "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE"
+        return held.equals("gate") ? "SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE"
                 : "SELECT ai_job_id FROM ai_job WHERE ai_job_id = " + job + " FOR UPDATE";
     }
 
     private long acceptDraft() {
         long doc = new ReviewMysqlFixtures(jdbc).document().documentId();
-        return Long.parseLong(drafts.accept(new ProductDescriptionGenerationCommand(doc, 0, "r13-f-" + System.nanoTime() + "-"
+        return Long.parseLong(drafts.accept(1L, new ProductDescriptionGenerationCommand(doc, 0, "r13-f-" + System.nanoTime() + "-"
                 + keys.incrementAndGet(), ProductDescriptionGenerationRequest.requestHash(doc, 0))).aiJobId());
     }
 

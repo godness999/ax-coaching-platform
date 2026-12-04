@@ -1,6 +1,5 @@
 import { ApiError, outcomeUnknown } from '../services/api/client'
 import { checkNames } from '../services/api/onboarding'
-import { approveReview, createProduct, patchImage, patchProduct, replaceImage, requestCompositions, requestCutout, uploadImage } from '../services/api/products'
 import { textError } from './onboardingWrites'
 import { photoChecks, photoLimits } from './questionContent'
 import { createServerDraft, draftStoragePrefix } from './serverDraft'
@@ -42,8 +41,10 @@ function validateProduct(field, value) {
 const pickValues = (dto, fields, get = (source, field) => source[field]) => Object.fromEntries(Object.keys(fields).map((field) => [field, get(dto, field) ?? null]))
 
 export function createProductDraft(store, product) {
+  const { patchProduct } = store.session.api
   const { productId } = product
   return createServerDraft({
+    session: store.session,
     resource: 'product:' + productId,
     fields: productFields,
     dto: product,
@@ -60,9 +61,11 @@ export function createProductDraft(store, product) {
 }
 
 export function createImageDraft(store, productId, image) {
+  const { patchImage } = store.session.api
   const { productImageId } = image
   const readImage = (dto) => ({ version: dto.version, values: { requestPrompt: dto.requestPrompt ?? null, ...Object.fromEntries(checkNames.map((name) => [name, dto.reviewChecks[name]])) } })
   return createServerDraft({
+    session: store.session,
     resource: 'product-image:' + productImageId,
     fields: imageFields,
     dto: image,
@@ -101,18 +104,18 @@ export function runImageAction(store, draft, productId, imageId, call, done) {
 
 export const imageActions = {
   cutout: (store, draft, productId, imageId) => runImageAction(store, draft, productId, imageId,
-    (version) => requestCutout(productId, imageId, version), (latest, before) => latest.cutoutRequestedAt !== null && latest.cutoutRequestedAt !== before.cutoutRequestedAt),
+    (version) => store.session.api.requestCutout(productId, imageId, version), (latest, before) => latest.cutoutRequestedAt !== null && latest.cutoutRequestedAt !== before.cutoutRequestedAt),
   compose: (store, draft, productId, imageId) => runImageAction(store, draft, productId, imageId,
-    (version) => requestCompositions(productId, imageId, version), (latest, before) => latest.compositionRequests !== null && BigInt(latest.version) > BigInt(before.version)),
+    (version) => store.session.api.requestCompositions(productId, imageId, version), (latest, before) => latest.compositionRequests !== null && BigInt(latest.version) > BigInt(before.version)),
   select: (store, draft, productId, imageId, requestNo) => runImageAction(store, draft, productId, imageId,
-    (version) => patchImage(productId, imageId, version, { selectedRequestNo: requestNo }), (latest) => latest.selectedRequestNo === requestNo),
+    (version) => store.session.api.patchImage(productId, imageId, version, { selectedRequestNo: requestNo }), (latest) => latest.selectedRequestNo === requestNo),
   approve: (store, draft, productId, imageId) => runImageAction(store, draft, productId, imageId,
-    (version) => approveReview(productId, imageId, version), (latest) => latest.reviewApprovedAt !== null),
+    (version) => store.session.api.approveReview(productId, imageId, version), (latest) => latest.reviewApprovedAt !== null),
   // 교체는 상품 version도 쓴다. 상품 입력을 먼저 저장한 뒤 큐 안에서 그 시점의 두 version으로 보낸다.
   replace: async (store, draft, productDraft, productId, imageId, file) => {
     if (!await productDraft.flush()) return { ok: false, reason: 'save' }
     return runImageAction(store, draft, productId, imageId,
-      (version) => replaceImage(productId, imageId, { file, expectedVersion: version, expectedProductVersion: productDraft.getSnapshot().version }),
+      (version) => store.session.api.replaceImage(productId, imageId, { file, expectedVersion: version, expectedProductVersion: productDraft.getSnapshot().version }),
       (latest, before) => latest.fileReplacedAt !== before.fileReplacedAt)
   },
 }
@@ -122,6 +125,7 @@ const newKey = () => globalThis.crypto.randomUUID()
 // 상품 만들기(D-PD-02). 한 번의 사용자 행동에 한 키를 쓰고, 결과를 모르는 실패의 재확인은 같은 키·같은 본문을 보낸다.
 // 진행 중이면 같은 요청을 돌려줘 연속 클릭·재마운트로 상품이 둘 생기지 않는다. 화면을 열기만 해서는 만들지 않는다.
 export function createProductCreator(store) {
+  const { createProduct } = store.session.api
   let state = { phase: 'idle', message: '' }
   let attempt = null
   let inflight = null
@@ -180,9 +184,9 @@ const recordFields = (entry) => ({ name: entry.name, size: entry.size, type: ent
 const validRecord = (row) => row && typeof row.name === 'string' && Number.isInteger(row.size) && typeof row.type === 'string' && Number.isFinite(row.lastModified) &&
   typeof row.key === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(row.key) && (row.expectedVersion === null || /^(0|[1-9][0-9]*)$/.test(row.expectedVersion))
 
-function readUploadRecord(productId) {
+function readUploadRecord(storage, productId) {
   try {
-    const raw = sessionStorage.getItem(uploadRecordKey(productId))
+    const raw = storage.getItem(uploadRecordKey(productId))
     if (raw === null) return []
     const record = JSON.parse(raw)
     return record?.v === 1 && Array.isArray(record.entries) ? record.entries.filter(validRecord) : []
@@ -192,10 +196,11 @@ function readUploadRecord(productId) {
 }
 
 export function createPhotoUploader({ store, productId }) {
+  const { storage, api: { uploadImage } } = store.session
   let next = 1
   const recoveredMessage = '새로고침 전에 올리던 사진이에요. 서버에 저장됐는지 확인하지 못했어요. 아래 서버 사진 목록에서 먼저 확인해 주세요. ' +
     '없다면 같은 파일을 다시 고르면 같은 요청으로 확인해 두 번 저장되지 않아요.'
-  let entries = readUploadRecord(productId).map((row) => ({ id: 'upload-' + next++, ...row, phase: 'unknown', recovered: true, retryable: false, message: recoveredMessage,
+  let entries = readUploadRecord(storage, productId).map((row) => ({ id: 'upload-' + next++, ...row, phase: 'unknown', recovered: true, retryable: false, message: recoveredMessage,
     replayed: false, imageId: null, code: null }))
   let snapshot = entries.map((entry) => ({ ...entry }))
   let chain = Promise.resolve()
@@ -206,8 +211,8 @@ export function createPhotoUploader({ store, productId }) {
     const rows = entries.filter((entry) => entry.recovered || entry.expectedVersion !== null &&
       (entry.phase === 'sending' || entry.phase === 'unknown' || entry.phase === 'queued' && entry.resumed)).map(recordFields)
     try {
-      if (rows.length) sessionStorage.setItem(uploadRecordKey(productId), JSON.stringify({ v: 1, entries: rows }))
-      else sessionStorage.removeItem(uploadRecordKey(productId))
+      if (rows.length) storage.setItem(uploadRecordKey(productId), JSON.stringify({ v: 1, entries: rows }))
+      else storage.removeItem(uploadRecordKey(productId))
     } catch { /* 이 탭의 임시 보관을 쓸 수 없으면 새로고침 뒤 복구 안내만 빠진다 */ }
   }
   const publish = () => { persist(); snapshot = entries.map((entry) => ({ ...entry })); listeners.forEach((notify) => notify()) }

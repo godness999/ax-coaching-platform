@@ -14,7 +14,6 @@ import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -40,6 +39,10 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * W1-2-6 / W1-3-5: a real MySQL lock wait timeout (1205) inside EP-WR-05/08/09/10 reaches the client as HTTP 503 over the real
@@ -61,6 +64,18 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
             "sqlstate", "hibernate");
 
     @LocalServerPort int port;
+
+    /** AUTH-FINAL: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(서버가 준 쿠키·세션 문맥·변경 요청의 CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인·세션 ID 교체 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        session = AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD);
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
@@ -70,9 +85,13 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
     @Autowired OnboardingInitializer initializer;
     @Autowired ProductDescriptionService descriptions;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -83,16 +102,20 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
                 .as("server global unchanged").isEqualTo(50);
     }
 
-    /** 세 잠금에서 실제 SQL 1205와 EP-RV-01의 503, 같은 키의 정상 재시도를 확인한다. */
-    @ParameterizedTest @ValueSource(strings = {"work_project", "content_document", "creator_profile"})
+    /**
+     * 세 잠금에서 실제 SQL 1205와 EP-RV-01의 503, 같은 키의 정상 재시도를 확인한다. 세 번째는 공통 AI 접수 게이트다:
+     * AUTH-1-1부터 게이트가 {@code creator_profile} 1행에서 V12 {@code ai_job_acceptance_gate} 행으로 바뀌었으므로(AUTH-FINAL)
+     * 같은 목적(게이트에서의 시간 초과)을 현재 게이트 행으로 검증한다.
+     */
+    @ParameterizedTest @ValueSource(strings = {"work_project", "content_document", "ai_job_acceptance_gate"})
     @ExtendWith(OutputCaptureExtension.class)
     void reviewRollsBackOnActualMysql1205(String table, CapturedOutput output) throws Exception {
         var fixture = new ReviewMysqlFixtures(jdbc).document();
         long doc = fixture.documentId();
-        descriptions.saveRevision(doc, new RevisionCreateCommand(0L, "유기 그릇", "확정할 본문입니다."));
+        descriptions.saveRevision(1L, doc, new RevisionCreateCommand(0L, "유기 그릇", "확정할 본문입니다."));
         long revision = jdbc.queryForObject("SELECT current_revision_id FROM content_document WHERE content_document_id = ?",
                 Long.class, doc);
-        descriptions.confirm(doc, new ConfirmRevisionCommand(1L, revision));
+        descriptions.confirm(1L, doc, new ConfirmRevisionCommand(1L, revision));
         var before = reviewRows();
         String path = "/api/documents/" + doc + "/reviews";
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
@@ -103,11 +126,11 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
         String lock = switch (table) {
             case "work_project" -> "SELECT work_project_id FROM work_project WHERE work_project_id = " + fixture.workId();
             case "content_document" -> "SELECT content_document_id FROM content_document WHERE content_document_id = " + doc;
-            case "creator_profile" -> "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1";
+            case "ai_job_acceptance_gate" -> "SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1";
             default -> throw new AssertionError(table);
         };
         LockAssertions.whileHeld(tx, () -> jdbc.queryForList(lock + " FOR UPDATE"), () -> {
-            var response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            var response = session.sendAsync(request);
             try {
                 awaitReviewLock(table);
                 assertUnavailable(response.get(10, TimeUnit.SECONDS));
@@ -350,7 +373,7 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return session.send(request);
     }
 
     /** Sends and checks the answer took the 2 s lock wait (a real 1205 timeout, not an immediate failure). */
@@ -398,8 +421,9 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
 
     private void insertJob(String key, String purpose, String status) {
         boolean finished = !status.equals("PENDING");
-        jdbc.update("INSERT INTO ai_job (purpose, product_id, idempotency_key, request_hash, input_snapshot, prompt_version, "
-                + "provider, model_name, status, started_at, finished_at, created_at, updated_at) VALUES (?, "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, product_id, idempotency_key, request_hash, input_snapshot, prompt_version, "
+                + "provider, model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, ?, "
                 + (purpose.equals("PRODUCT_DESCRIPTION") ? "(SELECT MIN(product_id) FROM product)" : "NULL")
                 + ", ?, REPEAT('c', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', ?, ?, ?, ?, ?)",
                 purpose, key, status, finished ? TS : null, finished ? TS : null, TS, TS);

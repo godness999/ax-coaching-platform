@@ -8,7 +8,6 @@ import com.axcoaching.backend.ai.service.AiJobTargets;
 import com.axcoaching.backend.ai.service.AiJobWorker;
 import com.axcoaching.backend.ai.service.AiProperties;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.support.ChildServerJvm;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
@@ -16,12 +15,18 @@ import com.axcoaching.backend.support.LoopbackGateway;
 import com.axcoaching.backend.support.LoopbackGateway.Call;
 import com.axcoaching.backend.support.ReviewMysqlFixtures;
 import com.axcoaching.backend.writing.dto.ConfirmRevisionCommand;
+import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationCommand;
+import com.axcoaching.backend.writing.dto.ProductDescriptionGenerationRequest;
 import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationService;
 import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
-import java.net.http.HttpClient;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
@@ -74,6 +79,11 @@ import tools.jackson.databind.json.JsonMapper;
  * attempts are made visible by holding the gate and seeing a claim statement wait in PROCESSLIST, and a job row
  * held by the test keeps a JVM's claim threads busy. A 10 ms sampler of the RUNNING count and of result/state
  * consistency is supplementary. Observations of these runs, not a proof for every schedule.
+ *
+ * <p>AUTH-1-2A: the gate is the {@code ai_job_acceptance_gate} row shared by acceptance and claim (no longer the
+ * {@code creator_profile} row). HTTP 접수 시나리오는 인증 세션·CSRF와 W2 검토 경로 허용(AUTH-1-2B) 없이는 401/403이므로,
+ * {@link #twoWorkerJvmsKeepTheGlobalLimitForTwoProfilesAcceptedThroughServices}는 접수만 서비스 호출로 하고 실행은
+ * 두 JVM의 운영 워커가 맡는다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
 @Tag("mysql")
@@ -109,10 +119,17 @@ class AiJobMultiJvmExecutionMysqlTest {
     @Autowired AiJobTargets targets;
     @Autowired AiProperties ai;
     @Autowired Clock clock;
-    @Autowired CreatorProfileRepository profiles;
     @Autowired ProductDescriptionService descriptions;
+    @Autowired ProductDescriptionGenerationService drafts;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /*
+     * AUTH-1-2B: 프로필 1에 붙인 시험 계정 하나로 JVM마다 실제 로그인한 세션을 따로 쓴다(세션은 JVM 사이에 공유되지 않음).
+     * 요청 포트로 그 JVM의 세션을 고르며 처음 쓰는 JVM에서 로그인한다.
+     */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private String loginId;
+    private final Map<Integer, AuthHttpSession> sessions = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicInteger keys = new AtomicInteger();
     private ExecutorService pool;
 
@@ -120,6 +137,9 @@ class AiJobMultiJvmExecutionMysqlTest {
         pool = Executors.newFixedThreadPool(8);
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+        TestAccounts.resetLoginLimits(limits);
+        loginId = TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1"));
+        sessions.clear();
         jdbc.update("UPDATE creator_profile SET creator_name = '작가', work_field = '유기' WHERE creator_profile_id = 1");
         jdbc.update("UPDATE story_answer SET answer_text = '처음 두드린 날의 기억이에요', version = version + 1 "
                 + "WHERE question_key = 'ORIGIN'");
@@ -192,6 +212,67 @@ class AiJobMultiJvmExecutionMysqlTest {
                             + "(poll 50ms, max-running 2, key C); samples=%d inconsistent=%d; parent claims %s%n",
                     ProcessHandle.current().pid(), port, ai.getMaxRunning(), h.child.pid(), h.child.port(),
                     h.samples.get(), h.inconsistent.get(), h.metrics.summary());
+        }
+    }
+
+    // ==== AUTH-1-2A: two profiles' jobs accepted through services, run by two worker JVMs ====
+
+    /**
+     * AUTH-1-2A: 두 프로필(1, 2)의 W1 작업 5개를 서비스로 접수하고(HTTP 없음) 부모·자식 워커 JVM이 실행한다. 두 JVM의
+     * 실행 예약은 같은 전용 게이트를 잡으므로 전역 RUNNING은 소유 프로필과 무관하게 2개를 넘지 않는다. 각 반복의 결정적
+     * 확인점: 슬롯 2개가 찬 동안 PENDING 3개는 필드가 그대로이고, 게이트를 쥐면 실행 예약이 게이트에서 기다린다.
+     */
+    @Test void twoWorkerJvmsKeepTheGlobalLimitForTwoProfilesAcceptedThroughServices() throws Exception {
+        jdbc.update("INSERT INTO creator_profile (creator_profile_id, creator_name, work_field, version, created_at, "
+                + "updated_at) VALUES (2, '다른 작가', '유기', 0, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))");
+        try (Harness h = new Harness()) {
+            h.startChild("auth-worker");
+            h.dispatching = true;
+            h.startSampling();
+            Map<String, Long> allJvm = new TreeMap<>();
+            for (int rep = 1; rep <= 3; rep++) {
+                h.gateway.resetMaxInProgress();
+                h.resetSampledMax();
+                int callsBefore = h.gateway.count();
+                List<Job> rep5 = new ArrayList<>();
+                for (int i = 0; i < 5; i++) rep5.add(acceptDraftByService(i % 2 == 0 ? 1L : 2L, "a" + rep + "j" + i));
+                h.gateway.awaitCount(callsBefore + 2, WAIT);
+                settle(300);
+                assertThat(runningIds()).as("rep " + rep).hasSize(2);
+                assertThat(statusCount(rep5, "PENDING")).as("rep " + rep).isEqualTo(3);
+                assertThat(h.gateway.count()).as("rep " + rep).isEqualTo(callsBefore + 2);
+                GateProbe probe = probeGate(h);
+                assertThat(probe.waiting()).as("rep " + rep + ": a claim reached the shared gate").isPositive();
+                settle(150);
+                assertThat(runningIds()).hasSize(2);
+                for (Job pending : byStatus(rep5, "PENDING")) {
+                    assertThat(row(pending.id())).containsEntry("started_at", null).containsEntry("version", 0L);
+                }
+                long parentOpen = h.openCalls(rep5).stream().filter(Harness::fromParent).count();
+                if (parentOpen == 0) trapForParent(h, rep5);
+                else if (parentOpen == 2) pauseParentForChild(h, rep5);
+                drain(h, rep5);
+                assertThat(statusCount(rep5, "SUCCEEDED")).as("rep " + rep + " " + statuses(rep5)).isEqualTo(5);
+                for (Job job : rep5) {
+                    assertThat(count("content_revision WHERE ai_job_id = " + job.id())).isOne();
+                }
+                assertThat(jdbc.queryForList("SELECT DISTINCT creator_profile_id FROM ai_job WHERE ai_job_id IN ("
+                        + String.join(",", rep5.stream().map(job -> Long.toString(job.id())).toList()) + ")", Long.class))
+                        .containsExactlyInAnyOrder(1L, 2L);
+                Map<String, Long> perJvm = perJvm(h, rep5, callsBefore);
+                perJvm.forEach((jvm, n) -> allJvm.merge(jvm, n, Long::sum));
+                assertThat(perJvm.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(5);
+                assertThat(h.gateway.maxInProgress()).as("rep " + rep).isLessThanOrEqualTo(2);
+                assertThat(h.sampledMax()).as("rep " + rep + ": sampled RUNNING").isLessThanOrEqualTo(2);
+                System.out.printf(Locale.ROOT, "AUTH-1-2A-MJ rep=%d maxRunning(sampled)=%d maxLoopbackInProgress=%d "
+                        + "perJvm=%s gateProbe=%s final=%s%n", rep, h.sampledMax(), h.gateway.maxInProgress(), perJvm, probe,
+                        statuses(rep5));
+                retireWindow();
+            }
+            assertThat(allJvm).as("both JVMs ran jobs").containsKeys("P", "C");
+            assertThat(h.inconsistent.get()).as("sampled state/result disagreements").isZero();
+            System.out.printf("AUTH-1-2A-MJ samples=%d inconsistent=%d perJvm=%s parent claims %s%n", h.samples.get(),
+                    h.inconsistent.get(), allJvm, h.metrics.summary());
         }
     }
 
@@ -482,20 +563,20 @@ class AiJobMultiJvmExecutionMysqlTest {
         }));
         try {
             await(held);
-            awaitWaiting("from ai_job", "for update", 1);   // the parent's claim of X (the child is saturated)
+            awaitWaiting("from ai_job ", "for update", 1);  // the parent's claim of X (the child is saturated)
             int calls = h.gateway.count();
             childCall.release();
             h.gateway.awaitCount(calls + 1, WAIT);
             Call next = h.gateway.calls().getLast();
             assertThat(Harness.fromParent(next)).as("the parent took the returned slot").isTrue();
-            awaitWaiting("from ai_job", "for update", 2);   // the child's freed thread also waits on X
+            awaitWaiting("from ai_job ", "for update", 2);  // the child's freed thread also waits on X
             assertThat(status(x)).isEqualTo("PENDING");
             assertThat(runningIds()).hasSize(2);
         } finally {
             release.countDown();
             holder.get(WAIT, TimeUnit.SECONDS);
         }
-        awaitNoWaiting("from ai_job", "for update");
+        awaitNoWaiting("from ai_job ", "for update");
         settle(150);
         assertThat(row(x)).containsEntry("status", "PENDING").containsEntry("started_at", null);
         assertThat(runningIds()).hasSize(2);
@@ -534,8 +615,7 @@ class AiJobMultiJvmExecutionMysqlTest {
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         Future<?> holder = pool.submit(() -> tx.executeWithoutResult(status -> {
-            jdbc.queryForObject("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE",
-                    Long.class);
+            jdbc.queryForObject("SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE", Long.class);
             held.countDown();
             await(release);
         }));
@@ -543,15 +623,15 @@ class AiJobMultiJvmExecutionMysqlTest {
         int parent;
         try {
             await(held);
-            awaitWaiting("from creator_profile", "for update", 1);
+            awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
             TimeUnit.MILLISECONDS.sleep(120);   // let the other JVM's dispatcher arrive as well
-            waiting = waiting("from creator_profile", "for update");
+            waiting = waiting("from ai_job_acceptance_gate", "for update");
             parent = h.metrics.gateWaiting.get();
         } finally {
             release.countDown();
             holder.get(WAIT, TimeUnit.SECONDS);
         }
-        awaitNoWaiting("from creator_profile", "for update");
+        awaitNoWaiting("from ai_job_acceptance_gate", "for update");
         return new GateProbe(waiting, parent, waiting - parent);
     }
 
@@ -587,10 +667,10 @@ class AiJobMultiJvmExecutionMysqlTest {
     private Job acceptReview(int on, String marker) throws Exception {
         String mark = "MK-" + marker + "-" + keys.incrementAndGet();
         long doc = new ReviewMysqlFixtures(jdbc).document().documentId();
-        descriptions.saveRevision(doc, new RevisionCreateCommand(0L, "유기 그릇", LoopbackGateway.REVIEW_SENTENCE + " " + mark));
+        descriptions.saveRevision(1L, doc, new RevisionCreateCommand(0L, "유기 그릇", LoopbackGateway.REVIEW_SENTENCE + " " + mark));
         long revision = jdbc.queryForObject("SELECT current_revision_id FROM content_document WHERE content_document_id = ?",
                 Long.class, doc);
-        descriptions.confirm(doc, new ConfirmRevisionCommand(1L, revision));
+        descriptions.confirm(1L, doc, new ConfirmRevisionCommand(1L, revision));
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + on + "/api/documents/" + doc + "/reviews"))
                 .timeout(Duration.ofSeconds(WAIT)).header("Content-Type", "application/json").header("Idempotency-Key", key())
                 .POST(HttpRequest.BodyPublishers.ofString("{\"expectedVersion\":\"2\",\"contentRevisionId\":\""
@@ -604,6 +684,28 @@ class AiJobMultiJvmExecutionMysqlTest {
         long doc = draftDocument(mark);
         return new Job(accepted(send(post(on, "/api/documents/" + doc + "/generations", "{\"expectedVersion\":\"0\"}"))),
                 "product_description", mark, doc, on);
+    }
+
+    /** AUTH-1-2A: {@code profileId}의 상품·작업 행과 문서(EP-WR-12 서비스), EP-WR-05 서비스 접수. HTTP를 쓰지 않는다. */
+    private Job acceptDraftByService(long profileId, String marker) {
+        String mark = "MK-" + marker + "-" + keys.incrementAndGet();
+        String productKey = ("p-" + mark + "-0000000000000000000000").substring(0, 24);
+        jdbc.update("INSERT INTO product (creator_profile_id, name, material, price, creation_idempotency_key, "
+                + "creation_request_hash, created_at, updated_at) VALUES (?, '유기 그릇', '놋쇠', 1000, ?, REPEAT('a', 64), ?, ?)",
+                profileId, productKey, TS, TS);
+        long product = jdbc.queryForObject("SELECT product_id FROM product WHERE creation_idempotency_key = ?", Long.class,
+                productKey);
+        String workKey = ("w-" + mark + "-0000000000000000000000").substring(0, 24);
+        jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, title, product_id, context, concept, step, "
+                + "creation_idempotency_key, creation_request_hash, created_at, updated_at) VALUES (?, 'DETAIL_PAGE', "
+                + "'유기 그릇 상세페이지', ?, ?, '사용 장면 중심', 3, ?, REPEAT('b', 64), ?, ?)",
+                profileId, product, "손으로 두드린 결 " + mark, workKey, TS, TS);
+        long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = ?",
+                Long.class, workKey);
+        long doc = Long.parseLong(descriptions.prepare(profileId, work).document().document().contentDocumentId());
+        String accepted = drafts.accept(profileId, new ProductDescriptionGenerationCommand(doc, 0, key(),
+                ProductDescriptionGenerationRequest.requestHash(doc, 0))).aiJobId();
+        return new Job(Long.parseLong(accepted), "product_description", mark, doc, port);
     }
 
     private HttpRequest draftRequest(int on, String marker) throws Exception {
@@ -780,7 +882,7 @@ class AiJobMultiJvmExecutionMysqlTest {
             ai.getBaze().setModel(MODEL);
             ai.getBaze().setStructuredOutput(true);
             ai.getBaze().setRequestTimeout(requestTimeout);
-            AiJobExecution timed = new TimedExecution(metrics, jobs, targets, transactionManager, ai, clock, profiles);
+            AiJobExecution timed = new TimedExecution(metrics, jobs, targets, transactionManager, ai, clock);
             worker = new AiJobWorker(jobs, timed, ai);
             var registrar = new ScheduledTaskRegistrar();
             worker.configureTasks(registrar);
@@ -894,10 +996,11 @@ class AiJobMultiJvmExecutionMysqlTest {
             };
         }
 
-        CreatorProfileRepository profiles(CreatorProfileRepository delegate) {
-            return (CreatorProfileRepository) Proxy.newProxyInstance(CreatorProfileRepository.class.getClassLoader(),
-                    new Class<?>[] {CreatorProfileRepository.class}, (proxy, method, args) -> {
-                        boolean gate = method.getName().equals("lockRowById");
+        /** 실행 예약의 게이트 문장({@code AiJobRepository.lockAcceptanceGate})만 계측하고 나머지는 그대로 위임한다. */
+        AiJobRepository jobs(AiJobRepository delegate) {
+            return (AiJobRepository) Proxy.newProxyInstance(AiJobRepository.class.getClassLoader(),
+                    new Class<?>[] {AiJobRepository.class}, (proxy, method, args) -> {
+                        boolean gate = method.getName().equals("lockAcceptanceGate");
                         long[] state = current.get();
                         if (gate && state != null) state[1] = 1;
                         if (gate) gateWaiting.incrementAndGet();
@@ -927,8 +1030,8 @@ class AiJobMultiJvmExecutionMysqlTest {
         private final ClaimMetrics metrics;
 
         TimedExecution(ClaimMetrics metrics, AiJobRepository jobs, AiJobTargets targets, PlatformTransactionManager manager,
-                       AiProperties properties, Clock clock, CreatorProfileRepository profiles) {
-            super(jobs, targets, metrics.template(manager), properties, clock, metrics.profiles(profiles));
+                       AiProperties properties, Clock clock) {
+            super(metrics.jobs(jobs), targets, metrics.template(manager), properties, clock);
             this.metrics = metrics;
         }
 
@@ -1067,7 +1170,15 @@ class AiJobMultiJvmExecutionMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return sessions.computeIfAbsent(request.uri().getPort(), on -> {
+            try {
+                AuthHttpSession session = AuthHttpSession.login(on, loginId, TestAccounts.PASSWORD);
+                assertThat(session.profileId()).as("같은 계정은 어느 JVM에서도 같은 프로필").isEqualTo(1L);
+                return session;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }).send(request);
     }
 
     private JsonNode data(HttpResponse<String> response) {

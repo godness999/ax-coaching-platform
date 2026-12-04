@@ -27,7 +27,8 @@ import org.springframework.test.context.ContextConfiguration;
 
 /**
  * W1-3-6A: the SQL Hibernate actually sends for D-CH-02 and EP-WR-05 acceptances (isolated schema, mock provider). In
- * each write transaction every statement before the gate ({@code creator_profile ... for update}) is a locking read, and
+ * each write transaction every statement before the gate ({@code ai_job_acceptance_gate ... for update}, V12; the
+ * executor's claim takes the same row) is a locking read, and
  * the first plain read (which fixes the InnoDB REPEATABLE READ snapshot) is the idempotency-key lookup right after the
  * gate, before the limit counts and the INSERT. The W1 document check is a separate read-only transaction before them.
  */
@@ -59,13 +60,13 @@ class AiJobAcceptanceSqlOrderMysqlTest {
         String key = "sql-order-key-00000001";
 
         RecordingStatementInspector.start();
-        AiJobAcceptedResponse accepted = choices.accept(new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, version, key,
+        AiJobAcceptedResponse accepted = choices.accept(1L, new ChoiceGenerationCommand(ChoiceItemKey.DIRECTION, version, key,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.DIRECTION, version)));
         List<String> sql = RecordingStatementInspector.stop();
 
         assertThat(accepted.replayed()).isFalse();
         int root = index(sql, "from onboarding_progress", "for update");
-        int gate = index(sql, "from creator_profile", "for update");
+        int gate = index(sql, "from ai_job_acceptance_gate", "for update");
         int firstPlain = firstPlainRead(sql);
         assertThat(root).as(String.join("\n", sql)).isZero();
         assertThat(gate).isEqualTo(1);
@@ -81,7 +82,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
         String key = "sql-order-key-00000002";
 
         RecordingStatementInspector.start();
-        AiJobAcceptedResponse accepted = generation.accept(new ProductDescriptionGenerationCommand(doc, 0, key,
+        AiJobAcceptedResponse accepted = generation.accept(1L, new ProductDescriptionGenerationCommand(doc, 0, key,
                 ProductDescriptionGenerationRequest.requestHash(doc, 0)));
         List<String> sql = RecordingStatementInspector.stop();
 
@@ -91,7 +92,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
         assertThat(sql.getFirst()).contains("from content_document");
         int work = index(sql, "from work_project", "for share");
         int document = index(sql, "from content_document", "for update");
-        int gate = index(sql, "from creator_profile", "for update");
+        int gate = index(sql, "from ai_job_acceptance_gate", "for update");
         assertThat(List.of(work, document, gate)).containsExactly(1, 2, 3);
         int firstPlain = firstPlainRead(sql.subList(1, sql.size())) + 1;
         assertThat(firstPlain).as("snapshot starts after the gate").isEqualTo(4);
@@ -114,7 +115,7 @@ class AiJobAcceptanceSqlOrderMysqlTest {
                 product, TS, TS);
         long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creation_idempotency_key = 'sql-order-work-0001'",
                 Long.class);
-        return Long.parseLong(documents.prepare(work).document().document().contentDocumentId());
+        return Long.parseLong(documents.prepare(1L, work).document().document().contentDocumentId());
     }
 
     private static boolean isLocking(String sql) {

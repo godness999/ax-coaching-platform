@@ -16,8 +16,6 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceCandidateRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -60,29 +58,25 @@ class BazeChoiceJobsTest {
         properties = new AiProperties();
         properties.setProvider("mock");  // configuration changed after the BAZE job was accepted
         properties.getBaze().setModel("model-configured-now");
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(items.existsByChoiceItemIdAndCreatorProfile_CreatorProfileId(12L, 1L)).thenReturn(true);
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
         var providers = new ChoiceCandidateProviders(List.of(new MockChoiceProvider(properties),
                 new BazeChoiceProvider(client, properties)), properties);
         var target = new ChoiceGenerationJobs(progress, items, candidates, reader, providers);
         execution = new AiJobExecution(aiJobs, new AiJobTargets(List.of(target)),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)), properties,
-                Clock.fixed(NOW, ZoneOffset.UTC), openGate());
-    }
-
-    /** The executor claim's gate row exists (no RUNNING job is counted by the mock repository). */
-    private static CreatorProfileRepository openGate() {
-        CreatorProfileRepository gate = mock(CreatorProfileRepository.class);
-        when(gate.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
-        return gate;
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        // 실행 예약의 게이트 행(ai_job_acceptance_gate)이 있다(mock 저장소는 RUNNING 작업을 0개로 센다).
+        when(aiJobs.lockAcceptanceGate()).thenReturn(Optional.of(1L));
     }
 
     private AiJob stored(ChoiceItemKey key, String provider, String promptVersion, String model) {
         var purpose = ChoiceGenerationService.purpose(key.getGroup());
         String snapshot = ChoiceSnapshot.of(purpose, 12L, key, 6L, ChoiceTestFixtures.inputs())
                 .write(3L, List.of(1L, 1L, 1L, 1L, 1L));
-        AiJob job = AiJob.accept(purpose, null, "019a52d0-0000-7000-8000-000000000601", "a".repeat(64), snapshot, 1,
+        AiJob job = AiJob.accept(1L, purpose, null, "019a52d0-0000-7000-8000-000000000601", "a".repeat(64), snapshot, 1,
                 promptVersion, provider, model, NOW.minusSeconds(5));
         ReflectionTestUtils.setField(job, "aiJobId", JOB_ID);
         when(aiJobs.findByIdForUpdate(JOB_ID)).thenReturn(Optional.of(job));
@@ -97,7 +91,7 @@ class BazeChoiceJobsTest {
     private ChoiceItem pendingItem(ChoiceItemKey key, long version) {
         ChoiceItem item = ChoiceTestFixtures.itemWithBundle(key, 12L, version, 1, "c".repeat(64), 77L, true);
         ReflectionTestUtils.setField(item, "pendingAiJobId", JOB_ID);
-        when(items.findByPendingAiJobIdForUpdate(JOB_ID)).thenAnswer(call ->
+        when(items.findByPendingAiJobIdForUpdate(1L, JOB_ID)).thenAnswer(call ->
                 JOB_ID == (item.getPendingAiJobId() == null ? -1 : item.getPendingAiJobId()) ? Optional.of(item) : Optional.empty());
         return item;
     }
@@ -199,7 +193,7 @@ class BazeChoiceJobsTest {
         ChoiceItem item = pendingItem(ChoiceItemKey.DIRECTION, 6L);
         answers(BazeChoiceOutputTest.directionAnswer());
         when(client.complete(any())).thenAnswer(call -> {
-            when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(
+            when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(
                     ChoiceTestFixtures.inputs(ChoiceTestFixtures.EVIDENCE, "다른 공방", "그릇 · 물레 성형"), true,
                     ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
             return new BazeChatClient.Response(BazeChoiceOutputTest.directionAnswer(), AiJobUsage.NONE);

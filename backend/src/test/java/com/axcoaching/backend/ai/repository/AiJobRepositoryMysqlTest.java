@@ -41,28 +41,33 @@ class AiJobRepositoryMysqlTest {
     @Autowired EntityManager em;
     @Autowired OnboardingInitializer initializer;
 
+    /**
+     * AUTH-FINAL: 앞 클래스가 남긴 다른 목적의 작업(검토·소개글 등)이 있어도 이 클래스가 독립적으로 시작하도록, 목적과
+     * 관계없이 모든 작업을 FK 순서로 지운 뒤 "작업 없음"을 확인한다(실행 순서를 강제하지 않는다).
+     */
     @BeforeEach void clearJobs() {
-        IsolatedRows.deleteChoices(jdbc);
+        IsolatedRows.deleteAiJobs(jdbc);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_job", Integer.class))
                 .as("tests assume no other jobs in the isolated schema").isZero();
     }
 
     @AfterEach void restoreStartupRows() {
-        IsolatedRows.deleteChoices(jdbc);
+        IsolatedRows.deleteAiJobs(jdbc);
         initializer.afterSingletonsInstantiated();
     }
 
     private static AiJob newJob(String key) {
-        return AiJob.accept(AiJobPurpose.BRAND_LAYER, null, key, "a".repeat(64),
+        return AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, key, "a".repeat(64),
                 "{\"schemaVersion\":1,\"target\":{\"choiceItemId\":\"5\"}}", 1,
                 "depth-template-v1", "mock", "depth-template-v1", T0);
     }
 
     private long insertJob(String key, String status, String createdAt, String startedAt, String finishedAt,
                            String cancelRequestedAt) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
                 + "provider, model_name, status, started_at, finished_at, cancel_requested_at, created_at, updated_at) "
-                + "VALUES ('BRAND_LAYER', ?, REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
+                + "VALUES (1, 'BRAND_LAYER', ?, REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
                 + "?, ?, ?, ?, ?, ?)", key, status, startedAt, finishedAt, cancelRequestedAt, createdAt, createdAt);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
@@ -128,12 +133,13 @@ class AiJobRepositoryMysqlTest {
         tx.executeWithoutResult(status -> {
             AiJob job = jobs.save(newJob(KEY));
             jobs.flush();
-            assertThat(jobs.findByIdempotencyKey(KEY)).get().extracting(AiJob::getAiJobId).isEqualTo(job.getAiJobId());
-            assertThat(jobs.findByIdempotencyKey(KEY.toLowerCase())).as("ASCII binary: case-sensitive").isEmpty();
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY)).get().extracting(AiJob::getAiJobId).isEqualTo(job.getAiJobId());
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY.toLowerCase())).as("ASCII binary: case-sensitive").isEmpty();
             insertJob(KEY.toLowerCase(), "PENDING", "2026-11-23 04:00:00", null, null, null);
-            assertThat(jobs.findByIdempotencyKey(KEY.toLowerCase())).isPresent();
-            rejects("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
-                    + "provider, model_name, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('b', 64), '{}', "
+            assertThat(jobs.findByProfileAndIdempotencyKey(1L, KEY.toLowerCase())).isPresent();
+            // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+            rejects("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, "
+                    + "provider, model_name, created_at, updated_at) VALUES (1, 'BRAND_LAYER', ?, REPEAT('b', 64), '{}', "
                     + "'v1', 'mock', 'm', NOW(6), NOW(6))", KEY);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_job WHERE idempotency_key = ?", Integer.class, KEY))
                     .as("ERD-30: one row per key").isOne();

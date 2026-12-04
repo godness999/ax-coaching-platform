@@ -44,6 +44,7 @@ class CreatorProfileControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new CreatorProfileController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -63,7 +64,7 @@ class CreatorProfileControllerTest {
     }
 
     @Test void getReturnsEnvelopeWithAllFieldsAndContractTypes() throws Exception {
-        when(service.get()).thenReturn(PROFILE);
+        when(service.get(1L)).thenReturn(PROFILE);
         mvc.perform(get(PATH)).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.data.creatorProfileId").value("1"))
@@ -79,19 +80,19 @@ class CreatorProfileControllerTest {
     }
 
     @Test void getMissingRowIs503() throws Exception {
-        when(service.get()).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(service.get(1L)).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(mvc.perform(get(PATH)), 503, "INITIALIZATION_REQUIRED");
     }
 
     @Test void patchPassesValidatedCommandAndReturns200() throws Exception {
-        when(service.update(any())).thenReturn(PROFILE);
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(PROFILE);
         patchJson("""
                 {"expectedVersion":"2","creatorName":null,"workField":"  ","activityYears":12}""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value("3"))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         var captor = ArgumentCaptor.forClass(ProfilePatchCommand.class);
-        verify(service).update(captor.capture());
+        verify(service).update(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         var command = captor.getValue();
         assertThat(command.expectedVersion()).isEqualTo(2L);
         assertThat(command.creatorName().present()).isTrue();
@@ -101,7 +102,7 @@ class CreatorProfileControllerTest {
     }
 
     @Test void patchServiceOutcomesKeepContractStatuses() throws Exception {
-        when(service.update(any())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
                 Map.of("resourceType", "CREATOR_PROFILE", "resourceId", "1", "currentVersion", "4")));
         error(patchJson("{\"expectedVersion\":\"3\",\"creatorName\":\"유기\"}"), 409, "VERSION_CONFLICT");
         patchJson("{\"expectedVersion\":\"3\",\"creatorName\":\"유기\"}")
@@ -109,16 +110,16 @@ class CreatorProfileControllerTest {
                 .andExpect(jsonPath("$.error.details.resourceType").value("CREATOR_PROFILE"));
 
         reset(service);
-        when(service.update(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         error(patchJson("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}"), 503, "INITIALIZATION_REQUIRED");
 
         reset(service);
-        when(service.update(any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(patchJson("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}"), 503, "SERVICE_UNAVAILABLE");
     }
 
     @Test void commitFailureIsNeverReportedAsSuccess() throws Exception {
-        when(service.update(any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
         error(patchJson("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}"), 500, "INTERNAL_ERROR");
         patchJson("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}")
                 .andExpect(content().string(not(containsString("secret"))));
@@ -166,12 +167,12 @@ class CreatorProfileControllerTest {
     }
 
     @Test void bodyLimitIsOneMebibyte() throws Exception {
-        when(service.update(any())).thenReturn(PROFILE);
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(PROFILE);
         String prefix = "{\"expectedVersion\":\"1\",\"creatorName\":\"유기\"}";
         int exact = (int) RequestBodyLimitFilter.MAX_BODY_BYTES;
         String atLimit = prefix + " ".repeat(exact - prefix.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
         patchJson(atLimit).andExpect(status().isOk());
         error(patchJson(atLimit + " "), 413, "REQUEST_TOO_LARGE");
-        verify(service, times(1)).update(any());
+        verify(service, times(1)).update(org.mockito.ArgumentMatchers.eq(1L), any());
     }
 }

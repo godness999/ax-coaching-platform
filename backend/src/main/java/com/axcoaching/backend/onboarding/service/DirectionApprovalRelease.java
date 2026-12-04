@@ -25,5 +25,5 @@ public interface DirectionApprovalRelease {
      * @return the released DIRECTION item as API 7.1 ChoiceItem (state after the release, inside the
      *         caller's transaction), or empty when nothing was approved (no write)
      */
-    Optional<ChoiceItemResponse> releaseApproval(Instant changedAt);
+    Optional<ChoiceItemResponse> releaseApproval(long profileId, Instant changedAt);
 }

@@ -1,7 +1,6 @@
-import { workTypes } from '../../app/workDraftModel'
-import { getJson, sendJson } from './client'
-import { id, requireField, validLong } from './onboarding'
-import { readPages } from './pages'
+import { workTypes } from '../../app/workDraftModel.js'
+import { id, requireField, validLong } from './onboarding.js'
+import { readPages } from './pages.js'
 
 const path = '/api/work-projects'
 function view(dto, expectedId) {
@@ -14,17 +13,17 @@ function view(dto, expectedId) {
   return { ...dto, id: dto.workProjectId, type: type.value, status: 'draft',
     title: dto.title ?? '', context: dto.context ?? '', concept: dto.concept ?? '' }
 }
-export const listWorks = () => readPages(path, view)
-export async function getWork(projectId) {
+export const listWorks = (transport) => readPages(transport, path, view)
+export async function getWork(transport, projectId) {
   requireField(id(projectId))
-  return view((await getJson(path + '/' + projectId)).data, projectId)
+  return view((await transport.getJson(path + '/' + projectId)).data, projectId)
 }
-export async function createWork({ workType, productId, title }, key) {
-  const { data } = await sendJson('POST', path, { workType, productId, title }, { accepted: [200, 201], headers: { 'Idempotency-Key': key } })
+export async function createWork(transport, { workType, productId, title }, key) {
+  const { data } = await transport.sendJson('POST', path, { workType, productId, title }, { accepted: [200, 201], headers: { 'Idempotency-Key': key } })
   return view(data)
 }
-export async function patchWork(projectId, expectedVersion, fields) {
+export async function patchWork(transport, projectId, expectedVersion, fields) {
   requireField(id(projectId))
-  const { data } = await sendJson('PATCH', path + '/' + projectId, { expectedVersion, ...fields })
+  const { data } = await transport.sendJson('PATCH', path + '/' + projectId, { expectedVersion, ...fields })
   return view(data, projectId)
 }

@@ -14,7 +14,6 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemGroup;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.OnboardingProgressRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -67,19 +66,19 @@ public class ChoiceGenerationService {
         this.clock = clock;
     }
 
-    public AiJobAcceptedResponse accept(ChoiceGenerationCommand command) {
-        return acceptance.accept(command.idempotencyKey(), command.requestHash(), () -> attempt(command));
+    public AiJobAcceptedResponse accept(long profileId, ChoiceGenerationCommand command) {
+        return acceptance.accept(profileId, command.idempotencyKey(), command.requestHash(), () -> attempt(profileId, command));
     }
 
-    private AiJobAcceptedResponse attempt(ChoiceGenerationCommand command) {
-        OnboardingRoot.lock(progress);
+    private AiJobAcceptedResponse attempt(long profileId, ChoiceGenerationCommand command) {
+        OnboardingRoot.lock(profileId, progress);
         acceptance.lockGate();
-        var replay = acceptance.replay(command.idempotencyKey(), command.requestHash());
+        var replay = acceptance.replay(profileId, command.idempotencyKey(), command.requestHash());
         if (replay.isPresent()) {
             return replay.get();
         }
 
-        ChoiceItem item = items.findByProfileAndItemKeyForUpdate(CreatorProfile.SINGLETON_ID, command.itemKey())
+        ChoiceItem item = items.findByProfileAndItemKeyForUpdate(profileId, command.itemKey())
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         ChoiceItemChecks.requireVersion(item, command.expectedVersion());
         if (item.getPendingAiJobId() != null) {
@@ -87,8 +86,8 @@ public class ChoiceGenerationService {
                     Map.of("aiJobId", DecimalStrings.id(item.getPendingAiJobId())));
         }
 
-        ChoiceInputReader.Snapshot current = reader.read();
-        requirePrerequisites(command.itemKey(), current);
+        ChoiceInputReader.Snapshot current = reader.read(profileId);
+        requirePrerequisites(profileId, command.itemKey(), current);
 
         Instant now = clock.instant();
         ChoiceCandidateProvider provider = requireCapacity(now);
@@ -100,7 +99,7 @@ public class ChoiceGenerationService {
         String json = snapshot.write(current.profileVersion(), current.answerVersions());
         if (ChoiceSnapshot.utf8Length(json) > ChoiceSnapshot.MAX_BYTES) throw new ApiException(ErrorCode.INPUT_TOO_LARGE);
 
-        AiJob job = jobs.save(AiJob.accept(purpose, null, command.idempotencyKey(), command.requestHash(), json,
+        AiJob job = jobs.save(AiJob.accept(profileId, purpose, null, command.idempotencyKey(), command.requestHash(), json,
                 ChoiceSnapshot.SCHEMA_VERSION, provider.promptVersion(), provider.provider(),
                 provider.currentModelName(), now));
         jobs.flush();
@@ -117,8 +116,8 @@ public class ChoiceGenerationService {
         };
     }
 
-    private void requirePrerequisites(ChoiceItemKey key, ChoiceInputReader.Snapshot current) {
-        ChoicePrerequisites.require(key, current, items, products.getIfAvailable());
+    private void requirePrerequisites(long profileId, ChoiceItemKey key, ChoiceInputReader.Snapshot current) {
+        ChoicePrerequisites.require(profileId, key, current, items, products.getIfAvailable());
     }
 
     /**

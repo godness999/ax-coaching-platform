@@ -85,8 +85,8 @@ class ContentReviewQueryServiceTest {
         v1 = revision(ContentRevision.manualEdit(document, 1, "제목", "첫 본문", T0), 101L);
         v2 = revision(ContentRevision.reviewApplied(document, 2, "제목", "고친 본문", T0), 102L);
         ReflectionTestUtils.setField(document, "currentRevisionId", 102L);
-        when(writing.requireDocument(DOCUMENT)).thenReturn(document);
-        when(writing.findDocument(DOCUMENT)).thenReturn(Optional.of(document));
+        when(writing.requireDocument(1L, DOCUMENT)).thenReturn(document);
+        when(writing.findDocument(1L, DOCUMENT)).thenReturn(Optional.of(document));
         when(writing.currentInputHash(document)).thenReturn(CURRENT_HASH);
     }
 
@@ -97,7 +97,7 @@ class ContentReviewQueryServiceTest {
         when(reviews.findPageByDocumentId(eq(DOCUMENT), eq(null), any()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(3, 20), 41));
 
-        PageResponse<ContentReviewResponse> page = service.reviewPage(DOCUMENT, new ReviewListQuery(3, 20, null));
+        PageResponse<ContentReviewResponse> page = service.reviewPage(1L, DOCUMENT, new ReviewListQuery(3, 20, null));
 
         assertThat(page.items()).isEmpty();
         assertThat(page.totalElements()).as("범위 밖 빈 페이지도 실제 합계").isEqualTo("41");
@@ -118,12 +118,12 @@ class ContentReviewQueryServiceTest {
         Pageable pageable = PageRequest.of(0, 20);
         when(reviews.findPageByDocumentId(DOCUMENT, null, pageable)).thenReturn(new PageImpl<>(List.of(r3, r2, r1), pageable, 3));
         when(writing.revisionsOf(eq(document), any())).thenReturn(Map.of(101L, v1, 102L, v2));
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(List.of(mock70, baze71, mock72));
+        when(jobs.findAllByProfileAndAiJobIdIn(eq(1L), any())).thenReturn(List.of(mock70, baze71, mock72));
         when(suggestions.countByReviewIds(any())).thenReturn(List.of(new ContentReviewSuggestionCount(3L, 3),
                 new ContentReviewSuggestionCount(1L, 1)));
         when(writing.currentInputHash(document)).thenReturn(currentInputs().inputHash());
 
-        List<ContentReviewResponse> items = service.reviewPage(DOCUMENT, new ReviewListQuery(0, 20, null)).items();
+        List<ContentReviewResponse> items = service.reviewPage(1L, DOCUMENT, new ReviewListQuery(0, 20, null)).items();
 
         assertThat(items).extracting(ContentReviewResponse::contentReviewId).containsExactly("3", "2", "1");
         assertThat(items).extracting(ContentReviewResponse::suggestionCount).as("집계에 없는 검토 2는 0").containsExactly(3, 0, 1);
@@ -132,7 +132,7 @@ class ContentReviewQueryServiceTest {
         assertThat(items).extracting(ContentReviewResponse::sourceChanged).as("검토 71만 다른 소재로 검토").containsExactly(false, true, false);
         assertThat(items).extracting(ContentReviewResponse::sourceRevisionNo).containsExactly(2, 2, 1);
         verify(writing, times(1)).revisionsOf(eq(document), argThat((Collection<Long> ids) -> Set.copyOf(ids).equals(Set.of(101L, 102L))));
-        verify(jobs, times(1)).findAllByAiJobIdIn(argThat(ids -> Set.copyOf(ids).equals(Set.of(70L, 71L, 72L))));
+        verify(jobs, times(1)).findAllByProfileAndAiJobIdIn(eq(1L), argThat(ids -> Set.copyOf(ids).equals(Set.of(70L, 71L, 72L))));
         verify(suggestions, times(1)).countByReviewIds(argThat(ids -> Set.copyOf(ids).equals(Set.of(1L, 2L, 3L))));
         verify(writing, times(1)).currentInputHash(document);
         verify(suggestions, never()).countByReviewId(anyLong());
@@ -140,17 +140,17 @@ class ContentReviewQueryServiceTest {
 
     /** 문서 확인 → 필터 소속 확인 순서이며, 앞에서 404면 저장소 목록을 읽지 않는다. */
     @Test void documentAndFilterAreCheckedBeforeTheList() {
-        when(writing.requireDocument(99L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
-        assertThat(code(() -> service.reviewPage(99L, new ReviewListQuery(0, 20, 101L)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        when(writing.requireDocument(1L, 99L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThat(code(() -> service.reviewPage(1L, 99L, new ReviewListQuery(0, 20, 101L)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(writing, never()).requireRevision(any(), anyLong());
 
         when(writing.requireRevision(document, 555L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
-        assertThat(code(() -> service.reviewPage(DOCUMENT, new ReviewListQuery(0, 20, 555L)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.reviewPage(1L, DOCUMENT, new ReviewListQuery(0, 20, 555L)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verifyNoInteractions(reviews, jobs, suggestions);
 
         when(writing.requireRevision(document, 101L)).thenReturn(v1);
         when(reviews.findPageByDocumentId(eq(DOCUMENT), eq(101L), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
-        assertThat(service.reviewPage(DOCUMENT, new ReviewListQuery(0, 20, 101L)).totalElements()).isEqualTo("0");
+        assertThat(service.reviewPage(1L, DOCUMENT, new ReviewListQuery(0, 20, 101L)).totalElements()).isEqualTo("0");
         verify(reviews).findPageByDocumentId(DOCUMENT, 101L, PageRequest.of(0, 20));
     }
 
@@ -184,7 +184,7 @@ class ContentReviewQueryServiceTest {
         when(suggestions.findAllByReviewIdInSequenceOrder(1L)).thenReturn(list);
         when(writing.revisionResponse(document, v1, CURRENT_HASH)).thenReturn(ContentRevisionResponse.from(v1, document, null));
 
-        ReviewDetailResponse detail = service.reviewDetail(1L);
+        ReviewDetailResponse detail = service.reviewDetail(1L, 1L);
 
         assertThat(detail.review().suggestionCount()).isEqualTo(2);
         assertThat(detail.review().isCurrentRevision()).as("과거 원문").isFalse();
@@ -200,20 +200,20 @@ class ContentReviewQueryServiceTest {
     /** 없는 검토·W1이 아닌 문서의 검토는 404, 원문 버전 자체가 없으면(FK 위반) 500이다. */
     @Test void detailNotFoundAndMissingSource() {
         when(reviews.findById(9L)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.reviewDetail(9L))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.reviewDetail(1L, 9L))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
         ContentReview onResult = review(2L, v1, 70L);
         ReflectionTestUtils.setField(onResult, "contentRevisionId", 500L);
         when(reviews.findById(2L)).thenReturn(Optional.of(onResult));
         when(writing.documentIdOfRevision(500L)).thenReturn(Optional.of(77L));
-        when(writing.findDocument(77L)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.reviewDetail(2L))).as("문답 결과 문서 등").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        when(writing.findDocument(1L, 77L)).thenReturn(Optional.empty());
+        assertThat(code(() -> service.reviewDetail(1L, 2L))).as("문답 결과 문서 등").isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
         ContentReview orphan = review(3L, v1, 70L);
         ReflectionTestUtils.setField(orphan, "contentRevisionId", 600L);
         when(reviews.findById(3L)).thenReturn(Optional.of(orphan));
         when(writing.documentIdOfRevision(600L)).thenReturn(Optional.empty());
-        assertThatIllegalStateException().isThrownBy(() -> service.reviewDetail(3L)).withMessageContaining("missing");
+        assertThatIllegalStateException().isThrownBy(() -> service.reviewDetail(1L, 3L)).withMessageContaining("missing");
         verifyNoInteractions(jobs, suggestions);
     }
 
@@ -227,11 +227,11 @@ class ContentReviewQueryServiceTest {
         Pageable pageable = PageRequest.of(0, 20);
         when(reviews.findPageByDocumentId(DOCUMENT, null, pageable)).thenReturn(new PageImpl<>(List.of(r1), pageable, 1));
         when(writing.revisionsOf(eq(document), any())).thenReturn(sources == null ? Map.of(101L, v1) : sources);
-        when(jobs.findAllByAiJobIdIn(any())).thenReturn(jobList == null ? List.of(job) : jobList);
+        when(jobs.findAllByProfileAndAiJobIdIn(eq(1L), any())).thenReturn(jobList == null ? List.of(job) : jobList);
         when(suggestions.countByReviewIds(any())).thenReturn(List.of());
         clearInvocations(writing);
         assertThatIllegalStateException().as(label)
-                .isThrownBy(() -> service.reviewPage(DOCUMENT, new ReviewListQuery(0, 20, null)))
+                .isThrownBy(() -> service.reviewPage(1L, DOCUMENT, new ReviewListQuery(0, 20, null)))
                 .withMessageNotContaining("첫 본문").withMessageNotContaining("놋쇠");
         verify(writing, never()).currentInputHash(any());
     }
@@ -272,7 +272,7 @@ class ContentReviewQueryServiceTest {
 
     /** 원문 {@code source}를 {@code inputs} 기준으로 검토한 성공 작업. */
     private AiJob reviewJob(long id, ContentRevision source, String provider, ProductDescriptionInputs inputs) {
-        AiJob job = AiJob.accept(AiJobPurpose.CONTENT_REVIEW, 12L, "review-query-job-" + id + "0000", "d".repeat(64),
+        AiJob job = AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, 12L, "review-query-job-" + id + "0000", "d".repeat(64),
                 snapshot(DOCUMENT, source, inputs, source.getBody()).canonicalJson(), 1, "content-review-template-v1",
                 provider, "depth-template-v1", T0);
         ReflectionTestUtils.setField(job, "aiJobId", id);

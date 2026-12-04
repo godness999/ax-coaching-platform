@@ -7,7 +7,6 @@ import com.axcoaching.backend.onboarding.entity.ChoiceItemGroup;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
 import com.axcoaching.backend.onboarding.repository.ChoiceSelection;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.util.List;
 import java.util.Map;
 
@@ -26,14 +25,14 @@ import java.util.Map;
 final class ChoicePrerequisites {
     private ChoicePrerequisites() {}
 
-    static void require(ChoiceItemKey key, ChoiceInputReader.Snapshot current, ChoiceItemRepository items,
+    static void require(long profileId, ChoiceItemKey key, ChoiceInputReader.Snapshot current, ChoiceItemRepository items,
                         OnboardingProductReadiness products) {
         switch (key.getGroup()) {
             case DIRECTION -> {
                 if (!current.aboutReady()) throw notReady("stage", "ABOUT");
             }
             case BRAND -> {
-                List<ChoiceSelection> direction = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID,
+                List<ChoiceSelection> direction = items.findSelectionsByGroup(profileId,
                         ChoiceItemGroup.DIRECTION);
                 if (direction.size() != 1) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
                 ChoiceSelection d = direction.getFirst();
@@ -45,7 +44,7 @@ final class ChoicePrerequisites {
                 if (!brand.stream().allMatch(s -> s.approved() && BlankText.trim(s.text()).length() >= 5)) {
                     throw notReady("stage", "BRAND");
                 }
-                List<ChoiceSelection> design = items.findSelectionsByGroup(CreatorProfile.SINGLETON_ID,
+                List<ChoiceSelection> design = items.findSelectionsByGroup(profileId,
                         ChoiceItemGroup.DESIGN);
                 if (design.size() != 5) throw new ApiException(ErrorCode.INITIALIZATION_REQUIRED);
                 requireEarlierApproved(key, design);
@@ -53,7 +52,7 @@ final class ChoicePrerequisites {
                     throw new IllegalStateException(
                             "DESIGN prerequisite PRODUCTS needs the product unit (OnboardingProductReadiness)");
                 }
-                if (!products.anyBasicReadyProduct()) throw notReady("stage", "PRODUCTS");
+                if (!products.anyBasicReadyProduct(profileId)) throw notReady("stage", "PRODUCTS");
             }
         }
     }

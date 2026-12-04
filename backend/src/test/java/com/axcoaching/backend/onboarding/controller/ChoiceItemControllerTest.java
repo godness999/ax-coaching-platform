@@ -65,6 +65,7 @@ class ChoiceItemControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ChoiceItemController(generation, choices, approvals))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -93,7 +94,7 @@ class ChoiceItemControllerTest {
     // ---- D-CH-02 ----
 
     @Test void generationIs202WithLocationAndTheParsedCommand() throws Exception {
-        when(generation.accept(any())).thenReturn(ACCEPTED);
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ACCEPTED);
         generate("BRAND_STORY", KEY, "{\"expectedVersion\":\"1\"}")
                 .andExpect(status().isAccepted())
                 .andExpect(header().string("Location", "/api/ai-jobs/501"))
@@ -105,13 +106,13 @@ class ChoiceItemControllerTest {
                 .andExpect(jsonPath("$.data.replayed").value(false))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         var captor = ArgumentCaptor.forClass(ChoiceGenerationCommand.class);
-        verify(generation).accept(captor.capture());
+        verify(generation).accept(org.mockito.ArgumentMatchers.eq(1L), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new ChoiceGenerationCommand(ChoiceItemKey.BRAND_STORY, 1, KEY,
                 ChoiceGenerationRequest.requestHash(ChoiceItemKey.BRAND_STORY, 1)));
     }
 
     @Test void replayIsAlso202ButMarkedReplayed() throws Exception {
-        when(generation.accept(any())).thenReturn(
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(
                 new AiJobAcceptedResponse("501", "BRAND_LAYER", "SUCCEEDED", "/api/ai-jobs/501", 0, true));
         generate("BRAND_STORY", KEY, "{\"expectedVersion\":\"1\"}")
                 .andExpect(status().isAccepted())
@@ -163,16 +164,16 @@ class ChoiceItemControllerTest {
         };
         for (Object[] c : cases) {
             reset(generation);
-            when(generation.accept(any())).thenThrow((ApiException) c[0]);
+            when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((ApiException) c[0]);
             error(generate("DIRECTION", KEY, "{\"expectedVersion\":\"1\"}"), (int) c[1], (String) c[2]);
         }
         reset(generation);
-        when(generation.accept(any())).thenThrow(new ApiException(ErrorCode.AI_JOB_IN_PROGRESS, List.of(), Map.of("aiJobId", "300")));
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.AI_JOB_IN_PROGRESS, List.of(), Map.of("aiJobId", "300")));
         generate("DIRECTION", KEY, "{\"expectedVersion\":\"1\"}").andExpect(jsonPath("$.error.details.aiJobId").value("300"));
     }
 
     @Test void rateLimitCarriesRetryAfter() throws Exception {
-        when(generation.accept(any())).thenThrow(new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(),
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.AI_RATE_LIMITED, List.of(),
                 Map.of("retryAfterSeconds", "15")));
         var result = generate("DIRECTION", KEY, "{\"expectedVersion\":\"1\"}");
         error(result, 429, "AI_RATE_LIMITED");
@@ -181,7 +182,7 @@ class ChoiceItemControllerTest {
     }
 
     @Test void commitFailureIsNeverReportedAsAccepted() throws Exception {
-        when(generation.accept(any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
+        when(generation.accept(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new TransactionSystemException("commit failed: secret detail"));
         var result = generate("DIRECTION", KEY, "{\"expectedVersion\":\"1\"}");
         error(result, 500, "INTERNAL_ERROR");
         result.andExpect(content().string(not(containsString("secret"))));
@@ -201,7 +202,7 @@ class ChoiceItemControllerTest {
     // ---- D-CH-03 ----
 
     @Test void selectionIs200WithChoiceItemResult() throws Exception {
-        when(choices.select(any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
+        when(choices.select(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
         json(put(BASE + "BRAND_STORY/selection"), "{\"expectedVersion\":\"6\",\"candidateId\":\"101\"}")
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Location"))
@@ -214,7 +215,7 @@ class ChoiceItemControllerTest {
                 .andExpect(jsonPath("$.data.choiceItem.version").value("7"))
                 .andExpect(jsonPath("$.data.results").isEmpty())
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(choices).select(new SelectionCommand(ChoiceItemKey.BRAND_STORY, 6, 101));
+        verify(choices).select(1L, new SelectionCommand(ChoiceItemKey.BRAND_STORY, 6, 101));
     }
 
     @Test void selectionErrors() throws Exception {
@@ -227,7 +228,7 @@ class ChoiceItemControllerTest {
         for (ErrorCode code : new ErrorCode[]{ErrorCode.RESOURCE_NOT_FOUND, ErrorCode.CANDIDATE_NOT_CURRENT,
                 ErrorCode.VERSION_CONFLICT}) {
             reset(choices);
-            when(choices.select(any())).thenThrow(new ApiException(code));
+            when(choices.select(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(code));
             error(json(put(BASE + "BRAND_STORY/selection"), "{\"expectedVersion\":\"6\",\"candidateId\":\"9\"}"),
                     code.status, code.name());
         }
@@ -236,11 +237,11 @@ class ChoiceItemControllerTest {
     // ---- D-CH-04 ----
 
     @Test void editIs200AndKeepsTheTextVerbatim() throws Exception {
-        when(choices.edit(any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
+        when(choices.edit(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
         json(put(BASE + "BRAND_STORY/candidates/101/edit"), "{\"expectedVersion\":\"6\",\"editedText\":\"  \"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.results").isEmpty());
-        verify(choices).edit(new CandidateEditCommand(ChoiceItemKey.BRAND_STORY, 101, 6, "  "));
+        verify(choices).edit(1L, new CandidateEditCommand(ChoiceItemKey.BRAND_STORY, 101, 6, "  "));
     }
 
     @Test void editErrors() throws Exception {
@@ -253,11 +254,11 @@ class ChoiceItemControllerTest {
         error(json(put(BASE + "BRAND_STORY/candidates/101/edit"),
                 "{\"expectedVersion\":\"6\",\"editedText\":\"" + "가".repeat(5_001) + "\"}"), 422, "VALIDATION_FAILED");
         verifyNoInteractions(choices);
-        when(choices.edit(any())).thenThrow(new ApiException(ErrorCode.CANDIDATE_NOT_SELECTED));
+        when(choices.edit(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.CANDIDATE_NOT_SELECTED));
         error(json(put(BASE + "BRAND_STORY/candidates/101/edit"), "{\"expectedVersion\":\"6\",\"editedText\":\"x\"}"),
                 422, "CANDIDATE_NOT_SELECTED");
         reset(choices);
-        when(choices.edit(any())).thenThrow(new TransactionSystemException("commit failed"));
+        when(choices.edit(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new TransactionSystemException("commit failed"));
         error(json(put(BASE + "BRAND_STORY/candidates/101/edit"), "{\"expectedVersion\":\"6\",\"editedText\":\"x\"}"),
                 500, "INTERNAL_ERROR");
     }
@@ -268,7 +269,7 @@ class ChoiceItemControllerTest {
             "BRAND_DOCUMENT", "새벽공방 브랜드 문서", 2, "브랜드의 약속 (미션·비전·가치)\n문장", "2026-11-24T05:20:00.000000Z");
 
     @Test void approvalIs200WithTheNewlyRecordedResults() throws Exception {
-        when(approvals.approve(any())).thenReturn(ChoiceItemResult.withResults(ITEM, List.of(RESULT)));
+        when(approvals.approve(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ChoiceItemResult.withResults(ITEM, List.of(RESULT)));
         json(post(BASE + "BRAND_VISUAL/approval"), "{\"expectedVersion\":\"6\"}")
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Location"))
@@ -281,11 +282,11 @@ class ChoiceItemControllerTest {
                 .andExpect(jsonPath("$.data.results[0].body").value("브랜드의 약속 (미션·비전·가치)\n문장"))
                 .andExpect(jsonPath("$.data.status").doesNotExist())
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(approvals).approve(new ApprovalCommand(ChoiceItemKey.BRAND_VISUAL, 6));
+        verify(approvals).approve(1L, new ApprovalCommand(ChoiceItemKey.BRAND_VISUAL, 6));
     }
 
     @Test void repeatedApprovalIs200WithEmptyResults() throws Exception {
-        when(approvals.approve(any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
+        when(approvals.approve(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ChoiceItemResult.withoutResults(ITEM));
         json(post(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"7\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.results").isArray())
@@ -319,13 +320,13 @@ class ChoiceItemControllerTest {
         };
         for (Object[] c : cases) {
             reset(approvals);
-            when(approvals.approve(any())).thenThrow((RuntimeException) c[0]);
+            when(approvals.approve(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow((RuntimeException) c[0]);
             var result = json(post(BASE + "DIRECTION/approval"), "{\"expectedVersion\":\"1\"}");
             error(result, (int) c[1], (String) c[2]);
             result.andExpect(content().string(not(containsString("secret"))));
         }
         reset(approvals);
-        when(approvals.approve(any())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED,
+        when(approvals.approve(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED,
                 List.of(new com.axcoaching.backend.global.error.ApiError.FieldError("text", "VALIDATION_FAILED", "5자 이상")),
                 Map.of()));
         error(json(post(BASE + "BRAND_VOICE/approval"), "{\"expectedVersion\":\"1\"}"), 422, "VALIDATION_FAILED");

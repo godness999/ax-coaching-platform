@@ -43,6 +43,9 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     @Autowired ProductDescriptionGenerationService generation;
     @Autowired AiProperties properties;
 
+    /** PROCESSLIST 조각: 접수와 실행 예약이 함께 쓰는 게이트 행 잠금(V12 전용 행). */
+    private static final String GATE = "from ai_job_acceptance_gate";
+
     private ExecutorService pool;
     /** Keys are made on pool threads (acceptKey() inside the concurrent calls): the counter must be atomic. */
     private final AtomicInteger acceptKeys = new AtomicInteger();
@@ -105,7 +108,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Gate insert = new Gate();
         Future<Boolean> applying = runAsync(late, insert);
         insert.awaitReached();
-        Future<Object> selecting = pool.submit(() -> outcome(() -> service.selectGenerated(d.documentId(),
+        Future<Object> selecting = pool.submit(() -> outcome(() -> service.selectGenerated(1L, d.documentId(),
                 new SelectGeneratedRevisionCommand(1, history))));
         awaitWaiting("from content_document", "for update", 1);
         assertThat(selecting.isDone()).isFalse();
@@ -115,7 +118,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         assertThat(selecting.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(documentRow(d.documentId())).containsEntry("current_revision_id", aiRevisionId(late)).containsEntry("version", 2L);
         // with the fresh version the older history draft can still be chosen
-        assertThat(service.selectGenerated(d.documentId(), new SelectGeneratedRevisionCommand(2, history))
+        assertThat(service.selectGenerated(1L, d.documentId(), new SelectGeneratedRevisionCommand(2, history))
                 .document().currentRevisionId()).isEqualTo(Long.toString(history));
         assertThat(count("content_revision WHERE content_document_id = " + d.documentId())).isEqualTo(3);
     }
@@ -125,7 +128,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
     /**
      * W1-3-6A: the shared gate makes the counts exact across documents. The gap after the last {@code ai_job} row is
      * held so the first acceptance stops at its INSERT after counting 4; the second one does not reach its count: it
-     * waits at the gate ({@code creator_profile FOR UPDATE}) until the first commits, then counts 5 and is limited.
+     * waits at the gate ({@code ai_job_acceptance_gate FOR UPDATE}) until the first commits, then counts 5 and is limited.
      * (Before the gate both counted 4 and the window held 6 jobs.)
      */
     @Test void rateLimitHoldsAcrossDocuments() throws Exception {
@@ -138,13 +141,72 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Future<Object> first = pool.submit(() -> outcome(() -> acceptReal(a, acceptKey(), 0)));
         awaitWaiting("insert into ai_job", "", 1);
         Future<Object> second = pool.submit(() -> outcome(() -> acceptReal(b, acceptKey(), 0)));
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting(GATE, "for update", 1);
         gap.release();
 
         assertThat(first.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
         assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_RATE_LIMITED);
         assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
         assertThat(count("ai_job WHERE purpose = 'PRODUCT_DESCRIPTION'")).as("the refused request made no job").isOne();
+    }
+
+    /**
+     * AUTH-1-2A: 접수 한도는 계정별이 아니라 전역이다. 프로필 1의 최근 작업 4개 뒤 프로필 2의 접수가 INSERT에서 멈추고
+     * (4개를 셈), 프로필 1의 접수는 같은 게이트에서 기다렸다가 5개를 세어 429다. 프로필이 달라도 게이트가 같다.
+     */
+    @Test void rateLimitHoldsAcrossProfiles() throws Exception {
+        Draft other = draftOf(2L, "acc-prof-b");
+        Draft own = draft("acc-prof-a");
+        for (int i = 0; i < 4; i++) recentJob("SUCCEEDED");
+        long last = jdbc.queryForObject("SELECT MAX(ai_job_id) FROM ai_job", Long.class);
+        Holder gap = hold(() -> jdbc.queryForList("SELECT ai_job_id FROM ai_job WHERE ai_job_id > ? FOR UPDATE", last));
+
+        Future<Object> first = pool.submit(() -> outcome(() -> acceptReal(2L, other, acceptKey(), 0)));
+        awaitWaiting("insert into ai_job", "", 1);
+        Future<Object> second = pool.submit(() -> outcome(() -> acceptReal(own, acceptKey(), 0)));
+        awaitWaiting(GATE, "for update", 1);
+        gap.release();
+
+        assertThat(first.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
+        assertThat(second.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_RATE_LIMITED);
+        assertThat(count("ai_job WHERE created_at >= UTC_TIMESTAMP(6) - INTERVAL 60 SECOND")).isEqualTo(5);
+        assertThat(jdbc.queryForList("SELECT creator_profile_id FROM ai_job WHERE purpose = 'PRODUCT_DESCRIPTION'",
+                Long.class)).as("only the other profile's acceptance made a job").containsExactly(2L);
+    }
+
+    /**
+     * AUTH-1-2A: 멱등 키 범위는 프로필별이다(V12 UNIQUE(creator_profile_id, idempotency_key)). 같은 키로 두 프로필이 동시에
+     * 접수하면 서로의 재전송·409가 되지 않고 작업 2개가 생긴다. 각 프로필의 재전송은 자기 작업을 돌려받고, 같은 키의
+     * 다른 요청은 그 프로필 안에서만 409다.
+     */
+    @Test void sameKeyInTwoProfilesMakesTwoIndependentJobs() throws Exception {
+        Draft own = draft("acc-key-a");
+        Draft other = draftOf(2L, "acc-key-b");
+        Draft otherSecond = draftOf(2L, "acc-key-c");
+        for (int round = 0; round < 3; round++) {
+            String key = acceptKey();
+            List<Object> outcomes = together(2, i -> i == 0 ? acceptReal(own, key, 0) : acceptReal(2L, other, key, 0));
+            assertThat(outcomes).as("round " + round + " " + outcomes).allSatisfy(o ->
+                    assertThat(o).isInstanceOfSatisfying(AiJobAcceptedResponse.class, r -> assertThat(r.replayed()).isFalse()));
+            String ownJob = ((AiJobAcceptedResponse) outcomes.get(0)).aiJobId();
+            String otherJob = ((AiJobAcceptedResponse) outcomes.get(1)).aiJobId();
+            assertThat(ownJob).isNotEqualTo(otherJob);
+            assertThat(jdbc.queryForList("SELECT creator_profile_id FROM ai_job WHERE idempotency_key = ? "
+                    + "ORDER BY creator_profile_id", Long.class, key)).containsExactly(1L, 2L);
+
+            AiJobAcceptedResponse ownReplay = acceptReal(own, key, 0);
+            AiJobAcceptedResponse otherReplay = acceptReal(2L, other, key, 0);
+            assertThat(ownReplay.replayed()).isTrue();
+            assertThat(ownReplay.aiJobId()).isEqualTo(ownJob);
+            assertThat(otherReplay.replayed()).isTrue();
+            assertThat(otherReplay.aiJobId()).isEqualTo(otherJob);
+            assertThat(outcome(() -> acceptReal(2L, otherSecond, key, 0))).as("same key, other request, same profile")
+                    .isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+            assertThat(count("ai_job WHERE idempotency_key = '" + key + "'")).isEqualTo(2);
+            // 다음 반복을 위해 작업을 끝내고 접수 시간 창에서 뺀다(한도는 그대로).
+            jdbc.update("UPDATE ai_job SET status = 'FAILED', error_code = 'QUEUE_EXPIRED', finished_at = updated_at, "
+                    + "created_at = created_at - INTERVAL 1 HOUR WHERE status = 'PENDING'");
+        }
     }
 
     /** The same for the unfinished-job limit (10): 9 unfinished, two acceptances of two documents, exactly 10. */
@@ -158,7 +220,7 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Future<Object> first = pool.submit(() -> outcome(() -> acceptReal(a, acceptKey(), 0)));
         awaitWaiting("insert into ai_job", "", 1);
         Future<Object> second = pool.submit(() -> outcome(() -> acceptReal(b, acceptKey(), 0)));
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting(GATE, "for update", 1);
         gap.release();
 
         assertThat(first.get(WAIT_SECONDS, TimeUnit.SECONDS)).isInstanceOf(AiJobAcceptedResponse.class);
@@ -217,11 +279,11 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
         Draft d = draft("acc-rr-01");
         for (int i = 0; i < 4; i++) recentJob("SUCCEEDED");
         Holder gate = hold(() -> {
-            jdbc.queryForList("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE");
+            jdbc.queryForList("SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE");
             recentJob("SUCCEEDED");
         });
         Future<Object> waiting = pool.submit(() -> outcome(() -> acceptReal(d, acceptKey(), 0)));
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting(GATE, "for update", 1);
         assertThat(waiting.isDone()).isFalse();
         gate.release();
         assertThat(waiting.get(WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AI_RATE_LIMITED);
@@ -274,16 +336,45 @@ class ProductDescriptionAcceptanceConcurrencyMysqlTest extends ProductDescriptio
 
     /** EP-WR-05 through the real service (configured mock provider, real clock). */
     private AiJobAcceptedResponse acceptReal(Draft d, String key, long version) {
-        return generation.accept(new ProductDescriptionGenerationCommand(d.documentId(), version, key,
+        return acceptReal(1L, d, key, version);
+    }
+
+    /** EP-WR-05 as {@code profileId} (the session profile of AUTH-1-1). */
+    private AiJobAcceptedResponse acceptReal(long profileId, Draft d, String key, long version) {
+        return generation.accept(profileId, new ProductDescriptionGenerationCommand(d.documentId(), version, key,
                 ProductDescriptionGenerationRequest.requestHash(d.documentId(), version)));
     }
 
-    /** A finished onboarding job accepted a few seconds ago: counted by the rate window only. */
+    /**
+     * AUTH-1-2A: {@code profileId}의 프로필 값·상품·준비된 작업과 빈 상품 소개글(EP-WR-12 서비스). 프로필 행이 없으면
+     * 만든다. {@code IsolatedRows.deleteAll}이 정리한다.
+     */
+    private Draft draftOf(long profileId, String key) {
+        jdbc.update("INSERT INTO creator_profile (creator_profile_id, workshop_name, creator_name, work_field, activity_years, "
+                + "version, created_at, updated_at) VALUES (?, '다른 공방', '이유기', '유기', 12, 0, UTC_TIMESTAMP(6), "
+                + "UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE creator_profile_id = creator_profile_id", profileId);
+        jdbc.update("INSERT INTO product (creator_profile_id, name, material, price, production_method, creation_idempotency_key, "
+                + "creation_request_hash, created_at, updated_at) VALUES (?, '유기 수저', '놋쇠', 21000, '방짜', ?, REPEAT('a', 64), "
+                + "?, ?)", profileId, key + "-product", STAMP, STAMP);
+        long product = jdbc.queryForObject("SELECT product_id FROM product WHERE creator_profile_id = ? "
+                + "AND creation_idempotency_key = ?", Long.class, profileId, key + "-product");
+        jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, title, product_id, context, concept, step, "
+                + "creation_idempotency_key, creation_request_hash, created_at, updated_at) VALUES (?, 'DETAIL_PAGE', "
+                + "'유기 수저 상세페이지', ?, '선물용', '단정함', 3, ?, REPEAT('b', 64), ?, ?)",
+                profileId, product, key + "-work00", STAMP, STAMP);
+        long work = jdbc.queryForObject("SELECT work_project_id FROM work_project WHERE creator_profile_id = ? "
+                + "AND creation_idempotency_key = ?", Long.class, profileId, key + "-work00");
+        long document = Long.parseLong(service.prepare(profileId, work).document().document().contentDocumentId());
+        return new Draft(document, work, product);
+    }
+
+    /** A finished onboarding job of profile 1 accepted a few seconds ago: counted by the rate window only. */
     private void recentJob(String status) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', ?, "
-                + "REPEAT('d', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', ?, UTC_TIMESTAMP(6), "
-                + "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) - INTERVAL 5 SECOND, UTC_TIMESTAMP(6))", acceptKey(), status);
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, "
+                + "prompt_version, provider, model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, "
+                + "'ONBOARDING_DIRECTION', ?, REPEAT('d', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', ?, "
+                + "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) - INTERVAL 5 SECOND, UTC_TIMESTAMP(6))", acceptKey(),
+                status);
     }
 
     private Future<Boolean> runAsync(long job, Gate insertGate) {

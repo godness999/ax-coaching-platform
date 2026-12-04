@@ -2,6 +2,10 @@ package com.axcoaching.backend.coaching.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.ai.service.AiJobExecution;
@@ -62,11 +66,17 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
     @Autowired JsonMapper json;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(쿠키·세션 문맥·CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
     private ReviewMysqlFixtures fixtures;
 
     /** 기존 격리 정리 절차가 준비한 자료에 테스트 행을 추가한다. */
     @BeforeEach void prepareFixtures() {
         fixtures = new ReviewMysqlFixtures(jdbc);
+        TestAccounts.resetLoginLimits(limits);
+        session = loginAsProfileOne();
         assertThat(properties.getProvider()).isEqualTo(AiJob.MOCK_PROVIDER);
         assertThat(properties.isWorkerEnabled()).isFalse();
     }
@@ -76,7 +86,7 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
         var draft = fixtures.document();
         long doc = draft.documentId();
         long revision = save(doc, BODY);
-        assertThat(descriptions.confirm(doc, new ConfirmRevisionCommand(version(doc), revision)).confirmedNow()).isTrue();
+        assertThat(descriptions.confirm(1L, doc, new ConfirmRevisionCommand(version(doc), revision)).confirmedNow()).isTrue();
         long expectedVersion = version(doc);
         jdbc.update("UPDATE product SET name = NULL, material = NULL WHERE product_id = ?", draft.productId());
         String brandText = "브랜드 문서의 최신 확정 본문입니다.";
@@ -106,7 +116,7 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
         assertThat(snapshot.text().body()).isEqualTo(BODY);
         assertThat(snapshot.inputs().brandDocument().resultId()).isEqualTo(brandId);
         assertThat(snapshot.inputs().brandDocument().body()).isEqualTo(brandText);
-        assertThat(snapshot.inputHash()).isEqualTo(tx.execute(status -> writing.currentInputHash(writing.requireDocument(doc))));
+        assertThat(snapshot.inputHash()).isEqualTo(tx.execute(status -> writing.currentInputHash(writing.requireDocument(1L, doc))));
         assertThat(accepted.location()).isEqualTo("/api/ai-jobs/" + jobId);
         System.out.printf("W2-3-6 POST %s %s -> %s %s %s%n", reviews(doc), body(expectedVersion, revision),
                 accepted.status(), accepted.location(), accepted.json());
@@ -321,7 +331,7 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
         long source = save(doc, "x");
         expandSources(draft.productId());
         ContentReviewSnapshot base = tx.execute(status -> {
-            var document = writing.requireDocument(doc);
+            var document = writing.requireDocument(1L, doc);
             return ContentReviewSnapshot.of(document, writing.requireRevision(document, source), writing.currentInputs(document));
         });
         int bodyBytes = ContentReviewSnapshot.MAX_BYTES - base.canonicalJson().getBytes(StandardCharsets.UTF_8).length + 1;
@@ -347,16 +357,16 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
 
     /** W1이 읽는 최신 확정 브랜드 결과의 fixture를 저장한다. */
     private long recordBrand(String text) {
-        return tx.execute(status -> results.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", text,
+        return tx.execute(status -> results.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", text,
                 "result-v1", ReviewMysqlFixtures.AT).revisionId());
     }
 
     /** 다른 목적의 신규 미완료 작업을 최근 접수 창에 넣어 공통 집계를 채운다. */
     private void seedJob(long product, String purpose, boolean running) {
         jdbc.update("""
-                INSERT INTO ai_job (product_id, purpose, idempotency_key, request_hash, input_snapshot,
+                INSERT INTO ai_job (creator_profile_id, product_id, purpose, idempotency_key, request_hash, input_snapshot,
                     prompt_version, provider, model_name, status, started_at, created_at, updated_at)
-                VALUES (?, ?, ?, REPEAT('c', 64), '{}', 'v1', 'mock', 'test', ?,
+                VALUES (1, ?, ?, ?, REPEAT('c', 64), '{}', 'v1', 'mock', 'test', ?,
                     IF(?, UTC_TIMESTAMP(6), NULL), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
                 """, "ONBOARDING_DIRECTION".equals(purpose) ? null : product, purpose, key(),
                 running ? "RUNNING" : "PENDING", running);
@@ -398,7 +408,7 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
 
     /** W1 저장 경로를 이용해 현재 원문을 새 버전으로 저장한다. */
     private long save(long doc, String text) {
-        descriptions.saveRevision(doc, new RevisionCreateCommand(version(doc), TITLE, text));
+        descriptions.saveRevision(1L, doc, new RevisionCreateCommand(version(doc), TITLE, text));
         return jdbc.queryForObject("SELECT current_revision_id FROM content_document WHERE content_document_id = ?",
                 Long.class, doc);
     }
@@ -448,7 +458,7 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
 
     /** 실제 HTTP 응답의 헤더와 envelope를 함께 보관한다. */
     private HttpResult send(HttpRequest request) throws Exception {
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        var response = session.send(request);
         return new HttpResult(response, json.readTree(response.body()));
     }
 
@@ -480,6 +490,16 @@ class ContentReviewAcceptanceServerMysqlTest extends ReviewMysqlTestSupport {
             assertThat(status()).as(json.toString()).isEqualTo(expected);
             assertThat(json.at("/error/code").asString()).isEqualTo(code);
             assertThat(json.at("/meta/requestId").asString()).startsWith("req_");
+        }
+    }
+
+    /** 시작 초기화의 프로필 1에 계정을 붙이고 실제 인증 API로 로그인한다(AUTH-1-2B). */
+    private AuthHttpSession loginAsProfileOne() {
+        try {
+            return AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                    TestAccounts.PASSWORD);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 }

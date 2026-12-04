@@ -25,7 +25,7 @@ class IsolatedRowsMysqlTest {
     private static final String[] TABLES = {
             "content_review_suggestion", "content_review", "onboarding_checkpoint", "content_revision",
             "content_document", "work_project", "product_image_original", "product_image", "ai_job", "product",
-            "choice_candidate", "choice_item", "story_answer", "onboarding_progress", "creator_profile"};
+            "choice_candidate", "choice_item", "story_answer", "onboarding_progress", "user_account", "creator_profile"};
 
     @Autowired JdbcTemplate jdbc;
     @Autowired OnboardingInitializer initializer;
@@ -49,8 +49,9 @@ class IsolatedRowsMysqlTest {
         jdbc.update("INSERT INTO product_image_original (product_image_id, storage_key, original_filename, "
                 + "content_type, byte_size, uploaded_at, created_at) VALUES (?, 'rows/replaced.png', 'replaced.png', "
                 + "'image/png', 20, ?, ?)", imageId, STAMP, STAMP);
-        jdbc.update("INSERT INTO ai_job (product_id, purpose, idempotency_key, request_hash, input_snapshot, "
-                + "prompt_version, provider, model_name, created_at, updated_at) VALUES (?, 'PRODUCT_DESCRIPTION', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, product_id, purpose, idempotency_key, request_hash, input_snapshot, "
+                + "prompt_version, provider, model_name, created_at, updated_at) VALUES (1, ?, 'PRODUCT_DESCRIPTION', "
                 + "'rows-product-job-0001', REPEAT('b', 64), '{}', 'v1', 'mock', 'm', ?, ?)", productId, STAMP, STAMP);
         jdbc.update("INSERT INTO work_project (creator_profile_id, work_type, title, product_id, "
                 + "creation_idempotency_key, creation_request_hash, created_at, updated_at) VALUES (1, 'DETAIL_PAGE', "
@@ -69,6 +70,9 @@ class IsolatedRowsMysqlTest {
         jdbc.update("UPDATE content_revision SET confirmed_at = ? WHERE content_revision_id = ?", STAMP, source);
         jdbc.update("UPDATE content_document SET current_revision_id = ?, confirmed_revision_id = ? "
                 + "WHERE content_document_id = ?", applied, source, document);
+        // AUTH-FINAL: V10 계정은 프로필을 RESTRICT FK로 참조한다. 공통 정리가 계정을 프로필보다 먼저 지우는지 함께 본다.
+        jdbc.update("INSERT INTO user_account (login_id, password_hash, creator_profile_id, created_at, updated_at) "
+                + "VALUES ('rows-account', 'not-a-real-hash', 1, ?, ?)", STAMP, STAMP);
         assertThat(jdbc.queryForObject("SELECT @@SESSION.foreign_key_checks", Integer.class)).isOne();
         assertThat(count("content_review")).isOne();
         assertThat(count("content_review_suggestion")).isOne();
@@ -131,6 +135,36 @@ class IsolatedRowsMysqlTest {
         assertThat(count("product")).isOne();
         assertThat(count("ai_job WHERE ai_job_id = " + job)).isOne();
         assertThat(count("onboarding_progress")).isOne();
+    }
+
+    /**
+     * AUTH-FINAL: 작업 전체 정리는 목적과 관계없이 모든 AI 작업(검토·소개글·문답)과 그 작업을 참조하는 결과·후보 행을 FK 순서로
+     * 지우고, 상품·제작 작업·프로필·계정은 남긴다({@code AiJobRepositoryMysqlTest}의 독립 초기 상태용).
+     */
+    @Test void deleteAiJobsRemovesJobsOfEveryPurposeAndKeepsOwners() {
+        var fixtures = new ReviewMysqlFixtures(jdbc);
+        var document = fixtures.document();
+        long source = fixtures.revision(document.documentId(), 1, "MANUAL_EDIT");
+        fixtures.suggestion(fixtures.review(source, fixtures.job(document.productId(), "CONTENT_REVIEW"), STAMP),
+                1, "PENDING", null);
+        fixtures.job(document.productId(), "PRODUCT_DESCRIPTION");
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, "
+                + "prompt_version, provider, model_name, created_at, updated_at) VALUES (1, 'BRAND_LAYER', "
+                + "'rows-onboarding-job-01', REPEAT('e', 64), '{}', 'v1', 'mock', 'm', ?, ?)", STAMP, STAMP);
+        jdbc.update("INSERT INTO user_account (login_id, password_hash, creator_profile_id, created_at, updated_at) "
+                + "VALUES ('rows-account', 'not-a-real-hash', 1, ?, ?)", STAMP, STAMP);
+        assertThat(count("ai_job")).isEqualTo(3);
+
+        IsolatedRows.deleteAiJobs(jdbc);
+
+        for (String table : new String[]{"ai_job", "content_review_suggestion", "content_review", "content_revision",
+                "content_document", "choice_candidate"}) {
+            assertThat(count(table)).as(table).isZero();
+        }
+        assertThat(count("product")).isOne();
+        assertThat(count("work_project")).isOne();
+        assertThat(count("user_account")).isOne();
+        assertThat(count("creator_profile")).isOne();
     }
 
     /** 의도한 자식 FK의 MySQL 오류인지 확인해 다른 제약 실패를 걸러낸다. */

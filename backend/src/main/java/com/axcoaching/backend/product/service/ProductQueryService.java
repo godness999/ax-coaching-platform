@@ -5,7 +5,6 @@ import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductPhoto;
 import com.axcoaching.backend.product.repository.ProductRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The product domain's read contract for D-ON-01 {@code products} (API 7.1): every product of profile 1 in
+ * The product domain's read contract for D-ON-01 {@code products} (API 7.1): every product of the requested profile in
  * creation order ({@code createdAt ASC, productId ASC}) with its current photos in slot order, mapped exactly like
  * the D-PD-02/04 and D-IM-* responses (same {@link ProductResponse} factory and photo mapping, so
  * {@code basicReady} and {@code primaryImageId} agree with the write responses). Two queries, no per-product
@@ -33,10 +32,10 @@ public class ProductQueryService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> listForProfile() {
-        List<Product> ordered = products.findAllByCreatorProfileIdInCreationOrder(CreatorProfile.SINGLETON_ID);
+    public List<ProductResponse> listForProfile(long profileId) {
+        List<Product> ordered = products.findAllByCreatorProfileIdInCreationOrder(profileId);
         Map<Long, List<ProductResponse.Image>> photos = new HashMap<>();
-        for (ProductPhoto photo : images.findCurrentPhotosByCreatorProfileId(CreatorProfile.SINGLETON_ID)) {
+        for (ProductPhoto photo : images.findCurrentPhotosByCreatorProfileId(profileId)) {
             photos.computeIfAbsent(photo.productId(), id -> new ArrayList<>())
                     .add(ProductImageService.toResponse(photo.image(), photo.productId()));
         }

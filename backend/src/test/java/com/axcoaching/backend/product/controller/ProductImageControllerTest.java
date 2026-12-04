@@ -79,8 +79,10 @@ class ProductImageControllerTest {
     void setUp() {
         var json = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(json);
-        mvc = MockMvcBuilders.standaloneSetup(new ProductImageController(service),
+        mvc = MockMvcBuilders.standaloneSetup(new ProductImageController(service)
+ ,
                         new ProductController(mock(ProductService.class)))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new ByteArrayHttpMessageConverter(), new JacksonJsonHttpMessageConverter(json.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -88,7 +90,7 @@ class ProductImageControllerTest {
 
     @Test
     void uploadCreates201AndReplayReturns200WithoutLocation() throws Exception {
-        when(service.upload(eq(PRODUCT_ID), eq(KEY), any()))
+        when(service.upload(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(KEY), any()))
                 .thenReturn(new ProductImageService.UploadResult(result("2", "5", null, null, null), false))
                 .thenReturn(new ProductImageService.UploadResult(result("3", "5", TIME, null, null), true));
 
@@ -108,7 +110,7 @@ class ProductImageControllerTest {
                 .andExpect(jsonPath("$.meta.replayed").value(true));
 
         var command = ArgumentCaptor.forClass(ImageUploadRequest.Command.class);
-        verify(service, org.mockito.Mockito.times(2)).upload(eq(PRODUCT_ID), eq(KEY), command.capture());
+        verify(service, org.mockito.Mockito.times(2)).upload(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(KEY), command.capture());
         assertThat(command.getValue().expectedProductVersion()).isEqualTo(4L);
         assertThat(command.getValue().cutCode()).isEqualTo(CutCode.ANGLE_45);
         assertThat(command.getValue().file().getOriginalFilename()).isEqualTo("photo.webp");
@@ -118,14 +120,14 @@ class ProductImageControllerTest {
     void fileReadReturnsRawBytesAndUpdatedCacheValidator() throws Exception {
         byte[] original = {1, 2, 3};
         byte[] replacement = {4, 5};
-        when(service.readFile(PRODUCT_ID, IMAGE_ID))
+        when(service.readFile(1L, PRODUCT_ID, IMAGE_ID))
                 .thenReturn(new ProductImageService.FileResult(original, "image/webp", "\"original\""))
                 .thenReturn(new ProductImageService.FileResult(replacement, "image/png", "\"replacement\""));
         mvc.perform(get(FILE).accept("image/*")).andExpect(status().isOk())
                 .andExpect(content().contentType("image/webp"))
                 .andExpect(content().bytes(original))
                 .andExpect(header().string(HttpHeaders.ETAG, "\"original\""))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=300, private"));
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
         mvc.perform(get(FILE).accept("image/png").header(HttpHeaders.IF_NONE_MATCH, "\"original\""))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(replacement))
@@ -134,26 +136,26 @@ class ProductImageControllerTest {
 
     @Test
     void replacePassesBothVersionsAndReturns200() throws Exception {
-        when(service.replace(eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenReturn(result("3", "5", null, null, null));
+        when(service.replace(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenReturn(result("3", "5", null, null, null));
         replace().andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.image.version").value("3"))
                 .andExpect(jsonPath("$.data.product.version").value("5"))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         var command = ArgumentCaptor.forClass(ImageReplaceRequest.Command.class);
-        verify(service).replace(eq(PRODUCT_ID), eq(IMAGE_ID), command.capture());
+        verify(service).replace(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(IMAGE_ID), command.capture());
         assertThat(command.getValue().expectedProductVersion()).isEqualTo(4L);
         assertThat(command.getValue().expectedVersion()).isEqualTo(2L);
     }
 
     @Test
     void patchPassesPartialChecksAndExplicitNull() throws Exception {
-        when(service.patch(eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenReturn(result("3", "4", null, null, null));
+        when(service.patch(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenReturn(result("3", "4", null, null, null));
         patchJson("""
                 {"expectedVersion":"2","requestPrompt":"   ","reviewChecks":{"color":false},"selectedRequestNo":null}
                 """).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.product.version").value("4"));
         var captor = ArgumentCaptor.forClass(ImagePatchRequest.Command.class);
-        verify(service).patch(eq(PRODUCT_ID), eq(IMAGE_ID), captor.capture());
+        verify(service).patch(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(IMAGE_ID), captor.capture());
         assertThat(captor.getValue().requestPrompt().present()).isTrue();
         assertThat(captor.getValue().requestPrompt().value()).isNull();
         assertThat(captor.getValue().selectedRequestNo().present()).isTrue();
@@ -164,9 +166,9 @@ class ProductImageControllerTest {
 
     @Test
     void previewsAndApprovalReturn200AndTheDocumentedData() throws Exception {
-        when(service.requestCutout(PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", TIME, null, null));
-        when(service.requestComposition(PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", null, PREVIEWS, null));
-        when(service.approveReview(PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", null, null, TIME));
+        when(service.requestCutout(1L, PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", TIME, null, null));
+        when(service.requestComposition(1L, PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", null, PREVIEWS, null));
+        when(service.approveReview(1L, PRODUCT_ID, IMAGE_ID, 2)).thenReturn(result("3", "4", null, null, TIME));
         action("cutout-request").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.image.cutoutRequestedAt").value(TIME))
                 .andExpect(jsonPath("$.data.image.cutoutNote").value("실제 이미지 AI는 연결 전이라 결과 이미지는 없어요"))
@@ -187,14 +189,14 @@ class ProductImageControllerTest {
             "INVALID_IMAGE", "IMAGE_LIMIT_EXCEEDED", "SERVICE_UNAVAILABLE"
     })
     void uploadMapsServiceErrors(ErrorCode code) throws Exception {
-        when(service.upload(eq(PRODUCT_ID), eq(KEY), any())).thenThrow(new ApiException(code));
+        when(service.upload(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(KEY), any())).thenThrow(new ApiException(code));
         error(upload(), code).andExpect(header().doesNotExist(HttpHeaders.LOCATION));
     }
 
     @Test
     void readRelationshipAndReviewFailuresUseJsonErrorEnvelope() throws Exception {
-        when(service.readFile(PRODUCT_ID, IMAGE_ID)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
-        when(service.approveReview(PRODUCT_ID, IMAGE_ID, 2))
+        when(service.readFile(1L, PRODUCT_ID, IMAGE_ID)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.approveReview(1L, PRODUCT_ID, IMAGE_ID, 2))
                 .thenThrow(new ApiException(ErrorCode.PHOTO_REVIEW_INCOMPLETE));
         error(mvc.perform(get(FILE).accept("image/png")), ErrorCode.RESOURCE_NOT_FOUND)
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG));
@@ -203,7 +205,7 @@ class ProductImageControllerTest {
 
     @Test
     void conflictsAndCommitFailuresNeverReturnSuccess() throws Exception {
-        when(service.replace(eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenThrow(
+        when(service.replace(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(IMAGE_ID), any())).thenThrow(
                 new ApiException(ErrorCode.VERSION_CONFLICT, List.of(),
                         Map.of("resourceType", "PRODUCT_IMAGE", "resourceId", "7", "currentVersion", "3")),
                 new TransactionSystemException("private commit detail"));
@@ -211,7 +213,7 @@ class ProductImageControllerTest {
                 .andExpect(jsonPath("$.error.details.currentVersion").value("3"));
         error(replace(), ErrorCode.INTERNAL_ERROR).andExpect(content().string(not(containsString("private"))));
 
-        when(service.upload(eq(PRODUCT_ID), eq(KEY), any()))
+        when(service.upload(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(KEY), any()))
                 .thenThrow(new TransactionSystemException("private commit detail"));
         error(upload(), ErrorCode.INTERNAL_ERROR).andExpect(header().doesNotExist(HttpHeaders.LOCATION));
     }
@@ -243,7 +245,7 @@ class ProductImageControllerTest {
     void wrappedServletSizeErrorsKeepTheir413Code(boolean file, ErrorCode code) throws Exception {
         Throwable cause = file ? new FileSizeLimitExceededException("file limit", 6, 5)
                 : new SizeLimitExceededException("request limit", 7, 6);
-        when(service.upload(eq(PRODUCT_ID), eq(KEY), any()))
+        when(service.upload(org.mockito.ArgumentMatchers.eq(1L), eq(PRODUCT_ID), eq(KEY), any()))
                 .thenThrow(new MultipartException("wrapper", new IllegalStateException(cause)));
         error(upload(), code);
     }

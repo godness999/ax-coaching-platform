@@ -156,7 +156,7 @@ class ProductDescriptionGenerationJobsTest {
 
     // ---- execute / usage / release ---------------------------------------------------------------------------
 
-    @Test void executeUsesTheFixedSnapshotAndReadsNothing() {
+    @Test void executeUsesTheFixedSnapshotAfterItsOwnershipCheck() {
         AiJob job = job(snapshotNow());
         ProductDescriptionInputs snapshotInputs = ProductDescriptionSnapshot.parse(job.getInputSnapshot()).inputs();
         ReflectionTestUtils.setField(product, "material", "청동");   // current data changes after acceptance
@@ -166,7 +166,8 @@ class ProductDescriptionGenerationJobsTest {
         assertThat(draft).isEqualTo(MockProductDescriptionGenerator.compose(snapshotInputs));
         assertThat(draft.body()).contains("놋쇠").doesNotContain("청동");
         assertThat(target.usage(draft)).isEqualTo(AiJobUsage.NONE);
-        verifyNoInteractions(documents, revisions, works, profiles, products, jobs);
+        verify(documents).findProductDescriptionById(1L, DOC);
+        verifyNoInteractions(revisions, works, profiles, products, jobs);
     }
 
     @Test void usageIsTheProvidersTokenCount() {
@@ -279,7 +280,7 @@ class ProductDescriptionGenerationJobsTest {
     }
 
     @Test void otherPurposesAndDamagedSnapshotsAreRejected() {
-        AiJob choice = AiJob.accept(AiJobPurpose.BRAND_LAYER, null, "generation-jobs-key-0002", "c".repeat(64), "{}", 1,
+        AiJob choice = AiJob.accept(1L, AiJobPurpose.BRAND_LAYER, null, "generation-jobs-key-0002", "c".repeat(64), "{}", 1,
                 "v", AiJob.MOCK_PROVIDER, "m", T0);
         AiJob damaged = job(snapshotNow().replace("\"inputHash\":\"", "\"inputHash\":\"0"));
         for (AiJob job : List.of(choice, damaged)) {
@@ -392,16 +393,10 @@ class ProductDescriptionGenerationJobsTest {
     private AiJobExecution execution() {
         AiProperties properties = new AiProperties();
         properties.setProvider("mock");
+        // 실행 예약의 게이트 행(ai_job_acceptance_gate)이 있다(mock 저장소는 RUNNING 작업을 0개로 센다).
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.of(1L));
         return new AiJobExecution(jobs, new AiJobTargets(List.of(new OnboardingStub(), target)),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), properties, Clock.fixed(T0, ZoneOffset.UTC),
-                openGate());
-    }
-
-    /** The executor claim's gate row exists (no RUNNING job is counted by the mock repository). */
-    private static CreatorProfileRepository openGate() {
-        CreatorProfileRepository gate = mock(CreatorProfileRepository.class);
-        when(gate.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
-        return gate;
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), properties, Clock.fixed(T0, ZoneOffset.UTC));
     }
 
     private AiJob stored(String snapshot) {
@@ -423,7 +418,7 @@ class ProductDescriptionGenerationJobsTest {
     }
 
     private static AiJob job(String snapshot, long productId) {
-        AiJob job = AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, productId, "generation-jobs-key-0001", "c".repeat(64),
+        AiJob job = AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, productId, "generation-jobs-key-0001", "c".repeat(64),
                 snapshot, 1, MockProductDescriptionGenerator.PROMPT_VERSION, AiJob.MOCK_PROVIDER,
                 MockProductDescriptionGenerator.MODEL_NAME, T0);
         ReflectionTestUtils.setField(job, "aiJobId", JOB);

@@ -87,7 +87,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         Review r = review(d.documentId(), v1, "두 번째 é 문장.", "세 번째 문장.");
         Map<String, Object> before = documentRow(d.documentId());
 
-        var result = service.apply(r.reviewId(), command(1, item(r.s(1), 0)));
+        var result = service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0)));
 
         assertThat(result.created()).isTrue();
         long v2 = Long.parseLong(result.result().revision().contentRevisionId());
@@ -110,13 +110,13 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
                 .containsEntry("version", 0L).containsEntry("applied_revision_id", null);
 
         // 응답 = 커밋된 행(새 트랜잭션의 W1 조회와 EP-RV-03)
-        var reread = descriptions.document(d.documentId());
+        var reread = descriptions.document(1L, d.documentId());
         assertThat(reread.document()).isEqualTo(result.result().document());
         assertThat(reread.currentRevision()).isEqualTo(result.result().revision());
         var suggestion = result.result().suggestions().getFirst();
         assertThat(suggestion.version()).isEqualTo("1");
         assertThat(suggestion.appliedRevisionId()).isEqualTo(String.valueOf(v2));
-        var detail = queries.reviewDetail(r.reviewId());
+        var detail = queries.reviewDetail(1L, r.reviewId());
         assertThat(detail.suggestions().getFirst()).isEqualTo(suggestion);
         assertThat(detail.review().isCurrentRevision()).isFalse();
     }
@@ -126,13 +126,13 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
     @Test void appliesSeveralPendingAndDeferredSuggestionsKeepingTheConfirmedVersionAndOtherRows() {
         var d = draft();
         long v1 = manual(d.documentId(), BODY, 0);
-        descriptions.confirm(d.documentId(), new ConfirmRevisionCommand(1, v1));
+        descriptions.confirm(1L, d.documentId(), new ConfirmRevisionCommand(1, v1));
         Review r = review(d.documentId(), v1, "첫 문장 👍🏽.", "두 번째 é 문장.", "네 번째 문장.");
-        decisions.decide(r.reviewId(), r.s(3), new SuggestionDecisionCommand(0, SuggestionDecision.DEFERRED));
+        decisions.decide(1L, r.reviewId(), r.s(3), new SuggestionDecisionCommand(0, SuggestionDecision.DEFERRED));
         Map<String, Object> v1Before = revisionRow(v1);
         Map<String, List<Map<String, Object>>> others = otherRows(r.reviewId());
 
-        var result = service.apply(r.reviewId(), command(2, item(r.s(3), 1), item(r.s(1), 0)));
+        var result = service.apply(1L, r.reviewId(), command(2, item(r.s(3), 1), item(r.s(1), 0)));
 
         long v2 = Long.parseLong(result.result().revision().contentRevisionId());
         assertThat(revisionRow(v2).get("body")).isEqualTo("고친 첫 문장 👍🏽! 두 번째 é 문장.\r\n세 번째 문장. 고친 네 번째 문장!");
@@ -155,14 +155,14 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         var d = draft();
         long v1 = manual(d.documentId(), BODY, 0);
         Review r = review(d.documentId(), v1, "첫 문장 👍🏽.", "세 번째 문장.", "네 번째 문장.");
-        var first = service.apply(r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0)));
+        var first = service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0)));
         long v2 = Long.parseLong(first.result().revision().contentRevisionId());
         Map<String, Object> document = documentRow(d.documentId());
         List<Map<String, Object>> suggestionRows = suggestionRows(r.reviewId());
         int revisions = revisionCount(d.documentId());
 
         // 7·8: 같은 요청·순서만 다른 요청, 오래된 version 그대로
-        var repeat = service.apply(r.reviewId(), command(1, item(r.s(2), 0), item(r.s(1), 0)));
+        var repeat = service.apply(1L, r.reviewId(), command(1, item(r.s(2), 0), item(r.s(1), 0)));
         assertThat(repeat.created()).isFalse();
         assertThat(repeat.result()).isEqualTo(first.result());
         assertThat(documentRow(d.documentId())).isEqualTo(document);
@@ -170,18 +170,18 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         assertThat(revisionCount(d.documentId())).isEqualTo(revisions);
 
         // 9: 부분집합·확장 집합
-        assertAlreadyApplied(() -> service.apply(r.reviewId(), command(2, item(r.s(1), 1))),
+        assertAlreadyApplied(() -> service.apply(1L, r.reviewId(), command(2, item(r.s(1), 1))),
                 List.of(r.s(1)), List.of(v2));
-        assertAlreadyApplied(() -> service.apply(r.reviewId(), command(2, item(r.s(1), 1), item(r.s(2), 1), item(r.s(3), 0))),
+        assertAlreadyApplied(() -> service.apply(1L, r.reviewId(), command(2, item(r.s(1), 1), item(r.s(2), 1), item(r.s(3), 0))),
                 List.of(r.s(1), r.s(2)), List.of(v2));
 
         // 11: 남은 제안은 원문이 더 이상 현재 글이 아니므로 반영할 수 없다
-        assertCode(() -> service.apply(r.reviewId(), command(2, item(r.s(3), 0))), ErrorCode.CURRENT_REVISION_CHANGED);
+        assertCode(() -> service.apply(1L, r.reviewId(), command(2, item(r.s(3), 0))), ErrorCode.CURRENT_REVISION_CHANGED);
 
         // 10: 반영 뒤 다른 저장으로 글이 바뀌어도 같은 반영의 반복은 200이며 포인터를 되돌리지 않는다
         long v3 = manual(d.documentId(), "직접 고친 글", 2);
         Map<String, Object> afterEdit = documentRow(d.documentId());
-        var later = service.apply(r.reviewId(), command(2, item(r.s(1), 1), item(r.s(2), 1)));
+        var later = service.apply(1L, r.reviewId(), command(2, item(r.s(1), 1), item(r.s(2), 1)));
         assertThat(later.created()).isFalse();
         assertThat(later.result().revision().contentRevisionId()).isEqualTo(String.valueOf(v2));
         assertThat(later.result().revision().isCurrent()).isFalse();
@@ -197,11 +197,11 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         var d = draft();
         long v1 = aiDraft(d);
         Review r = review(d.documentId(), v1, "첫 문장 👍🏽.", "네 번째 문장.");
-        var first = service.apply(r.reviewId(), command(1, item(r.s(1), 0)));
+        var first = service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0)));
         long v2 = Long.parseLong(first.result().revision().contentRevisionId());
 
-        descriptions.selectGenerated(d.documentId(), new SelectGeneratedRevisionCommand(2, v1));   // current = v1
-        var second = service.apply(r.reviewId(), command(3, item(r.s(2), 0)));
+        descriptions.selectGenerated(1L, d.documentId(), new SelectGeneratedRevisionCommand(2, v1));   // current = v1
+        var second = service.apply(1L, r.reviewId(), command(3, item(r.s(2), 0)));
         long v3 = Long.parseLong(second.result().revision().contentRevisionId());
 
         assertThat(second.created()).isTrue();
@@ -213,11 +213,11 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         Map<String, Object> document = documentRow(d.documentId());
 
         // 13: 서로 다른 반영 버전의 제안을 함께 보내면 409(반영 버전 ID 오름차순·중복 없음)
-        assertAlreadyApplied(() -> service.apply(r.reviewId(), command(4, item(r.s(2), 1), item(r.s(1), 1))),
+        assertAlreadyApplied(() -> service.apply(1L, r.reviewId(), command(4, item(r.s(2), 1), item(r.s(1), 1))),
                 List.of(r.s(1), r.s(2)), List.of(v2, v3));
         // 각자의 반복은 여전히 200
-        assertThat(service.apply(r.reviewId(), command(0, item(r.s(1), 0))).created()).isFalse();
-        assertThat(service.apply(r.reviewId(), command(0, item(r.s(2), 0))).result().revision().isCurrent()).isTrue();
+        assertThat(service.apply(1L, r.reviewId(), command(0, item(r.s(1), 0))).created()).isFalse();
+        assertThat(service.apply(1L, r.reviewId(), command(0, item(r.s(2), 0))).result().revision().isCurrent()).isTrue();
         assertThat(documentRow(d.documentId())).isEqualTo(document);
     }
 
@@ -236,16 +236,16 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
                 new String[] {"UPDATE work_project SET concept = '화려함' WHERE product_id = ?", "UPDATE work_project SET concept = '단정함' WHERE product_id = ?"});
         for (String[] change : changes) {
             jdbc.update(change[0], d.productId());
-            assertCode(() -> service.apply(r.reviewId(), command(1, item(r.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
+            assertCode(() -> service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
             assertThat(documentRow(d.documentId())).isEqualTo(document);
             assertThat(suggestionRow(r.s(1))).containsEntry("decision", "PENDING").containsEntry("version", 0L);
             jdbc.update(change[1], d.productId());
         }
         // 브랜드 결과는 새 결과 ID가 해시에 들어가므로 되돌릴 수 없다
-        long brand = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
+        long brand = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
                 "result-v1", T0).revisionId());
         assertThat(brand).isPositive();
-        assertCode(() -> service.apply(r.reviewId(), command(1, item(r.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
+        assertCode(() -> service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
         assertThat(revisionCount(d.documentId())).isOne();
 
         // 상품·공방·작업 값만 바뀌었다가 복원된 다른 검토는 반영된다(해시는 값과 브랜드 결과 ID 기준, 행 version 제외)
@@ -253,9 +253,9 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         long w1 = manual(d2.documentId(), BODY, 0);
         Review r2 = review(d2.documentId(), w1, "세 번째 문장.");
         jdbc.update("UPDATE product SET material = '방짜 놋쇠' WHERE product_id = ?", d2.productId());
-        assertCode(() -> service.apply(r2.reviewId(), command(1, item(r2.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
+        assertCode(() -> service.apply(1L, r2.reviewId(), command(1, item(r2.s(1), 0))), ErrorCode.REVIEW_SOURCE_CHANGED);
         jdbc.update("UPDATE product SET material = '놋쇠' WHERE product_id = ?", d2.productId());
-        assertThat(service.apply(r2.reviewId(), command(1, item(r2.s(1), 0))).created()).isTrue();
+        assertThat(service.apply(1L, r2.reviewId(), command(1, item(r2.s(1), 0))).created()).isTrue();
     }
 
     // ---- 16·17: 저장 범위 불일치·본문 상한 ---------------------------------------------------------------------
@@ -268,7 +268,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
                 r.s(2));
         Map<String, Object> document = documentRow(d.documentId());
 
-        assertCode(() -> service.apply(r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0))),
+        assertCode(() -> service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0))),
                 ErrorCode.SUGGESTION_RANGE_INVALID);
         assertThat(documentRow(d.documentId())).isEqualTo(document);
         assertThat(revisionCount(d.documentId())).isOne();
@@ -281,7 +281,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         jdbc.update("UPDATE content_review_suggestion SET replacement_text = ? WHERE content_review_suggestion_id = ?",
                 "충분히 길게 늘어나서 상한을 넘기는 문장입니다.", rb.s(1));
         Map<String, Object> bigDocument = documentRow(big.documentId());
-        Throwable thrown = catchThrowable(() -> service.apply(rb.reviewId(), command(1, item(rb.s(1), 0))));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, rb.reviewId(), command(1, item(rb.s(1), 0))));
         assertThat(thrown).isInstanceOf(ApiException.class);
         assertThat(((ApiException) thrown).code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(((ApiException) thrown).fieldErrors()).extracting(ApiError.FieldError::field).containsExactly("body");
@@ -304,7 +304,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         RecordingStatementInspector.beforeFirst(sql -> sql.startsWith("update content_review_suggestion"), () -> {
             throw new IllegalStateException("injected suggestion update failure");
         });
-        Throwable thrown = catchThrowable(() -> service.apply(r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0))));
+        Throwable thrown = catchThrowable(() -> service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0))));
         List<String> sql = RecordingStatementInspector.stop();
 
         assertThat(thrown).isNotNull();
@@ -315,7 +315,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         assertThat(revisionCount(d.documentId())).isOne();
         assertThat(suggestionRows(r.reviewId())).isEqualTo(suggestionRows);
 
-        var retry = service.apply(r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0)));
+        var retry = service.apply(1L, r.reviewId(), command(1, item(r.s(1), 0), item(r.s(2), 0)));
         assertThat(retry.created()).isTrue();
         assertThat(retry.result().revision().revisionNo()).isEqualTo(2);
     }
@@ -332,7 +332,7 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
         Review r = review(d.documentId(), v1, "첫 문장 👍🏽.", "세 번째 문장.", "네 번째 문장.");
 
         RecordingStatementInspector.start();
-        service.apply(r.reviewId(), command(1, item(r.s(3), 0), item(r.s(1), 0), item(r.s(2), 0)));
+        service.apply(1L, r.reviewId(), command(1, item(r.s(3), 0), item(r.s(1), 0), item(r.s(2), 0)));
         List<String> sql = RecordingStatementInspector.stop();
 
         int first = indexOf(sql, s -> s.contains("from work_project") && s.contains("for share"));
@@ -366,16 +366,16 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
     }
 
     private long manual(long documentId, String body, long version) {
-        return Long.parseLong(descriptions.saveRevision(documentId, new RevisionCreateCommand(version, TITLE, body))
+        return Long.parseLong(descriptions.saveRevision(1L, documentId, new RevisionCreateCommand(version, TITLE, body))
                 .result().revision().contentRevisionId());
     }
 
     /** 지금 입력 스냅샷의 상품 소개글 생성 작업(실행 안 함)과 그 AI 초안을 현재 글로 만든다(EP-WR-05 결과와 같은 형태). */
     private long aiDraft(ReviewMysqlFixtures.Document d) {
         Long jobId = tx.execute(status -> {
-            ContentDocument document = writing.requireDocument(d.documentId());
+            ContentDocument document = writing.requireDocument(1L, d.documentId());
             String snapshot = ProductDescriptionSnapshot.of(document, reader.read(document)).write();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
                     snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION, "product-description-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -396,10 +396,10 @@ class ContentReviewApplicationServiceMysqlTest extends ReviewMysqlTestSupport {
      */
     private Review review(long documentId, long sourceId, String... originals) {
         return tx.execute(status -> {
-            ContentDocument document = writing.requireDocument(documentId);
+            ContentDocument document = writing.requireDocument(1L, documentId);
             ContentRevision source = writing.requireRevision(document, sourceId);
             String snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document)).canonicalJson();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
                     snapshot, ContentReviewSnapshot.SCHEMA_VERSION, "content-review-template-v1", AiJob.MOCK_PROVIDER,
                     "depth-template-v1", T0));
             jobs.flush();

@@ -84,8 +84,8 @@ class ProductDescriptionGenerationServiceTest {
         properties = new AiProperties();
         properties.setProvider("mock");
         when(transactions.getTransaction(any())).thenReturn(transaction);
-        when(profiles.lockRowById(PROFILE)).thenReturn(Optional.of(PROFILE));
-        when(jobs.findByIdempotencyKey(any())).thenReturn(Optional.empty());
+        when(jobs.lockAcceptanceGate()).thenReturn(Optional.of(PROFILE));
+        when(jobs.findByProfileAndIdempotencyKey(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(Optional.empty());
         when(jobs.save(any(AiJob.class))).thenAnswer(call -> {
             AiJob job = call.getArgument(0);
             ReflectionTestUtils.setField(job, "aiJobId", 501L + saved.size());
@@ -97,7 +97,7 @@ class ProductDescriptionGenerationServiceTest {
         var generators = new ProductDescriptionGenerators(List.of(new MockProductDescriptionGenerator(properties),
                 new BazeProductDescriptionGenerator(baze, properties)), properties);
         service = new ProductDescriptionGenerationService(documents, works, jobs, reader, generators,
-                new AiJobAcceptance(jobs, properties, profiles, transactions), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
+                new AiJobAcceptance(jobs, properties, transactions), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
     }
 
     // ---- acceptance ---------------------------------------------------------------------------------
@@ -105,7 +105,7 @@ class ProductDescriptionGenerationServiceTest {
     @Test void acceptsAPendingJobWithTheSnapshotAndTheConfiguredProviderFixed() {
         ContentDocument locked = setup(3L, 100L, work(PRODUCT));
 
-        AiJobAcceptedResponse accepted = service.accept(command(3));
+        AiJobAcceptedResponse accepted = service.accept(1L, command(3));
 
         assertThat(accepted).isEqualTo(new AiJobAcceptedResponse("501", "PRODUCT_DESCRIPTION", "PENDING",
                 "/api/ai-jobs/501", 2000, false));
@@ -130,13 +130,13 @@ class ProductDescriptionGenerationServiceTest {
         verify(documents, never()).flush();
         verify(documents, never()).saveAndFlush(any());
         verify(reader).read(locked);
-        var order = inOrder(documents, works, profiles, jobs, reader, transactions);
+        var order = inOrder(documents, works, jobs, reader, transactions);
         order.verify(documents).findProductDescriptionById(PROFILE, DOCUMENT);          // read-only transaction
         order.verify(transactions).commit(transaction);
         order.verify(works).findByIdAndCreatorProfileIdForShare(WORK, PROFILE);        // write transaction
         order.verify(documents).findProductDescriptionByIdForUpdate(PROFILE, DOCUMENT);
-        order.verify(profiles).lockRowById(PROFILE);                                   // gate before any plain read
-        order.verify(jobs).findByIdempotencyKey(KEY);
+        order.verify(jobs).lockAcceptanceGate();                                   // gate before any plain read
+        order.verify(jobs).findByProfileAndIdempotencyKey(1L, KEY);
         order.verify(reader).read(locked);
         order.verify(jobs).countByStatusIn(List.of(AiJobStatus.PENDING, AiJobStatus.RUNNING));
         order.verify(jobs).save(any(AiJob.class));
@@ -150,7 +150,7 @@ class ProductDescriptionGenerationServiceTest {
         properties.getBaze().setModel("test-model-a");
         setup(0L, null, work(PRODUCT));
 
-        service.accept(command(0));
+        service.accept(1L, command(0));
         properties.getBaze().setModel("test-model-b");   // a later settings change does not touch the job
 
         AiJob job = saved.getFirst();
@@ -162,8 +162,8 @@ class ProductDescriptionGenerationServiceTest {
 
     @Test void sameDocumentAcceptsSeveralJobsWithDifferentKeys() {
         setup(3L, 100L, work(PRODUCT));
-        service.accept(command(3));
-        service.accept(new ProductDescriptionGenerationCommand(DOCUMENT, 3, "019a52d0-0000-7000-8000-000000000102",
+        service.accept(1L, command(3));
+        service.accept(1L, new ProductDescriptionGenerationCommand(DOCUMENT, 3, "019a52d0-0000-7000-8000-000000000102",
                 ProductDescriptionGenerationRequest.requestHash(DOCUMENT, 3)));
         assertThat(saved).hasSize(2).extracting(AiJob::getIdempotencyKey).doesNotHaveDuplicates();
     }
@@ -177,9 +177,9 @@ class ProductDescriptionGenerationServiceTest {
         when(jobs.countByStatusIn(any())).thenReturn(100L);
         for (AiJobStatus status : AiJobStatus.values()) {
             AiJob stored = storedJob(ProductDescriptionGenerationRequest.requestHash(DOCUMENT, 3), status);
-            when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(stored));
+            when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(stored));
 
-            AiJobAcceptedResponse replay = service.accept(command(3));
+            AiJobAcceptedResponse replay = service.accept(1L, command(3));
 
             assertThat(replay.aiJobId()).isEqualTo("900");
             assertThat(replay.status()).isEqualTo(status.name());
@@ -198,8 +198,8 @@ class ProductDescriptionGenerationServiceTest {
         // the same key used for expectedVersion 2, or for another document
         for (String hash : List.of(ProductDescriptionGenerationRequest.requestHash(DOCUMENT, 2),
                 ProductDescriptionGenerationRequest.requestHash(DOCUMENT + 1, 3))) {
-            when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.of(storedJob(hash, AiJobStatus.PENDING)));
-            assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+            when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(storedJob(hash, AiJobStatus.PENDING)));
+            assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }
         assertThat(saved).isEmpty();
         verifyNoInteractions(reader);
@@ -211,17 +211,17 @@ class ProductDescriptionGenerationServiceTest {
         String hash = ProductDescriptionGenerationRequest.requestHash(DOCUMENT, 3);
         when(jobs.save(any(AiJob.class))).thenThrow(duplicate(1062, "ai_job.uq_ai_job_idempotency_key"));
 
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.empty(), Optional.of(storedJob(hash, AiJobStatus.RUNNING)));
-        AiJobAcceptedResponse replay = service.accept(command(3));
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.empty(), Optional.of(storedJob(hash, AiJobStatus.RUNNING)));
+        AiJobAcceptedResponse replay = service.accept(1L, command(3));
         assertThat(replay.replayed()).isTrue();
         assertThat(replay.status()).isEqualTo("RUNNING");
 
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.empty(),
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.empty(),
                 Optional.of(storedJob(ProductDescriptionGenerationRequest.requestHash(DOCUMENT + 1, 3), AiJobStatus.PENDING)));
-        assertThat(code(() -> service.accept(command(3)))).as("key of another document").isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        assertThat(code(() -> service.accept(1L, command(3)))).as("key of another document").isEqualTo(ErrorCode.IDEMPOTENCY_KEY_REUSED);
 
-        when(jobs.findByIdempotencyKey(KEY)).thenReturn(Optional.empty(), Optional.empty());
-        assertThat(catchThrowable(() -> service.accept(command(3)))).as("never reported as success")
+        when(jobs.findByProfileAndIdempotencyKey(1L, KEY)).thenReturn(Optional.empty(), Optional.empty());
+        assertThat(catchThrowable(() -> service.accept(1L, command(3)))).as("never reported as success")
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -230,9 +230,9 @@ class ProductDescriptionGenerationServiceTest {
         for (RuntimeException failure : List.of(duplicate(1062, "uq_content_document_work_project"),
                 duplicate(1452, "fk_ai_job_product"), duplicate(1062, null))) {
             when(jobs.save(any(AiJob.class))).thenThrow(failure);
-            assertThat(catchThrowable(() -> service.accept(command(3)))).isSameAs(failure);
+            assertThat(catchThrowable(() -> service.accept(1L, command(3)))).isSameAs(failure);
         }
-        verify(jobs, times(3)).findByIdempotencyKey(KEY);   // only the lookup inside each attempt
+        verify(jobs, times(3)).findByProfileAndIdempotencyKey(1L, KEY);   // only the lookup inside each attempt
     }
 
     @Test void aFailedCommitIsNeverReportedAsAccepted() {
@@ -240,14 +240,14 @@ class ProductDescriptionGenerationServiceTest {
         TransactionSystemException failure = new TransactionSystemException("commit failed");
         // the read-only lookup commits, the write transaction's commit fails
         org.mockito.Mockito.doNothing().doThrow(failure).when(transactions).commit(transaction);
-        assertThat(catchThrowable(() -> service.accept(command(3)))).isSameAs(failure);
+        assertThat(catchThrowable(() -> service.accept(1L, command(3)))).isSameAs(failure);
     }
 
     // ---- decision order --------------------------------------------------------------------------------
 
     @Test void unknownOrNonW1DocumentIs404WithoutAnyLock() {
         when(documents.findProductDescriptionById(PROFILE, DOCUMENT)).thenReturn(Optional.empty());
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
         verify(works, never()).findByIdAndCreatorProfileIdForShare(anyLong(), anyLong());
         verify(documents, never()).findProductDescriptionByIdForUpdate(anyLong(), anyLong());
         verifyNoInteractions(jobs, reader);
@@ -261,17 +261,17 @@ class ProductDescriptionGenerationServiceTest {
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.of(work(99L)));
         when(documents.findProductDescriptionByIdForUpdate(PROFILE, DOCUMENT)).thenReturn(Optional.of(locked));
 
-        ApiException conflict = apiError(() -> service.accept(command(3)));
+        ApiException conflict = apiError(() -> service.accept(1L, command(3)));
         assertThat(conflict.code()).as("version before product").isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(conflict.details()).containsExactly(Map.entry("resourceType", "CONTENT_DOCUMENT"),
                 Map.entry("resourceId", "20"), Map.entry("currentVersion", "4"));
 
-        ApiException changed = apiError(() -> service.accept(command(4)));
+        ApiException changed = apiError(() -> service.accept(1L, command(4)));
         assertThat(changed.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(changed.details()).containsExactly(Map.entry("documentProductId", "12"), Map.entry("workProductId", "99"));
 
         when(works.findByIdAndCreatorProfileIdForShare(WORK, PROFILE)).thenReturn(Optional.of(work(null)));
-        ApiException cleared = apiError(() -> service.accept(command(4)));
+        ApiException cleared = apiError(() -> service.accept(1L, command(4)));
         assertThat(cleared.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(cleared.details()).containsEntry("workProductId", null);
         assertThat(saved).isEmpty();
@@ -296,7 +296,7 @@ class ProductDescriptionGenerationServiceTest {
             var one = new java.util.LinkedHashMap<>(noDetail);
             one.put(kept, base.get(kept));
             when(reader.read(any())).thenReturn(inputsWith(one));
-            service.accept(new ProductDescriptionGenerationCommand(DOCUMENT, 3, "key-with-" + kept + "-000000",
+            service.accept(1L, new ProductDescriptionGenerationCommand(DOCUMENT, 3, "key-with-" + kept + "-000000",
                     ProductDescriptionGenerationRequest.requestHash(DOCUMENT, 3)));
         }
         assertThat(saved).as("any one descriptive field is enough").hasSize(3);
@@ -306,27 +306,27 @@ class ProductDescriptionGenerationServiceTest {
         setup(3L, 100L, work(PRODUCT));
         properties.setProvider(null);
         when(jobs.countByStatusIn(any())).thenReturn(10L);
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         verify(jobs, never()).countByStatusIn(any());
 
         properties.setProvider("baze");   // no key, no model: not configured, and never replaced by mock
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
         properties.setProvider("unknown");
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.AI_NOT_CONFIGURED);
 
         properties.setProvider("mock");
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.AI_QUEUE_FULL);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.AI_QUEUE_FULL);
         verify(jobs, never()).countCreatedSince(any());
 
         when(jobs.countByStatusIn(any())).thenReturn(9L);
         when(jobs.countCreatedSince(NOW.minusSeconds(60))).thenReturn(5L);
         when(jobs.findEarliestCreatedSince(NOW.minusSeconds(60))).thenReturn(NOW.minusSeconds(45).minusMillis(500));
-        ApiException limited = apiError(() -> service.accept(command(3)));
+        ApiException limited = apiError(() -> service.accept(1L, command(3)));
         assertThat(limited.code()).isEqualTo(ErrorCode.AI_RATE_LIMITED);
         assertThat(limited.details()).containsExactly(Map.entry("retryAfterSeconds", "15"));
 
         when(jobs.countCreatedSince(NOW.minusSeconds(60))).thenReturn(4L);
-        service.accept(command(3));
+        service.accept(1L, command(3));
         assertThat(saved).hasSize(1);
     }
 
@@ -343,14 +343,14 @@ class ProductDescriptionGenerationServiceTest {
         var large = ProductDescriptionGenerationFixtures.with(ProductDescriptionGenerationFixtures.product(),
                 "description", "가".repeat(ProductDescriptionSnapshot.MAX_BYTES / 3 + 1));
         when(reader.read(any())).thenReturn(inputsWith(large));
-        assertThat(code(() -> service.accept(command(3)))).isEqualTo(ErrorCode.INPUT_TOO_LARGE);
+        assertThat(code(() -> service.accept(1L, command(3)))).isEqualTo(ErrorCode.INPUT_TOO_LARGE);
         assertThat(saved).isEmpty();
 
         // just under the cap is accepted (the rest of the snapshot is small)
         var fits = ProductDescriptionGenerationFixtures.with(ProductDescriptionGenerationFixtures.product(),
                 "description", "가".repeat(ProductDescriptionSnapshot.MAX_BYTES / 3 - 1000));
         when(reader.read(any())).thenReturn(inputsWith(fits));
-        service.accept(command(3));
+        service.accept(1L, command(3));
         assertThat(ProductDescriptionSnapshot.utf8Length(saved.getFirst().getInputSnapshot()))
                 .isLessThanOrEqualTo(ProductDescriptionSnapshot.MAX_BYTES);
     }
@@ -359,7 +359,7 @@ class ProductDescriptionGenerationServiceTest {
 
     private List<String> fields(Map<String, Object> productValues) {
         when(reader.read(any())).thenReturn(inputsWith(productValues));
-        ApiException error = apiError(() -> service.accept(command(3)));
+        ApiException error = apiError(() -> service.accept(1L, command(3)));
         assertThat(error.code()).isEqualTo(ErrorCode.INSUFFICIENT_INPUT);
         assertThat(error.fieldErrors()).extracting(ApiError.FieldError::code).containsOnly("INSUFFICIENT_INPUT");
         return error.fieldErrors().stream().map(ApiError.FieldError::field).toList();
@@ -387,7 +387,7 @@ class ProductDescriptionGenerationServiceTest {
     }
 
     private static AiJob storedJob(String hash, AiJobStatus status) {
-        AiJob job = AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, PRODUCT, KEY, hash,
+        AiJob job = AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, PRODUCT, KEY, hash,
                 ProductDescriptionGenerationFixtures.snapshotJson(ProductDescriptionGenerationFixtures.inputs()),
                 1, MockProductDescriptionGenerator.PROMPT_VERSION, "mock", MockProductDescriptionGenerator.MODEL_NAME, CREATED);
         ReflectionTestUtils.setField(job, "aiJobId", 900L);

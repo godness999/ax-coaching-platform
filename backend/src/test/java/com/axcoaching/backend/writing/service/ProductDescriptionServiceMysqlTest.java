@@ -86,7 +86,7 @@ class ProductDescriptionServiceMysqlTest {
         long work = readyWork(product, "svc-doc-work-00000001");
         Map<String, Object> workBefore = workRow(work);
 
-        var first = service.prepare(work);
+        var first = service.prepare(1L, work);
         assertThat(first.created()).isTrue();
         var document = first.document().document();
         assertThat(document.state()).isEqualTo("EMPTY");
@@ -101,11 +101,11 @@ class ProductDescriptionServiceMysqlTest {
                 .containsEntry("document_type", "PRODUCT_DESCRIPTION").containsEntry("result_source", null)
                 .containsEntry("version", 0L).containsEntry("current_revision_id", null);
 
-        var again = service.prepare(work);
+        var again = service.prepare(1L, work);
         assertThat(again.created()).isFalse();
         assertThat(again.document()).isEqualTo(first.document());
-        assertThat(service.workDocument(work).document()).as("EP-WR-13 re-read").isEqualTo(first.document());
-        assertThat(service.document(documentId)).as("EP-WR-03 re-read").isEqualTo(first.document());
+        assertThat(service.workDocument(1L, work).document()).as("EP-WR-13 re-read").isEqualTo(first.document());
+        assertThat(service.document(1L, documentId)).as("EP-WR-03 re-read").isEqualTo(first.document());
         assertThat(count("content_document")).isOne();
         assertThat(workRow(work)).as("work draft row, version and inputs untouched").isEqualTo(workBefore);
     }
@@ -117,19 +117,19 @@ class ProductDescriptionServiceMysqlTest {
         long step2 = work("DETAIL_PAGE", product, "작업", "이야기", null, 2, "svc-doc-work-00000004");
         long noProduct = work("DETAIL_PAGE", null, "작업", "이야기", "구성", 3, "svc-doc-work-00000005");
 
-        assertThat(apiError(() -> service.prepare(print)).fieldErrors()).extracting(ApiError.FieldError::field)
+        assertThat(apiError(() -> service.prepare(1L, print)).fieldErrors()).extracting(ApiError.FieldError::field)
                 .containsExactly("workType");
-        assertThat(apiError(() -> service.prepare(noMaterial)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
-        assertThat(apiError(() -> service.prepare(noProduct)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
-        ApiException incomplete = apiError(() -> service.prepare(step2));
+        assertThat(apiError(() -> service.prepare(1L, noMaterial)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
+        assertThat(apiError(() -> service.prepare(1L, noProduct)).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
+        ApiException incomplete = apiError(() -> service.prepare(1L, step2));
         assertThat(incomplete.code()).isEqualTo(ErrorCode.WORK_STEP_INCOMPLETE);
         assertThat(incomplete.fieldErrors()).extracting(ApiError.FieldError::field).containsExactly("step", "concept");
-        assertThat(apiError(() -> service.prepare(print + 1000)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(apiError(() -> service.workDocument(print + 1000)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(apiError(() -> service.document(999_999_999L)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.prepare(1L, print + 1000)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.workDocument(1L, print + 1000)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.document(1L, 999_999_999L)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
 
         assertThat(count("content_document")).as("no partial rows").isZero();
-        assertThat(service.workDocument(step2).document()).as("work without a document: null, not created").isNull();
+        assertThat(service.workDocument(1L, step2).document()).as("work without a document: null, not created").isNull();
         assertThat(count("content_document")).isZero();
         assertThat(jdbc.queryForList("SELECT version FROM work_project", Long.class)).containsOnly(0L);
     }
@@ -139,13 +139,13 @@ class ProductDescriptionServiceMysqlTest {
         long a = readyWork(product, "svc-doc-work-00000006");
         long b = readyWork(product, "svc-doc-work-00000007");
 
-        String docA = service.prepare(a).document().document().contentDocumentId();
-        String docB = service.prepare(b).document().document().contentDocumentId();
+        String docA = service.prepare(1L, a).document().document().contentDocumentId();
+        String docB = service.prepare(1L, b).document().document().contentDocumentId();
 
         assertThat(docA).isNotEqualTo(docB);
-        assertThat(service.workDocument(a).document().document().contentDocumentId()).isEqualTo(docA);
-        assertThat(service.workDocument(b).document().document().contentDocumentId()).isEqualTo(docB);
-        assertThat(service.prepare(a).document().document().contentDocumentId()).isEqualTo(docA);
+        assertThat(service.workDocument(1L, a).document().document().contentDocumentId()).isEqualTo(docA);
+        assertThat(service.workDocument(1L, b).document().document().contentDocumentId()).isEqualTo(docB);
+        assertThat(service.prepare(1L, a).document().document().contentDocumentId()).isEqualTo(docA);
     }
 
     /** WU-02 default: reads stay allowed and report the mismatch; EP-WR-12 refuses until the product is back. */
@@ -153,61 +153,61 @@ class ProductDescriptionServiceMysqlTest {
         long product = product("svc-doc-product-0005", "놋쇠", "1000");
         long other = product("svc-doc-product-0006", "은", "2000");
         long work = readyWork(product, "svc-doc-work-00000008");
-        long documentId = Long.parseLong(service.prepare(work).document().document().contentDocumentId());
+        long documentId = Long.parseLong(service.prepare(1L, work).document().document().contentDocumentId());
 
         jdbc.update("UPDATE work_project SET product_id = ?, version = version + 1 WHERE work_project_id = ?", other, work);
-        ApiException changed = apiError(() -> service.prepare(work));
+        ApiException changed = apiError(() -> service.prepare(1L, work));
         assertThat(changed.code()).isEqualTo(ErrorCode.WORK_PRODUCT_CHANGED);
         assertThat(changed.details()).containsEntry("documentProductId", Long.toString(product))
                 .containsEntry("workProductId", Long.toString(other));
-        assertThat(service.workDocument(work).document().document().productMatchesWork()).isFalse();
-        assertThat(service.document(documentId).document().productId()).as("document keeps its product")
+        assertThat(service.workDocument(1L, work).document().document().productMatchesWork()).isFalse();
+        assertThat(service.document(1L, documentId).document().productId()).as("document keeps its product")
                 .isEqualTo(Long.toString(product));
 
         jdbc.update("UPDATE work_project SET product_id = NULL WHERE work_project_id = ?", work);
-        assertThat(apiError(() -> service.prepare(work)).details()).containsEntry("workProductId", null);
+        assertThat(apiError(() -> service.prepare(1L, work)).details()).containsEntry("workProductId", null);
 
         jdbc.update("UPDATE work_project SET product_id = ? WHERE work_project_id = ?", product, work);
-        var restored = service.prepare(work);
+        var restored = service.prepare(1L, work);
         assertThat(restored.created()).isFalse();
         assertThat(restored.document().document().productMatchesWork()).isTrue();
         assertThat(count("content_document")).isOne();
     }
 
     @Test void resultDocumentsAndTextsWithoutAWorkDraftAre404() {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         long resultDocument = id("SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'");
         long product = product("svc-doc-product-0007", "놋쇠", "1000");
         jdbc.update("INSERT INTO content_document (creator_profile_id, product_id, document_type, created_at, updated_at) "
                 + "VALUES (1, ?, 'PRODUCT_DESCRIPTION', ?, ?)", product, STAMP, STAMP);
         long withoutWork = id("SELECT content_document_id FROM content_document WHERE work_project_id IS NULL AND product_id IS NOT NULL");
 
-        assertThat(apiError(() -> service.document(resultDocument)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
-        assertThat(apiError(() -> service.document(withoutWork)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.document(1L, resultDocument)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(apiError(() -> service.document(1L, withoutWork)).code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
     }
 
     /** Versions are inserted with SQL: W1-1 has no version writes (W1-2). The pointers decide, not MAX(revision_no). */
     @Test void detailFollowsThePointersInOneSnapshot() {
         long product = product("svc-doc-product-0008", "놋쇠", "1000");
         long work = readyWork(product, "svc-doc-work-00000009");
-        long documentId = Long.parseLong(service.prepare(work).document().document().contentDocumentId());
+        long documentId = Long.parseLong(service.prepare(1L, work).document().document().contentDocumentId());
         long v1 = revision(documentId, 1, "2026-11-26 05:00:00.000000");
         long v2 = revision(documentId, 2, null);
         long v3 = revision(documentId, 3, null);
         jdbc.update("UPDATE content_document SET current_revision_id = ?, confirmed_revision_id = ?, version = 2 "
                 + "WHERE content_document_id = ?", v2, v1, documentId);
 
-        DocumentDetailResponse detail = service.document(documentId);
+        DocumentDetailResponse detail = service.document(1L, documentId);
         assertThat(detail.document().state()).isEqualTo("DRAFT_WITH_CONFIRMED_VERSION");
         assertThat(detail.currentRevision().contentRevisionId()).as("not the highest number v3").isEqualTo(Long.toString(v2));
         assertThat(detail.confirmedRevision().contentRevisionId()).isEqualTo(Long.toString(v1));
         assertThat(detail.confirmedRevision().confirmedAt()).isEqualTo("2026-11-26T05:00:00.000000Z");
-        assertThat(service.prepare(work).document()).as("EP-WR-12 for an existing document answers the same detail")
+        assertThat(service.prepare(1L, work).document()).as("EP-WR-12 for an existing document answers the same detail")
                 .isEqualTo(detail);
 
         jdbc.update("UPDATE content_document SET confirmed_revision_id = ?, current_revision_id = ? WHERE content_document_id = ?",
                 v1, v1, documentId);
-        DocumentDetailResponse confirmed = service.workDocument(work).document();
+        DocumentDetailResponse confirmed = service.workDocument(1L, work).document();
         assertThat(confirmed.document().state()).isEqualTo("CONFIRMED");
         assertThat(confirmed.currentRevision()).isEqualTo(confirmed.confirmedRevision());
         assertThat(v3).isGreaterThan(v2);
@@ -228,7 +228,7 @@ class ProductDescriptionServiceMysqlTest {
         try {
             Future<ProductDescriptionService.PreparedDocument>[] prepared = new Future[1];
             LockAssertions.whileHeld(tx, () -> holderDocument[0] = insertSequence(work, product), () -> {
-                prepared[0] = pool.submit(() -> service.prepare(work));
+                prepared[0] = pool.submit(() -> service.prepare(1L, work));
                 assertThatThrownBy(() -> prepared[0].get(1, TimeUnit.SECONDS)).as("waits on the uncommitted UNIQUE key")
                         .isInstanceOf(TimeoutException.class);
             });
@@ -256,7 +256,7 @@ class ProductDescriptionServiceMysqlTest {
                 status.setRollbackOnly();
             }));
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-            Future<ProductDescriptionService.PreparedDocument> prepared = pool.submit(() -> service.prepare(work));
+            Future<ProductDescriptionService.PreparedDocument> prepared = pool.submit(() -> service.prepare(1L, work));
             assertThatThrownBy(() -> prepared.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();
             holder.get(10, TimeUnit.SECONDS);
@@ -273,7 +273,7 @@ class ProductDescriptionServiceMysqlTest {
         long product = product("svc-doc-product-0011", "놋쇠", "1000");
         for (int round = 0; round < 10; round++) {
             long work = readyWork(product, String.format("svc-doc-race-%08d", round));
-            List<ProductDescriptionService.PreparedDocument> outcomes = race(4, () -> service.prepare(work));
+            List<ProductDescriptionService.PreparedDocument> outcomes = race(4, () -> service.prepare(1L, work));
             assertThat(outcomes).as("round " + round).filteredOn(ProductDescriptionService.PreparedDocument::created).hasSize(1);
             assertThat(outcomes).extracting(o -> o.document().document().contentDocumentId()).containsOnly(
                     outcomes.get(0).document().document().contentDocumentId());
@@ -288,7 +288,7 @@ class ProductDescriptionServiceMysqlTest {
         var pool = Executors.newSingleThreadExecutor();
         try {
             LockAssertions.whileHeld(tx, () -> insertSequence(a, product), () -> {
-                Future<ProductDescriptionService.PreparedDocument> other = pool.submit(() -> service.prepare(b));
+                Future<ProductDescriptionService.PreparedDocument> other = pool.submit(() -> service.prepare(1L, b));
                 try {
                     assertThat(other.get(5, TimeUnit.SECONDS).created()).isTrue();
                 } catch (Exception e) {
@@ -310,7 +310,7 @@ class ProductDescriptionServiceMysqlTest {
         var outcome = whileHeldThenRun(() -> {
             works.findByIdAndCreatorProfileIdForUpdate(work, 1L).orElseThrow();
             jdbc.update("UPDATE work_project SET concept = NULL, version = version + 1 WHERE work_project_id = ?", work);
-        }, () -> service.prepare(work));
+        }, () -> service.prepare(1L, work));
         assertThat(outcome).isInstanceOf(ApiException.class);
         assertThat(((ApiException) outcome).fieldErrors()).extracting(ApiError.FieldError::field).containsExactly("concept");
         assertThat(count("content_document")).isZero();
@@ -323,7 +323,7 @@ class ProductDescriptionServiceMysqlTest {
         var outcome = whileHeldThenRun(() -> {
             products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow();
             jdbc.update("UPDATE product SET price = 0 WHERE product_id = ?", product);
-        }, () -> service.prepare(work));
+        }, () -> service.prepare(1L, work));
         assertThat(outcome).isInstanceOf(ApiException.class);
         assertThat(((ApiException) outcome).code()).isEqualTo(ErrorCode.PRODUCT_NOT_READY);
         assertThat(count("content_document")).isZero();
@@ -341,7 +341,7 @@ class ProductDescriptionServiceMysqlTest {
         try {
             Future<ProductDescriptionService.PreparedDocument>[] prepared = new Future[1];
             LockAssertions.whileHeld(tx, () -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow(), () -> {
-                prepared[0] = pool.submit(() -> service.prepare(work));
+                prepared[0] = pool.submit(() -> service.prepare(1L, work));
                 // bounded poll for "the preparation holds the work share lock" (no sleep): a work writer times out
                 boolean blocked = false;
                 for (int attempt = 0; attempt < 20 && !blocked; attempt++) {
@@ -381,12 +381,12 @@ class ProductDescriptionServiceMysqlTest {
             long second = readyWork(product, String.format("svc-doc-rr-b-%08d", round));
 
             HeldOutcome preparation = heldOutcome(
-                    () -> recorder.recordComposed(source, "결과", "본문 " + source, "result-v1", T0),
-                    () -> service.prepare(first));
+                    () -> recorder.recordComposed(1L, source, "결과", "본문 " + source, "result-v1", T0),
+                    () -> service.prepare(1L, first));
             assertThat(preparation.failure()).as("round " + round + ": preparation after a held result record").isNull();
 
             HeldOutcome record = heldOutcome(() -> insertSequence(second, product),
-                    () -> tx.execute(status -> recorder.recordComposed(source, "결과", "다른 본문 " + source, "result-v1", T0)));
+                    () -> tx.execute(status -> recorder.recordComposed(1L, source, "결과", "다른 본문 " + source, "result-v1", T0)));
             assertThat(record.failure()).as("round " + round + ": result record after a held preparation").isNull();
             System.out.println("W1-RR-OBSERVATION round=" + round + " source=" + source
                     + " preparationWaitedForRecord=" + preparation.waited() + " recordWaitedForPreparation=" + record.waited());
@@ -402,8 +402,8 @@ class ProductDescriptionServiceMysqlTest {
             long work = readyWork(product, String.format("svc-doc-rr-race-%05d", round));
             String body = "본문 " + round;
             List<Object> outcomes = race(2, List.of(
-                    () -> service.prepare(work),
-                    () -> tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "결과", body, "result-v1", T0))));
+                    () -> service.prepare(1L, work),
+                    () -> tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "결과", body, "result-v1", T0))));
             assertThat(outcomes).as("round " + round).hasSize(2);
             assertThat(count("content_document WHERE work_project_id = " + work)).isOne();
             assertThat(count("content_document WHERE result_source = 'BRAND_DOCUMENT'")).isOne();
@@ -415,19 +415,21 @@ class ProductDescriptionServiceMysqlTest {
     @Test void readsSendNoLockingSqlAndPreparationOnlySharedLocks(CapturedOutput output) {
         long product = product("svc-doc-product-0018", "놋쇠", "1000");
         long work = readyWork(product, "svc-doc-work-00000017");
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         long resultDocument = id("SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'");
 
-        List<String> prepare = sql(output, () -> service.prepare(work));
+        List<String> prepare = sql(output, () -> service.prepare(1L, work));
         long documentId = id("SELECT content_document_id FROM content_document WHERE work_project_id = " + work);
         List<String> reads = new ArrayList<>();
-        reads.addAll(sql(output, () -> service.workDocument(work)));
-        reads.addAll(sql(output, () -> service.document(documentId)));
-        reads.addAll(sql(output, () -> catchThrowable(() -> service.document(resultDocument))));
-        reads.addAll(sql(output, () -> catchThrowable(() -> service.document(Long.MAX_VALUE - 1))));
+        reads.addAll(sql(output, () -> service.workDocument(1L, work)));
+        reads.addAll(sql(output, () -> service.document(1L, documentId)));
+        reads.addAll(sql(output, () -> catchThrowable(() -> service.document(1L, resultDocument))));
+        reads.addAll(sql(output, () -> catchThrowable(() -> service.document(1L, Long.MAX_VALUE - 1))));
 
         assertThat(prepare).filteredOn(s -> s.contains(" for share")).hasSize(2);
-        assertThat(prepare.get(0)).contains("from work_project").contains(" for share");
+        // AUTH-2-2: 첫 SQL은 별도 읽기 전용 트랜잭션의 잠금 없는 소유 확인(작업), 쓰기 트랜잭션의 첫 SQL은 작업 FOR SHARE다.
+        assertThat(prepare.get(0)).contains("from work_project").doesNotContain(" for share").doesNotContain(" for update");
+        assertThat(prepare.get(1)).contains("from work_project").contains(" for share");
         assertThat(prepare).noneMatch(s -> s.contains(" for update"));
         assertThat(prepare).anyMatch(s -> s.startsWith("insert into content_document"));
         assertThat(reads).isNotEmpty().noneMatch(s -> s.contains(" for update") || s.contains(" for share"));
@@ -435,15 +437,15 @@ class ProductDescriptionServiceMysqlTest {
 
     /** A failed lookup leaves no lock behind, even when called inside a caller's transaction. */
     @Test void failedLookupsLeaveNoRowOrGapLocks() throws Exception {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "본문", "result-v1", T0));
         long resultDocument = id("SELECT content_document_id FROM content_document WHERE result_source = 'BRAND_DOCUMENT'");
         long product = product("svc-doc-product-0019", "놋쇠", "1000");
         long work = readyWork(product, "svc-doc-work-00000018");
 
         LockAssertions.assertDoesNotBlock(tx, jdbc, () -> {
-            assertThat(catchThrowable(() -> service.document(resultDocument))).isInstanceOf(ApiException.class);
-            assertThat(catchThrowable(() -> service.document(Long.MAX_VALUE - 1))).isInstanceOf(ApiException.class);
-            assertThat(service.workDocument(work).document()).isNull();
+            assertThat(catchThrowable(() -> service.document(1L, resultDocument))).isInstanceOf(ApiException.class);
+            assertThat(catchThrowable(() -> service.document(1L, Long.MAX_VALUE - 1))).isInstanceOf(ApiException.class);
+            assertThat(service.workDocument(1L, work).document()).isNull();
         }, () -> {
             documents.findResultDocumentForUpdate(1L, ResultSource.BRAND_DOCUMENT).orElseThrow();
             insertSequence(work, product);
@@ -454,7 +456,7 @@ class ProductDescriptionServiceMysqlTest {
     @Test void realMysqlErrorsAreClassifiedPrecisely() {
         long product = product("svc-doc-product-0020", "놋쇠", "1000");
         long work = readyWork(product, "svc-doc-work-00000019");
-        service.prepare(work);
+        service.prepare(1L, work);
 
         Throwable duplicate = catchThrowable(() -> tx.executeWithoutResult(status -> em.createNativeQuery(
                 "INSERT INTO content_document (creator_profile_id, product_id, work_project_id, document_type, created_at, "
@@ -473,20 +475,20 @@ class ProductDescriptionServiceMysqlTest {
     // ---- A part ------------------------------------------------------------------------------------------
 
     @Test void onboardingResultsAndTheirHistoryAreUnaffected() {
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
-        tx.executeWithoutResult(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T0));
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
+        tx.executeWithoutResult(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "B", "result-v1", T0));
         List<Map<String, Object>> before = jdbc.queryForList("SELECT content_revision_id, revision_no, body, confirmed_at "
                 + "FROM content_revision ORDER BY content_revision_id");
         long product = product("svc-doc-product-0021", "놋쇠", "1000");
-        service.prepare(readyWork(product, "svc-doc-work-00000020"));
-        service.prepare(readyWork(product, "svc-doc-work-00000021"));
+        service.prepare(1L, readyWork(product, "svc-doc-work-00000020"));
+        service.prepare(1L, readyWork(product, "svc-doc-work-00000021"));
 
-        assertThat(results.heads()).extracting(h -> h.resultSource()).containsExactly("BRAND_DOCUMENT");
-        assertThat(results.list(new ResultListQuery(0, 100, null, null)).items())
+        assertThat(results.heads(1L)).extracting(h -> h.resultSource()).containsExactly("BRAND_DOCUMENT");
+        assertThat(results.list(1L, new ResultListQuery(0, 100, null, null)).items())
                 .extracting(r -> r.resultSource()).containsExactly("BRAND_DOCUMENT", "BRAND_DOCUMENT");
         assertThat(jdbc.queryForList("SELECT content_revision_id, revision_no, body, confirmed_at FROM content_revision "
                 + "ORDER BY content_revision_id")).isEqualTo(before);
-        var third = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
+        var third = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드", "A", "result-v1", T0));
         assertThat(third.created()).isTrue();
         assertThat(third.version().version()).isEqualTo(3);
     }

@@ -1,8 +1,6 @@
 import { createServerQueue } from './serverQueue'
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { cancelAiJob, getAiJob } from '../services/api/aiJobs'
-import { getOnboarding, onboardingView } from '../services/api/onboarding'
-import { putProgress } from '../services/api/progress'
+import { onboardingView } from '../services/api/onboarding'
 import { createAiJobTracker } from './aiJobTracker'
 import { createChoiceSync } from './choiceSync'
 import { createCheckpointSync } from './checkpointSync'
@@ -60,7 +58,8 @@ function mergeRows(current, fetched) {
   return { data: kept ? onboardingView(data) : fetched, kept }
 }
 
-export function createOnboardingStore(read = getOnboarding, progressApi = putProgress, jobApi = { getJob: getAiJob, cancelJob: cancelAiJob }) {
+export function createOnboardingStore(session) {
+  const { getOnboarding: read, putProgress: progressApi, getAiJob: getJob, cancelAiJob: cancelJob } = session.api
   let snapshot = { phase: 'loading' }
   let generation = 0
   let refreshGeneration = 0
@@ -100,7 +99,7 @@ export function createOnboardingStore(read = getOnboarding, progressApi = putPro
 
   // AI 작업 조회는 처음 필요할 때 만든다(스토어를 만들기만 해서는 타이머가 돌지 않음). 작업이 끝나거나 취소를 요청하면 D-ON-01을 한 번 다시 읽는다.
   function jobs() {
-    if (!tracker) tracker = createAiJobTracker({ ...jobApi, onSettled: () => refresh() })
+    if (!tracker) tracker = createAiJobTracker({ getJob, cancelJob, signal: session.signal, onSettled: () => refresh() })
     return tracker
   }
 
@@ -148,6 +147,7 @@ export function createOnboardingStore(read = getOnboarding, progressApi = putPro
   }
 
   const store = {
+    session,
     getSnapshot: () => snapshot,
     subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify) },
     load,

@@ -93,17 +93,17 @@ public class ProductDescriptionGenerationService {
     }
 
     /** EP-WR-05: the new or replayed job (see the class comment); returned only after the commit. */
-    public AiJobAcceptedResponse accept(ProductDescriptionGenerationCommand command) {
+    public AiJobAcceptedResponse accept(long profileId, ProductDescriptionGenerationCommand command) {
         Objects.requireNonNull(command, "command");
         long documentId = command.documentId();
-        long workProjectId = ProductDescriptionService.writeTarget(read, documents, documentId);
-        return acceptance.accept(command.idempotencyKey(), command.requestHash(), () -> attempt(command, workProjectId));
+        long workProjectId = ProductDescriptionService.writeTarget(profileId, read, documents, documentId);
+        return acceptance.accept(profileId, command.idempotencyKey(), command.requestHash(), () -> attempt(profileId, command, workProjectId));
     }
 
-    private AiJobAcceptedResponse attempt(ProductDescriptionGenerationCommand command, long workProjectId) {
-        LockedDocument locked = ProductDescriptionService.lockForWrite(works, documents, command.documentId(), workProjectId);
+    private AiJobAcceptedResponse attempt(long profileId, ProductDescriptionGenerationCommand command, long workProjectId) {
+        LockedDocument locked = ProductDescriptionService.lockForWrite(profileId, works, documents, command.documentId(), workProjectId);
         acceptance.lockGate();
-        Optional<AiJobAcceptedResponse> replay = acceptance.replay(command.idempotencyKey(), command.requestHash());
+        Optional<AiJobAcceptedResponse> replay = acceptance.replay(profileId, command.idempotencyKey(), command.requestHash());
         if (replay.isPresent()) {
             return replay.get();
         }
@@ -122,7 +122,7 @@ public class ProductDescriptionGenerationService {
         if (ProductDescriptionSnapshot.utf8Length(snapshot) > ProductDescriptionSnapshot.MAX_BYTES) {
             throw new ApiException(ErrorCode.INPUT_TOO_LARGE);
         }
-        AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, document.getProductId(),
+        AiJob job = jobs.save(AiJob.accept(profileId, AiJobPurpose.PRODUCT_DESCRIPTION, document.getProductId(),
                 command.idempotencyKey(), command.requestHash(), snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION,
                 generator.promptVersion(), generator.provider(), generator.currentModelName(), now));
         jobs.flush();

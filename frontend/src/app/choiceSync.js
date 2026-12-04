@@ -1,5 +1,4 @@
 import { isConflict, outcomeUnknown } from '../services/api/client'
-import { approveChoice, editCandidate, requestGeneration, selectCandidate } from '../services/api/choices'
 import { itemKeys } from '../services/api/onboarding'
 import { staleJobMessage } from './mockJobContext'
 import { textError } from './onboardingWrites'
@@ -44,6 +43,7 @@ function acceptanceProblem(error) {
 }
 
 export function createChoiceSync({ store, itemKey, tracker }) {
+  const { approveChoice, editCandidate, requestGeneration, selectCandidate } = store.session.api
   const index = itemKeys.indexOf(itemKey)
   const listeners = new Set()
   let chain = Promise.resolve()
@@ -83,6 +83,7 @@ export function createChoiceSync({ store, itemKey, tracker }) {
     if (!candidate) return null
     const valueOf = (row) => row.candidates.find((c) => c.choiceCandidateId === candidateId)?.editedText ?? null
     const draft = createServerDraft({
+      session: store.session,
       resource: `choice-edit:${itemKey}:${current.generation}:${candidateId}`,
       fields: { editedText: { label: '방향 ' + (candidate.candidateNo + 1) + ' 문장', max: editMax } },
       dto,
@@ -360,13 +361,12 @@ export function createChoiceSync({ store, itemKey, tracker }) {
       const prefix = draftStoragePrefix + 'choice-edit:' + itemKey + ':'
       const list = []
       try {
-        for (let i = 0; i < sessionStorage.length; i++) {
-          const key = sessionStorage.key(i)
+        for (const key of store.session.storage.keys()) {
           if (!key?.startsWith(prefix) || Number(key.slice(prefix.length).split(':')[0]) === generation) continue
           let texts = []
           let unreadable = false
           try {
-            const record = JSON.parse(sessionStorage.getItem(key))
+            const record = JSON.parse(store.session.storage.getItem(key))
             texts = [record?.fields?.editedText, record?.previous?.fields?.editedText].filter((text) => typeof text === 'string')
           } catch {
             unreadable = true
@@ -380,7 +380,7 @@ export function createChoiceSync({ store, itemKey, tracker }) {
     },
     discardOrphan(key) {
       if (!key.startsWith(draftStoragePrefix + 'choice-edit:' + itemKey + ':')) return
-      try { sessionStorage.removeItem(key) } catch { /* 보관소를 쓸 수 없으면 그대로 둔다 */ }
+      try { store.session.storage.removeItem(key) } catch { /* 보관소를 쓸 수 없으면 그대로 둔다 */ }
       set({})
     },
   }

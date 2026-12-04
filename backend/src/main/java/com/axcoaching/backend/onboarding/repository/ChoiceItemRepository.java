@@ -20,7 +20,7 @@ import org.springframework.data.repository.query.Param;
  * rows; a missing item means initialization is missing (503), never an empty item.
  *
  * <p>Lock order (API 8.9): every caller must already hold the onboarding root
- * ({@code OnboardingProgressRepository#findSingletonForUpdate}). Request writes (D-CH-02~04, D-ST-01)
+ * ({@code OnboardingProgressRepository#findByProfileIdForUpdate}). Request writes (D-CH-02~04, D-ST-01)
  * lock root → this item → candidate; D-CH-05 locks root → the item's whole group (sort order) →
  * result document; job result/cancel/failure lock ai_job → root → this item.
  * Because all item locks are taken under the root lock, the gap locks of an empty locking lookup
@@ -58,8 +58,10 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
      * Call after the ai_job row lock and the onboarding root lock.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from ChoiceItem i where i.pendingAiJobId = :aiJobId")
-    Optional<ChoiceItem> findByPendingAiJobIdForUpdate(@Param("aiJobId") Long aiJobId);
+    @Query("select i from ChoiceItem i where i.creatorProfile.creatorProfileId = :profileId and i.pendingAiJobId = :aiJobId")
+    Optional<ChoiceItem> findByPendingAiJobIdForUpdate(@Param("profileId") long profileId, @Param("aiJobId") Long aiJobId);
+
+    boolean existsByChoiceItemIdAndCreatorProfile_CreatorProfileId(long choiceItemId, long profileId);
 
     /**
      * Selection state of every item in a group, in sort order, with the selected candidate's texts in
@@ -102,7 +104,7 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
      * Requires creator_profile ID=1 (FK).
      */
     default void insertInitialRowsIfAbsent(Instant now) {
-        insertInitialRowsIfAbsentAt(now.truncatedTo(ChronoUnit.MICROS));
+        insertInitialRowsIfAbsentAt(1L, now.truncatedTo(ChronoUnit.MICROS));
     }
 
     /** Use {@link #insertInitialRowsIfAbsent}; {@code now} must already be microsecond precision. */
@@ -110,20 +112,23 @@ public interface ChoiceItemRepository extends Repository<ChoiceItem, Long> {
     @Query(nativeQuery = true, value = """
             INSERT INTO choice_item
                 (creator_profile_id, item_group, item_key, sort_order, version, created_at, updated_at)
-            VALUES (1, 'DIRECTION', 'DIRECTION', 0, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_MISSION', 0, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_ESSENCE', 1, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_STORY', 2, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_TARGET', 3, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_POSITIONING', 4, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_VOICE', 5, 0, :now, :now),
-                   (1, 'BRAND', 'BRAND_VISUAL', 6, 0, :now, :now),
-                   (1, 'DESIGN', 'DESIGN_PALETTE', 0, 0, :now, :now),
-                   (1, 'DESIGN', 'DESIGN_TYPOGRAPHY', 1, 0, :now, :now),
-                   (1, 'DESIGN', 'DESIGN_LOGO', 2, 0, :now, :now),
-                   (1, 'DESIGN', 'DESIGN_FORMAT', 3, 0, :now, :now),
-                   (1, 'DESIGN', 'DESIGN_STYLE', 4, 0, :now, :now)
+            VALUES (:profileId, 'DIRECTION', 'DIRECTION', 0, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_MISSION', 0, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_ESSENCE', 1, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_STORY', 2, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_TARGET', 3, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_POSITIONING', 4, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_VOICE', 5, 0, :now, :now),
+                   (:profileId, 'BRAND', 'BRAND_VISUAL', 6, 0, :now, :now),
+                   (:profileId, 'DESIGN', 'DESIGN_PALETTE', 0, 0, :now, :now),
+                   (:profileId, 'DESIGN', 'DESIGN_TYPOGRAPHY', 1, 0, :now, :now),
+                   (:profileId, 'DESIGN', 'DESIGN_LOGO', 2, 0, :now, :now),
+                   (:profileId, 'DESIGN', 'DESIGN_FORMAT', 3, 0, :now, :now),
+                   (:profileId, 'DESIGN', 'DESIGN_STYLE', 4, 0, :now, :now)
             ON DUPLICATE KEY UPDATE choice_item_id = choice_item_id
             """)
-    void insertInitialRowsIfAbsentAt(@Param("now") Instant now);
+    int insertInitialRowsIfAbsentAt(@Param("profileId") long profileId, @Param("now") Instant now);
+
+    /** AUTH-2-2: 후보 소유 사전 확인에서 항목이 있는지만 보는 일반 조회(잠금 없음). */
+    boolean existsByCreatorProfile_CreatorProfileIdAndItemKey(Long creatorProfileId, ChoiceItemKey itemKey);
 }

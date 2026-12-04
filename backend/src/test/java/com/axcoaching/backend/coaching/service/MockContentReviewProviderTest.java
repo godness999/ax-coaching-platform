@@ -217,7 +217,7 @@ class MockContentReviewProviderTest {
 
     /** 시각이 다른 공통 AI 작업 객체를 메모리에서 만들며 접수·저장을 호출하지 않는다. */
     private AiJob job(ContentReviewSnapshot snapshot, Instant acceptedAt) {
-        return AiJob.accept(AiJobPurpose.CONTENT_REVIEW, snapshot.target().productId(), "mock-review-test",
+        return AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, snapshot.target().productId(), "mock-review-test",
                 "0".repeat(64), snapshot.canonicalJson(), ContentReviewSnapshot.SCHEMA_VERSION,
                 provider.promptVersion(), provider.provider(), provider.currentModelName(), acceptedAt);
     }

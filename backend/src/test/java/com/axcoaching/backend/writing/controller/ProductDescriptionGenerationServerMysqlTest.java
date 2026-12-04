@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.ai.service.AiJobExecution;
 import com.axcoaching.backend.ai.service.AiJobTargets;
 import com.axcoaching.backend.ai.service.AiProperties;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import com.axcoaching.backend.writing.service.ProductDescriptionGenerationJobs;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
@@ -86,12 +89,15 @@ class ProductDescriptionGenerationServerMysqlTest {
     @Autowired AiJobExecution execution;
     @Autowired AiJobRepository jobs;
     @Autowired AiProperties ai;
-    @Autowired CreatorProfileRepository profiles;
     @Autowired ProductDescriptionGenerationJobs w1Jobs;
     @Autowired OnboardingInitializer initializer;
     @Autowired GatedClock clock;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(쿠키·세션 문맥·CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
     private ExecutorService pool;
     private int keys;
 
@@ -100,6 +106,8 @@ class ProductDescriptionGenerationServerMysqlTest {
         pool = Executors.newFixedThreadPool(8);
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+        TestAccounts.resetLoginLimits(limits);
+        session = loginAsProfileOne();
     }
 
     @AfterEach void cleanRows() throws InterruptedException {
@@ -167,7 +175,7 @@ class ProductDescriptionGenerationServerMysqlTest {
         CompletableFuture<HttpResponse<String>> sameRequest = async(generate(a, key, "0"));
         CompletableFuture<HttpResponse<String>> otherDocument = async(generate(b, key, "0"));
         awaitWaiting("insert into ai_job", "", 1);
-        awaitWaiting("from creator_profile", "for update", 1);
+        awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
         assertThat(sameRequest.isDone() || otherDocument.isDone()).isFalse();
         long held = holder.commit();
         HttpResponse<String> replay = sameRequest.get(WAIT, TimeUnit.SECONDS);
@@ -353,7 +361,7 @@ class ProductDescriptionGenerationServerMysqlTest {
             finishGenerating.countDown();
             awaitWaiting("from content_document", "for update", 1);
             Future<Boolean> claim = pool.submit(() -> execution.run(Long.parseLong(claimId)));
-            awaitWaiting("from creator_profile", "for update", 1);
+            awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
             assertThat(run.isDone() || claim.isDone()).isFalse();
             gate.release();
 
@@ -378,7 +386,7 @@ class ProductDescriptionGenerationServerMysqlTest {
             if (!release.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("provider not released");
             return w1Jobs.execute(call.getArgument(0));
         }).when(held).execute(any());
-        return new AiJobExecution(jobs, new AiJobTargets(List.of(held)), tx, ai, clock, profiles);
+        return new AiJobExecution(jobs, new AiJobTargets(List.of(held)), tx, ai, clock);
     }
 
     // ---- EP-WR-09 races --------------------------------------------------------------------------------------
@@ -554,9 +562,10 @@ class ProductDescriptionGenerationServerMysqlTest {
         CountDownLatch end = new CountDownLatch(1);
         boolean[] rollback = new boolean[1];
         Future<Long> future = pool.submit(() -> tx.execute(status -> {
-            jdbc.update("INSERT INTO ai_job (purpose, product_id, idempotency_key, request_hash, input_snapshot, prompt_version, "
-                    + "provider, model_name, status, created_at, updated_at) VALUES ('PRODUCT_DESCRIPTION', ?, ?, ?, '{}', "
-                    + "'product-description-template-v1', 'mock', 'depth-template-v1', 'PENDING', ?, ?)", product, key, hash, TS, TS);
+            jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, product_id, idempotency_key, request_hash, "
+                    + "input_snapshot, prompt_version, provider, model_name, status, created_at, updated_at) VALUES (1, "
+                    + "'PRODUCT_DESCRIPTION', ?, ?, ?, '{}', 'product-description-template-v1', 'mock', 'depth-template-v1', "
+                    + "'PENDING', ?, ?)", product, key, hash, TS, TS);
             Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             held.countDown();
             await(end);
@@ -675,7 +684,7 @@ class ProductDescriptionGenerationServerMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return session.send(request);
     }
 
     private HttpResponse<String> sendUnchecked(HttpRequest request) {
@@ -687,7 +696,7 @@ class ProductDescriptionGenerationServerMysqlTest {
     }
 
     private CompletableFuture<HttpResponse<String>> async(HttpRequest request) {
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        return session.sendAsync(request);
     }
 
     private static HttpResponse<String> within10s(CompletableFuture<HttpResponse<String>> response) {
@@ -741,6 +750,16 @@ class ProductDescriptionGenerationServerMysqlTest {
             if (!latch.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("timed out");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 시작 초기화의 프로필 1에 계정을 붙이고 실제 인증 API로 로그인한다(AUTH-1-2B). */
+    private AuthHttpSession loginAsProfileOne() {
+        try {
+            return AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                    TestAccounts.PASSWORD);
+        } catch (Exception e) {
             throw new IllegalStateException(e);
         }
     }

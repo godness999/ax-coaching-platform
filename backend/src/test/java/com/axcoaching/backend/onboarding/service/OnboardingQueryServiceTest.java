@@ -87,18 +87,18 @@ class OnboardingQueryServiceTest {
                 stageInputs, products, results);
 
         // New user: startup rows only.
-        when(progress.findSingleton()).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(progress.findByProfileId(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
         when(profiles.findById(1L)).thenReturn(Optional.of(profile()));
         when(answers.findByProfileOrderBySortOrder(1L)).thenReturn(answers());
         when(items.findAllByProfileInDisplayOrder(1L)).thenReturn(items());
         when(candidates.findCurrentBundlesByProfile(1L)).thenReturn(List.of());
         when(checkpoints.findAllByProfileInStageOrder(1L)).thenReturn(summaries());
-        when(choiceInputs.read()).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false,
+        when(choiceInputs.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(ChoiceTestFixtures.inputs(), false,
                 ChoiceTestFixtures.brandSelections(false, "")));
         for (CheckpointStage stage : CheckpointStage.values()) ready.put(stage, false);
-        when(stageInputs.read(any())).thenAnswer(call -> stage(call.getArgument(0)));
-        when(products.listForProfile()).thenReturn(List.of());
-        when(results.heads()).thenReturn(List.of());
+        when(stageInputs.read(org.mockito.ArgumentMatchers.eq(1L), any())).thenAnswer(call -> stage(call.getArgument(1)));
+        when(products.listForProfile(1L)).thenReturn(List.of());
+        when(results.heads(1L)).thenReturn(List.of());
     }
 
     // ---- fixtures ----
@@ -168,7 +168,7 @@ class OnboardingQueryServiceTest {
     }
 
     private void assertNoLocksOrWrites() {
-        verify(progress, never()).findSingletonForUpdate();
+        verify(progress, never()).findByProfileIdForUpdate(1L);
         verify(progress, never()).flush();
         verify(profiles, never()).findByIdForUpdate(anyLong());
         verify(answers, never()).findByProfileAndQuestionKeyForUpdate(anyLong(), any());
@@ -189,7 +189,7 @@ class OnboardingQueryServiceTest {
 
     /** Startup rows only → 200 empty state, ABOUT NOT_READY; nothing locked, written or initialized. */
     @Test void newUserReadsAsTheEmptyStateWithoutLocksOrWrites() {
-        OnboardingStateResponse state = service.read();
+        OnboardingStateResponse state = service.read(1L);
 
         assertThat(state.profile().creatorProfileId()).isEqualTo("1");
         assertThat(state.progress().lastQuestionPath()).isNull();
@@ -217,7 +217,7 @@ class OnboardingQueryServiceTest {
     /** Each missing startup piece is 503 before stage inputs, products and results are read; nothing is created. */
     @Test void missingStartupRowsAre503AndStopBeforeTheRest() {
         List<Consumer<OnboardingQueryServiceTest>> breaks = List.of(
-                t -> when(t.progress.findSingleton()).thenReturn(Optional.empty()),
+                t -> when(t.progress.findByProfileId(1L)).thenReturn(Optional.empty()),
                 t -> when(t.profiles.findById(1L)).thenReturn(Optional.empty()),
                 t -> when(t.answers.findByProfileOrderBySortOrder(1L)).thenReturn(answers().subList(0, 4)),
                 t -> when(t.answers.findByProfileOrderBySortOrder(1L)).thenReturn(List.of()),
@@ -226,7 +226,7 @@ class OnboardingQueryServiceTest {
         for (var breakIt : breaks) {
             setUp();
             breakIt.accept(this);
-            Throwable thrown = catchThrowable(service::read);
+            Throwable thrown = catchThrowable(() -> service.read(1L));
             assertThat(thrown).isInstanceOfSatisfying(ApiException.class,
                     e -> assertThat(e.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
             verifyNoInteractions(choiceInputs, stageInputs, products, results);
@@ -236,8 +236,8 @@ class OnboardingQueryServiceTest {
 
     /** A 503 from a reused reader (e.g. brand rows missing) propagates unchanged, never an empty value. */
     @Test void readerInitializationFailurePropagates() {
-        when(stageInputs.read(CheckpointStage.BRAND)).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
-        assertThat(catchThrowable(service::read)).isInstanceOfSatisfying(ApiException.class,
+        when(stageInputs.read(1L, CheckpointStage.BRAND)).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        assertThat(catchThrowable(() -> service.read(1L))).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.code()).isEqualTo(ErrorCode.INITIALIZATION_REQUIRED));
         verifyNoInteractions(products, results);
     }
@@ -265,7 +265,7 @@ class OnboardingQueryServiceTest {
         }
         when(candidates.findCurrentBundlesByProfile(1L)).thenReturn(bundleRows);
 
-        OnboardingStateResponse state = service.read();
+        OnboardingStateResponse state = service.read(1L);
         ChoiceItemResponse first = state.choiceItems().getFirst();
         assertThat(first.candidates()).extracting(c -> c.choiceCandidateId()).containsExactly("100", "101", "102");
         assertThat(first.selectedCandidateId()).isEqualTo("102");
@@ -285,11 +285,11 @@ class OnboardingQueryServiceTest {
         List<OnboardingCheckpoint> accepted = Arrays.stream(CheckpointStage.values())
                 .map(stage -> built(stage, currentHash(stage), true)).toList();
         when(checkpoints.findAllByProfileInStageOrder(1L)).thenReturn(accepted);
-        when(products.listForProfile()).thenReturn(List.of(product("5", false), product("6", true)));
-        when(results.heads()).thenReturn(List.of(new ResultHeadResponse("CHECKPOINT_ABOUT", "STAGE_SUMMARY", "70", 1,
+        when(products.listForProfile(1L)).thenReturn(List.of(product("5", false), product("6", true)));
+        when(results.heads(1L)).thenReturn(List.of(new ResultHeadResponse("CHECKPOINT_ABOUT", "STAGE_SUMMARY", "70", 1,
                 "2026-11-24T09:00:00.000000Z")));
 
-        OnboardingStateResponse complete = service.read();
+        OnboardingStateResponse complete = service.read(1L);
         assertThat(complete.status().complete()).isTrue();
         assertThat(complete.status().firstBlocked()).isNull();
         assertThat(complete.checkpoints()).extracting(c -> c.status()).containsOnly("ACCEPTED");
@@ -301,7 +301,7 @@ class OnboardingQueryServiceTest {
         List<OnboardingCheckpoint> changed = new ArrayList<>(accepted);
         changed.set(3, built(CheckpointStage.PRODUCTS, "0".repeat(64), true));
         when(checkpoints.findAllByProfileInStageOrder(1L)).thenReturn(changed);
-        OnboardingStateResponse reopened = service.read();
+        OnboardingStateResponse reopened = service.read(1L);
         assertThat(reopened.status().complete()).isFalse();
         assertThat(reopened.checkpoints().get(3).status()).isEqualTo("NEEDS_RECHECK");
         assertThat(reopened.status().firstBlocked().stageKey()).isEqualTo("PRODUCTS");
@@ -309,7 +309,7 @@ class OnboardingQueryServiceTest {
 
         // DIRECTION released: START no longer ready although its summary is still accepted.
         ready.put(CheckpointStage.START, false);
-        OnboardingStateResponse released = service.read();
+        OnboardingStateResponse released = service.read(1L);
         assertThat(released.status().firstBlocked().stageKey()).isEqualTo("START");
         assertThat(released.status().firstBlocked().reason()).isEqualTo("NOT_READY");
         assertNoLocksOrWrites();
@@ -318,15 +318,15 @@ class OnboardingQueryServiceTest {
     /** Stage inputs and listed products are one snapshot; a contradiction fails loudly instead of being shown. */
     @Test void productsReadinessContradictionFailsLoudly() {
         ready.put(CheckpointStage.PRODUCTS, true);
-        assertThatIllegalStateException().isThrownBy(service::read);
+        assertThatIllegalStateException().isThrownBy(() -> service.read(1L));
         ready.put(CheckpointStage.PRODUCTS, false);
-        when(products.listForProfile()).thenReturn(List.of(product("5", true)));
-        assertThatIllegalStateException().isThrownBy(service::read);
+        when(products.listForProfile(1L)).thenReturn(List.of(product("5", true)));
+        assertThatIllegalStateException().isThrownBy(() -> service.read(1L));
     }
 
     /** One read-only REPEATABLE READ transaction: one snapshot, Hibernate read-only session, no flush. */
     @Test void readRunsInOneReadOnlyRepeatableReadTransaction() throws NoSuchMethodException {
-        Transactional tx = OnboardingQueryService.class.getMethod("read").getAnnotation(Transactional.class);
+        Transactional tx = OnboardingQueryService.class.getMethod("read", long.class).getAnnotation(Transactional.class);
         assertThat(tx).isNotNull();
         assertThat(tx.readOnly()).isTrue();
         assertThat(tx.isolation()).isEqualTo(Isolation.REPEATABLE_READ);

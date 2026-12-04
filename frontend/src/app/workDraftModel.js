@@ -1,4 +1,4 @@
-import { isPositivePrice } from './onboardingModel'
+import { isPositivePrice } from './onboardingModel.js'
 
 // 제작 작업 초안(브라우저 시연용 모델). AI가 쓴 글이 아니라 작가가 입력한 작업 준비 정보다.
 // 저장해도 결과물 생성·확정 상태가 되지 않으며, 서버 계약(API.md·ERD.md)이 아니다.

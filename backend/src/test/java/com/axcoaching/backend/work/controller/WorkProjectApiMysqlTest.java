@@ -26,6 +26,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * D-WK-01~04 full stack (servlet filter → controller → service → MySQL) against the isolated
@@ -39,11 +44,33 @@ class WorkProjectApiMysqlTest {
     private static final String PATH = "/api/work-projects";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -89,26 +116,34 @@ class WorkProjectApiMysqlTest {
         create("work-api-replay-00001", "{\"workType\":\"SNS_IMAGE\",\"title\":\"다른 이름\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_REUSED"));
-        mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+        authed(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
         assertThat(rows()).isOne();
     }
 
-    @Test void productRelationErrorsAre422AndStoreNothing() throws Exception {
+    /**
+     * AUTH-2-2 계약(API 머리말 계정 전환 범위): 없는(또는 남의) 상품은 존재하지 않는 자원과 같은 404이고, 내 숨긴 상품은
+     * 기존대로 422 {@code productId}다. 어느 쪽도 아무것도 저장하지 않는다.
+     */
+    @Test void productRelationErrorsAre404Or422AndStoreNothing() throws Exception {
         long archived = product("work-api-product-0002", "놋쇠", "1000");
         jdbc.update("UPDATE product SET archived_at = '2026-11-23 06:00:00.000000' WHERE product_id = ?", archived);
 
         create("work-api-relation-0001", "{\"workType\":\"PRINT\",\"productId\":\"999999999\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+        create("work-api-relation-0002", "{\"workType\":\"PRINT\",\"productId\":\"" + archived + "\"}")
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("productId"));
-        create("work-api-relation-0002", "{\"workType\":\"PRINT\",\"productId\":\"" + archived + "\"}")
-                .andExpect(status().isUnprocessableContent());
         assertThat(rows()).isZero();
 
         String id = data(create("work-api-relation-0003", "{\"workType\":\"PRINT\"}")
                 .andReturn().getResponse().getContentAsString()).get("workProjectId").asString();
         patchJson(id, "{\"expectedVersion\":\"0\",\"productId\":\"999999999\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+        patchJson(id, "{\"expectedVersion\":\"0\",\"productId\":\"" + archived + "\"}")
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("productId"));
         assertThat(getData(PATH + "/" + id).get("version").asString()).isEqualTo("0");
@@ -223,11 +258,11 @@ class WorkProjectApiMysqlTest {
                 .as("offset exactly Integer.MAX_VALUE").isEqualTo("2");
 
         for (String query : new String[] {"?page=21474837&size=100", "?page=21474837", "?page=2147483647&size=100"}) {
-            offset422(mvc.perform(get(PATH + query)));
+            offset422(authed(get(PATH + query)));
         }
-        mvc.perform(get(PATH + "?page=2147483648&size=1")).andExpect(status().isUnprocessableContent())
+        authed(get(PATH + "?page=2147483648&size=1")).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error.fieldErrors[0].message").value("0 이상의 페이지 번호를 입력해 주세요."));
-        mvc.perform(get(PATH + "?page=21474837&size=1.0")).andExpect(status().isBadRequest())
+        authed(get(PATH + "?page=21474837&size=1.0")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
 
         JsonNode first = getData(PATH);
@@ -236,21 +271,21 @@ class WorkProjectApiMysqlTest {
         assertThat(rows()).isEqualTo(2);
 
         IsolatedRows.deleteAll(jdbc);
-        mvc.perform(get(PATH + "?page=21474836&size=100")).andExpect(status().isServiceUnavailable())
+        authed(get(PATH + "?page=21474836&size=100")).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
-        offset422(mvc.perform(get(PATH + "?page=21474837&size=100")));
+        offset422(authed(get(PATH + "?page=21474837&size=100")));
     }
 
     @Test void readErrorsAndMissingProfile() throws Exception {
-        mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
-        mvc.perform(get(PATH + "/999999999")).andExpect(status().isNotFound())
+        authed(get(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        authed(get(PATH + "/999999999")).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
-        mvc.perform(get(PATH + "/abc")).andExpect(status().isBadRequest());
-        mvc.perform(get(PATH + "?size=0")).andExpect(status().isUnprocessableContent());
-        mvc.perform(get(PATH + "?sort=createdAt")).andExpect(status().isBadRequest());
+        authed(get(PATH + "/abc")).andExpect(status().isBadRequest());
+        authed(get(PATH + "?size=0")).andExpect(status().isUnprocessableContent());
+        authed(get(PATH + "?sort=createdAt")).andExpect(status().isBadRequest());
 
         IsolatedRows.deleteAll(jdbc);
-        mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
+        authed(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
         create("work-api-noprofile-01", "{\"workType\":\"PRINT\"}").andExpect(status().isServiceUnavailable());
         assertThat(rows()).isZero();
@@ -272,15 +307,15 @@ class WorkProjectApiMysqlTest {
     // ---- helpers ------------------------------------------------------------------------------------
 
     private ResultActions create(String key, String body) throws Exception {
-        return mvc.perform(post(PATH).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(post(PATH).header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private ResultActions patchJson(String id, String body) throws Exception {
-        return mvc.perform(patch(PATH + "/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(patch(PATH + "/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private JsonNode getData(String url) throws Exception {
-        return data(mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        return data(authed(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
 
     private JsonNode data(String body) {

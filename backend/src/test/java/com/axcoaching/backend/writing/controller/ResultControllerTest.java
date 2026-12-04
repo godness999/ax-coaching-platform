@@ -52,6 +52,7 @@ class ResultControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new ResultController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -65,7 +66,7 @@ class ResultControllerTest {
     }
 
     @Test void listIs200PageOfResultVersions() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(V1), 0, 100, "1", 1, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(V1), 0, 100, "1", 1, false));
         mvc.perform(get("/api/results"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].resultId").value("71"))
@@ -79,17 +80,17 @@ class ResultControllerTest {
                 .andExpect(jsonPath("$.data.totalPages").value(1))
                 .andExpect(jsonPath("$.data.hasNext").value(false))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(service).list(new ResultListQuery(0, 100, null, null));
+        verify(service).list(1L, new ResultListQuery(0, 100, null, null));
     }
 
     @Test void filtersAndPagingAreParsed() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 2, 5, "0", 0, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(), 2, 5, "0", 0, false));
         mvc.perform(get("/api/results").param("page", "2").param("size", "5").param("documentType", "BRAND_DOCUMENT")
                         .param("resultSource", "BRAND_FIRST_DOCUMENT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.totalElements").value("0"));
-        verify(service).list(new ResultListQuery(2, 5, DocumentType.BRAND_DOCUMENT, ResultSource.BRAND_FIRST_DOCUMENT));
+        verify(service).list(1L, new ResultListQuery(2, 5, DocumentType.BRAND_DOCUMENT, ResultSource.BRAND_FIRST_DOCUMENT));
     }
 
     @Test void queryErrorsNeverReachTheService() throws Exception {
@@ -105,13 +106,13 @@ class ResultControllerTest {
     }
 
     @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "3", 1, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "3", 1, false));
         mvc.perform(get("/api/results").param("page", "21474836").param("size", "100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(21474836))
                 .andExpect(jsonPath("$.data.totalElements").value("3"));
-        verify(service).list(new ResultListQuery(21474836, 100, null, null));
+        verify(service).list(1L, new ResultListQuery(21474836, 100, null, null));
 
         offset422(mvc.perform(get("/api/results").param("page", "21474837").param("size", "100")));
         offset422(mvc.perform(get("/api/results").param("page", "21474837").param("documentType", "BRAND_DOCUMENT")));
@@ -125,13 +126,13 @@ class ResultControllerTest {
     }
 
     @Test void failuresAreErrorsNotEmptyLists() throws Exception {
-        when(service.list(any())).thenThrow(new DataAccessResourceFailureException("db down: secret"));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new DataAccessResourceFailureException("db down: secret"));
         var down = mvc.perform(get("/api/results"));
         error(down, 503, "SERVICE_UNAVAILABLE");
         down.andExpect(content().string(not(containsString("secret"))))
                 .andExpect(jsonPath("$.data.items").doesNotExist());
         reset(service);
-        when(service.list(any())).thenThrow(new IllegalStateException("broken row"));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new IllegalStateException("broken row"));
         error(mvc.perform(get("/api/results")), 500, "INTERNAL_ERROR");
     }
 

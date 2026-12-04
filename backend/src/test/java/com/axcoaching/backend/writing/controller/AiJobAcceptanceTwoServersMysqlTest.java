@@ -20,6 +20,10 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -84,7 +88,14 @@ class AiJobAcceptanceTwoServersMysqlTest {
     @Autowired AiProperties ai;
     @Autowired ProductDescriptionService descriptions;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    /*
+     * AUTH-1-2B: 프로필 1에 붙인 시험 계정 하나로, 서버(JVM)마다 실제 로그인한 세션을 따로 쓴다. 세션은 서버 메모리에 있어
+     * JVM 사이에 공유되지 않으므로 요청 포트로 그 서버의 세션을 고른다(처음 쓰는 서버에서 로그인).
+     */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private String loginId;
+    private final Map<Integer, AuthHttpSession> sessions = new java.util.concurrent.ConcurrentHashMap<>();
     private ExecutorService pool;
     private int keys;
 
@@ -98,7 +109,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
         String url = System.getenv("TEST_DB_URL");
         String user = System.getenv("TEST_DB_USERNAME");
         String password = System.getenv("TEST_DB_PASSWORD");
-        IsolatedMysqlInitializer.validateTarget(url, user, password);
+        String schema = IsolatedMysqlInitializer.validateTarget(url, user, password);
 
         // Gradle hands the worker its entries with doubled backslashes on Windows: normalize to single slashes
         List<String> classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
@@ -127,7 +138,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
                 .directory(work.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(home.resolve("server-b.log").toFile());
-        IsolatedMysqlServerConfiguration.configureEnvironment(builder, IsolatedMysqlInitializer.SCHEMA, url, user, password);
+        IsolatedMysqlServerConfiguration.configureEnvironment(builder, schema, url, user, password);
         Path log = home.resolve("server-b.log");
         Duration limit = Duration.ofSeconds(120);   // R3: 35 s → 120 s; a ceiling only (returns on the first 200, fails at once on exit)
         long begin = System.nanoTime();
@@ -142,7 +153,8 @@ class AiJobAcceptanceTwoServersMysqlTest {
                 }
                 try {
                     HttpResponse<String> health = client.send(HttpRequest.newBuilder(
-                            URI.create("http://127.0.0.1:" + childPort + "/actuator/health")).timeout(Duration.ofSeconds(2)).build(),
+                            // 인증 체인이 /actuator/health를 401로 막으므로 공개 CSRF 조회로 준비를 본다(인증 세션으로 쓰지 않음).
+                            URI.create("http://127.0.0.1:" + childPort + "/api/auth/csrf")).timeout(Duration.ofSeconds(2)).build(),
                             HttpResponse.BodyHandlers.ofString());
                     lastProbe = "HTTP " + health.statusCode();
                     if (health.statusCode() == 200) {
@@ -204,6 +216,9 @@ class AiJobAcceptanceTwoServersMysqlTest {
         pool = Executors.newFixedThreadPool(8);
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+        TestAccounts.resetLoginLimits(limits);
+        loginId = TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1"));
+        sessions.clear();
         jdbc.update("UPDATE creator_profile SET creator_name = '작가', work_field = '유기' WHERE creator_profile_id = 1");
         jdbc.update("UPDATE story_answer SET answer_text = '처음 두드린 날의 기억이에요', version = version + 1 "
                 + "WHERE question_key = 'ORIGIN'");
@@ -226,7 +241,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
         assertThat(ai.getRateLimit()).isEqualTo(5);
         assertThat(ai.getRateWindow()).isEqualTo(Duration.ofSeconds(60));
         System.out.printf("W2-3-7A JVM A pid=%d port=%d, JVM B pid=%d port=%d; schema=%s; mock, workers off, 2/10/5 per 60s%n",
-                ProcessHandle.current().pid(), port, second.process().pid(), secondPort(), IsolatedMysqlInitializer.SCHEMA);
+                ProcessHandle.current().pid(), port, second.process().pid(), secondPort(), IsolatedMysqlInitializer.schema());
         // B sees what A writes: same database
         jdbc.update("UPDATE creator_profile SET workshop_name = '두 서버 공방' WHERE creator_profile_id = 1");
         HttpResponse<String> profile = send(request(secondPort(), "GET", "/api/creator-profile", null));
@@ -241,14 +256,14 @@ class AiJobAcceptanceTwoServersMysqlTest {
         CountDownLatch held = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         Future<?> holder = pool.submit(() -> tx.executeWithoutResult(status -> {
-            jdbc.queryForList("SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE");
+            jdbc.queryForList("SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE");
             held.countDown();
             await(release);
         }));
         assertThat(held.await(WAIT, TimeUnit.SECONDS)).isTrue();
         CompletableFuture<HttpResponse<String>> fromA = async(generate(port, a, key()));
         CompletableFuture<HttpResponse<String>> fromB = async(generate(secondPort(), b, key()));
-        awaitWaiting("from creator_profile", "for update", 2);
+        awaitWaiting("from ai_job_acceptance_gate", "for update", 2);
         release.countDown();
         holder.get(WAIT, TimeUnit.SECONDS);
         List<Integer> statuses = new ArrayList<>(List.of(fromA.get(WAIT, TimeUnit.SECONDS).statusCode(),
@@ -291,15 +306,17 @@ class AiJobAcceptanceTwoServersMysqlTest {
     /**
      * W1-3-6B: the unfinished limit (PENDING/RUNNING ≤ 10) across processes. Seven old PENDING jobs leave three places;
      * five acceptances started together on both servers (W1 on A and B, D-CH-02 on B) get exactly three 202 and two
-     * 503 AI_QUEUE_FULL, and the gate's row lock leaves the profile row (version, {@code updated_at}) as it was.
+     * 503 AI_QUEUE_FULL, and the profile row (version, {@code updated_at}) is left as it was (AUTH-1-2A: the gate is the
+     * dedicated {@code ai_job_acceptance_gate} row, not the profile row).
      */
     @Test void unfinishedLimitHoldsAcrossTwoServers() throws Exception {
         long[] docs = {document("two-queue-1"), document("two-queue-2"), document("two-queue-3"), document("two-queue-4")};
         Map<String, Object> profile = jdbc.queryForMap("SELECT version, updated_at FROM creator_profile WHERE creator_profile_id = 1");
         for (int round = 0; round < 3; round++) {
             for (int i = 0; i < 7; i++) {
-                jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                        + "model_name, status, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('e', 64), '{}', "
+                jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, "
+                        + "prompt_version, provider, model_name, status, created_at, updated_at) VALUES (1, 'BRAND_LAYER', ?, "
+                        + "REPEAT('e', 64), '{}', "
                         + "'depth-template-v1', 'mock', 'depth-template-v1', 'PENDING', UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, "
                         + "UTC_TIMESTAMP(6))", key());
             }
@@ -313,7 +330,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
             retire();
         }
         assertThat(jdbc.queryForMap("SELECT version, updated_at FROM creator_profile WHERE creator_profile_id = 1"))
-                .as("the gate only locks the profile row").isEqualTo(profile);
+                .as("acceptances never write the profile row").isEqualTo(profile);
     }
 
     /**
@@ -458,9 +475,9 @@ class AiJobAcceptanceTwoServersMysqlTest {
             jdbc.update("UPDATE ai_job SET created_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE ai_job_id = ?", replayId);
             for (int i = 0; i < 8; i++) {
                 jdbc.update("""
-                        INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version,
-                            provider, model_name, status, created_at, updated_at)
-                        VALUES ('BRAND_LAYER', ?, REPEAT('e', 64), '{}', 'v1', 'mock', 'test', 'PENDING',
+                        INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot,
+                            prompt_version, provider, model_name, status, created_at, updated_at)
+                        VALUES (1, 'BRAND_LAYER', ?, REPEAT('e', 64), '{}', 'v1', 'mock', 'test', 'PENDING',
                             UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, UTC_TIMESTAMP(6))
                         """, key());
             }
@@ -678,7 +695,7 @@ class AiJobAcceptanceTwoServersMysqlTest {
     /** 접수에 필요한 저장 원문을 실제 W1 쓰기 경로에서 만든다. */
     private ReviewText reviewText() {
         long doc = new ReviewMysqlFixtures(jdbc).document().documentId();
-        descriptions.saveRevision(doc, new RevisionCreateCommand(0L, "유기 그릇", "작가가  직접 만든 그릇입니다."));
+        descriptions.saveRevision(1L, doc, new RevisionCreateCommand(0L, "유기 그릇", "작가가  직접 만든 그릇입니다."));
         return new ReviewText(doc, 1, jdbc.queryForObject("SELECT current_revision_id FROM content_document "
                 + "WHERE content_document_id = ?", Long.class, doc));
     }
@@ -707,8 +724,8 @@ class AiJobAcceptanceTwoServersMysqlTest {
     /** 실제 쿼리 대기 연결이 모두 보일 때만 잠금을 풀고 HTTP 응답 순서를 보존한다. */
     private List<HttpResponse<String>> contend(List<HttpRequest> requests, ReviewText lockedDocument,
             boolean orderFirst) throws Exception {
-        String table = lockedDocument == null ? "creator_profile" : "content_document";
-        String lock = lockedDocument == null ? "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1 FOR UPDATE"
+        String table = lockedDocument == null ? "ai_job_acceptance_gate" : "content_document";
+        String lock = lockedDocument == null ? "SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE"
                 : "SELECT content_document_id FROM content_document WHERE content_document_id = " + lockedDocument.doc() + " FOR UPDATE";
         var pending = new ArrayList<CompletableFuture<HttpResponse<String>>>();
         try {
@@ -807,9 +824,10 @@ class AiJobAcceptanceTwoServersMysqlTest {
     }
 
     private void finishedJob() {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('BRAND_LAYER', ?, REPEAT('e', 64), "
-                + "'{}', 'depth-template-v1', 'mock', 'depth-template-v1', 'SUCCEEDED', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), "
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, "
+                + "prompt_version, provider, model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, "
+                + "'BRAND_LAYER', ?, REPEAT('e', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', 'SUCCEEDED', "
+                + "UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), "
                 + "UTC_TIMESTAMP(6) - INTERVAL 10 SECOND, UTC_TIMESTAMP(6))", key());
     }
 
@@ -888,11 +906,24 @@ class AiJobAcceptanceTwoServersMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return sessionFor(request).send(request);
     }
 
     private CompletableFuture<HttpResponse<String>> async(HttpRequest request) {
-        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        return sessionFor(request).sendAsync(request);
+    }
+
+    /** 요청 대상 서버의 세션(없으면 그 서버에 실제 로그인). */
+    private AuthHttpSession sessionFor(HttpRequest request) {
+        return sessions.computeIfAbsent(request.uri().getPort(), on -> {
+            try {
+                AuthHttpSession session = AuthHttpSession.login(on, loginId, TestAccounts.PASSWORD);
+                assertThat(session.profileId()).as("같은 계정은 어느 서버에서도 같은 프로필").isEqualTo(1L);
+                return session;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     /**
@@ -905,17 +936,17 @@ class AiJobAcceptanceTwoServersMysqlTest {
         var holder = Executors.newSingleThreadExecutor();
         try {
             Future<?> hold = holder.submit(() -> tx.executeWithoutResult(status -> {
-                assertThat(jdbc.queryForObject("SELECT creator_profile_id FROM creator_profile "
-                        + "WHERE creator_profile_id = 1 FOR UPDATE", Long.class)).isEqualTo(1L);
+                assertThat(jdbc.queryForObject("SELECT gate_id FROM ai_job_acceptance_gate WHERE gate_id = 1 FOR UPDATE",
+                        Long.class)).isEqualTo(1L);
                 held.countDown();
                 await(release);
             }));
             await(held);
-            awaitWaiting("from creator_profile", "for update", 1);
+            awaitWaiting("from ai_job_acceptance_gate", "for update", 1);
             release.countDown();
             hold.get(WAIT, TimeUnit.SECONDS);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT);
-            while (waiting("from creator_profile", "for update") > 0) {
+            while (waiting("from ai_job_acceptance_gate", "for update") > 0) {
                 assertThat(System.nanoTime()).as("gate waiters after release").isLessThan(deadline);
                 Thread.onSpinWait();
             }

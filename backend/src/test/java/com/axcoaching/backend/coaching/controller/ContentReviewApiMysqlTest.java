@@ -10,6 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 import com.axcoaching.backend.ai.entity.AiJob;
 import com.axcoaching.backend.ai.entity.AiJobPurpose;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
@@ -35,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -89,6 +95,21 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
     private static final List<String> PAGE_FIELDS = List.of("items", "page", "size", "totalElements", "totalPages", "hasNext");
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-1-2B: 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    @BeforeEach void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JsonMapper mapper;
     @Autowired ProductDescriptionInputReader reader;
     @Autowired ContentDocumentRepository documents;
@@ -177,7 +198,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
         manual(d.documentId(), BODY);
         var other = draft();
         long foreign = manual(other.documentId(), BODY);
-        long brand = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
+        long brand = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
                 "result-v1", T0).revisionId());
         long brandDocument = jdbc.queryForObject("SELECT content_document_id FROM content_revision WHERE content_revision_id = ?",
                 Long.class, brand);
@@ -237,7 +258,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
         long v3 = manual(d.documentId(), "직접 고친 본문.");
         long onManual = review(d.documentId(), v3, "baze", at(3), SuggestionDecision.PENDING);
 
-        MvcResult result = mvc.perform(get("/api/reviews/" + onAi)).andExpect(status().isOk())
+        MvcResult result = authed(get("/api/reviews/" + onAi)).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.meta.replayed").value(false))
                 .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
@@ -301,7 +322,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
         assertThat(appliedDetail.get("review").get("isCurrentRevision").asBoolean()).as("v3 저장 뒤 과거 글").isFalse();
         assertThat(appliedDetail.get("suggestions").isArray()).isTrue();
         assertThat(appliedDetail.get("suggestions").isEmpty()).isTrue();
-        assertThat(mvc.perform(get("/api/reviews/" + onApplied)).andReturn().getResponse().getContentAsString())
+        assertThat(authed(get("/api/reviews/" + onApplied)).andReturn().getResponse().getContentAsString())
                 .contains("\"suggestions\":[]");
 
         JsonNode manualDetail = detail(onManual);
@@ -318,7 +339,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
         assertThat(ids(page(doc, ""))).containsExactly(id(onManual), id(onApplied), id(onAi));
 
         error(get("/api/reviews/" + ReviewMysqlFixtures.ABSENT_ID), 404, "RESOURCE_NOT_FOUND");
-        long brand = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
+        long brand = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
                 "result-v1", T0).revisionId());
         var fixtures = new ReviewMysqlFixtures(jdbc);
         long onResult = fixtures.review(brand, fixtures.job(d.productId(), "CONTENT_REVIEW"), ReviewMysqlFixtures.STAMP);
@@ -442,7 +463,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
         Long id = tx.execute(status -> {
             ContentDocument document = documents.findProductDescriptionById(1L, d.documentId()).orElseThrow();
             String snapshot = ProductDescriptionSnapshot.of(document, reader.read(document)).write();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
                     snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION, "product-description-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -482,7 +503,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
                     new ContentReviewSnapshot.Text(sourceId, source.getRevisionNo(), source.getSourceType(),
                             source.getTitle(), source.getBody()), inputs, inputs.inputHash()).canonicalJson();
             boolean mock = AiJob.MOCK_PROVIDER.equals(provider);
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
                     snapshot, ContentReviewSnapshot.SCHEMA_VERSION, mock ? "content-review-template-v1" : "content-review-baze-v1",
                     provider, mock ? "depth-template-v1" : "synthetic-test-model", at));
             jobs.flush();
@@ -522,14 +543,14 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
 
     /** EP-RV-02 200 응답의 {@code data}(Page). */
     private JsonNode page(String doc, String query) throws Exception {
-        return data(mvc.perform(get(reviews(doc) + query)).andExpect(status().isOk())
+        return data(authed(get(reviews(doc) + query)).andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.meta.replayed").value(false)).andReturn());
     }
 
     /** EP-RV-03 200 응답의 {@code data}(ReviewDetail). */
     private JsonNode detail(long reviewId) throws Exception {
-        return data(mvc.perform(get("/api/reviews/" + reviewId)).andExpect(status().isOk())
+        return data(authed(get("/api/reviews/" + reviewId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.replayed").value(false)).andReturn());
     }
 
@@ -540,7 +561,7 @@ class ContentReviewApiMysqlTest extends ReviewMysqlTestSupport {
     /** 공통 오류 envelope(3.4절)와 상태·코드를 확인한다. */
     private ResultActions error(org.springframework.test.web.servlet.RequestBuilder request, int status, String code)
             throws Exception {
-        return mvc.perform(request).andExpect(status().is(status))
+        return authed(request).andExpect(status().is(status))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.error.code").value(code))
                 .andExpect(jsonPath("$.error.message").isString())

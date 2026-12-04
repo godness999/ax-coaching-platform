@@ -109,7 +109,7 @@ export default function StoryQuestionPage() {
     <QuestionNav label="이야기 이동">
       <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q)}>이전으로</Button>
       <Button disabled={busy} onClick={() => act(async () => {
-        const result = await summarize(draft, questionKey)
+        const result = await summarize(store, draft, questionKey)
         if (result.ok) navigate(base + '?q=' + q + '&pane=summary')
         else setActionError(requestMessage(result))
       })}>내용 정리하기</Button>
@@ -129,7 +129,7 @@ export default function StoryQuestionPage() {
         : <Notice>{saved.summaryText === null ? '‘다시 정리하기’를 누르면 지금 저장된 답으로 정리해요.' : '정리한 뒤 답이 바뀌었어요. 지금 적힌 내용으로 다시 정리할 수 있어요.'}</Notice>}
       {(saved.summaryText === null || !saved.summaryCurrent) && <div className={styles.help}>
         <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
-          const result = await summarize(draft, questionKey)
+          const result = await summarize(store, draft, questionKey)
           if (!result.ok) setActionError(requestMessage(result))
         })}>다시 정리하기</Button>
       </div>}
@@ -189,7 +189,7 @@ export default function StoryQuestionPage() {
         : <FormField label={question.label} multiline placeholder={question.hint} value={answer} error={answerError || undefined} onChange={(event) => change(event.target.value)} />}
     {q < 3 && <div className={styles.help}>
       <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
-        const result = await followup(draft, questionKey)
+        const result = await followup(store, draft, questionKey)
         if (!result.ok) setActionError(requestMessage(result))
       })}>무엇부터 적을지 모르겠어요</Button>
       {saved.followupText && <Notice role="status">{saved.followupText}</Notice>}

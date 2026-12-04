@@ -21,6 +21,11 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * Full stack (filter → controller → service → MySQL) for D-ON-02, D-ST-02, D-ST-03 against the isolated
@@ -41,17 +46,35 @@ class OnboardingApiMysqlTest {
     private static final String STORY = "/api/onboarding/story-answers/";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach void reset() {
+    @BeforeEach void reset() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
+        loginAsProfileOne();
     }
 
     private ResultActions json(MockHttpServletRequestBuilder request, String body) throws Exception {
-        return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body));
+        return authed(request.contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private JsonNode ok(MockHttpServletRequestBuilder request, String body) throws Exception {
@@ -184,14 +207,18 @@ class OnboardingApiMysqlTest {
 
     // ---- unavailable, unregistered and initialization ----
 
-    @Test void storyAnswerPatchD_ST_01IsRegisteredButOtherMethodsOnTheAnswerAre404AndChangeNothing() throws Exception {
+    /**
+     * AUTH-FINAL: 인증 체인은 {@code OwnedApiRoutes}에 메서드·경로로 등록된 업무 API만 통과시킨다(API 머리말). 로그인한 요청이라도
+     * 등록되지 않은 메서드는 디스패처에 닿기 전에 403 {@code OWNERSHIP_CHECK_REQUIRED}이며(전에는 핸들러 없음 404) 아무것도 바꾸지 않는다.
+     */
+    @Test void storyAnswerPatchD_ST_01IsRegisteredButOtherMethodsOnTheAnswerAre403AndChangeNothing() throws Exception {
         storedAnswer("ORIGIN", "처음 배운 날이에요", "보충", false);
         var before = jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order");
         for (var request : new MockHttpServletRequestBuilder[]{get(STORY + "ORIGIN"), put(STORY + "ORIGIN"),
                 post(STORY + "ORIGIN"), delete(STORY + "ORIGIN")}) {
             json(request, "{\"expectedVersion\":\"0\",\"skipped\":true}")
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("OWNERSHIP_CHECK_REQUIRED"));
         }
         assertThat(jdbc.queryForList("SELECT * FROM story_answer ORDER BY sort_order")).isEqualTo(before);
 

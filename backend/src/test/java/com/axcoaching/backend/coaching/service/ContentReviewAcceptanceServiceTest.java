@@ -48,8 +48,8 @@ class ContentReviewAcceptanceServiceTest {
 
     /** 사전 조회가 W1 자격을 거절하면 공통 쓰기 트랜잭션을 열지 않는다. */
     @Test void rejectsMissingDocumentBeforeEnteringAcceptance() {
-        when(writing.writeTarget(DOCUMENT)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
-        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.accept(REQUEST.toCommand(DOCUMENT, KEY)))
+        when(writing.writeTarget(1L, DOCUMENT)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.accept(1L, REQUEST.toCommand(DOCUMENT, KEY)))
                 .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         verifyNoInteractions(acceptance, locked, providers, jobs);
     }
@@ -59,15 +59,15 @@ class ContentReviewAcceptanceServiceTest {
         prepareTarget();
         var command = REQUEST.toCommand(DOCUMENT, KEY);
         var replay = new AiJobAcceptedResponse("501", "CONTENT_REVIEW", "SUCCEEDED", "/api/ai-jobs/501", 0, true);
-        when(acceptance.replay(KEY, command.requestHash())).thenReturn(Optional.of(replay));
+        when(acceptance.replay(1L, KEY, command.requestHash())).thenReturn(Optional.of(replay));
 
-        assertThat(service.accept(command)).isSameAs(replay);
+        assertThat(service.accept(1L, command)).isSameAs(replay);
         var order = inOrder(writing, acceptance);
-        order.verify(writing).writeTarget(DOCUMENT);
-        order.verify(acceptance).accept(eq(KEY), eq(command.requestHash()), any());
-        order.verify(writing).lockForAcceptance(DOCUMENT, WORK);
+        order.verify(writing).writeTarget(1L, DOCUMENT);
+        order.verify(acceptance).accept(eq(1L), eq(KEY), eq(command.requestHash()), any());
+        order.verify(writing).lockForAcceptance(1L, DOCUMENT, WORK);
         order.verify(acceptance).lockGate();
-        order.verify(acceptance).replay(KEY, command.requestHash());
+        order.verify(acceptance).replay(1L, KEY, command.requestHash());
         verifyNoMoreInteractions(writing, acceptance);
         verifyNoInteractions(locked, providers, jobs);
     }
@@ -78,7 +78,7 @@ class ContentReviewAcceptanceServiceTest {
         when(locked.document()).thenReturn(document);
         when(writing.requireRevision(document, 43)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
 
-        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.accept(REQUEST.toCommand(DOCUMENT, KEY)))
+        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> service.accept(1L, REQUEST.toCommand(DOCUMENT, KEY)))
                 .satisfies(error -> assertThat(error.code()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         verify(locked, never()).requireVersion(7);
         verifyNoInteractions(document, providers, jobs);
@@ -87,10 +87,11 @@ class ContentReviewAcceptanceServiceTest {
     /** 공통 접수를 대역으로 실행해 콜백의 업무 흐름만 보며 실제 트랜잭션은 격리 MySQL에서 검증한다. */
     private void prepareTarget() {
         var command = REQUEST.toCommand(DOCUMENT, KEY);
-        when(writing.writeTarget(DOCUMENT)).thenReturn(WORK);
-        when(writing.lockForAcceptance(DOCUMENT, WORK)).thenReturn(locked);
-        when(acceptance.accept(eq(KEY), eq(command.requestHash()), any())).thenAnswer(call -> {
-            Supplier<AiJobAcceptedResponse> attempt = call.getArgument(2);
+        when(writing.writeTarget(1L, DOCUMENT)).thenReturn(WORK);
+        when(writing.lockForAcceptance(1L, DOCUMENT, WORK)).thenReturn(locked);
+        when(acceptance.accept(eq(1L), eq(KEY), eq(command.requestHash()), any())).thenAnswer(call -> {
+            // AUTH-FINAL: accept(profileId, key, hash, attempt)로 프로필 인자가 앞에 붙어 콜백은 네 번째(색인 3) 인자다.
+            Supplier<AiJobAcceptedResponse> attempt = call.getArgument(3);
             return attempt.get();
         });
     }

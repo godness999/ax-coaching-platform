@@ -1,4 +1,4 @@
-import { getJson, invalidResponse } from './client'
+import { invalidResponse } from './client.js'
 
 export const stageKeys = ['ABOUT', 'START', 'BRAND', 'PRODUCTS', 'DESIGN']
 export const itemKeys = ['DIRECTION', 'BRAND_MISSION', 'BRAND_ESSENCE', 'BRAND_STORY', 'BRAND_TARGET', 'BRAND_POSITIONING', 'BRAND_VOICE', 'BRAND_VISUAL',
@@ -145,7 +145,7 @@ export function onboardingView(dto) {
   }
 }
 
-export async function getOnboarding() {
-  const { data } = await getJson('/api/onboarding')
+export async function getOnboarding(transport) {
+  const { data } = await transport.getJson('/api/onboarding')
   return onboardingView(data)
 }

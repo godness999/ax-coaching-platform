@@ -206,7 +206,7 @@ class ProductDescriptionAiRevisionMysqlTest {
     /** A RUNNING {@code PRODUCT_DESCRIPTION} job for the product (mock provider values; nothing is called). */
     private long job(long productId, String key) {
         Long id = tx.execute(status -> {
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, productId, key, "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, productId, key, "c".repeat(64),
                     "{\"schemaVersion\":1,\"purpose\":\"PRODUCT_DESCRIPTION\"}", 1,
                     "product-description-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();

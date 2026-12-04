@@ -1,8 +1,10 @@
+import { useSession } from './authState.js'
 import { useEffect, useState } from 'react'
 import { createOnboardingStore, OnboardingContext } from './onboardingState'
 
 export default function OnboardingProvider({ children }) {
-  const [store] = useState(createOnboardingStore)
+  const session = useSession()
+  const [store] = useState(() => createOnboardingStore(session))
   useEffect(() => {
     store.load()
     return store.disconnect

@@ -1,6 +1,4 @@
-import { getCreatorProfile, patchCreatorProfile } from '../services/api/profile'
 import { storyKeys } from '../services/api/onboarding'
-import { patchStoryAnswer, requestStoryFollowup, summarizeStoryAnswer } from '../services/api/story'
 import { createServerDraft } from './serverDraft'
 
 // 화면 입력 → 서버 필드(API 7.2 ProfilePatch, ERD 1.4). 길이는 UTF-16 코드 단위이며 공백만 있는 값은 null로 저장된다.
@@ -63,7 +61,9 @@ function storyValidator(questionKey) {
 const pickValues = (dto, fields) => Object.fromEntries(Object.keys(fields).map((field) => [field, dto[field] ?? null]))
 
 export function createProfileDraft(store, dto) {
+  const { getCreatorProfile, patchCreatorProfile } = store.session.api
   return createServerDraft({
+    session: store.session,
     resource: 'creator-profile',
     fields: profileFields,
     dto,
@@ -77,10 +77,12 @@ export function createProfileDraft(store, dto) {
 }
 
 export function createStoryDraft(store, questionKey, dto) {
+  const { patchStoryAnswer } = store.session.api
   const index = storyKeys.indexOf(questionKey)
   // 이야기 답 하나만 읽는 API는 없으므로 최신 저장본 확인은 D-ON-01로 한다(409·응답 유실 때만).
   const fetchLatest = async () => (await store.refresh()).storyAnswers[index]
   return createServerDraft({
+    session: store.session,
     resource: 'story-answer:' + questionKey,
     fields: storyFields,
     dto,
@@ -98,10 +100,10 @@ export function createStoryDraft(store, questionKey, dto) {
   })
 }
 
-export const summarize = (draft, questionKey) => draft.run(
-  (version) => summarizeStoryAnswer(questionKey, version),
+export const summarize = (store, draft, questionKey) => draft.run(
+  (version) => store.session.api.summarizeStoryAnswer(questionKey, version),
   (answer) => answer.summaryText !== null && answer.summaryCurrent)
 
-export const followup = (draft, questionKey) => draft.run(
-  (version) => requestStoryFollowup(questionKey, version),
+export const followup = (store, draft, questionKey) => draft.run(
+  (version) => store.session.api.requestStoryFollowup(questionKey, version),
   (answer) => answer.followupText !== null)

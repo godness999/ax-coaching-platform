@@ -35,6 +35,12 @@ public interface ChoiceCandidateRepository extends Repository<ChoiceCandidate, L
             @Param("itemId") Long itemId, @Param("candidateId") Long candidateId);
 
     /**
+     * AUTH-2-2: 잠금 전 소유 확인용 일반 조회. 후보가 {@code profileId}의 {@code itemKey} 항목 소속인지만 본다(잠금 없음).
+     */
+    boolean existsByChoiceCandidateIdAndChoiceItem_CreatorProfile_CreatorProfileIdAndChoiceItem_ItemKey(
+            Long choiceCandidateId, Long creatorProfileId, com.axcoaching.backend.onboarding.entity.ChoiceItemKey itemKey);
+
+    /**
      * One bundle of an item in candidate order (the current bundle for ChoiceItem responses). Uses the
      * (choice_item_id, generation_no, candidate_no) unique index; an item without bundle returns [].
      */
@@ -75,8 +81,9 @@ public interface ChoiceCandidateRepository extends Repository<ChoiceCandidate, L
             select distinct new com.axcoaching.backend.onboarding.repository.JobBundle(
                 c.choiceItem.choiceItemId, c.generationNo)
             from ChoiceCandidate c where c.aiJobId = :aiJobId
+              and c.choiceItem.creatorProfile.creatorProfileId = :profileId
             """)
-    List<JobBundle> findBundlesByAiJobId(@Param("aiJobId") Long aiJobId);
+    List<JobBundle> findBundlesByAiJobId(@Param("profileId") long profileId, @Param("aiJobId") Long aiJobId);
 
     /** Inserts a new candidate (IDENTITY ID); generated fields are never updated afterwards. */
     <S extends ChoiceCandidate> S save(S candidate);

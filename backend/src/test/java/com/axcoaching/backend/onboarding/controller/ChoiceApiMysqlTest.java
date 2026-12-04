@@ -22,6 +22,11 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * HTTP → service → isolated MySQL for D-CH-02~04 and D-AI-01·02 (run with {@code integrationTest}; requires
@@ -38,17 +43,35 @@ class ChoiceApiMysqlTest {
     private static final String DIRECTION = "/api/onboarding/choice-items/DIRECTION";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired AiJobExecution execution;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach void freshRows() {
+    @BeforeEach void freshRows() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET creator_name = '작가', work_field = '도자', workshop_name = '새벽공방' "
                 + "WHERE creator_profile_id = 1");
         jdbc.update("UPDATE story_answer SET answer_text = '처음 배운 날의 기억이에요', version = version + 1 "
                 + "WHERE question_key = 'ORIGIN'");
+        loginAsProfileOne();
     }
 
     @AfterEach void restore() {
@@ -61,7 +84,7 @@ class ChoiceApiMysqlTest {
     }
 
     private ResultActions generate(String key, String expectedVersion) throws Exception {
-        return mvc.perform(post(DIRECTION + "/generations").header("Idempotency-Key", key)
+        return authed(post(DIRECTION + "/generations").header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":\"" + expectedVersion + "\"}"));
     }
 
@@ -76,12 +99,12 @@ class ChoiceApiMysqlTest {
     }
 
     private ResultActions select(String candidateId) throws Exception {
-        return mvc.perform(put(DIRECTION + "/selection").contentType(MediaType.APPLICATION_JSON)
+        return authed(put(DIRECTION + "/selection").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + version() + "\",\"candidateId\":\"" + candidateId + "\"}"));
     }
 
     private ResultActions edit(String candidateId, String expectedVersion, String text) throws Exception {
-        return mvc.perform(put(DIRECTION + "/candidates/" + candidateId + "/edit").contentType(MediaType.APPLICATION_JSON)
+        return authed(put(DIRECTION + "/candidates/" + candidateId + "/edit").contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(java.util.Map.of("expectedVersion", expectedVersion, "editedText", text))));
     }
 
@@ -94,13 +117,13 @@ class ChoiceApiMysqlTest {
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         String id = data(accepted).get("aiJobId").asString();
         accepted.andExpect(header().string("Location", "/api/ai-jobs/" + id));
-        mvc.perform(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
+        authed(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.pollAfterMs").value(2000))
                 .andExpect(jsonPath("$.data.simulated").value(true));
 
         execution.run(Long.parseLong(id));
-        mvc.perform(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
+        authed(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data.result.resourceIds.generationNo").value(1))
                 .andExpect(jsonPath("$.data.sourceChanged").value(false));
@@ -125,12 +148,12 @@ class ChoiceApiMysqlTest {
         generate("api-cancel-key-0003", "0").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
 
-        mvc.perform(post("/api/ai-jobs/" + id + "/cancellation")).andExpect(status().isOk())
+        authed(post("/api/ai-jobs/" + id + "/cancellation")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.data.errorCode").value(org.hamcrest.Matchers.nullValue()));
-        mvc.perform(post("/api/ai-jobs/" + id + "/cancellation")).andExpect(status().isOk())
+        authed(post("/api/ai-jobs/" + id + "/cancellation")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
-        mvc.perform(get("/api/ai-jobs/999999999")).andExpect(status().isNotFound());
+        authed(get("/api/ai-jobs/999999999")).andExpect(status().isNotFound());
 
         long retry = acceptAndRun("api-cancel-key-0004");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM choice_candidate WHERE ai_job_id = ? AND generation_no = 1",
@@ -157,7 +180,7 @@ class ChoiceApiMysqlTest {
         select(ids.get(1)).andExpect(status().isOk());
         select(ids.get(0)).andExpect(status().isOk()).andExpect(jsonPath("$.data.choiceItem.text").value(""));
 
-        mvc.perform(put("/api/onboarding/choice-items/BRAND_STORY/selection").contentType(MediaType.APPLICATION_JSON)
+        authed(put("/api/onboarding/choice-items/BRAND_STORY/selection").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"0\",\"candidateId\":\"" + ids.get(0) + "\"}"))
                 .andExpect(status().isNotFound());
 
@@ -172,9 +195,9 @@ class ChoiceApiMysqlTest {
         String id = data(generate("api-stale-key-00001", version())).get("aiJobId").asString();
         jdbc.update("UPDATE story_answer SET answer_text = '다른 계기를 새로 적었어요', version = version + 1 "
                 + "WHERE question_key = 'ORIGIN'");
-        mvc.perform(get("/api/ai-jobs/" + id)).andExpect(jsonPath("$.data.sourceChanged").value(true));
+        authed(get("/api/ai-jobs/" + id)).andExpect(jsonPath("$.data.sourceChanged").value(true));
         execution.run(Long.parseLong(id));
-        mvc.perform(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
+        authed(get("/api/ai-jobs/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("FAILED"))
                 .andExpect(jsonPath("$.data.errorCode").value("SOURCE_CHANGED"))
                 .andExpect(jsonPath("$.data.result").value(org.hamcrest.Matchers.nullValue()));
@@ -182,7 +205,7 @@ class ChoiceApiMysqlTest {
     }
 
     @Test void prerequisiteAndInitializationErrorsOverHttp() throws Exception {
-        mvc.perform(post("/api/onboarding/choice-items/BRAND_MISSION/generations").header("Idempotency-Key", "api-prereq-key-0001")
+        authed(post("/api/onboarding/choice-items/BRAND_MISSION/generations").header("Idempotency-Key", "api-prereq-key-0001")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":\"0\"}"))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.error.code").value("PREREQUISITE_NOT_READY"))

@@ -6,7 +6,6 @@ import com.axcoaching.backend.onboarding.dto.ChoiceItemResponse;
 import com.axcoaching.backend.onboarding.entity.ChoiceItem;
 import com.axcoaching.backend.onboarding.entity.ChoiceItemKey;
 import com.axcoaching.backend.onboarding.repository.ChoiceItemRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -38,12 +37,12 @@ public class DirectionApprovalReleaser implements DirectionApprovalRelease {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ChoiceItemResponse> releaseApproval(Instant changedAt) {
-        ChoiceItem direction = items.findByProfileAndItemKeyForUpdate(CreatorProfile.SINGLETON_ID,
+    public Optional<ChoiceItemResponse> releaseApproval(long profileId, Instant changedAt) {
+        ChoiceItem direction = items.findByProfileAndItemKeyForUpdate(profileId,
                         ChoiceItemKey.DIRECTION)
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         if (!direction.releaseApproval(changedAt)) return Optional.empty();
         items.flush();
-        return Optional.of(choices.view(direction));
+        return Optional.of(choices.view(profileId, direction));
     }
 }

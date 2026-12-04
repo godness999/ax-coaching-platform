@@ -51,7 +51,7 @@ class CheckpointServiceTest {
         checkpoints = mock(OnboardingCheckpointRepository.class);
         inputs = mock(CheckpointInputReader.class);
         results = mock(ResultRecorder.class);
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
         checkpoint = OnboardingTestEntities.instance(OnboardingCheckpoint.class);
         ReflectionTestUtils.setField(checkpoint, "onboardingCheckpointId", 3L);
         ReflectionTestUtils.setField(checkpoint, "stageKey", CheckpointStage.ABOUT);
@@ -59,8 +59,8 @@ class CheckpointServiceTest {
         ReflectionTestUtils.setField(checkpoint, "signatureVersion", 1);
         ReflectionTestUtils.setField(checkpoint, "version", 2L);
         when(checkpoints.findByProfileAndStageForUpdate(1L, CheckpointStage.ABOUT)).thenReturn(Optional.of(checkpoint));
-        when(results.recordComposed(any(), any(), any(), any(), any())).thenReturn(new RecordedResult(71L, true, version(71L)));
-        when(results.confirmedVersion(71L)).thenReturn(version(71L));
+        when(results.recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any())).thenReturn(new RecordedResult(71L, true, version(71L)));
+        when(results.confirmedVersion(1L, 71L)).thenReturn(version(71L));
         service = new CheckpointService(progress, checkpoints, inputs, results, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -72,7 +72,7 @@ class CheckpointServiceTest {
     /** Current inputs whose hash is determined by {@code marker}. */
     private CheckpointTemplates.StageInputs current(boolean ready, String marker) {
         var stage = new CheckpointTemplates.StageInputs(CheckpointStage.ABOUT, ready, List.of(marker), SECTIONS);
-        when(inputs.read(CheckpointStage.ABOUT)).thenReturn(stage);
+        when(inputs.read(1L, CheckpointStage.ABOUT)).thenReturn(stage);
         return stage;
     }
 
@@ -92,7 +92,7 @@ class CheckpointServiceTest {
 
     @Test void buildNeedsAReadyStage() {
         current(false, "a");
-        var error = apiError(() -> service.build(CheckpointStage.ABOUT));
+        var error = apiError(() -> service.build(1L, CheckpointStage.ABOUT));
         assertThat(error.code()).isEqualTo(ErrorCode.STAGE_NOT_READY);
         assertThat(error.details()).containsEntry("stageKey", "ABOUT");
         assertThat(checkpoint.isBuilt()).isFalse();
@@ -102,7 +102,7 @@ class CheckpointServiceTest {
         builtFrom("old");
         checkpoint.accept(70L, EARLIER);
         var stage = current(true, "new");
-        var result = service.build(CheckpointStage.ABOUT);
+        var result = service.build(1L, CheckpointStage.ABOUT);
         assertThat(result.result()).isNull();
         assertThat(result.checkpoint().status()).isEqualTo("READY");
         assertThat(result.checkpoint().inputHash()).isEqualTo(stage.inputHash());
@@ -116,7 +116,7 @@ class CheckpointServiceTest {
         builtFrom("same");
         checkpoint.accept(70L, EARLIER);
         current(true, "same");
-        var result = service.build(CheckpointStage.ABOUT);
+        var result = service.build(1L, CheckpointStage.ABOUT);
         assertThat(result.checkpoint().status()).isEqualTo("ACCEPTED");
         assertThat(result.checkpoint().acceptedResultId()).isEqualTo("70");
         assertThat(checkpoint.getBuiltAt()).isEqualTo(EARLIER);
@@ -127,7 +127,7 @@ class CheckpointServiceTest {
 
     @Test void acceptanceOfAnUnbuiltSummaryIs409EvenWithAWrongVersion() {
         current(true, "a");
-        var error = apiError(() -> service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 99, "a".repeat(64))));
+        var error = apiError(() -> service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 99, "a".repeat(64))));
         assertThat(error.code()).isEqualTo(ErrorCode.CHECKPOINT_NOT_BUILT);
     }
 
@@ -136,18 +136,18 @@ class CheckpointServiceTest {
         String hash = builtFrom("same");
         checkpoint.accept(71L, EARLIER);
         current(true, "same");
-        var result = service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 0, hash));
+        var result = service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 0, hash));
         assertThat(result.result().resultId()).isEqualTo("71");
         assertThat(result.checkpoint().status()).isEqualTo("ACCEPTED");
         assertThat(checkpoint.getAcceptedAt()).isEqualTo(EARLIER);
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
         verify(checkpoints, never()).flush();
     }
 
     @Test void versionConflictComesBeforeTheHashComparison() {
         builtFrom("old");
         current(true, "new");
-        var error = apiError(() -> service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 1, "f".repeat(64))));
+        var error = apiError(() -> service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 1, "f".repeat(64))));
         assertThat(error.code()).isEqualTo(ErrorCode.VERSION_CONFLICT);
         assertThat(error.details()).containsEntry("resourceType", "ONBOARDING_CHECKPOINT")
                 .containsEntry("resourceId", "3").containsEntry("currentVersion", "2");
@@ -156,12 +156,12 @@ class CheckpointServiceTest {
     @Test void changedInputsAre409WithTheCurrentHash() {
         String old = builtFrom("old");
         var stage = current(true, "new");
-        var error = apiError(() -> service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, old)));
+        var error = apiError(() -> service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, old)));
         assertThat(error.code()).isEqualTo(ErrorCode.CHECKPOINT_INPUT_CHANGED);
         assertThat(error.details()).containsEntry("currentInputHash", stage.inputHash());
 
         String now = builtFrom("new");
-        var shown = apiError(() -> service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, old)));
+        var shown = apiError(() -> service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, old)));
         assertThat(shown.code()).as("the summary the user saw is not the stored one").isEqualTo(ErrorCode.CHECKPOINT_INPUT_CHANGED);
         assertThat(now).isEqualTo(stage.inputHash());
         assertThat(checkpoint.isAccepted()).isFalse();
@@ -171,17 +171,17 @@ class CheckpointServiceTest {
     @Test void acceptanceNeedsAReadyStage() {
         String hash = builtFrom("same");
         current(false, "same");
-        var error = apiError(() -> service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, hash)));
+        var error = apiError(() -> service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, hash)));
         assertThat(error.code()).isEqualTo(ErrorCode.STAGE_NOT_READY);
-        verify(results, never()).recordComposed(any(), any(), any(), any(), any());
+        verify(results, never()).recordComposed(org.mockito.ArgumentMatchers.eq(1L), any(), any(), any(), any(), any());
         assertThat(checkpoint.isAccepted()).isFalse();
     }
 
     @Test void acceptanceRecordsTheStoredSectionsAndLinksTheVersion() {
         String hash = builtFrom("same");
         current(true, "same");
-        var result = service.accept(new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, hash));
-        verify(results).recordComposed(ResultSource.CHECKPOINT_ABOUT, "작가님 소개 정리 문서", "작가님과 작업\n작가님: 예시",
+        var result = service.accept(1L, new CheckpointAcceptCommand(CheckpointStage.ABOUT, 2, hash));
+        verify(results).recordComposed(1L, ResultSource.CHECKPOINT_ABOUT, "작가님 소개 정리 문서", "작가님과 작업\n작가님: 예시",
                 "result-v1", NOW);
         assertThat(checkpoint.getAcceptedRevisionId()).isEqualTo(71L);
         assertThat(checkpoint.getAcceptedAt()).isEqualTo(NOW);

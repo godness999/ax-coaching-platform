@@ -3,6 +3,7 @@ package com.axcoaching.backend.onboarding.service;
 import com.axcoaching.backend.profile.service.CreatorProfileService;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 /**
  * Re-runnable server-start initialization of the onboarding rows (API 9.1, ERD 4.22~4.26): root, 5 story
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * the profile. Dependency direction stays onboarding → profile (ERD 5). Failure aborts startup.
  */
 @Component
+@Profile("isolated")
 public class OnboardingInitializer implements SmartInitializingSingleton {
     private final CreatorProfileService profiles;
     private final OnboardingProgressService onboarding;

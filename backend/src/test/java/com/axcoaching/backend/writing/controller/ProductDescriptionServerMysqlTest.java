@@ -9,7 +9,6 @@ import com.axcoaching.backend.support.IsolatedRows;
 import com.axcoaching.backend.support.LockAssertions;
 import com.axcoaching.backend.product.repository.ProductRepository;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -37,6 +36,10 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * W1-1-6 on the real embedded Tomcat (random port bound to 127.0.0.1 only, mock AI provider, isolated
@@ -61,6 +64,18 @@ class ProductDescriptionServerMysqlTest {
             "from product p1_0 where p1_0.product_id=? and p1_0.creator_profile_id=? for share";
 
     @LocalServerPort int port;
+
+    /** AUTH-FINAL: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(서버가 준 쿠키·세션 문맥·변경 요청의 CSRF). */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthHttpSession session;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인·세션 ID 교체 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        session = AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD);
+    }
     @Autowired Environment environment;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
@@ -68,9 +83,13 @@ class ProductDescriptionServerMysqlTest {
     @Autowired ProductRepository products;
     @Autowired OnboardingInitializer initializer;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -129,7 +148,9 @@ class ProductDescriptionServerMysqlTest {
         assertError(send(get("/api/documents/9223372036854775808")), 400, "INVALID_REQUEST");
         assertError(send(get("/api/documents/999999999")), 404, "RESOURCE_NOT_FOUND");
         assertError(send(get("/api/work-projects/999999999/document")), 404, "RESOURCE_NOT_FOUND");
-        assertError(send(HttpRequest.newBuilder(URI.create(base() + workDocument(work))).DELETE().build()), 404, "RESOURCE_NOT_FOUND");
+        // AUTH-FINAL: 등록되지 않은 메서드는 로그인한 요청도 인증 체인에서 403 OWNERSHIP_CHECK_REQUIRED다(전에는 404).
+        assertError(send(HttpRequest.newBuilder(URI.create(base() + workDocument(work))).DELETE().build()), 403,
+                "OWNERSHIP_CHECK_REQUIRED");
         assertError(send(HttpRequest.newBuilder(URI.create(base() + workDocument(work))).header("Accept", "text/plain").GET().build()),
                 400, "INVALID_REQUEST");
         assertThat(count("content_document")).isOne();
@@ -159,8 +180,7 @@ class ProductDescriptionServerMysqlTest {
                 List<CompletableFuture<HttpResponse<String>>> responses = new ArrayList<>();
                 LockAssertions.whileHeld(tx, () -> products.findByIdAndCreatorProfileIdForUpdate(product, 1L).orElseThrow(), () -> {
                     for (int i = 0; i < requests; i++) {
-                        responses.add(http.sendAsync(post(workDocument(work), HttpRequest.BodyPublishers.noBody()),
-                                HttpResponse.BodyHandlers.ofString()));
+                        responses.add(session.sendAsync(post(workDocument(work), HttpRequest.BodyPublishers.noBody())));
                     }
                     awaitLog(output, logStart, PRODUCT_SHARE_SQL, requests);
                     assertThat(responses).noneMatch(CompletableFuture::isDone);
@@ -283,7 +303,7 @@ class ProductDescriptionServerMysqlTest {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws Exception {
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+        return session.send(request);
     }
 
     private JsonNode json(HttpResponse<String> response) {

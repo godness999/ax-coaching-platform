@@ -19,6 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * Full stack (servlet filter → controller → service → MySQL) against the isolated
@@ -33,23 +39,41 @@ class CreatorProfileApiMysqlTest {
     private static final String PATH = "/api/creator-profile";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired CreatorProfileInitializer initializer;
     @Autowired OnboardingInitializer onboardingInitializer;
 
-    @BeforeEach void reset() {
+    @BeforeEach void reset() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         onboardingInitializer.afterSingletonsInstantiated();
+        loginAsProfileOne();
     }
 
     private JsonNode getData() throws Exception {
-        var body = mvc.perform(get(PATH)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var body = authed(get(PATH)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return mapper.readTree(body).get("data");
     }
 
     private JsonNode patchOk(String json) throws Exception {
-        var body = mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON).content(json))
+        var body = authed(patch(PATH).contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return mapper.readTree(body).get("data");
     }
@@ -67,9 +91,9 @@ class CreatorProfileApiMysqlTest {
 
     @Test void missingRowIs503AndNeitherApiCreatesIt() throws Exception {
         IsolatedRows.deleteAll(jdbc);
-        mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
+        authed(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
-        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+        authed(patch(PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
@@ -79,7 +103,7 @@ class CreatorProfileApiMysqlTest {
     @Test void missingOnboardingRootIs503AndNothingIsSaved() throws Exception {
         var saved = patchOk("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}");
         IsolatedRows.deleteOnboarding(jdbc);
-        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+        authed(patch(PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"1\",\"creatorName\":\"바뀌면 안 됨\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"));
@@ -100,7 +124,7 @@ class CreatorProfileApiMysqlTest {
 
     @Test void sameVersionTwiceSecondIs409AndStoredValueIsTheFirst() throws Exception {
         var first = patchOk("{\"expectedVersion\":\"0\",\"creatorName\":\"첫째 탭\"}");
-        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+        authed(patch(PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"0\",\"creatorName\":\"둘째 탭\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"))
@@ -111,10 +135,10 @@ class CreatorProfileApiMysqlTest {
     @Test void noOpAndRejectedRequestsLeaveStoredStateUntouched() throws Exception {
         var saved = patchOk("{\"expectedVersion\":\"0\",\"creatorName\":\"유기\"}");
         assertThat(patchOk("{\"expectedVersion\":\"1\",\"creatorName\":\"유기\"}")).isEqualTo(saved);
-        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+        authed(patch(PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"1\",\"creatorName\":\"바뀌면 안 됨\",\"activityYears\":0}"))
                 .andExpect(status().isUnprocessableContent());
-        mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON)
+        authed(patch(PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"1\",\"creatorName\":\"바뀌면 안 됨\",\"version\":\"9\"}"))
                 .andExpect(status().isBadRequest());
         assertThat(getData()).isEqualTo(saved);

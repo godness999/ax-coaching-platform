@@ -63,6 +63,7 @@ class WorkProjectControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new WorkProjectController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -72,7 +73,7 @@ class WorkProjectControllerTest {
 
     @Test void creationIs201WithLocationAndResendIs200Replayed() throws Exception {
         var command = new WorkCreateCommand(WorkProject.WorkType.DETAIL_PAGE, 12L, "예시 상품 상세페이지");
-        when(service.create(KEY, command)).thenReturn(
+        when(service.create(1L, KEY, command)).thenReturn(
                 new WorkProjectService.CreationResult(response("0", null), false),
                 new WorkProjectService.CreationResult(response("2", "나중에 고친 이야기"), true));
         String body = "{\"workType\":\"DETAIL_PAGE\",\"productId\":\"12\",\"title\":\"예시 상품 상세페이지\"}";
@@ -125,7 +126,7 @@ class WorkProjectControllerTest {
     }
 
     @Test void creationServiceErrorsKeepTheEnvelopeWithoutData() throws Exception {
-        when(service.create(eq(KEY), any())).thenThrow(new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED),
+        when(service.create(org.mockito.ArgumentMatchers.eq(1L), eq(KEY), any())).thenThrow(new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED),
                 new ApiException(ErrorCode.VALIDATION_FAILED, List.of(new ApiError.FieldError("productId",
                         "VALIDATION_FAILED", "선택한 상품을 찾을 수 없어요.")), Map.of()));
         create(KEY, "{\"workType\":\"PRINT\"}").andExpect(status().isConflict())
@@ -138,7 +139,7 @@ class WorkProjectControllerTest {
     // ---- D-WK-01 / D-WK-03 ---------------------------------------------------------------------------
 
     @Test void listUsesDefaultsAndReturnsThePageShape() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(response("1", null)), 0, 100, "1", 1, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(response("1", null)), 0, 100, "1", 1, false));
         mvc.perform(get(PATH)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].workProjectId").value(ID))
                 .andExpect(jsonPath("$.data.page").value(0))
@@ -147,14 +148,14 @@ class WorkProjectControllerTest {
                 .andExpect(jsonPath("$.data.totalPages").value(1))
                 .andExpect(jsonPath("$.data.hasNext").value(false))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
-        verify(service).list(new WorkListQuery(0, 100));
+        verify(service).list(1L, new WorkListQuery(0, 100));
 
         mvc.perform(get(PATH).param("page", "2").param("size", "1")).andExpect(status().isOk());
-        verify(service).list(new WorkListQuery(2, 1));
+        verify(service).list(1L, new WorkListQuery(2, 1));
     }
 
     @Test void emptyListIsAnEmptyArray() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 0, 100, "0", 0, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(), 0, 100, "0", 0, false));
         mvc.perform(get(PATH)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isArray())
                 .andExpect(jsonPath("$.data.items").isEmpty())
@@ -172,12 +173,12 @@ class WorkProjectControllerTest {
     }
 
     @Test void offsetBoundaryReachesTheServiceAndOffsetOverflowIs422() throws Exception {
-        when(service.list(any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "0", 0, false));
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(new PageResponse<>(List.of(), 21474836, 100, "0", 0, false));
         mvc.perform(get(PATH).param("page", "21474836").param("size", "100")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(21474836))
                 .andExpect(jsonPath("$.data.size").value(100));
-        verify(service).list(new WorkListQuery(21474836, 100));
+        verify(service).list(1L, new WorkListQuery(21474836, 100));
 
         offset422(mvc.perform(get(PATH).param("page", "21474837").param("size", "100")));
         offset422(mvc.perform(get(PATH).param("page", "21474837")));  // default size 100
@@ -193,7 +194,7 @@ class WorkProjectControllerTest {
     }
 
     @Test void initializationAndStorageFailuresAreNeverAnEmptyList() throws Exception {
-        when(service.list(any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED),
+        when(service.list(org.mockito.ArgumentMatchers.eq(1L), any())).thenThrow(new ApiException(ErrorCode.INITIALIZATION_REQUIRED),
                 new CannotCreateTransactionException("database down"));
         mvc.perform(get(PATH)).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error.code").value("INITIALIZATION_REQUIRED"))
@@ -204,8 +205,8 @@ class WorkProjectControllerTest {
     }
 
     @Test void getByIdAndPathErrors() throws Exception {
-        when(service.get(9007199254740993L)).thenReturn(response("3", null));
-        when(service.get(5L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.get(1L, 9007199254740993L)).thenReturn(response("3", null));
+        when(service.get(1L, 5L)).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         mvc.perform(get(PATH + "/" + ID)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.workProjectId").value(ID))
                 .andExpect(jsonPath("$.data.version").value("3"));
@@ -220,14 +221,14 @@ class WorkProjectControllerTest {
     // ---- D-WK-04 -------------------------------------------------------------------------------------
 
     @Test void patchPassesTheValidatedCommandAndReturns200() throws Exception {
-        when(service.update(eq(31L), any())).thenReturn(response("3", "작은 선물을 찾는 분께"));
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(31L), any())).thenReturn(response("3", "작은 선물을 찾는 분께"));
         mvc.perform(patch(PATH + "/31").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"expectedVersion\":\"2\",\"context\":\"작은 선물을 찾는 분께\",\"title\":null,\"step\":3}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value("3"))
                 .andExpect(jsonPath("$.meta.replayed").value(false));
         var captor = ArgumentCaptor.forClass(WorkPatchCommand.class);
-        verify(service).update(eq(31L), captor.capture());
+        verify(service).update(org.mockito.ArgumentMatchers.eq(1L), eq(31L), captor.capture());
         var command = captor.getValue();
         assertThat(command.expectedVersion()).isEqualTo(2L);
         assertThat(command.title().present()).isTrue();
@@ -253,7 +254,7 @@ class WorkProjectControllerTest {
     }
 
     @Test void patchServiceErrorsMapToTheirStatus() throws Exception {
-        when(service.update(eq(31L), any())).thenThrow(
+        when(service.update(org.mockito.ArgumentMatchers.eq(1L), eq(31L), any())).thenThrow(
                 new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of("resourceType", "WORK_PROJECT",
                         "resourceId", "31", "currentVersion", "4")),
                 new ApiException(ErrorCode.PRODUCT_NOT_READY),
@@ -287,7 +288,7 @@ class WorkProjectControllerTest {
                 .andExpect(status().isNotFound());
         mvc.perform(patch(PATH).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         mvc.perform(get(PATH).accept(MediaType.TEXT_PLAIN)).andExpect(status().isBadRequest());
-        verify(service, org.mockito.Mockito.never()).update(anyLong(), any());
+        verify(service, org.mockito.Mockito.never()).update(org.mockito.ArgumentMatchers.eq(1L), anyLong(), any());
     }
 
     // ---- helpers ------------------------------------------------------------------------------------

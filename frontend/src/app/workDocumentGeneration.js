@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { outcomeUnknown } from '../services/api/client'
-import { cancelDescriptionJob, getDescriptionJob, getDocumentDetail, requestDescriptionGeneration } from '../services/api/productDescriptions'
+import { useSession } from './authState.js'
 import { createAiJobTracker } from './aiJobTracker'
 
 // 제작 4단계 상품 소개글의 AI 초안 받기(API.md B13.4 EP-WR-05, D-AI-01·02, B13.6).
@@ -33,10 +33,10 @@ function newKey() {
 
 // { version, documentId, jobId: 접수가 확인된 작업 ID 또는 null, pending: 응답을 모르는 접수 { key, expectedVersion, at } 또는 null }
 // 읽을 수 없는 기록은 추적 정보일 뿐 작가의 입력이 아니므로 무시하고, 다음 접수 때 새로 쓴다.
-function readRecord(documentId) {
+function readRecord(storage, documentId) {
   let raw
   try {
-    raw = window.sessionStorage.getItem(storagePrefix + documentId)
+    raw = storage.getItem(storagePrefix + documentId)
   } catch {
     return null
   }
@@ -54,10 +54,10 @@ function readRecord(documentId) {
 }
 
 // 실패하면 true. 화면은 ‘새로고침하면 진행 상황을 이어서 볼 수 없어요’로 알린다.
-function writeRecord(documentId, { jobId = null, pending = null } = {}) {
+function writeRecord(storage, documentId, { jobId = null, pending = null } = {}) {
   try {
-    if (!jobId && !pending) window.sessionStorage.removeItem(storagePrefix + documentId)
-    else window.sessionStorage.setItem(storagePrefix + documentId, JSON.stringify({ version: recordVersion, documentId, jobId, pending }))
+    if (!jobId && !pending) storage.removeItem(storagePrefix + documentId)
+    else storage.setItem(storagePrefix + documentId, JSON.stringify({ version: recordVersion, documentId, jobId, pending }))
     return false
   } catch {
     return true
@@ -65,16 +65,21 @@ function writeRecord(documentId, { jobId = null, pending = null } = {}) {
 }
 
 // 작업 ID → 그 작업을 접수한 문서·상품. 조회 응답이 다른 문서·상품의 작업이면 반영하지 않는다(productDescriptions.js descriptionJob).
-const expectations = new Map()
-let tracker = null
-function jobs() {
-  if (!tracker) tracker = createAiJobTracker({
+const generations = new WeakMap()
+function jobsFor(session) {
+  if (generations.has(session)) return generations.get(session)
+  const expectations = new Map()
+  const { getDescriptionJob, cancelDescriptionJob } = session.api
+  const tracker = createAiJobTracker({
+    signal: session.signal,
     getJob: (jobId) => getDescriptionJob(jobId, expectations.get(jobId)),
     cancelJob: (jobId) => cancelDescriptionJob(jobId, expectations.get(jobId)),
     // 끝난 뒤의 재조회는 문서별 상태(아래 refresh)가 맡는다. 문답 상태(D-ON-01)는 다시 읽지 않는다.
     onSettled: () => {},
   })
-  return tracker
+  const group = { expectations, tracker, controllers: new Map() }
+  generations.set(session, group)
+  return group
 }
 
 export const generationFailureMessages = {
@@ -133,10 +138,11 @@ export function generationActive(state) {
 
 const idleState = { acceptance: null, rejection: null, jobId: null, entry: null, dismissed: true, refresh: 'idle', latest: null, refreshError: null, storeIssue: false, acknowledged: null }
 
-function createGeneration(documentId, productId) {
+function createGeneration(session, documentId, productId) {
+  const { storage, api: { getDocumentDetail, requestDescriptionGeneration } } = session
   const listeners = new Set()
   const watchers = new Set()
-  const t = jobs()
+  const { tracker: t, expectations } = jobsFor(session)
   let state = idleState
   let sending = null
   let resumed = false
@@ -147,7 +153,7 @@ function createGeneration(documentId, productId) {
     listeners.forEach((notify) => notify())
   }
   function remember(record) {
-    const failed = writeRecord(documentId, record)
+    const failed = writeRecord(storage, documentId, record)
     if (failed !== state.storeIssue) set({ storeIssue: failed })
   }
   // 성공한 작업 뒤의 재조회 결과를 문서 화면에 알린다(latest: DocumentDetail, 재조회 실패면 null).
@@ -236,7 +242,7 @@ function createGeneration(documentId, productId) {
     resume() {
       if (resumed) return
       resumed = true
-      const record = readRecord(documentId)
+      const record = readRecord(storage, documentId)
       if (record?.jobId) follow(record.jobId)
       else if (record?.pending) set({ dismissed: false, acceptance: { key: record.pending.key, expectedVersion: record.pending.expectedVersion, phase: 'unknown',
         message: '새로고침 전에 보낸 초안 요청이 접수됐는지 확인하지 못했어요. 같은 요청을 다시 보내면 이미 접수된 작업이 있어도 하나만 남아요.' } })
@@ -290,11 +296,11 @@ function createGeneration(documentId, productId) {
   return controller
 }
 
-const controllers = new Map()
-function generationFor(documentId, productId) {
+function generationFor(session, documentId, productId) {
+  const { controllers } = jobsFor(session)
   let controller = controllers.get(documentId)
   if (!controller) {
-    controller = createGeneration(documentId, productId)
+    controller = createGeneration(session, documentId, productId)
     controllers.set(documentId, controller)
   }
   return controller
@@ -306,7 +312,8 @@ const idle = { documentId: null, subscribe: () => () => {}, getSnapshot: () => i
 
 // 문서 하나의 초안 생성 상태. documentId가 없으면(4단계 전) 아무것도 하지 않는다.
 export function useDocumentGeneration(documentId, productId) {
-  const controller = documentId ? generationFor(documentId, productId) : idle
+  const session = useSession()
+  const controller = documentId ? generationFor(session, documentId, productId) : idle
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   useEffect(() => controller.resume(), [controller])
   return { controller, state }

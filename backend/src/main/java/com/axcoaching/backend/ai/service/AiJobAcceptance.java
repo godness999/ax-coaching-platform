@@ -6,8 +6,6 @@ import com.axcoaching.backend.ai.entity.AiJobStatus;
 import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ErrorCode;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
-import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -28,8 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><b>Why a gate.</b> The limits (at most {@code ai.max-unfinished} PENDING/RUNNING jobs, at most
  * {@code ai.rate-limit} new jobs per {@code ai.rate-window}) are counts over {@code ai_job} followed by an INSERT.
  * Without a common lock two acceptances that do not share a row lock (two W1 documents, a W1 document and an
- * onboarding item) both count before either commits and both insert. The gate is the row lock of the singleton
- * {@code creator_profile} row ({@link CreatorProfileRepository#lockRowById}: key only, no entity, no write), taken by
+ * onboarding item) both count before either commits and both insert. The gate is the row lock of the dedicated
+ * {@code ai_job_acceptance_gate} row (key-only locking read), taken by
  * every acceptance in its write transaction and held to commit. It is a database lock, so it also serializes
  * acceptances of other server processes on the same database.
  *
@@ -42,10 +40,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * window, so a count from this view can be high but never low: the limits cannot be exceeded. {@link #replay} and
  * {@link #requireCapacity} refuse to run unless the gate was taken in the current acceptance.
  *
- * <p><b>Lock order.</b> D-CH-02: onboarding root → gate → choice_item → INSERT. EP-WR-05: work draft (shared) →
- * document → gate → INSERT (FK check: shared lock of the product row). The result apply / cancellation / recovery
- * lock {@code ai_job} → root or document and never the gate; D-PF-02 locks root → this row (same order as D-CH-02);
- * product, work draft and document INSERTs take a shared FK lock on this row as their last lock. The executor claim
+ * <p><b>Lock order.</b> D-CH-02: onboarding root → gate → choice_item → INSERT. EP-WR-05 / EP-RV-01: work draft
+ * (shared) → document → gate → INSERT. The INSERT's FK checks take shared locks on the owner {@code creator_profile}
+ * row (V12) and the product row, so an acceptance may wait for D-PF-02 (root → profile row) while holding the gate;
+ * D-PF-02 and product, work draft and document INSERTs never take the gate (no table references it), so this adds no
+ * cycle. 게이트는 AUTH-1-1부터 전용 행이고 AUTH-1-2A부터 실행 예약도 같은 행을 쓴다. The result apply / cancellation /
+ * recovery lock {@code ai_job} → root or document and never the gate. The executor claim
  * ({@code AiJobExecution}) locks the PENDING {@code ai_job} row → this gate → counts RUNNING jobs, for the global
  * RUNNING limit; it is the only gate holder that also holds a job row, and it takes that row first. No path holds this
  * row and then waits for the root, a work draft, a document or a job row, so the gate adds no cycle.
@@ -57,23 +57,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class AiJobAcceptance {
-    /** V4 {@code ai_job.idempotency_key} UNIQUE (API 3.6: the whole table is the key's scope). */
+    /** {@code ai_job (creator_profile_id, idempotency_key)} UNIQUE (V12: the key's scope is one profile, API 3.6). */
     public static final String IDEMPOTENCY_KEY_UNIQUE = "uq_ai_job_idempotency_key";
     private static final int MYSQL_DUPLICATE_ENTRY = 1062;
 
     private final AiJobRepository jobs;
     private final AiProperties properties;
-    private final CreatorProfileRepository profiles;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
     /** Per thread: 0 = no acceptance running, 1 = running without the gate, 2 = gate held. */
     private final ThreadLocal<Integer> state = ThreadLocal.withInitial(() -> 0);
 
-    public AiJobAcceptance(AiJobRepository jobs, AiProperties properties, CreatorProfileRepository profiles,
+    public AiJobAcceptance(AiJobRepository jobs, AiProperties properties,
                            PlatformTransactionManager transactionManager) {
         this.jobs = jobs;
         this.properties = properties;
-        this.profiles = profiles;
         write = new TransactionTemplate(transactionManager);
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         read = new TransactionTemplate(transactionManager);
@@ -86,7 +84,7 @@ public class AiJobAcceptance {
      * attempt must take its own locking reads, then {@link #lockGate}, then {@link #replay}, its checks,
      * {@link #requireCapacity} and the INSERT. A lost duplicate-key race is resolved in a new read-only transaction.
      */
-    public AiJobAcceptedResponse accept(String idempotencyKey, String requestHash, Supplier<AiJobAcceptedResponse> attempt) {
+    public AiJobAcceptedResponse accept(long profileId, String idempotencyKey, String requestHash, Supplier<AiJobAcceptedResponse> attempt) {
         Objects.requireNonNull(idempotencyKey, "idempotencyKey");
         Objects.requireNonNull(requestHash, "requestHash");
         if (state.get() != 0) throw new IllegalStateException("nested AI job acceptance");
@@ -96,7 +94,7 @@ public class AiJobAcceptance {
         } catch (RuntimeException exception) {
             if (!isKeyDuplicate(exception)) throw exception;
             state.set(0);
-            return read.execute(status -> stored(jobs.findByIdempotencyKey(idempotencyKey).orElseThrow(() ->
+            return read.execute(status -> stored(jobs.findByProfileAndIdempotencyKey(profileId, idempotencyKey).orElseThrow(() ->
                     new IllegalStateException("idempotency key lost the INSERT race but no committed job has it",
                             exception)), requestHash));
         } finally {
@@ -105,13 +103,13 @@ public class AiJobAcceptance {
     }
 
     /**
-     * The gate: {@code creator_profile} singleton row {@code FOR UPDATE}, held to the end of the acceptance's
+     * The gate: the dedicated {@code ai_job_acceptance_gate} row {@code FOR UPDATE}, held to the end of the acceptance's
      * transaction. Call it after the caller's own locking reads and before any plain read. A missing row is 503
      * INITIALIZATION_REQUIRED; a lock wait timeout propagates (503 through the global handler).
      */
     public void lockGate() {
         if (state.get() != 1) throw new IllegalStateException("the gate is taken once, inside accept()");
-        profiles.lockRowById(CreatorProfile.SINGLETON_ID)
+        jobs.lockAcceptanceGate()
                 .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
         state.set(2);
     }
@@ -120,9 +118,9 @@ public class AiJobAcceptance {
      * API 3.6 lookup under the gate: empty when no committed job has the key; the job's current state as a replay
      * (202 {@code replayed=true}) for the same hash; 409 IDEMPOTENCY_KEY_REUSED for another request.
      */
-    public Optional<AiJobAcceptedResponse> replay(String idempotencyKey, String requestHash) {
+    public Optional<AiJobAcceptedResponse> replay(long profileId, String idempotencyKey, String requestHash) {
         requireGate();
-        return jobs.findByIdempotencyKey(idempotencyKey).map(job -> stored(job, requestHash));
+        return jobs.findByProfileAndIdempotencyKey(profileId, idempotencyKey).map(job -> stored(job, requestHash));
     }
 
     /**

@@ -38,7 +38,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class WorkProjectService {
     static final String PATH = "/api/work-projects";
     private static final String CREATION_KEY_UNIQUE = "uq_work_project_creation_idempotency_key";
-    private static final long PROFILE = CreatorProfile.SINGLETON_ID;
 
     private final WorkProjectRepository works;
     private final ProductRepository products;
@@ -67,17 +66,17 @@ public class WorkProjectService {
      * always means "no drafts yet". Fixed order createdAt DESC, workProjectId DESC; products fetched with the
      * page (no per-row query).
      */
-    public PageResponse<WorkProjectResponse> list(WorkListQuery query) {
+    public PageResponse<WorkProjectResponse> list(long profileId, WorkListQuery query) {
         return read.execute(status -> {
-            requireProfile();
-            return PageResponse.from(works.findPageByCreatorProfileId(PROFILE, query.pageable()),
+            requireProfile(profileId);
+            return PageResponse.from(works.findPageByCreatorProfileId(profileId, query.pageable()),
                     WorkProjectResponse::from);
         });
     }
 
     /** D-WK-03. Unknown ID is 404; this read never creates a draft. */
-    public WorkProjectResponse get(long workProjectId) {
-        return read.execute(status -> works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, PROFILE)
+    public WorkProjectResponse get(long profileId, long workProjectId) {
+        return read.execute(status -> works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, profileId)
                 .map(WorkProjectResponse::from)
                 .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND)));
     }
@@ -89,19 +88,31 @@ public class WorkProjectService {
      * key waits on the UNIQUE key lock; if the INSERT loses, its transaction rolls back and the committed row
      * is re-read (replay or 409). Failed requests store nothing, so the same key can be retried.
      */
-    public CreationResult create(String idempotencyKey, WorkCreateCommand command) {
+    /**
+     * AUTH-2-2: 요청한 상품이 이 프로필 소유인지 별도 읽기 전용 트랜잭션의 일반 조회로 먼저 확인한다(없거나 남의 상품은 잠금
+     * 없이 404). 쓰기 트랜잭션의 {@code FOR SHARE}는 소유자가 상품을 수정 중이면 그 커밋을 기다리므로, 남의 상품 ID가 그
+     * 대기에 닿지 않게 한다. 보관 여부 판정은 바뀔 수 있으므로 기존대로 쓰기 트랜잭션의 공유 잠금 뒤에 한다.
+     */
+    private void requireOwnedProduct(long profileId, Long productId) {
+        if (productId == null) return;
+        read.executeWithoutResult(status -> products.findByProductIdAndCreatorProfile_CreatorProfileId(productId, profileId)
+                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND)));
+    }
+
+    public CreationResult create(long profileId, String idempotencyKey, WorkCreateCommand command) {
         String key = IdempotencyKeys.require(idempotencyKey);
         String hash = CanonicalJson.sha256Hex(Map.of("method", "POST", "path", PATH, "body", command.requestHashBody()));
-        Optional<CreationResult> existing = findReplay(key, hash);
+        Optional<CreationResult> existing = findReplay(profileId, key, hash, command.productId());
         if (existing.isPresent()) {
             return existing.get();
         }
+        requireOwnedProduct(profileId, command.productId());
         try {
             return write.execute(status -> {
-                CreatorProfile profile = requireProfile();
+                CreatorProfile profile = requireProfile(profileId);
                 // FOR SHARE: the checked existence/archive state cannot change until this INSERT commits.
-                Product product = command.productId() == null ? null : availableProduct(command.productId(),
-                        products.findByIdAndCreatorProfileIdForShare(command.productId(), PROFILE));
+                Product product = command.productId() == null ? null : availableProduct(
+                        products.findByIdAndCreatorProfileIdForShare(command.productId(), profileId));
                 WorkProject draft = new WorkProject(profile, command.workType(), product, command.title(), key, hash,
                         clock.instant());
                 return new CreationResult(WorkProjectResponse.from(works.saveAndFlush(draft)), false);
@@ -110,7 +121,7 @@ public class WorkProjectService {
             if (!isCreationKeyViolation(exception)) {
                 throw exception;
             }
-            return findReplay(key, hash).orElseThrow(() -> exception);
+            return findReplay(profileId, key, hash, command.productId()).orElseThrow(() -> exception);
         }
     }
 
@@ -121,9 +132,17 @@ public class WorkProjectService {
      * earlier step on the merged state. A rejected request rolls back with nothing stored. Identical state is
      * a no-op: no UPDATE, same version and updatedAt.
      */
-    public WorkProjectResponse update(long workProjectId, WorkPatchCommand command) {
+    public WorkProjectResponse update(long profileId, long workProjectId, WorkPatchCommand command) {
+        // AUTH-2-2: 잠금 전 소유 확인. 작업 FOR UPDATE·요청 상품 FOR SHARE가 첫 조회이면 남의 잠긴 행을 먼저 기다린다.
+        read.executeWithoutResult(status -> works.findByWorkProjectIdAndCreatorProfile_CreatorProfileId(workProjectId, profileId)
+                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND)));
+        requireOwnedProduct(profileId, command.productId().value());
         return write.execute(status -> {
-            WorkProject work = works.findByIdAndCreatorProfileIdForUpdate(workProjectId, PROFILE)
+            WorkProject work = works.findByIdAndCreatorProfileIdForUpdate(workProjectId, profileId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+            Long requestedProductId = command.productId().value();
+            Product requested = requestedProductId == null ? null : products
+                    .findByIdAndCreatorProfileIdForShare(requestedProductId, profileId)
                     .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
             long currentVersion = work.getVersion();
             if (currentVersion != command.expectedVersion()) {
@@ -135,12 +154,11 @@ public class WorkProjectService {
             WorkProject.Draft merged = command.mergeInto(work.draft());
             Product product = null;
             if (merged.productId() != null) {
-                Optional<Product> found = products.findByIdAndCreatorProfileIdForShare(merged.productId(), PROFILE);
                 // A productId in the request (even the stored one) must exist and not be archived; an omitted
                 // productId keeps the stored reference (FK: it exists), which may have been archived since.
-                product = command.productId().present()
-                        ? availableProduct(merged.productId(), found)
-                        : found.orElseGet(work::getProduct);
+                product = requested != null ? availableProduct(Optional.of(requested))
+                        : products.findByIdAndCreatorProfileIdForShare(merged.productId(), profileId)
+                                .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
             }
             if (work.isAdvanceTo(merged.step())) {
                 WorkStepRules.requireStepsBefore(merged.step(), merged, product);
@@ -153,13 +171,13 @@ public class WorkProjectService {
         });
     }
 
-    private CreatorProfile requireProfile() {
-        return profiles.findById(PROFILE).orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+    private CreatorProfile requireProfile(long profileId) {
+        return profiles.findById(profileId).orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
     }
 
-    /** A newly referenced product must exist for this profile and not be archived (422, API 6.8 D-WK-02). */
-    private static Product availableProduct(long productId, Optional<Product> found) {
-        Product product = found.orElseThrow(() -> invalidProduct("선택한 상품을 찾을 수 없어요."));
+    /** A newly referenced product must be owned (404) and available (422). */
+    private static Product availableProduct(Optional<Product> found) {
+        Product product = found.orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         if (product.getArchivedAt() != null) {
             throw invalidProduct("숨긴 상품은 선택할 수 없어요.");
         }
@@ -171,9 +189,13 @@ public class WorkProjectService {
                 List.of(new ApiError.FieldError("productId", ErrorCode.VALIDATION_FAILED.name(), message)), Map.of());
     }
 
-    private Optional<CreationResult> findReplay(String key, String hash) {
-        return read.execute(status -> works.findByCreationIdempotencyKey(key).map(work -> {
+    private Optional<CreationResult> findReplay(long profileId, String key, String hash, Long requestedProductId) {
+        return read.execute(status -> works.findByCreatorProfile_CreatorProfileIdAndCreationIdempotencyKey(profileId, key).map(work -> {
             if (!hash.equals(work.getCreationRequestHash())) {
+                if (requestedProductId != null) {
+                    products.findByProductIdAndCreatorProfile_CreatorProfileId(requestedProductId, profileId)
+                            .orElseThrow(() -> new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+                }
                 throw new ApiException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
             }
             return new CreationResult(WorkProjectResponse.from(work), true);

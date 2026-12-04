@@ -41,14 +41,15 @@ class ChoiceGenerationJobsTest {
         reader = mock(ChoiceInputReader.class);
         properties = new AiProperties();
         properties.setProvider("mock");
-        when(progress.findSingletonForUpdate()).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(progress.findByProfileIdForUpdate(1L)).thenReturn(Optional.of(OnboardingTestEntities.root()));
+        when(items.existsByChoiceItemIdAndCreatorProfile_CreatorProfileId(12L, 1L)).thenReturn(true);
         currentInputs(ChoiceTestFixtures.inputs());
         jobs = new ChoiceGenerationJobs(progress, items, candidates, reader, new ChoiceCandidateProviders(
                 List.of(new MockChoiceProvider(properties)), properties));
     }
 
     private void currentInputs(ChoiceInputs inputs) {
-        when(reader.read()).thenReturn(ChoiceTestFixtures.snapshot(inputs, true,
+        when(reader.read(1L)).thenReturn(ChoiceTestFixtures.snapshot(inputs, true,
                 ChoiceTestFixtures.brandSelections(true, "브랜드 문장입니다")));
     }
 
@@ -56,7 +57,7 @@ class ChoiceGenerationJobsTest {
         var purpose = ChoiceGenerationService.purpose(key.getGroup());
         String snapshot = ChoiceSnapshot.of(purpose, 12L, key, 6L, ChoiceTestFixtures.inputs())
                 .write(3L, List.of(1L, 1L, 1L, 1L, 1L));
-        AiJob job = AiJob.accept(purpose, null, "019a52d0-0000-7000-8000-000000000101", "a".repeat(64), snapshot, 1,
+        AiJob job = AiJob.accept(1L, purpose, null, "019a52d0-0000-7000-8000-000000000101", "a".repeat(64), snapshot, 1,
                 "depth-template-v1", provider, "depth-template-v1", NOW);
         ReflectionTestUtils.setField(job, "aiJobId", 501L);
         job.start(NOW);
@@ -66,7 +67,7 @@ class ChoiceGenerationJobsTest {
     private ChoiceItem pendingItem(ChoiceItemKey key, long version) {
         ChoiceItem item = ChoiceTestFixtures.itemWithBundle(key, 12L, version, 1, "c".repeat(64), 77L, true);
         ReflectionTestUtils.setField(item, "pendingAiJobId", 501L);
-        when(items.findByPendingAiJobIdForUpdate(501L)).thenReturn(Optional.of(item));
+        when(items.findByPendingAiJobIdForUpdate(1L, 501L)).thenReturn(Optional.of(item));
         return item;
     }
 
@@ -75,7 +76,8 @@ class ChoiceGenerationJobsTest {
         var result = jobs.execute(job).candidates();
         assertThat(result).hasSize(3);
         assertThat(result.get(0).text()).endsWith("처음 배운 날의 기억이에요");
-        verifyNoInteractions(reader, items, candidates);
+        verify(items).existsByChoiceItemIdAndCreatorProfile_CreatorProfileId(12L, 1L);
+        verifyNoInteractions(reader, candidates);
         assertThatThrownBy(() -> jobs.execute(job(ChoiceItemKey.BRAND_STORY, "external")))
                 .isInstanceOfSatisfying(AiJobFailure.class, f -> assertThat(f.code()).isEqualTo(AiJobErrorCode.PROVIDER_UNAVAILABLE));
     }
@@ -102,8 +104,8 @@ class ChoiceGenerationJobsTest {
         assertThat(item.isApproved()).isFalse();
         assertThat(item.getPendingAiJobId()).isNull();
         var order = inOrder(progress, items, candidates);
-        order.verify(progress).findSingletonForUpdate();
-        order.verify(items).findByPendingAiJobIdForUpdate(501L);
+        order.verify(progress).findByProfileIdForUpdate(1L);
+        order.verify(items).findByPendingAiJobIdForUpdate(1L, 501L);
         order.verify(candidates).findMaxGenerationNo(12L);
     }
 
@@ -121,7 +123,7 @@ class ChoiceGenerationJobsTest {
 
     @Test void replacedOrCancelledPointerIsNotApplied() {
         AiJob job = job(ChoiceItemKey.BRAND_STORY, "mock");
-        when(items.findByPendingAiJobIdForUpdate(501L)).thenReturn(Optional.empty());
+        when(items.findByPendingAiJobIdForUpdate(1L, 501L)).thenReturn(Optional.empty());
         var outcome = jobs.apply(job, jobs.execute(job), NOW);
         assertThat(outcome.applied()).isFalse();
         assertThat(outcome.errorCode()).isEqualTo(AiJobErrorCode.SOURCE_CHANGED);
@@ -157,16 +159,16 @@ class ChoiceGenerationJobsTest {
         assertThat(item.isApproved()).isTrue();
         verify(items).flush();
 
-        when(items.findByPendingAiJobIdForUpdate(501L)).thenReturn(Optional.empty());
+        when(items.findByPendingAiJobIdForUpdate(1L, 501L)).thenReturn(Optional.empty());
         jobs.release(job, NOW);
         verify(items, times(1)).flush();
     }
 
     @Test void resultLinkAndSourceChanged() {
         AiJob job = job(ChoiceItemKey.BRAND_STORY, "mock");
-        when(candidates.findBundlesByAiJobId(501L)).thenReturn(List.of(new JobBundle(12L, 3)));
+        when(candidates.findBundlesByAiJobId(1L, 501L)).thenReturn(List.of(new JobBundle(12L, 3)));
         assertThat(jobs.resultOf(job).url()).isEqualTo("/api/onboarding");
-        when(candidates.findBundlesByAiJobId(501L)).thenReturn(List.of());
+        when(candidates.findBundlesByAiJobId(1L, 501L)).thenReturn(List.of());
         assertThatIllegalStateException().isThrownBy(() -> jobs.resultOf(job));
 
         assertThat(jobs.sourceChanged(job)).isFalse();

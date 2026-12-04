@@ -4,7 +4,6 @@ import com.axcoaching.backend.product.entity.Product;
 import com.axcoaching.backend.product.entity.ProductImage;
 import com.axcoaching.backend.product.repository.ProductImageRepository;
 import com.axcoaching.backend.product.repository.ProductRepository;
-import com.axcoaching.backend.profile.entity.CreatorProfile;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -46,13 +45,13 @@ public class OnboardingProducts implements OnboardingProductReadiness {
     record Snapshot(boolean ready, Representative representative) {}
 
     @Override
-    public boolean anyBasicReadyProduct() {
-        return products.findAllByCreatorProfileIdInCreationOrder(CreatorProfile.SINGLETON_ID).stream()
+    public boolean anyBasicReadyProduct(long profileId) {
+        return products.findAllByCreatorProfileIdInCreationOrder(profileId).stream()
                 .anyMatch(Product::isBasicReady);
     }
 
-    Snapshot read() {
-        List<Product> ordered = products.findAllByCreatorProfileIdInCreationOrder(CreatorProfile.SINGLETON_ID);
+    Snapshot read(long profileId) {
+        List<Product> ordered = products.findAllByCreatorProfileIdInCreationOrder(profileId);
         boolean ready = ordered.stream().anyMatch(Product::isBasicReady);
         Product chosen = ordered.stream().filter(Product::isBasicReady).findFirst()
                 .orElse(ordered.isEmpty() ? null : ordered.getFirst());

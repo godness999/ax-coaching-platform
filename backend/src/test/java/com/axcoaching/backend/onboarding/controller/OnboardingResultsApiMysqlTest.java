@@ -27,6 +27,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * HTTP → service → isolated MySQL for D-CH-05, D-CP-01/02 and D-RS-01 (run with {@code integrationTest}). Real
@@ -45,14 +50,32 @@ class OnboardingResultsApiMysqlTest {
     private static final String CHECKPOINTS = "/api/onboarding/checkpoints/";
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired OnboardingInitializer initializer;
 
-    @BeforeEach void freshRows() {
+    @BeforeEach void freshRows() throws Exception {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
         jdbc.update("UPDATE creator_profile SET creator_name = '예시 작가', work_field = '도자', workshop_name = '새벽공방' "
                 + "WHERE creator_profile_id = 1");
+        loginAsProfileOne();
     }
 
     @AfterEach void restore() {
@@ -64,8 +87,9 @@ class OnboardingResultsApiMysqlTest {
 
     /** A current DIRECTION bundle with the given texts (generation 1); returns the candidate IDs. */
     private List<String> directionBundle(String... texts) {
-        jdbc.update("INSERT INTO ai_job (purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
-                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES ('ONBOARDING_DIRECTION', "
+        // V12: 작업 소유 프로필(NOT NULL FK). 이 시험 자료는 프로필 1 소유다(AUTH-FINAL).
+        jdbc.update("INSERT INTO ai_job (creator_profile_id, purpose, idempotency_key, request_hash, input_snapshot, prompt_version, provider, "
+                + "model_name, status, started_at, finished_at, created_at, updated_at) VALUES (1, 'ONBOARDING_DIRECTION', "
                 + "'results-api-job-0001', REPEAT('a', 64), '{}', 'depth-template-v1', 'mock', 'depth-template-v1', "
                 + "'SUCCEEDED', ?, ?, ?, ?)", TS, TS, TS, TS);
         long job = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -89,27 +113,27 @@ class OnboardingResultsApiMysqlTest {
     }
 
     private ResultActions select(String candidateId) throws Exception {
-        return mvc.perform(put(ITEMS + "DIRECTION/selection").contentType(MediaType.APPLICATION_JSON)
+        return authed(put(ITEMS + "DIRECTION/selection").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + itemVersion() + "\",\"candidateId\":\"" + candidateId + "\"}"))
                 .andExpect(status().isOk());
     }
 
     private ResultActions approve(String expectedVersion) throws Exception {
-        return mvc.perform(post(ITEMS + "DIRECTION/approval").contentType(MediaType.APPLICATION_JSON)
+        return authed(post(ITEMS + "DIRECTION/approval").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + expectedVersion + "\"}"));
     }
 
     private ResultActions build(String stage) throws Exception {
-        return mvc.perform(post(CHECKPOINTS + stage + "/build"));
+        return authed(post(CHECKPOINTS + stage + "/build"));
     }
 
     private ResultActions accept(String stage, String expectedVersion, String inputHash) throws Exception {
-        return mvc.perform(post(CHECKPOINTS + stage + "/acceptance").contentType(MediaType.APPLICATION_JSON)
+        return authed(post(CHECKPOINTS + stage + "/acceptance").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + expectedVersion + "\",\"inputHash\":\"" + inputHash + "\"}"));
     }
 
     private ResultActions results(String query) throws Exception {
-        return mvc.perform(get("/api/results" + query)).andExpect(status().isOk());
+        return authed(get("/api/results" + query)).andExpect(status().isOk());
     }
 
     private static JsonNode data(ResultActions result) throws Exception {
@@ -209,7 +233,7 @@ class OnboardingResultsApiMysqlTest {
         assertThat(versionRows("CHECKPOINT_ABOUT")).hasSize(1);
 
         String profileVersion = jdbc.queryForObject("SELECT CAST(version AS CHAR) FROM creator_profile", String.class);
-        mvc.perform(patch("/api/creator-profile").contentType(MediaType.APPLICATION_JSON)
+        authed(patch("/api/creator-profile").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + profileVersion + "\",\"workshopName\":\"노을공방\"}"))
                 .andExpect(status().isOk());
         JsonNode changed = JSON.readTree(accept("ABOUT", checkpointVersion("ABOUT"), hash)
@@ -236,7 +260,7 @@ class OnboardingResultsApiMysqlTest {
         assertThat(boundary.get("items")).as("largest supported offset").isEmpty();
         assertThat(boundary.get("totalElements").asString()).isEqualTo("2");
         assertThat(boundary.get("hasNext").asBoolean()).isFalse();
-        mvc.perform(get("/api/results?documentType=STAGE_SUMMARY&page=21474837&size=100"))
+        authed(get("/api/results?documentType=STAGE_SUMMARY&page=21474837&size=100"))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
@@ -249,16 +273,18 @@ class OnboardingResultsApiMysqlTest {
 
     @Test void requestErrorsOverTheRealStack() throws Exception {
         build("about").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"));
-        mvc.perform(post(CHECKPOINTS + "ABOUT/build").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        authed(post(CHECKPOINTS + "ABOUT/build").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
         accept("ABOUT", "0", "NOT-A-HASH").andExpect(status().is(422))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("inputHash"));
-        mvc.perform(get("/api/results?size=0")).andExpect(status().is(422));
-        mvc.perform(get("/api/results?documentType=PRODUCT_DESCRIPTION")).andExpect(status().isBadRequest());
-        mvc.perform(get(CHECKPOINTS + "ABOUT/build")).andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("RESOURCE_NOT_FOUND"));
-        mvc.perform(post("/api/results").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
+        authed(get("/api/results?size=0")).andExpect(status().is(422));
+        authed(get("/api/results?documentType=PRODUCT_DESCRIPTION")).andExpect(status().isBadRequest());
+        // AUTH-FINAL: 등록되지 않은 메서드는 로그인한 요청도 인증 체인에서 403 OWNERSHIP_CHECK_REQUIRED다(전에는 404).
+        authed(get(CHECKPOINTS + "ABOUT/build")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("OWNERSHIP_CHECK_REQUIRED"));
+        authed(post("/api/results").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("OWNERSHIP_CHECK_REQUIRED"));
         results("").andExpect(jsonPath("$.data.items").isEmpty()).andExpect(jsonPath("$.data.totalElements").value("0"));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM onboarding_checkpoint WHERE built_at IS NOT NULL", Integer.class))
                 .as("rejected requests wrote nothing").isZero();

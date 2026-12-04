@@ -44,6 +44,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthMockMvc;
+import com.axcoaching.backend.support.TestAccounts;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.RequestBuilder;
 
 /**
  * W2-2-1(API B14.9·B14.11): W1 상품 소개글 API가 AI 검토 반영 버전({@code REVIEW_APPLIED})을 현재 글·확정본·목록 항목으로
@@ -72,6 +77,23 @@ class ReviewAppliedCompatibilityApiMysqlTest {
             "sourceChanged");
 
     @Autowired MockMvc mvc;
+
+    /** AUTH-FINAL: 시작 초기화가 만든 프로필 1에 붙인 시험 계정의 실제 로그인 세션. 모든 업무 요청에 세션·문맥·CSRF를 붙인다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
+    private AuthMockMvc auth;
+
+    /** 행 초기화 뒤 프로필 1에 새 시험 계정을 붙이고 실제 인증 API(CSRF → 로그인 → CSRF 재조회)로 로그인한다. */
+    private void loginAsProfileOne() throws Exception {
+        TestAccounts.resetLoginLimits(limits);
+        auth = AuthMockMvc.login(mvc, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("m1")),
+                TestAccounts.PASSWORD);
+    }
+
+    /** 이 시험의 로그인 세션으로 요청한다(인증·CSRF 검사를 그대로 거친다). */
+    private ResultActions authed(RequestBuilder request) throws Exception {
+        return mvc.perform(auth.on(request));
+    }
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
@@ -82,7 +104,12 @@ class ReviewAppliedCompatibilityApiMysqlTest {
     @Autowired AiJobRepository jobs;
 
     /** 각 테스트 전후로 격리 DB를 시작 초기화 상태로 되돌린다(검토·제안 → 버전 → 작업 순서는 IsolatedRows가 지킨다). */
-    @BeforeEach @AfterEach void resetToStartupRows() {
+    @BeforeEach void freshRowsAndLogin() throws Exception {
+        resetToStartupRows();
+        loginAsProfileOne();
+    }
+
+    @AfterEach void resetToStartupRows() {
         IsolatedRows.deleteAll(jdbc);
         initializer.afterSingletonsInstantiated();
     }
@@ -255,12 +282,12 @@ class ReviewAppliedCompatibilityApiMysqlTest {
                 INSERT INTO content_revision (content_document_id, revision_no, title, body, source_type, ai_job_id, created_at)
                 VALUES (?, 1, ?, ?, 'REVIEW_APPLIED', ?, ?)
                 """, d.documentId(), TITLE, APPLIED, reviewJob, ReviewMysqlFixtures.STAMP);
-        internalError(mvc.perform(get(revisions(doc) + "/" + stray)));
-        internalError(mvc.perform(get(revisions(doc))));
+        internalError(authed(get(revisions(doc) + "/" + stray)));
+        internalError(authed(get(revisions(doc))));
         jdbc.update("UPDATE content_document SET current_revision_id = ? WHERE content_document_id = ?", stray, d.documentId());
         Map<String, Object> documentBefore = documentRow(d.documentId());
-        internalError(mvc.perform(get("/api/documents/" + doc)));
-        internalError(mvc.perform(get("/api/work-projects/" + d.workId() + "/document")));
+        internalError(authed(get("/api/documents/" + doc)));
+        internalError(authed(get("/api/work-projects/" + d.workId() + "/document")));
         internalError(save(doc, "0", TITLE, APPLIED));
         assertThat(documentRow(d.documentId())).isEqualTo(documentBefore);
         assertThat(rows("content_revision WHERE content_document_id = " + d.documentId())).isEqualTo(1);
@@ -271,8 +298,8 @@ class ReviewAppliedCompatibilityApiMysqlTest {
                     composition_version, confirmed_at, created_at)
                 VALUES (?, 1, ?, ?, 'COMPOSED', 'result-v1', ?, ?)
                 """, other.documentId(), TITLE, ORIGINAL, ReviewMysqlFixtures.STAMP, ReviewMysqlFixtures.STAMP);
-        internalError(mvc.perform(get(revisions(id(other.documentId())) + "/" + composed)));
-        internalError(mvc.perform(get(revisions(id(other.documentId())))));
+        internalError(authed(get(revisions(id(other.documentId())) + "/" + composed)));
+        internalError(authed(get(revisions(id(other.documentId())))));
     }
 
     // ---- 자료 준비 -------------------------------------------------------------------------------------
@@ -292,7 +319,7 @@ class ReviewAppliedCompatibilityApiMysqlTest {
         Long id = tx.execute(status -> {
             ContentDocument document = documents.findProductDescriptionById(1L, d.documentId()).orElseThrow();
             ProductDescriptionSnapshot snapshot = ProductDescriptionSnapshot.of(document, reader.read(document));
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(),
                     UUID.randomUUID().toString(), "c".repeat(64), snapshot.write(), ProductDescriptionSnapshot.SCHEMA_VERSION,
                     "product-description-template-v1", AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -334,33 +361,33 @@ class ReviewAppliedCompatibilityApiMysqlTest {
     }
 
     private JsonNode document(String doc) throws Exception {
-        return data(mvc.perform(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
+        return data(authed(get("/api/documents/" + doc)).andExpect(status().isOk()).andReturn());
     }
 
     private JsonNode workDocument(long workId) throws Exception {
-        return data(mvc.perform(get("/api/work-projects/" + workId + "/document")).andExpect(status().isOk()).andReturn());
+        return data(authed(get("/api/work-projects/" + workId + "/document")).andExpect(status().isOk()).andReturn());
     }
 
     private JsonNode revision(String doc, long revisionId) throws Exception {
-        return data(mvc.perform(get(revisions(doc) + "/" + revisionId)).andExpect(status().isOk()).andReturn());
+        return data(authed(get(revisions(doc) + "/" + revisionId)).andExpect(status().isOk()).andReturn());
     }
 
     private JsonNode list(String doc, String query) throws Exception {
-        return data(mvc.perform(get(revisions(doc) + query)).andExpect(status().isOk()).andReturn());
+        return data(authed(get(revisions(doc) + query)).andExpect(status().isOk()).andReturn());
     }
 
     private ResultActions save(String doc, String version, String title, String body) throws Exception {
         String json = mapper.writeValueAsString(Map.of("expectedVersion", version, "title", title, "body", body));
-        return mvc.perform(post(revisions(doc)).contentType(MediaType.APPLICATION_JSON).content(json));
+        return authed(post(revisions(doc)).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     private ResultActions confirm(String doc, String version, long revisionId) throws Exception {
-        return mvc.perform(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
+        return authed(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + version + "\",\"contentRevisionId\":\"" + revisionId + "\"}"));
     }
 
     private ResultActions select(String doc, String version, long revisionId) throws Exception {
-        return mvc.perform(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
+        return authed(put("/api/documents/" + doc + "/current-revision").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"" + version + "\",\"contentRevisionId\":\"" + revisionId + "\"}"));
     }
 

@@ -5,6 +5,9 @@ import static com.axcoaching.backend.support.ReviewApplyServerSupport.item;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.axcoaching.backend.ai.repository.AiJobRepository;
+import com.axcoaching.backend.auth.service.AuthRequestLimits;
+import com.axcoaching.backend.support.AuthHttpSession;
+import com.axcoaching.backend.support.TestAccounts;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.LockAssertions;
 import com.axcoaching.backend.support.ReviewApplyServerSupport;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,11 +57,18 @@ class ContentReviewApplyLockTimeoutServerMysqlTest extends ReviewMysqlTestSuppor
     @Autowired ContentDocumentRepository documents;
     @Autowired ContentRevisionRepository revisions;
     @Autowired AiJobRepository jobs;
+    /** AUTH-FINAL: 프로필 1에 붙인 시험 계정의 실제 로그인 세션(쿠키·세션 문맥·CSRF)으로 반영 요청을 보낸다. */
+    @Autowired PasswordEncoder encoder;
+    @Autowired AuthRequestLimits limits;
 
     private ReviewApplyServerSupport s;
 
-    @BeforeEach void setUp() {
+    /** 상위 클래스의 행 초기화(프로필 1 재생성) 뒤에 실행된다. 로그인은 잠금을 쥐기 전에 끝낸다. */
+    @BeforeEach void setUp() throws Exception {
         s = new ReviewApplyServerSupport(port, mapper, jdbc, tx, em, reader, documents, revisions, jobs);
+        TestAccounts.resetLoginLimits(limits);
+        s.authenticate(AuthHttpSession.login(port, TestAccounts.bind(jdbc, encoder, 1L, TestAccounts.loginId("p1")),
+                TestAccounts.PASSWORD));
     }
 
     /** 이 문맥의 풀 연결은 세션 2초, 서버 전역 값은 기본 50 그대로다. */

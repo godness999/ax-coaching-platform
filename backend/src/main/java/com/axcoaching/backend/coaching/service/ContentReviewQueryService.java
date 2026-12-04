@@ -70,10 +70,10 @@ public class ContentReviewQueryService {
      * 입력을 읽지 않음) → 원문 버전 일괄 조회 → 작업 일괄 조회 → 제안 수 일괄 집계(결과에 없으면 0) → 모든 스냅샷 검증 → 현재
      * 입력 해시 한 번 → 검토별 파생값 → DTO. 검토 수와 관계없이 쿼리 수가 일정하다.
      */
-    public PageResponse<ContentReviewResponse> reviewPage(long documentId, ReviewListQuery query) {
+    public PageResponse<ContentReviewResponse> reviewPage(long profileId, long documentId, ReviewListQuery query) {
         Objects.requireNonNull(query, "query");
         return read.execute(status -> {
-            ContentDocument document = writing.requireDocument(documentId);
+            ContentDocument document = writing.requireDocument(profileId, documentId);
             if (query.contentRevisionId() != null) {
                 writing.requireRevision(document, query.contentRevisionId());
             }
@@ -94,7 +94,7 @@ public class ContentReviewQueryService {
             }
             Map<Long, ContentRevision> sources = writing.revisionsOf(document, revisionIds);
             Map<Long, AiJob> jobsById = new HashMap<>();
-            for (AiJob job : jobs.findAllByAiJobIdIn(jobIds)) {
+            for (AiJob job : jobs.findAllByProfileAndAiJobIdIn(profileId, jobIds)) {
                 jobsById.put(job.getAiJobId(), job);
             }
             Map<Long, Long> counts = new HashMap<>();
@@ -127,7 +127,7 @@ public class ContentReviewQueryService {
      * 현재 입력 해시 한 번 → 원문 버전 W1 응답(AI 초안이면 그 생성 작업 기준 {@code sourceChanged}를 같은 현재 해시로 계산) →
      * 조립. 원문이 지금 현재 글이 아니어도, 작업의 상품이 바뀌었어도 읽을 수 있다.
      */
-    public ReviewDetailResponse reviewDetail(long reviewId) {
+    public ReviewDetailResponse reviewDetail(long profileId, long reviewId) {
         return read.execute(status -> {
             ContentReview review = reviews.findById(reviewId).orElseThrow(ContentReviewQueryService::notFound);
             long sourceId = review.getContentRevisionId();
@@ -135,7 +135,7 @@ public class ContentReviewQueryService {
             long documentId = writing.documentIdOfRevision(sourceId)
                     .orElseThrow(() -> new IllegalStateException("source version " + sourceId + " of review "
                             + reviewId + " is missing"));
-            ContentDocument document = writing.findDocument(documentId).orElseThrow(ContentReviewQueryService::notFound);
+            ContentDocument document = writing.findDocument(profileId, documentId).orElseThrow(ContentReviewQueryService::notFound);
             ContentRevision source = present(writing.revisionsOf(document, List.of(sourceId)).get(sourceId),
                     "source version " + sourceId + " of review " + reviewId);
             AiJob job = jobs.findById(review.getAiJobId()).orElseThrow(() -> new IllegalStateException(
@@ -179,6 +179,13 @@ public class ContentReviewQueryService {
         }
         if (snapshot.target().contentRevisionId() != review.getContentRevisionId()) {
             throw new IllegalStateException("review " + reviewId + " does not reference the snapshot source");
+        }
+        // AUTH-1-2B: 작업 소유 프로필은 문서 소유 프로필과 같아야 한다(접수가 같은 인증 프로필로 둘을 묶음). 어긋나면 다른
+        // 계정의 작업 결과를 이 문서에 보이거나 반영하지 않도록 데이터 불일치(500)로 멈춘다. 프록시 ID 읽기라 추가 조회가 없다.
+        Long documentOwner = document.getCreatorProfile() == null ? null : document.getCreatorProfile().getCreatorProfileId();
+        if (!Objects.equals(job.getCreatorProfileId(), documentOwner)) {
+            throw new IllegalStateException("AI job " + job.getAiJobId() + " of review " + reviewId
+                    + " belongs to another profile than its document");
         }
         snapshot.requireDocument(document);
         snapshot.requireSource(source);

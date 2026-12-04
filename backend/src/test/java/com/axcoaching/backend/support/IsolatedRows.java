@@ -3,7 +3,8 @@ package com.axcoaching.backend.support;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Row resets for MySQL tests in the dedicated {@link IsolatedMysqlInitializer#SCHEMA} only. Deletes
+ * Row resets for MySQL tests in the allow-listed isolated schema named by {@code TEST_DB_URL} only
+ * ({@link IsolatedMysqlInitializer#requireConnectedSchema}). Deletes
  * children before parents because story_answer/onboarding_progress reference creator_profile with
  * RESTRICT FKs (and server-start initialization now creates them). Each call re-checks the connected
  * schema so a misconfigured context can never delete development rows. Restore rows with the real
@@ -50,6 +51,17 @@ public final class IsolatedRows {
     }
 
     /**
+     * 목적과 관계없이 모든 AI 작업을 지운다(AUTH-FINAL). 작업을 참조하는 결과(검토·버전)와 후보 행을 먼저 정리한 뒤
+     * 남은 작업(검토·소개글 작업 포함)을 지운다. 앞 시험 클래스가 남긴 작업에 기대지 않고 "작업 없음"에서 시작해야 하는
+     * 시험이 쓴다. 상품·프로필·계정은 남긴다.
+     */
+    public static void deleteAiJobs(JdbcTemplate jdbc) {
+        deleteResults(jdbc);
+        deleteChoices(jdbc);
+        jdbc.update("DELETE FROM ai_job");
+    }
+
+    /**
      * Products and their photo rows (Flyway V3, V5), children first: replaced originals, current photos,
      * product-purpose AI jobs (ai_job.product_id), then products. Files under the image storage root are
      * not touched; tests that write files clean their own storage directory.
@@ -63,17 +75,20 @@ public final class IsolatedRows {
         jdbc.update("DELETE FROM product");
     }
 
-    /** FK 순서로 결과·문답·제작 작업·상품·프로필을 정리한다. */
+    /**
+     * FK 순서로 결과·문답·제작 작업·상품·계정·프로필을 정리한다. V10 {@code user_account}는 프로필을 RESTRICT로
+     * 참조하므로 프로필보다 먼저 지운다. 테스트가 만든 추가 프로필(ID 2 이상)도 함께 지워지고, 프로필 1은 호출부가
+     * 시작 초기화로 다시 만든다.
+     */
     public static void deleteAll(JdbcTemplate jdbc) {
         deleteOnboarding(jdbc);
         jdbc.update("DELETE FROM work_project");
         deleteProducts(jdbc);
+        jdbc.update("DELETE FROM user_account");
         jdbc.update("DELETE FROM creator_profile");
     }
 
     private static void requireIsolatedSchema(JdbcTemplate jdbc) {
-        if (!IsolatedMysqlInitializer.SCHEMA.equals(jdbc.queryForObject("SELECT DATABASE()", String.class))) {
-            throw new IllegalStateException("Refusing to delete rows outside the isolated test schema");
-        }
+        IsolatedMysqlInitializer.requireConnectedSchema(jdbc.queryForObject("SELECT DATABASE()", String.class));
     }
 }

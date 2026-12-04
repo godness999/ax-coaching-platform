@@ -41,6 +41,7 @@ class AiJobControllerTest {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
         mvc = MockMvcBuilders.standaloneSetup(new AiJobController(service))
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/").principal(org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(new com.axcoaching.backend.auth.security.AuthPrincipal(1L, "fixture", 1L, "fixture-context"), null, java.util.List.of())))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -54,7 +55,7 @@ class AiJobControllerTest {
     }
 
     @Test void statusIs200WithEveryFieldAndNoSnapshot() throws Exception {
-        when(service.get(501L)).thenReturn(SUCCEEDED);
+        when(service.get(1L, 501L)).thenReturn(SUCCEEDED);
         mvc.perform(get("/api/ai-jobs/501"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.aiJobId").value("501"))
@@ -78,14 +79,14 @@ class AiJobControllerTest {
             error(mvc.perform(post("/api/ai-jobs/" + id + "/cancellation")), 400, "INVALID_REQUEST");
         }
         verifyNoInteractions(service);
-        when(service.get(anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
-        when(service.cancel(anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.get(org.mockito.ArgumentMatchers.eq(1L), anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(service.cancel(org.mockito.ArgumentMatchers.eq(1L), anyLong())).thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND));
         error(mvc.perform(get("/api/ai-jobs/7")), 404, "RESOURCE_NOT_FOUND");
         error(mvc.perform(post("/api/ai-jobs/7/cancellation")), 404, "RESOURCE_NOT_FOUND");
     }
 
     @Test void cancellationTakesNoBody() throws Exception {
-        when(service.cancel(501L)).thenReturn(CANCELLED);
+        when(service.cancel(1L, 501L)).thenReturn(CANCELLED);
         mvc.perform(post("/api/ai-jobs/501/cancellation"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"))
@@ -96,7 +97,7 @@ class AiJobControllerTest {
                 .andExpect(status().isOk());
         error(mvc.perform(post("/api/ai-jobs/501/cancellation").contentType(MediaType.APPLICATION_JSON).content("{}")),
                 400, "INVALID_REQUEST");
-        verify(service, times(2)).cancel(501L);
+        verify(service, times(2)).cancel(1L, 501L);
     }
 
     @Test void unregisteredMethodsAre404() throws Exception {
@@ -107,10 +108,10 @@ class AiJobControllerTest {
     }
 
     @Test void commitAndLockFailuresAreNeverSuccess() throws Exception {
-        when(service.cancel(501L)).thenThrow(new TransactionSystemException("commit failed: secret"));
+        when(service.cancel(1L, 501L)).thenThrow(new TransactionSystemException("commit failed: secret"));
         error(mvc.perform(post("/api/ai-jobs/501/cancellation")), 500, "INTERNAL_ERROR");
         reset(service);
-        when(service.cancel(501L)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(service.cancel(1L, 501L)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
         error(mvc.perform(post("/api/ai-jobs/501/cancellation")), 503, "SERVICE_UNAVAILABLE");
     }
 }

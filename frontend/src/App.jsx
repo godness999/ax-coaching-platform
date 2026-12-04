@@ -1,4 +1,9 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
+import AuthProvider from './app/AuthProvider.jsx'
+import { useAuth } from './app/authState.js'
+import { sessionRoute } from './app/authRoutes.js'
+import AuthPage, { AuthSurface } from './pages/auth/AuthPage.jsx'
+import Button from './components/common/Button.jsx'
 import AppLayout from './components/layout/AppLayout'
 import ServerEntry from './components/layout/ServerEntry'
 import WorkDraftProvider from './app/WorkDraftProvider'
@@ -60,8 +65,6 @@ function AppRoutes() {
     <RecoveryBoundary>
       <Routes>
         <Route path="/" element={<EntryRoute />} />
-        <Route path="/login" element={<EntryRoute />} />
-        <Route path="/signup" element={<EntryRoute />} />
         <Route path="/start/brand" element={<Navigate to="/questions/start" replace />} />
         <Route path="/products" element={<Navigate to="/assets/products" replace />} />
         <Route path="/profile" element={<Navigate to={workshopPath + '?panel=settings'} replace />} />
@@ -107,10 +110,24 @@ function AppRoutes() {
   )
 }
 
+function SessionRoutes() {
+  const { phase, revision, actions, error } = useAuth()
+  const route = sessionRoute(phase, useLocation().pathname)
+  if (route === 'checking') return <AuthSurface title="로그인 상태 확인"><p role="status">로그인 상태를 확인하고 있어요.</p></AuthSurface>
+  if (route === 'error') return <AuthSurface title="로그인 상태를 확인하지 못했어요">
+    <p role="alert">{error.message}</p>
+    <Button onClick={actions.retry}>다시 확인하기</Button>
+  </AuthSurface>
+  if (route === 'login' || route === 'signup') return <AuthPage key={route} signup={route === 'signup'} />
+  if (route === 'redirect-login') return <Navigate to="/login" replace />
+  if (route === 'redirect-entry') return <Navigate to="/" replace />
+  return <OnboardingProvider key={revision}>
+    <ServerEntry><AppRoutes /></ServerEntry>
+  </OnboardingProvider>
+}
+
 export default function App() {
   return <BrowserRouter>
-    <OnboardingProvider>
-      <ServerEntry><AppRoutes /></ServerEntry>
-    </OnboardingProvider>
+    <AuthProvider><SessionRoutes /></AuthProvider>
   </BrowserRouter>
 }

@@ -1,5 +1,7 @@
 package com.axcoaching.backend.ai.controller;
 
+import com.axcoaching.backend.auth.security.AuthPrincipal;
+import java.security.Principal;
 import com.axcoaching.backend.ai.dto.AiJobResponse;
 import com.axcoaching.backend.ai.service.AiJobService;
 import com.axcoaching.backend.global.error.ApiException;
@@ -31,16 +33,16 @@ public class AiJobController {
 
     /** D-AI-01: 200 AiJob for every status (failures and cancellations included). */
     @GetMapping
-    public ApiSuccess<AiJobResponse> get(@PathVariable("jobId") String jobId) {
-        return ApiSuccess.of(service.get(DecimalStrings.id(jobId)));
+    public ApiSuccess<AiJobResponse> get(Principal principal, @PathVariable("jobId") String jobId) {
+        return ApiSuccess.of(service.get(AuthPrincipal.requireProfileId(principal), DecimalStrings.id(jobId)));
     }
 
     /** D-AI-02: 200 AiJob; an already finished job is returned unchanged. */
     @PostMapping("/cancellation")
-    public ApiSuccess<AiJobResponse> cancel(@PathVariable("jobId") String jobId, HttpServletRequest request)
+    public ApiSuccess<AiJobResponse> cancel(Principal principal, @PathVariable("jobId") String jobId, HttpServletRequest request)
             throws IOException {
         long id = DecimalStrings.id(jobId);
         if (request.getInputStream().read() != -1) throw new ApiException(ErrorCode.INVALID_REQUEST);
-        return ApiSuccess.of(service.cancel(id));
+        return ApiSuccess.of(service.cancel(AuthPrincipal.requireProfileId(principal), id));
     }
 }

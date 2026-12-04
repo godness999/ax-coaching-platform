@@ -105,16 +105,16 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         assertNotFound(() -> page(ReviewMysqlFixtures.ABSENT_ID, 0, 20, null));
         assertNotFound(() -> page(d.documentId(), 0, 20, foreign));
         assertNotFound(() -> page(d.documentId(), 0, 20, ReviewMysqlFixtures.ABSENT_ID));
-        assertNotFound(() -> service.reviewDetail(ReviewMysqlFixtures.ABSENT_ID));
+        assertNotFound(() -> service.reviewDetail(1L, ReviewMysqlFixtures.ABSENT_ID));
 
-        long brand = tx.execute(status -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
+        long brand = tx.execute(status -> recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 본문",
                 "result-v1", T0).revisionId());
         long brandDocument = jdbc.queryForObject("SELECT content_document_id FROM content_revision WHERE content_revision_id = ?",
                 Long.class, brand);
         assertNotFound(() -> page(brandDocument, 0, 20, null));
         var fixtures = new ReviewMysqlFixtures(jdbc);
         long onResult = fixtures.review(brand, fixtures.job(d.productId(), "CONTENT_REVIEW"), ReviewMysqlFixtures.STAMP);
-        assertNotFound(() -> service.reviewDetail(onResult));
+        assertNotFound(() -> service.reviewDetail(1L, onResult));
     }
 
     // ---- B. 페이지·정렬·필터 ----------------------------------------------------------------------------
@@ -186,7 +186,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
 
         long version = jdbc.queryForObject("SELECT version FROM content_document WHERE content_document_id = ?", Long.class,
                 d.documentId());
-        descriptions.saveRevision(d.documentId(), new RevisionCreateCommand(version, TITLE, "직접 고친 문장."));
+        descriptions.saveRevision(1L, d.documentId(), new RevisionCreateCommand(version, TITLE, "직접 고친 문장."));
         List<ContentReviewResponse> moved = page(d.documentId(), 0, 20, null).items();
         assertThat(moved).extracting(ContentReviewResponse::isCurrentRevision).containsOnly(false);
         assertThat(moved).extracting(ContentReviewResponse::sourceChanged).as("본문 변경은 근거 변경이 아님").containsOnly(false);
@@ -223,7 +223,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         decide(suggestionIds.get(2), SuggestionDecision.APPLIED, v2);
         long onApplied = review(d.documentId(), v2, AiJob.MOCK_PROVIDER, at(2));
 
-        ReviewDetailResponse detail = service.reviewDetail(onAi);
+        ReviewDetailResponse detail = service.reviewDetail(1L, onAi);
         assertThat(detail.review().contentRevisionId()).isEqualTo(id(v1));
         assertThat(detail.review().isCurrentRevision()).as("과거 원문").isFalse();
         assertThat(detail.review().sourceChanged()).as("검토는 청동 기준, 지금도 청동").isFalse();
@@ -238,7 +238,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         assertThat(detail.suggestions()).extracting(ContentReviewSuggestionResponse::contentReviewId).containsOnly(id(onAi));
         assertThat(detail.suggestions().get(2).appliedRevisionId()).isEqualTo(id(v2));
 
-        ReviewDetailResponse appliedDetail = service.reviewDetail(onApplied);
+        ReviewDetailResponse appliedDetail = service.reviewDetail(1L, onApplied);
         assertThat(appliedDetail.sourceRevision().sourceType()).isEqualTo("REVIEW_APPLIED");
         assertThat(appliedDetail.sourceRevision().sourceChanged()).isNull();
         assertThat(appliedDetail.sourceRevision().aiJobId()).isNull();
@@ -248,7 +248,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
 
         long otherProduct = new ReviewMysqlFixtures(jdbc).document().productId();
         jdbc.update("UPDATE work_project SET product_id = ? WHERE work_project_id = ?", otherProduct, d.workId());
-        assertThat(service.reviewDetail(onAi)).as("작업 상품이 바뀐 문서의 과거 검토").isEqualTo(detail);
+        assertThat(service.reviewDetail(1L, onAi)).as("작업 상품이 바뀐 문서의 과거 검토").isEqualTo(detail);
         assertThat(ids(page(d.documentId(), 0, 20, null))).containsExactly(id(onApplied), id(onAi));
     }
 
@@ -291,8 +291,8 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         long withThree = review(small.documentId(), s1, AiJob.MOCK_PROVIDER, at(30), SuggestionDecision.PENDING,
                 SuggestionDecision.PENDING, SuggestionDecision.PENDING);
         long withNone = review(small.documentId(), s1, AiJob.MOCK_PROVIDER, at(31));
-        List<String> detailSql = recorded(() -> service.reviewDetail(withThree));
-        assertThat(detailSql).hasSameSizeAs(recorded(() -> service.reviewDetail(withNone)));
+        List<String> detailSql = recorded(() -> service.reviewDetail(1L, withThree));
+        assertThat(detailSql).hasSameSizeAs(recorded(() -> service.reviewDetail(1L, withNone)));
         assertThat(detailSql.stream().filter(sql -> sql.contains("content_review_suggestion") && sql.contains("count(")))
                 .as("이미 읽은 제안 목록 크기를 쓴다").isEmpty();
         assertThat(count(detailSql, "from product")).isEqualTo(1);
@@ -369,11 +369,11 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
             jdbc.update("UPDATE creator_profile SET workshop_name = '새 공방' WHERE creator_profile_id = 1");
             saveText(d.documentId(), "또 고친 문장.");
         }));
-        ReviewDetailResponse detail = service.reviewDetail(r2);
+        ReviewDetailResponse detail = service.reviewDetail(1L, r2);
         assertThat(detail.review().isCurrentRevision()).isTrue();
         assertThat(detail.review().sourceChanged()).isFalse();
         assertThat(detail.sourceRevision().isCurrent()).isTrue();
-        ReviewDetailResponse later = service.reviewDetail(r2);
+        ReviewDetailResponse later = service.reviewDetail(1L, r2);
         assertThat(later.review().isCurrentRevision()).isFalse();
         assertThat(later.review().sourceChanged()).isTrue();
         assertThat(later.sourceRevision().isCurrent()).isFalse();
@@ -396,7 +396,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         String before = rows();
         page(d.documentId(), 0, 20, null);
         page(d.documentId(), 0, 20, v1);
-        service.reviewDetail(r1);
+        service.reviewDetail(1L, r1);
         assertThat(rows()).as("조회 전후 모든 행 동일").isEqualTo(before);
 
         assertBroken(d, r1, "UPDATE ai_job SET purpose = 'PRODUCT_DESCRIPTION' WHERE ai_job_id = ?", job);
@@ -412,7 +412,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
 
         long generation = generationJob(d);
         long wrongJob = new ReviewMysqlFixtures(jdbc).review(v1, generation, ReviewMysqlFixtures.STAMP);
-        assertThatIllegalStateException().isThrownBy(() -> service.reviewDetail(wrongJob)).withMessageContaining("not a content review job");
+        assertThatIllegalStateException().isThrownBy(() -> service.reviewDetail(1L, wrongJob)).withMessageContaining("not a content review job");
         assertThatIllegalStateException().isThrownBy(() -> page(d.documentId(), 0, 20, null));
     }
 
@@ -466,10 +466,10 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         assertThat(changed.inputHash()).isNotEqualTo(initial.inputHash());
 
         tx.executeWithoutResult(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "이전 브랜드 본문", "result-v1", T0));
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", "이전 브랜드 본문", "result-v1", T0));
         String brandBody = "새 브랜드 문서 🪴\n둘째 줄";
         long brandId = tx.execute(status ->
-                recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", brandBody, "result-v1", at(1)).revisionId());
+                recorder.recordComposed(1L, ResultSource.BRAND_DOCUMENT, "브랜드 문서", brandBody, "result-v1", at(1)).revisionId());
         var branded = capture(d.documentId(), revision);
         assertThat(branded.inputs().brandDocument().resultId()).isEqualTo(brandId);
         assertThat(branded.inputs().brandDocument().version()).isEqualTo(2);
@@ -485,8 +485,8 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         assertNotFound(() -> capture(d.documentId(), revision));
 
         tx.executeWithoutResult(status -> {
-            var document = writing.requireDocument(d.documentId());
-            var foreign = writing.requireRevision(writing.requireDocument(other.documentId()), revision);
+            var document = writing.requireDocument(1L, d.documentId());
+            var foreign = writing.requireRevision(writing.requireDocument(1L, other.documentId()), revision);
             var inputs = writing.currentInputs(document);
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> ContentReviewSnapshot.of(document, foreign, inputs))
@@ -499,7 +499,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
     /** writing의 좁은 계약으로 실제 저장값을 읽어 검토 스냅샷을 구성한다. */
     private ContentReviewSnapshot capture(long documentId, long revisionId) {
         return tx.execute(status -> {
-            var document = writing.requireDocument(documentId);
+            var document = writing.requireDocument(1L, documentId);
             var revision = writing.requireRevision(document, revisionId);
             return ContentReviewSnapshot.of(document, revision, writing.currentInputs(document));
         });
@@ -538,7 +538,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         Long id = tx.execute(status -> {
             ContentDocument document = documents.findProductDescriptionById(1L, d.documentId()).orElseThrow();
             String snapshot = ProductDescriptionSnapshot.of(document, reader.read(document)).write();
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.PRODUCT_DESCRIPTION, d.productId(), key(), "c".repeat(64),
                     snapshot, ProductDescriptionSnapshot.SCHEMA_VERSION, "product-description-template-v1",
                     AiJob.MOCK_PROVIDER, "depth-template-v1", T0));
             jobs.flush();
@@ -568,11 +568,11 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
      */
     private long review(long documentId, long sourceId, String provider, Instant at, SuggestionDecision... decisions) {
         Long id = tx.execute(status -> {
-            ContentDocument document = writing.requireDocument(documentId);
+            ContentDocument document = writing.requireDocument(1L, documentId);
             ContentRevision source = writing.requireRevision(document, sourceId);
             String snapshot = ContentReviewSnapshot.of(document, source, writing.currentInputs(document)).canonicalJson();
             boolean mock = AiJob.MOCK_PROVIDER.equals(provider);
-            AiJob job = jobs.save(AiJob.accept(AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
+            AiJob job = jobs.save(AiJob.accept(1L, AiJobPurpose.CONTENT_REVIEW, document.getProductId(), key(), "d".repeat(64),
                     snapshot, ContentReviewSnapshot.SCHEMA_VERSION, mock ? "content-review-template-v1" : "content-review-baze-v1",
                     provider, mock ? "depth-template-v1" : "synthetic-test-model", at));
             jobs.flush();
@@ -631,7 +631,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
     private void saveText(long documentId, String body) {
         long version = jdbc.queryForObject("SELECT version FROM content_document WHERE content_document_id = ?", Long.class,
                 documentId);
-        descriptions.saveRevision(documentId, new RevisionCreateCommand(version, TITLE, body));
+        descriptions.saveRevision(1L, documentId, new RevisionCreateCommand(version, TITLE, body));
     }
 
     /** 근거 값 하나를 바꾼 뒤 이 문서의 모든 검토 sourceChanged가 기대값인지 본다. */
@@ -648,7 +648,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
         jdbc.update(corruption, jobId);
         assertThatIllegalStateException().as(corruption).isThrownBy(() -> page(d.documentId(), 0, 20, null))
                 .withMessageNotContaining("첫 문장").withMessageNotContaining("놋 공방");
-        assertThatIllegalStateException().as(corruption).isThrownBy(() -> service.reviewDetail(reviewId))
+        assertThatIllegalStateException().as(corruption).isThrownBy(() -> service.reviewDetail(1L, reviewId))
                 .withMessageNotContaining("첫 문장").withMessageNotContaining("놋 공방");
         jdbc.update("UPDATE ai_job SET purpose = ?, status = ?, finished_at = ?, product_id = ?, input_snapshot = ? "
                         + "WHERE ai_job_id = ?", original.get("purpose"), original.get("status"), original.get("finished_at"),
@@ -656,7 +656,7 @@ class ContentReviewQueryServiceMysqlTest extends ReviewMysqlTestSupport {
     }
 
     private PageResponse<ContentReviewResponse> page(long documentId, int page, int size, Long revisionId) {
-        return service.reviewPage(documentId, new ReviewListQuery(page, size, revisionId));
+        return service.reviewPage(1L, documentId, new ReviewListQuery(page, size, revisionId));
     }
 
     /** 이 스레드에서 Hibernate가 실행한 SQL만 기록한다. */
