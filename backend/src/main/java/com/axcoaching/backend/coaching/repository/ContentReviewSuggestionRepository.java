@@ -84,4 +84,10 @@ public interface ContentReviewSuggestionRepository extends Repository<ContentRev
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from ContentReviewSuggestion s where s.contentReviewSuggestionId = :suggestionId")
     Optional<ContentReviewSuggestion> findByIdForUpdate(@Param("suggestionId") Long suggestionId);
+
+    /**
+     * 보류·미결정 변경(EP-RV-04)을 트랜잭션 안에서 즉시 반영한다. 제약 위반과 {@code @Version} 증가가 커밋 전에
+     * 일어나므로, 응답은 이 호출 뒤의 version으로 만든다(커밋이 실패하면 응답 없이 예외다).
+     */
+    void flush();
 }

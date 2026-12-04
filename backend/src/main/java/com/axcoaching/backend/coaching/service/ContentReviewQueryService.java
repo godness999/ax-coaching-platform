@@ -167,8 +167,9 @@ public class ContentReviewQueryService {
 
     /**
      * 검토가 성공 작업 및 스냅샷의 원문을 참조하는지 확인하고, 결과 저장과 같은 기준으로 문서·원문을 검증한다(B14.6).
+     * EP-RV-05 반영({@link ContentReviewApplicationService})도 같은 기준을 쓴다(위반은 500, 근거 변경 409로 숨기지 않음).
      */
-    private static ContentReviewSnapshot verifiedSnapshot(ContentReview review, AiJob job, ContentDocument document,
+    static ContentReviewSnapshot verifiedSnapshot(ContentReview review, AiJob job, ContentDocument document,
                                                           ContentRevision source) {
         long reviewId = review.getContentReviewId();
         ContentReviewSnapshot snapshot = ContentReviewSnapshot.fromJob(job);

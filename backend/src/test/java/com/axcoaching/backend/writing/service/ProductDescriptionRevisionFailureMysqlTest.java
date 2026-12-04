@@ -67,6 +67,7 @@ class ProductDescriptionRevisionFailureMysqlTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
     @Autowired OnboardingInitializer initializer;
+    @Autowired ProductDescriptionReviewSupport reviewSupport;
 
     @BeforeEach @AfterEach void reset() {
         fault = Fault.NONE;
@@ -148,6 +149,57 @@ class ProductDescriptionRevisionFailureMysqlTest {
                         .isInstanceOf(PessimisticLockingFailureException.class));
         assertThat(documentRow(doc)).isEqualTo(before);
         assertThat(service.saveRevision(doc, new RevisionCreateCommand(1, "제목", "작업 잠금 뒤")).created()).isTrue();
+    }
+
+    // ---- W2-4-3: 검토 제안 반영 버전 기록(API B14.3 EP-RV-05 12번, ‘부분 반영 없음’) --------------------------------
+    // 같은 실패 주입 컨텍스트를 재사용한다(새 Spring 컨텍스트·연결 풀을 만들지 않음). 호출 순서는 W2-4-4가 따를 순서와 같다.
+
+    /** 반영 버전 INSERT(flush)는 실행됐고 포인터 UPDATE는 실행되기 전에 실패: 버전 행도 포인터도 남지 않는다. */
+    @Test void reviewApplicationFailingAfterTheVersionInsertLeavesNothing() {
+        long doc = document(work(product("fail-p-0005"), "fail-w-00000005"));
+        long v1 = save(doc, 0, "첫 문장. 두 번째 문장.");
+        Map<String, Object> before = documentRow(doc);
+        List<Map<String, Object>> versions = revisionRows(doc);
+
+        fault = Fault.BEFORE_FLUSH;
+        assertThatThrownBy(() -> applyReview(doc, v1, "고친 첫 문장. 두 번째 문장.")).hasMessageContaining("injected");
+        assertThat(revisionRows(doc)).isEqualTo(versions);
+        assertThat(documentRow(doc)).isEqualTo(before);
+
+        var retry = applyReview(doc, v1, "고친 첫 문장. 두 번째 문장.");
+        assertThat(retry.revision().revisionNo()).as("실패한 시도는 번호를 쓰지 않았다").isEqualTo(2);
+        assertThat(retry.revision().sourceType()).isEqualTo("REVIEW_APPLIED");
+        assertThat(documentRow(doc)).containsEntry("current_revision_id", Long.parseLong(retry.revision().contentRevisionId()))
+                .containsEntry("version", 2L);
+    }
+
+    /** 포인터 UPDATE와 version 증가까지 flush된 뒤 실패: 모두 롤백되고 확정본(confirmed_at 포함)도 그대로다. */
+    @Test void reviewApplicationFailingAfterThePointerFlushLeavesNothing() {
+        long doc = document(work(product("fail-p-0006"), "fail-w-00000006"));
+        long v1 = save(doc, 0, "첫 문장. 두 번째 문장.");
+        service.confirm(doc, new ConfirmRevisionCommand(1, v1));
+        Map<String, Object> before = documentRow(doc);
+        List<Map<String, Object>> versions = revisionRows(doc);
+
+        fault = Fault.AFTER_FLUSH;
+        assertThatThrownBy(() -> applyReview(doc, v1, "고친 본문")).hasMessageContaining("injected");
+        assertThat(revisionRows(doc)).isEqualTo(versions);
+        assertThat(documentRow(doc)).isEqualTo(before);
+
+        var retry = applyReview(doc, v1, "고친 본문");
+        assertThat(retry.revision().revisionNo()).isEqualTo(2);
+        assertThat(retry.document().confirmedRevisionId()).isEqualTo(String.valueOf(v1));
+        assertThat(documentRow(doc)).containsEntry("confirmed_revision_id", v1).containsEntry("version", 3L);
+    }
+
+    /** 사전 조회(별도 읽기 전용) → 호출자 쓰기 트랜잭션: 잠금 → 반영 버전 기록 → 커밋. */
+    private com.axcoaching.backend.writing.dto.DocumentRevisionMutationResponse applyReview(long doc, long source,
+                                                                                            String body) {
+        long workId = reviewSupport.writeTarget(doc);
+        TransactionTemplate write = new TransactionTemplate(tx.getTransactionManager());
+        write.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return write.execute(status -> reviewSupport.recordReviewApplied(
+                reviewSupport.lockForApplication(doc, workId), source, body));
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------

@@ -25,24 +25,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.axcoaching.backend.ai.dto.AiJobAcceptedResponse;
+import com.axcoaching.backend.coaching.dto.ApplySuggestionsCommand;
 import com.axcoaching.backend.coaching.dto.ContentReviewAcceptanceCommand;
 import com.axcoaching.backend.coaching.dto.ContentReviewResponse;
 import com.axcoaching.backend.coaching.dto.ContentReviewSuggestionResponse;
+import com.axcoaching.backend.coaching.dto.ReviewApplyResultResponse;
 import com.axcoaching.backend.coaching.dto.ReviewDetailResponse;
 import com.axcoaching.backend.coaching.dto.ReviewListQuery;
 import com.axcoaching.backend.coaching.service.ContentReviewAcceptanceService;
+import com.axcoaching.backend.coaching.service.ContentReviewApplicationService;
+import com.axcoaching.backend.coaching.service.ContentReviewDecisionService;
 import com.axcoaching.backend.coaching.service.ContentReviewQueryService;
+import com.axcoaching.backend.global.error.ApiError;
 import com.axcoaching.backend.global.error.ApiException;
 import com.axcoaching.backend.global.error.ApiExceptionHandler;
 import com.axcoaching.backend.global.error.ErrorCode;
 import com.axcoaching.backend.global.json.ApiJsonConfiguration;
 import com.axcoaching.backend.global.response.PageResponse;
 import com.axcoaching.backend.global.web.RequestBodyLimitFilter;
+import com.axcoaching.backend.writing.dto.ContentDocumentResponse;
 import com.axcoaching.backend.writing.dto.ContentRevisionResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -56,7 +64,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * API B14.3 EP-RV-01~03: DB 없이 mock 서비스로 {@link ContentReviewController}의 HTTP 계약을 확인한다.
+ * API B14.3 EP-RV-01~05: DB 없이 mock 서비스로 {@link ContentReviewController}의 HTTP 계약을 확인한다.
  * 라우트, 경로 ID·query가 서비스에 어떻게 전달되는지(또는 전달되지 않는지), 상태 코드, 성공·오류 envelope, 전송 형식
  * (문자열 ID·version, UTC 시각, 명시적 null)을 본다. 판정 자체(문서·버전 소속 404, 파생값, 스냅샷 검증)는 서비스 몫이며
  * {@code ContentReviewQueryServiceTest}·{@code ContentReviewQueryServiceMysqlTest}에서 검증한다. query 입력 전체 행렬은
@@ -81,13 +89,15 @@ class ContentReviewControllerTest {
 
     private final ContentReviewQueryService service = mock(ContentReviewQueryService.class);
     private final ContentReviewAcceptanceService acceptance = mock(ContentReviewAcceptanceService.class);
+    private final ContentReviewDecisionService decisions = mock(ContentReviewDecisionService.class);
+    private final ContentReviewApplicationService applications = mock(ContentReviewApplicationService.class);
     private MockMvc mvc;
 
     /** 운영과 같은 엄격 JSON 변환기·전역 오류 처리기·본문 상한 필터로 컨트롤러 하나만 세운다. */
     @BeforeEach void setUp() {
         var builder = JsonMapper.builder();
         new ApiJsonConfiguration().strictApiJson().customize(builder);
-        mvc = MockMvcBuilders.standaloneSetup(new ContentReviewController(service, acceptance))
+        mvc = MockMvcBuilders.standaloneSetup(new ContentReviewController(service, acceptance, decisions, applications))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(builder.build()))
                 .addFilters(new RequestBodyLimitFilter()).build();
@@ -395,6 +405,395 @@ class ContentReviewControllerTest {
         verify(service, times(2)).reviewDetail(REVIEW_ID);
     }
 
+    // ---- EP-RV-04 --------------------------------------------------------------------------------------
+
+    /**
+     * 정상 요청은 경로 두 ID(JS 정밀도 밖 값 포함)와 검증된 명령을 서비스에 넘기고 200 envelope(Location 없음, replayed=false)과
+     * 제안 전체 필드(명시적 null 포함)를 그대로 돌려준다. 반복 요청(no-op)도 같은 200이다.
+     */
+    @Test void decidesASuggestionWith200() throws Exception {
+        when(decisions.decide(eq(REVIEW_ID), eq(31L), any())).thenReturn(
+                suggestion("31", 1, "DEFERRED", null, TS, "1"), suggestion("31", 1, "PENDING", null, null, "2"));
+
+        mvc.perform(decision(REVIEW, "31", "{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}"))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(jsonPath("$.data.contentReviewSuggestionId").value("31"))
+                .andExpect(jsonPath("$.data.contentReviewId").value(REVIEW))
+                .andExpect(jsonPath("$.data.decision").value("DEFERRED"))
+                .andExpect(jsonPath("$.data.decidedAt").value(TS))
+                .andExpect(jsonPath("$.data.appliedRevisionId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.version").value("1"));
+        mvc.perform(decision(REVIEW, "31", "{\"expectedVersion\":\"1\",\"decision\":\"PENDING\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.decision").value("PENDING"))
+                .andExpect(jsonPath("$.data.decidedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.version").value("2"));
+
+        var captor = ArgumentCaptor.forClass(com.axcoaching.backend.coaching.dto.SuggestionDecisionCommand.class);
+        verify(decisions, times(2)).decide(eq(REVIEW_ID), eq(31L), captor.capture());
+        assertThat(captor.getAllValues()).containsExactly(
+                new com.axcoaching.backend.coaching.dto.SuggestionDecisionCommand(0,
+                        com.axcoaching.backend.coaching.entity.SuggestionDecision.DEFERRED),
+                new com.axcoaching.backend.coaching.dto.SuggestionDecisionCommand(1,
+                        com.axcoaching.backend.coaching.entity.SuggestionDecision.PENDING));
+        verifyNoInteractions(service, acceptance, applications);
+    }
+
+    /** 경로 ID 형식 오류는 두 ID 모두 400이며 본문 오류(422)보다 먼저이고 서비스를 부르지 않는다. */
+    @Test void decisionRejectsMalformedPathIds() throws Exception {
+        String valid = "{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}";
+        for (String id : new String[] {"0", "01", "-1", "+1", "abc", "1.0", "9223372036854775808"}) {
+            error(mvc.perform(decision(id, "31", valid)), 400, "INVALID_REQUEST");
+            error(mvc.perform(decision(REVIEW, id, valid)), 400, "INVALID_REQUEST");
+        }
+        error(mvc.perform(decision("0", "31", "{\"expectedVersion\":\"0\"}")), 400, "INVALID_REQUEST");
+        verifyNoInteractions(decisions);
+    }
+
+    /**
+     * 본문 오류는 서비스 호출 전에 거절한다: decision 생략 422 EMPTY_PATCH, null·APPLIED·그 밖의 값·expectedVersion 누락·null은
+     * 422 VALIDATION_FAILED(필드 오류 포함), 형식·자료형·알 수 없는 필드·중복 키는 400.
+     */
+    @Test void decisionRejectsInvalidBodiesBeforeTheService() throws Exception {
+        error(mvc.perform(decision(REVIEW, "31", "{\"expectedVersion\":\"1\"}")), 422, "EMPTY_PATCH");
+        for (String body : new String[] {"{\"expectedVersion\":\"1\",\"decision\":null}",
+                "{\"expectedVersion\":\"1\",\"decision\":\"APPLIED\"}",
+                "{\"expectedVersion\":\"1\",\"decision\":\"deferred\"}",
+                "{\"decision\":\"DEFERRED\"}", "{\"expectedVersion\":null,\"decision\":\"DEFERRED\"}", "{}"}) {
+            error(mvc.perform(decision(REVIEW, "31", body)), 422, "VALIDATION_FAILED")
+                    .andExpect(jsonPath("$.error.fieldErrors.length()").value(org.hamcrest.Matchers.greaterThan(0)));
+        }
+        for (String body : new String[] {"{\"expectedVersion\":\"01\",\"decision\":\"DEFERRED\"}",
+                "{\"expectedVersion\":1,\"decision\":\"DEFERRED\"}", "{\"expectedVersion\":\"1\",\"decision\":1}",
+                "{\"expectedVersion\":\"1\",\"decision\":\"DEFERRED\",\"appliedRevisionId\":\"1\"}",
+                "{\"expectedVersion\":\"1\",\"expectedVersion\":\"1\",\"decision\":\"DEFERRED\"}",
+                "{\"expectedVersion\":\"1\",\"decision\":\"DEFERRED\"} {}", "[]", "", "{"}) {
+            error(mvc.perform(decision(REVIEW, "31", body)), 400, "INVALID_REQUEST");
+        }
+        error(mvc.perform(patch(review() + "/suggestions/31").contentType(MediaType.TEXT_PLAIN)
+                .content("{\"expectedVersion\":\"1\",\"decision\":\"DEFERRED\"}")), 415, "UNSUPPORTED_MEDIA_TYPE");
+        verifyNoInteractions(decisions);
+    }
+
+    /** 서비스의 404·409 판정은 공통 envelope로 바뀌고 VERSION_CONFLICT는 계약 details 세 값을 싣는다. */
+    @Test void decisionMapsServiceErrors() throws Exception {
+        String body = "{\"expectedVersion\":\"0\",\"decision\":\"DEFERRED\"}";
+        when(decisions.decide(eq(REVIEW_ID), eq(31L), any()))
+                .thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND))
+                .thenThrow(new ApiException(ErrorCode.SUGGESTION_ALREADY_APPLIED))
+                .thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), java.util.Map.of(
+                        "resourceType", "CONTENT_REVIEW_SUGGESTION", "resourceId", "31", "currentVersion", "4")))
+                .thenThrow(new CannotAcquireLockException("lock wait timeout"));
+
+        error(mvc.perform(decision(REVIEW, "31", body)), 404, "RESOURCE_NOT_FOUND");
+        // W2-4-2A 뒤에도 EP-RV-04의 details 없는 409는 빈 객체이고, VERSION_CONFLICT details는 JSON 문자열 세 값 그대로다.
+        error(mvc.perform(decision(REVIEW, "31", body)), 409, "SUGGESTION_ALREADY_APPLIED")
+                .andExpect(jsonPath("$.error.message").value(ErrorCode.SUGGESTION_ALREADY_APPLIED.message))
+                .andExpect(content().string(containsString("\"details\":{}")));
+        error(mvc.perform(decision(REVIEW, "31", body)), 409, "VERSION_CONFLICT")
+                .andExpect(jsonPath("$.error.details.resourceType").value("CONTENT_REVIEW_SUGGESTION"))
+                .andExpect(jsonPath("$.error.details.resourceId").value("31"))
+                .andExpect(jsonPath("$.error.details.currentVersion").value("4"))
+                .andExpect(jsonPath("$.error.details.currentVersion").isString());
+        error(mvc.perform(decision(REVIEW, "31", body)), 503, "SERVICE_UNAVAILABLE");
+    }
+
+    /** 제안 경로로 보내는 PATCH 요청. */
+    private static MockHttpServletRequestBuilder decision(String reviewId, String suggestionId, String body) {
+        return patch("/api/reviews/" + reviewId + "/suggestions/" + suggestionId)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    // ---- EP-RV-05 --------------------------------------------------------------------------------------
+
+    /** JS 정밀도를 넘는 반영 버전 ID다(Location에는 문자열 그대로 실려야 한다). */
+    private static final String APPLIED = "9007199254741001";
+    /** 정상 반영 요청: 문서 version 3, 제안 두 개(보낸 순서가 그대로 서비스 명령의 순서가 된다). */
+    private static final String APPLY_BODY = applyBody("3", suggestionItem(32, 2) + "," + suggestionItem(31, 0));
+
+    /**
+     * 최초 반영은 201, {@code Location}은 결과의 문서·버전 ID로 만든 {@code /api/documents/{문서}/revisions/{버전}}이고, 응답은
+     * {@code ReviewApplyResult}의 세 부분을 모든 필드(문자열 ID·version, 명시적 null)와 함께 그대로 쓴다. {@code meta.replayed}는
+     * false다. 서비스는 경로 검토 ID와 검증된 명령(요청 순서 보존)으로 정확히 한 번 호출된다.
+     */
+    @Test void firstApplyIs201WithTheLocationOfTheNewRevision() throws Exception {
+        when(applications.apply(eq(REVIEW_ID), any()))
+                .thenReturn(new ContentReviewApplicationService.Application(applyResult(true, null), true));
+
+        mvc.perform(apply(REVIEW, APPLY_BODY)).andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/api/documents/" + DOC + "/revisions/" + APPLIED))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data.document.contentDocumentId").value(DOC))
+                .andExpect(jsonPath("$.data.document.currentRevisionId").value(APPLIED))
+                .andExpect(jsonPath("$.data.document.version").value("4"))
+                .andExpect(jsonPath("$.data.document.version").isString())
+                .andExpect(jsonPath("$.data.document.state").value("DRAFT"))
+                .andExpect(jsonPath("$.data.revision.contentRevisionId").value(APPLIED))
+                .andExpect(jsonPath("$.data.revision.contentRevisionId").isString())
+                .andExpect(jsonPath("$.data.revision.contentDocumentId").value(DOC))
+                .andExpect(jsonPath("$.data.revision.revisionNo").value(5))
+                .andExpect(jsonPath("$.data.revision.sourceType").value("REVIEW_APPLIED"))
+                .andExpect(jsonPath("$.data.revision.isCurrent").value(true))
+                .andExpect(jsonPath("$.data.revision.isLatestConfirmed").value(false))
+                .andExpect(jsonPath("$.data.suggestions.length()").value(2))
+                .andExpect(jsonPath("$.data.suggestions[0].contentReviewSuggestionId").value("31"))
+                .andExpect(jsonPath("$.data.suggestions[0].sequenceNo").value(1))
+                .andExpect(jsonPath("$.data.suggestions[1].contentReviewSuggestionId").value("32"))
+                .andExpect(jsonPath("$.data.suggestions[1].sequenceNo").value(2))
+                .andExpect(jsonPath("$.data.suggestions[0].decision").value("APPLIED"))
+                .andExpect(jsonPath("$.data.suggestions[0].appliedRevisionId").value(APPLIED))
+                .andExpect(jsonPath("$.data.suggestions[0].version").value("1"))
+                .andExpect(jsonPath("$.data.suggestions[0].decidedAt").value(matchesPattern(UTC)))
+                // REVIEW_APPLIED의 nullable 필드와 확정 전 상태는 생략하지 않고 명시적 null이다.
+                .andExpect(content().string(containsString("\"aiJobId\":null")))
+                .andExpect(content().string(containsString("\"sourceChanged\":null")))
+                .andExpect(content().string(containsString("\"confirmedAt\":null")))
+                .andExpect(content().string(containsString("\"confirmedRevisionId\":null")))
+                .andExpect(content().string(containsString("\"contentRevisionId\":\"" + APPLIED + "\"")));
+
+        var captor = ArgumentCaptor.forClass(ApplySuggestionsCommand.class);
+        verify(applications, times(1)).apply(eq(REVIEW_ID), captor.capture());
+        assertThat(captor.getValue()).isEqualTo(new ApplySuggestionsCommand(3, List.of(
+                new ApplySuggestionsCommand.Item(32, 2), new ApplySuggestionsCommand.Item(31, 0))));
+        verifyNoMoreInteractions(applications);
+        verifyNoInteractions(service, acceptance, decisions);
+    }
+
+    /**
+     * 정확한 반복(서비스가 {@code created=false})은 200이고 {@code Location}이 없다. 멱등 키 재생이 아니므로 {@code meta.replayed}는
+     * 첫 응답과 같이 false다. 요청에 {@code Idempotency-Key}가 있어도 읽지 않는다.
+     */
+    @Test void exactRepeatIs200WithoutLocationAndReplayedStaysFalse() throws Exception {
+        when(applications.apply(eq(REVIEW_ID), any())).thenReturn(
+                new ContentReviewApplicationService.Application(applyResult(true, null), true),
+                new ContentReviewApplicationService.Application(applyResult(true, null), false));
+
+        mvc.perform(apply(REVIEW, APPLY_BODY)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.meta.replayed").value(false));
+        mvc.perform(apply(REVIEW, APPLY_BODY).header("Idempotency-Key", KEY)).andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(jsonPath("$.meta.requestId").value(startsWith("req_")))
+                .andExpect(jsonPath("$.data.revision.contentRevisionId").value(APPLIED))
+                .andExpect(jsonPath("$.data.suggestions[0].decision").value("APPLIED"));
+        verify(applications, times(2)).apply(eq(REVIEW_ID), any());
+    }
+
+    /**
+     * 반복 응답에서 반영 버전이 지금 현재 글도 확정본도 아니고(그 뒤 다른 저장·확정), 그 버전이 확정됐던 시각이 남아 있어도 컨트롤러는
+     * 서비스가 읽은 값을 그대로 쓴다: 포인터를 되돌리거나 {@code isCurrent}를 고쳐 쓰지 않는다.
+     */
+    @Test void repeatOfAnOlderAppliedVersionKeepsTheServicePointersUntouched() throws Exception {
+        when(applications.apply(eq(REVIEW_ID), any())).thenReturn(
+                new ContentReviewApplicationService.Application(applyResult(false, TS), false));
+
+        mvc.perform(apply(REVIEW, APPLY_BODY)).andExpect(status().isOk()).andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.meta.replayed").value(false))
+                .andExpect(jsonPath("$.data.document.currentRevisionId").value("9007199254741003"))
+                .andExpect(jsonPath("$.data.document.confirmedRevisionId").value("9007199254741005"))
+                .andExpect(jsonPath("$.data.document.state").value("DRAFT_WITH_CONFIRMED_VERSION"))
+                .andExpect(jsonPath("$.data.revision.contentRevisionId").value(APPLIED))
+                .andExpect(jsonPath("$.data.revision.isCurrent").value(false))
+                .andExpect(jsonPath("$.data.revision.isLatestConfirmed").value(false))
+                .andExpect(jsonPath("$.data.revision.confirmedAt").value(TS))
+                .andExpect(jsonPath("$.data.revision.sourceType").value("REVIEW_APPLIED"))
+                .andExpect(content().string(containsString("\"aiJobId\":null")))
+                .andExpect(content().string(containsString("\"sourceChanged\":null")));
+    }
+
+    /** 경로 검토 ID 형식 오류(0·선행 0·부호·숫자 아님·소수·Long 초과·공백)는 400이며 서비스 호출 앞이다. */
+    @Test void applyRejectsMalformedPathIdsBeforeTheService() throws Exception {
+        for (String id : new String[] {"0", "01", "-1", "+1", "abc", "1.0", "9223372036854775808", "%201"}) {
+            error(mvc.perform(apply(id, APPLY_BODY)), 400, "INVALID_REQUEST");
+        }
+        // 경로가 잘못되고 본문이 계약을 어겨도(422 대상) 경로 오류 400이 먼저다.
+        error(mvc.perform(apply("0", "{}")), 400, "INVALID_REQUEST");
+        verifyNoInteractions(applications);
+    }
+
+    /**
+     * 본문 형식 오류는 모두 400이다: 비었거나 깨진 JSON·null·배열, 알 수 없는 필드(최상위·제안 항목 안), 중복 키(두 위치), 숫자로
+     * 보낸 ID·version, 선행 0·0·Long 초과·부호·공백이 든 10진 문자열, 배열이 아닌 suggestions, 객체가 아닌 항목.
+     * 서비스는 한 번도 호출되지 않는다.
+     */
+    @Test void applyRejectsMalformedBodiesWith400() throws Exception {
+        String item = suggestionItem(31, 0);
+        String ok = applyBody("3", item);
+        for (String body : new String[] {"", "{", "null", "[]", "\"x\"", ok + " {}",
+                ok.replace("\"expectedDocumentVersion\":\"3\"", "\"expectedDocumentVersion\":3"),
+                ok.replace("\"31\"", "31"), ok.replace("\"0\"}", "0}"),
+                ok.replace("\"3\"", "\"03\""), ok.replace("\"3\"", "\"-3\""), ok.replace("\"3\"", "\" 3\""),
+                ok.replace("\"3\"", "\"3.0\""), ok.replace("\"3\"", "\"9223372036854775808\""),
+                ok.replace("\"31\"", "\"0\""), ok.replace("\"31\"", "\"031\""), ok.replace("\"31\"", "\"+31\""),
+                ok.replace("\"31\"", "\"9223372036854775808\""), ok.replace("\"0\"}", "\"00\"}"),
+                ok.replace("\"0\"}", "\"-1\"}"),
+                ok.substring(0, ok.length() - 1) + ",\"idempotencyKey\":\"x\"}",
+                ok.substring(0, ok.length() - 1) + ",\"expectedVersion\":\"1\"}",
+                ok.replace("\"expectedVersion\":\"0\"}", "\"expectedVersion\":\"0\",\"decision\":\"APPLIED\"}"),
+                ok.replace("\"expectedVersion\":\"0\"}", "\"expectedVersion\":\"0\",\"expectedVersion\":\"1\"}"),
+                ok.replace("\"expectedDocumentVersion\":\"3\"",
+                        "\"expectedDocumentVersion\":\"3\",\"expectedDocumentVersion\":\"4\""),
+                ok.replace("[" + item + "]", "{}"), ok.replace("[" + item + "]", "\"31\""),
+                ok.replace("[" + item + "]", "[1]"), ok.replace("[" + item + "]", "[\"31\"]"),
+                ok.replace("[" + item + "]", "[[]]")}) {
+            error(mvc.perform(apply(REVIEW, body)), 400, "INVALID_REQUEST");
+        }
+        // 형식 400은 누락·개수 422보다 먼저다(한 요청에 둘이 섞이면 400).
+        error(mvc.perform(apply(REVIEW, "{\"expectedDocumentVersion\":\"03\",\"suggestions\":[]}")), 400, "INVALID_REQUEST");
+        error(mvc.perform(apply(REVIEW, "{\"suggestions\":[{\"contentReviewSuggestionId\":\"01\"}]}")), 400, "INVALID_REQUEST");
+        verifyNoInteractions(applications);
+    }
+
+    /**
+     * 형식은 맞지만 계약을 어긴 본문은 422 VALIDATION_FAILED이며 서비스 전에 거절된다: 필수 값 누락·null(최상위·항목 안),
+     * 제안 0개·4개(경계 1·3개는 통과), 같은 제안 ID 반복. 필드 오류는 한꺼번에 담긴다.
+     */
+    @Test void applyRejectsContractViolationsWith422BeforeTheService() throws Exception {
+        error(mvc.perform(apply(REVIEW, "{}")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(2))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("expectedDocumentVersion"))
+                .andExpect(jsonPath("$.error.fieldErrors[1].field").value("suggestions"));
+        error(mvc.perform(apply(REVIEW, "{\"expectedDocumentVersion\":null,\"suggestions\":null}")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(2));
+        error(mvc.perform(apply(REVIEW, "{\"suggestions\":[" + suggestionItem(31, 0) + "]}")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("expectedDocumentVersion"));
+        error(mvc.perform(apply(REVIEW, "{\"expectedDocumentVersion\":\"3\"}")), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", ""))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0) + "," + suggestionItem(32, 0) + ","
+                + suggestionItem(33, 0) + "," + suggestionItem(34, 0)))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0) + "," + suggestionItem(31, 1)))), 422,
+                "VALIDATION_FAILED").andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", "{\"expectedVersion\":\"0\"}"))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions[0].contentReviewSuggestionId"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", "{\"contentReviewSuggestionId\":\"31\"}"))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions[0].expectedVersion"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", "{\"contentReviewSuggestionId\":null,\"expectedVersion\":null}"))),
+                422, "VALIDATION_FAILED").andExpect(jsonPath("$.error.fieldErrors.length()").value(2));
+        error(mvc.perform(apply(REVIEW, applyBody("3", "null"))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("suggestions[0]"));
+        error(mvc.perform(apply(REVIEW, applyBody("3", "{}"))), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors.length()").value(2));
+        verifyNoInteractions(applications);
+
+        // 경계: 제안 1개와 3개는 서비스까지 간다.
+        when(applications.apply(eq(REVIEW_ID), any()))
+                .thenReturn(new ContentReviewApplicationService.Application(applyResult(true, null), true));
+        mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0)))).andExpect(status().isCreated());
+        mvc.perform(apply(REVIEW, applyBody("3", suggestionItem(31, 0) + "," + suggestionItem(32, 0) + ","
+                + suggestionItem(33, 0)))).andExpect(status().isCreated());
+        verify(applications, times(2)).apply(eq(REVIEW_ID), any());
+    }
+
+    /** JSON이 아니거나 Content-Type이 없는 요청은 415이며 서비스를 부르지 않는다. */
+    @Test void applyRequiresJsonContentType() throws Exception {
+        error(mvc.perform(post(review() + "/apply").contentType(MediaType.TEXT_PLAIN).content(APPLY_BODY)), 415,
+                "UNSUPPORTED_MEDIA_TYPE");
+        error(mvc.perform(post(review() + "/apply").content(APPLY_BODY)), 415, "UNSUPPORTED_MEDIA_TYPE");
+        error(mvc.perform(post(review() + "/apply").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .content("expectedDocumentVersion=3")), 415, "UNSUPPORTED_MEDIA_TYPE");
+        verifyNoInteractions(applications);
+    }
+
+    /**
+     * 서비스가 던진 업무 오류는 전역 처리기가 공통 envelope(상태·코드·details)로 바꾼다. 컨트롤러는 응답 형식을 다시 만들지 않는다.
+     * VERSION_CONFLICT의 details는 문자열 세 값 그대로, SUGGESTION_ALREADY_APPLIED의 details는 문자열이 아닌 실제 JSON
+     * 배열(원소는 10진 문자열)이다. 내부 예외 문구·SQL은 응답에 실리지 않는다.
+     */
+    @Test void applyMapsServiceErrorsToTheCommonEnvelope() throws Exception {
+        Map<String, Object> already = new LinkedHashMap<>();
+        already.put("suggestionIds", List.of("12", "13"));
+        already.put("appliedRevisionIds", List.of("8"));
+        when(applications.apply(eq(REVIEW_ID), any()))
+                .thenThrow(new ApiException(ErrorCode.RESOURCE_NOT_FOUND))
+                .thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of(
+                        "resourceType", "CONTENT_DOCUMENT", "resourceId", DOC, "currentVersion", "9")))
+                .thenThrow(new ApiException(ErrorCode.VERSION_CONFLICT, List.of(), Map.of(
+                        "resourceType", "CONTENT_REVIEW_SUGGESTION", "resourceId", "32", "currentVersion", "4")))
+                .thenThrow(new ApiException(ErrorCode.WORK_PRODUCT_CHANGED))
+                .thenThrow(new ApiException(ErrorCode.CURRENT_REVISION_CHANGED))
+                .thenThrow(new ApiException(ErrorCode.REVIEW_SOURCE_CHANGED))
+                .thenThrow(new ApiException(ErrorCode.SUGGESTION_ALREADY_APPLIED, List.of(), already))
+                .thenThrow(new ApiException(ErrorCode.SUGGESTION_RANGE_INVALID))
+                .thenThrow(new ApiException(ErrorCode.VALIDATION_FAILED, List.of(
+                        new ApiError.FieldError("body", ErrorCode.VALIDATION_FAILED.name(), "본문을 확인해 주세요.")), Map.of()))
+                .thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded; SQL [update content_document]"))
+                .thenThrow(new IllegalStateException("snapshot of AI job 70 differs: body=첫 문장 놋 공방"));
+
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 404, "RESOURCE_NOT_FOUND");
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "VERSION_CONFLICT")
+                .andExpect(jsonPath("$.error.details.resourceType").value("CONTENT_DOCUMENT"))
+                .andExpect(jsonPath("$.error.details.resourceId").value(DOC))
+                .andExpect(jsonPath("$.error.details.currentVersion").value("9"))
+                .andExpect(jsonPath("$.error.details.currentVersion").isString());
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "VERSION_CONFLICT")
+                .andExpect(jsonPath("$.error.details.resourceType").value("CONTENT_REVIEW_SUGGESTION"))
+                .andExpect(jsonPath("$.error.details.resourceId").value("32"))
+                .andExpect(jsonPath("$.error.details.currentVersion").value("4"));
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "WORK_PRODUCT_CHANGED");
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "CURRENT_REVISION_CHANGED");
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "REVIEW_SOURCE_CHANGED");
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 409, "SUGGESTION_ALREADY_APPLIED")
+                .andExpect(jsonPath("$.error.message").value(ErrorCode.SUGGESTION_ALREADY_APPLIED.message))
+                .andExpect(jsonPath("$.error.details.suggestionIds").isArray())
+                .andExpect(jsonPath("$.error.details.suggestionIds.length()").value(2))
+                .andExpect(jsonPath("$.error.details.suggestionIds[0]").value("12"))
+                .andExpect(jsonPath("$.error.details.suggestionIds[1]").value("13"))
+                .andExpect(jsonPath("$.error.details.appliedRevisionIds").isArray())
+                .andExpect(jsonPath("$.error.details.appliedRevisionIds.length()").value(1))
+                .andExpect(jsonPath("$.error.details.appliedRevisionIds[0]").value("8"))
+                .andExpect(content().string(containsString("\"suggestionIds\":[\"12\",\"13\"]")))
+                .andExpect(content().string(containsString("\"appliedRevisionIds\":[\"8\"]")));
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 422, "SUGGESTION_RANGE_INVALID");
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 422, "VALIDATION_FAILED")
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("body"));
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 503, "SERVICE_UNAVAILABLE")
+                .andExpect(content().string(not(containsString("content_document"))));
+        error(mvc.perform(apply(REVIEW, APPLY_BODY)), 500, "INTERNAL_ERROR")
+                .andExpect(content().string(not(containsString("AI job 70"))))
+                .andExpect(content().string(not(containsString("놋 공방"))))
+                .andExpect(content().string(not(containsString("IllegalStateException"))));
+        verify(applications, times(11)).apply(eq(REVIEW_ID), any());
+    }
+
+    /** 반영 경로의 요청. */
+    private static MockHttpServletRequestBuilder apply(String reviewId, String body) {
+        return post("/api/reviews/" + reviewId + "/apply").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static String suggestionItem(long id, long version) {
+        return "{\"contentReviewSuggestionId\":\"" + id + "\",\"expectedVersion\":\"" + version + "\"}";
+    }
+
+    private static String applyBody(String documentVersion, String items) {
+        return "{\"expectedDocumentVersion\":\"" + documentVersion + "\",\"suggestions\":[" + items + "]}";
+    }
+
+    /**
+     * 서비스가 돌려줄 법한 반영 결과. {@code current=true}면 반영 버전이 현재 글(문서 version 4, 확정 전)이고, false면 그 뒤
+     * 다른 저장·확정이 있어 반영 버전이 현재 글도 확정본도 아닌 반복 응답이다({@code confirmedAt}은 그 버전이 확정된 적 있을 때만).
+     */
+    private static ReviewApplyResultResponse applyResult(boolean current, String revisionConfirmedAt) {
+        String currentId = current ? APPLIED : "9007199254741003";
+        String confirmedId = current ? null : "9007199254741005";
+        String state = current ? "DRAFT" : "DRAFT_WITH_CONFIRMED_VERSION";
+        var document = new ContentDocumentResponse(DOC, "12", "31", "PRODUCT_DESCRIPTION", null, currentId, confirmedId,
+                null, state, true, current ? "4" : "7", TS, TS);
+        var revision = new ContentRevisionResponse(APPLIED, DOC, 5, "유기 그릇", "고친 첫 문장. 두 번째 문장.",
+                "REVIEW_APPLIED", null, revisionConfirmedAt, TS, current, false, null);
+        return new ReviewApplyResultResponse(document, revision, List.of(
+                suggestion("31", 1, "APPLIED", APPLIED, TS, "1"), suggestion("32", 2, "APPLIED", APPLIED, TS, "3")));
+    }
+
     // ---- 공통 ------------------------------------------------------------------------------------------
 
     /** 잘못된 경로 ID(0·선행 0·부호·숫자 아님·소수·Long 초과·공백)는 두 라우트 모두 400이고 서비스를 부르지 않는다. */
@@ -409,20 +808,25 @@ class ContentReviewControllerTest {
     }
 
     /**
-     * 등록되지 않은 메서드·경로(EP-RV-04 PATCH, EP-RV-05 apply, 그 밖의 메서드)는 404이며 서비스를
+     * 등록되지 않은 메서드·경로(apply 경로의 POST 아닌 메서드, 제안 경로의 다른 메서드, 그 밖의 메서드)는 404이며 서비스를
      * 부르지 않는다. JSON이 아닌 응답만 받겠다는 요청은 W1 조회와 같이 400이다.
      */
     @Test void unregisteredMethodsAre404() throws Exception {
         for (MockHttpServletRequestBuilder request : List.of(
                 put(reviews()), delete(reviews()),
                 patch(reviews()), post(review()), put(review()), delete(review()), patch(review()),
-                patch(review() + "/suggestions/31").contentType(MediaType.APPLICATION_JSON).content("{}"),
-                post(review() + "/apply").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                get(review() + "/suggestions/31"), put(review() + "/suggestions/31"),
+                post(review() + "/suggestions/31").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                delete(review() + "/suggestions/31"),
+                get(review() + "/apply"), put(review() + "/apply").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                patch(review() + "/apply").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                delete(review() + "/apply"),
+                post(review() + "/apply/31").contentType(MediaType.APPLICATION_JSON).content("{}"),
                 get(review() + "/suggestions"), get("/api/reviews"))) {
             error(mvc.perform(request), 404, "RESOURCE_NOT_FOUND");
         }
         mvc.perform(get(reviews()).accept(MediaType.TEXT_PLAIN)).andExpect(status().isBadRequest());
-        verifyNoInteractions(service, acceptance);
+        verifyNoInteractions(service, acceptance, decisions, applications);
     }
 
     // ---- 도우미 ----------------------------------------------------------------------------------------

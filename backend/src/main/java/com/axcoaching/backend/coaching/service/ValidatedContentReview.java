@@ -195,7 +195,7 @@ public final class ValidatedContentReview {
     }
 
     /** {@code index}가 상위·하위 서로게이트 쌍 사이에 있으면 true. */
-    private static boolean splitsPair(String text, int index) {
+    static boolean splitsPair(String text, int index) {
         return index > 0 && index < text.length()
                 && Character.isHighSurrogate(text.charAt(index - 1)) && Character.isLowSurrogate(text.charAt(index));
     }
