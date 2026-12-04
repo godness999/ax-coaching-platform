@@ -1,8 +1,17 @@
 package com.axcoaching.backend.writing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
+import com.axcoaching.backend.ai.repository.AiJobRepository;
 import com.axcoaching.backend.ai.service.AiJobExecution;
+import com.axcoaching.backend.ai.service.AiJobTargets;
+import com.axcoaching.backend.ai.service.AiProperties;
+import com.axcoaching.backend.profile.repository.CreatorProfileRepository;
+import com.axcoaching.backend.writing.service.ProductDescriptionGenerationJobs;
 import com.axcoaching.backend.onboarding.service.ChoiceGenerationService;
 import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.profile.service.CreatorProfileService;
@@ -61,6 +70,10 @@ class AiJobAcceptanceGateServerMysqlTest {
     @Autowired JsonMapper mapper;
     @Autowired TransactionTemplate tx;
     @Autowired AiJobExecution execution;
+    @Autowired AiJobRepository jobs;
+    @Autowired AiProperties ai;
+    @Autowired CreatorProfileRepository profiles;
+    @Autowired ProductDescriptionGenerationJobs w1Jobs;
     @Autowired OnboardingInitializer initializer;
     @Autowired GatedClock clock;
 
@@ -307,13 +320,22 @@ class AiJobAcceptanceGateServerMysqlTest {
         assertThat(count("ai_job")).isEqualTo(4);
     }
 
-    /** While an acceptance holds the gate, cancellation, a full run (claim → apply) and reads do not wait. */
-    @Test void cancellationAndResultApplyDoNotWaitForTheGate() throws Exception {
+    /**
+     * While an acceptance holds the gate, cancellation, the result apply of a running job and reads do not wait.
+     * W2-3-7A-R1-2: the claim (PENDING → RUNNING) does wait — it counts RUNNING jobs under the gate — and starts once
+     * the acceptance commits. The running job was claimed before the gate was taken; its provider call is held.
+     */
+    @Test void cancellationAndResultApplyDoNotWaitForTheGateButTheClaimDoes() throws Exception {
         long doc = document("gate-run-1");
         long other = document("gate-run-2");
         String toCancel = json(send(generate(other, key(), "0"))).get("data").get("aiJobId").asString();
         String toRun = json(send(generate(other, key(), "0"))).get("data").get("aiJobId").asString();
+        String toClaim = json(send(generate(other, key(), "0"))).get("data").get("aiJobId").asString();
         String onboardingJob = json(send(direction(key(), directionVersion()))).get("data").get("aiJobId").asString();
+        var generating = new CountDownLatch(1);
+        var finishGenerating = new CountDownLatch(1);
+        Future<Boolean> run = pool.submit(() -> heldExecution(generating, finishGenerating).run(Long.parseLong(toRun)));
+        assertThat(generating.await(WAIT, TimeUnit.SECONDS)).as("claimed, provider call in progress").isTrue();
 
         Gate holding = clock.arm(ProductDescriptionGenerationService.class, "attempt");
         CompletableFuture<HttpResponse<String>> accept = async(generate(doc, key(), "0"));
@@ -321,14 +343,33 @@ class AiJobAcceptanceGateServerMysqlTest {
         assertThat(within10s(async(request("POST", "/api/ai-jobs/" + toCancel + "/cancellation", null))).statusCode()).isEqualTo(200);
         assertThat(within10s(async(request("POST", "/api/ai-jobs/" + onboardingJob + "/cancellation", null))).statusCode())
                 .as("onboarding cancellation: ai_job → root → choice_item, no gate").isEqualTo(200);
-        Future<Boolean> run = pool.submit(() -> execution.run(Long.parseLong(toRun)));
-        assertThat(run.get(10, TimeUnit.SECONDS)).isTrue();
+        finishGenerating.countDown();
+        assertThat(run.get(10, TimeUnit.SECONDS)).as("result apply: ai_job → document, no gate").isTrue();
         assertThat(within10s(async(request("GET", "/api/ai-jobs/" + toRun, null))).statusCode()).isEqualTo(200);
+        Future<Boolean> claim = pool.submit(() -> execution.run(Long.parseLong(toClaim)));
+        awaitWaiting("from creator_profile", "for update", 1);
+        assertThat(claim.isDone()).as("the claim waits for the gate").isFalse();
+        assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, Long.parseLong(toClaim)))
+                .isEqualTo("PENDING");
         assertThat(accept.isDone()).as("the acceptance is still paused, holding the gate").isFalse();
         holding.release();
         assertThat(accept.get(WAIT, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
-        assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, Long.parseLong(toRun)))
-                .isEqualTo("SUCCEEDED");
+        assertThat(claim.get(WAIT, TimeUnit.SECONDS)).isTrue();
+        for (String job : List.of(toRun, toClaim)) {
+            assertThat(jdbc.queryForObject("SELECT status FROM ai_job WHERE ai_job_id = ?", String.class, Long.parseLong(job)))
+                    .isEqualTo("SUCCEEDED");
+        }
+    }
+
+    /** The production executor whose W1 provider call stops after the claim until {@code release} opens. */
+    private AiJobExecution heldExecution(CountDownLatch started, CountDownLatch release) {
+        ProductDescriptionGenerationJobs held = mock(ProductDescriptionGenerationJobs.class, delegatesTo(w1Jobs));
+        doAnswer(call -> {
+            started.countDown();
+            if (!release.await(WAIT, TimeUnit.SECONDS)) throw new IllegalStateException("provider not released");
+            return w1Jobs.execute(call.getArgument(0));
+        }).when(held).execute(any());
+        return new AiJobExecution(jobs, new AiJobTargets(List.of(held)), tx, ai, clock, profiles);
     }
 
     /** Inserts of creator_profile children (EP-WR-12, D-WK-02) wait for the gate's FK shared lock, then finish. */

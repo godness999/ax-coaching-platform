@@ -7,8 +7,12 @@ import com.axcoaching.backend.onboarding.service.OnboardingInitializer;
 import com.axcoaching.backend.support.IsolatedMysqlInitializer;
 import com.axcoaching.backend.support.IsolatedRows;
 import com.axcoaching.backend.support.LockAssertions;
+import com.axcoaching.backend.support.ReviewMysqlFixtures;
 import com.axcoaching.backend.work.repository.WorkProjectRepository;
+import com.axcoaching.backend.writing.dto.ConfirmRevisionCommand;
+import com.axcoaching.backend.writing.dto.RevisionCreateCommand;
 import com.axcoaching.backend.writing.repository.ContentDocumentRepository;
+import com.axcoaching.backend.writing.service.ProductDescriptionService;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,12 +21,19 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
@@ -57,6 +68,7 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
     @Autowired ContentDocumentRepository documents;
     @Autowired AiJobExecution execution;
     @Autowired OnboardingInitializer initializer;
+    @Autowired ProductDescriptionService descriptions;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -69,6 +81,69 @@ class ProductDescriptionRevisionLockTimeoutServerMysqlTest {
         assertThat(jdbc.queryForObject("SELECT @@SESSION.innodb_lock_wait_timeout", Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT @@GLOBAL.innodb_lock_wait_timeout", Integer.class))
                 .as("server global unchanged").isEqualTo(50);
+    }
+
+    /** 세 잠금에서 실제 SQL 1205와 EP-RV-01의 503, 같은 키의 정상 재시도를 확인한다. */
+    @ParameterizedTest @ValueSource(strings = {"work_project", "content_document", "creator_profile"})
+    @ExtendWith(OutputCaptureExtension.class)
+    void reviewRollsBackOnActualMysql1205(String table, CapturedOutput output) throws Exception {
+        var fixture = new ReviewMysqlFixtures(jdbc).document();
+        long doc = fixture.documentId();
+        descriptions.saveRevision(doc, new RevisionCreateCommand(0L, "유기 그릇", "확정할 본문입니다."));
+        long revision = jdbc.queryForObject("SELECT current_revision_id FROM content_document WHERE content_document_id = ?",
+                Long.class, doc);
+        descriptions.confirm(doc, new ConfirmRevisionCommand(1L, revision));
+        var before = reviewRows();
+        String path = "/api/documents/" + doc + "/reviews";
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .POST(HttpRequest.BodyPublishers.ofString("{\"expectedVersion\":\"2\",\"contentRevisionId\":\""
+                        + revision + "\"}")).build();
+        String lock = switch (table) {
+            case "work_project" -> "SELECT work_project_id FROM work_project WHERE work_project_id = " + fixture.workId();
+            case "content_document" -> "SELECT content_document_id FROM content_document WHERE content_document_id = " + doc;
+            case "creator_profile" -> "SELECT creator_profile_id FROM creator_profile WHERE creator_profile_id = 1";
+            default -> throw new AssertionError(table);
+        };
+        LockAssertions.whileHeld(tx, () -> jdbc.queryForList(lock + " FOR UPDATE"), () -> {
+            var response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            try {
+                awaitReviewLock(table);
+                assertUnavailable(response.get(10, TimeUnit.SECONDS));
+            } catch (Exception error) {
+                throw new AssertionError("failed to observe lock timeout at " + table, error);
+            } finally {
+                response.cancel(true);
+            }
+        });
+        assertThat(output.getAll()).contains("ErrorCode: 1205", "Lock wait timeout exceeded").doesNotContain("ErrorCode: 1213");
+        assertThat(reviewRows()).isEqualTo(before);
+        assertThat(count("ai_job")).isZero();
+        assertThat(send(request).statusCode()).isEqualTo(202);
+        assertThat(count("ai_job")).isOne();
+        assertThat(reviewRows()).isEqualTo(before);
+    }
+
+    /** PROCESSLIST의 현재 쿼리로 테스트 트랜잭션과 HTTP 잠금 대기 연결을 구분한다. */
+    private void awaitReviewLock(String table) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < end) {
+            var ids = jdbc.queryForList("""
+                    SELECT ID FROM information_schema.PROCESSLIST
+                    WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND COMMAND = 'Query'
+                      AND LOWER(INFO) LIKE ? AND (LOWER(INFO) LIKE '% for %' OR LOWER(INFO) LIKE '% lock in share mode%')
+                    """, Long.class, "%from " + table + "%");
+            if (!ids.isEmpty()) return;
+            TimeUnit.MILLISECONDS.sleep(15);
+        }
+        throw new AssertionError("review never waited at " + table);
+    }
+
+    /** 작업·원문·확정 포인터와 검토 데이터 전체를 확인한다. */
+    private List<List<Map<String, Object>>> reviewRows() {
+        return List.of("work_project", "content_document", "content_revision", "content_review", "content_review_suggestion")
+                .stream().map(table -> jdbc.queryForList("SELECT * FROM " + table + " ORDER BY 1")).toList();
     }
 
     /** D-WK-04-like holder of the work row: the write waits on its work share lock and times out. */

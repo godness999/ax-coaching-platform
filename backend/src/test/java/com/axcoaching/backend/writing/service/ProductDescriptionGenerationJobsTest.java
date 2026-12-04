@@ -393,7 +393,15 @@ class ProductDescriptionGenerationJobsTest {
         AiProperties properties = new AiProperties();
         properties.setProvider("mock");
         return new AiJobExecution(jobs, new AiJobTargets(List.of(new OnboardingStub(), target)),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), properties, Clock.fixed(T0, ZoneOffset.UTC));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), properties, Clock.fixed(T0, ZoneOffset.UTC),
+                openGate());
+    }
+
+    /** The executor claim's gate row exists (no RUNNING job is counted by the mock repository). */
+    private static CreatorProfileRepository openGate() {
+        CreatorProfileRepository gate = mock(CreatorProfileRepository.class);
+        when(gate.lockRowById(CreatorProfile.SINGLETON_ID)).thenReturn(Optional.of(CreatorProfile.SINGLETON_ID));
+        return gate;
     }
 
     private AiJob stored(String snapshot) {

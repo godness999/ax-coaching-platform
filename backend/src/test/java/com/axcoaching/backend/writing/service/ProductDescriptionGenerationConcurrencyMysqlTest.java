@@ -233,9 +233,20 @@ class ProductDescriptionGenerationConcurrencyMysqlTest extends ProductDescriptio
         save(d.documentId(), 0, "v1");
         List<?> headsBefore = resultHeads();
         long job = accept(d);
-        Holder holder = hold(() -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 첫 문장",
-                "result-v1", T0));
-        assertThat(runAsync(job, null, null).get(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        // W2-3-7A-R1-2: the claim takes the creator_profile gate, which the open brand INSERT's FK shared lock would
+        // delay, so the brand record is opened after the claim committed, while the provider is generating.
+        var opened = new java.util.concurrent.atomic.AtomicReference<Holder>();
+        assertThat(runAsync(job, () -> {
+            try {
+                opened.set(hold(() -> recorder.recordComposed(ResultSource.BRAND_DOCUMENT, "브랜드 문서", "브랜드 첫 문장",
+                        "result-v1", T0)));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }, null).get(WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        Holder holder = opened.get();
+        assertThat(holder).as("brand record held open during the apply").isNotNull();
         assertThat(documentRow(d.documentId())).as("uncommitted brand text is not an input yet")
                 .containsEntry("current_revision_id", aiRevisionId(job));
         assertThat(job(job).sourceChanged()).isFalse();

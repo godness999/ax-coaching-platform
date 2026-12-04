@@ -45,7 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><b>Lock order.</b> D-CH-02: onboarding root → gate → choice_item → INSERT. EP-WR-05: work draft (shared) →
  * document → gate → INSERT (FK check: shared lock of the product row). The result apply / cancellation / recovery
  * lock {@code ai_job} → root or document and never the gate; D-PF-02 locks root → this row (same order as D-CH-02);
- * product, work draft and document INSERTs take a shared FK lock on this row as their last lock. No path holds this
+ * product, work draft and document INSERTs take a shared FK lock on this row as their last lock. The executor claim
+ * ({@code AiJobExecution}) locks the PENDING {@code ai_job} row → this gate → counts RUNNING jobs, for the global
+ * RUNNING limit; it is the only gate holder that also holds a job row, and it takes that row first. No path holds this
  * row and then waits for the root, a work draft, a document or a job row, so the gate adds no cycle.
  *
  * <p><b>Duplicate key.</b> With the gate, two acceptances with one key are serialized and the later one sees the

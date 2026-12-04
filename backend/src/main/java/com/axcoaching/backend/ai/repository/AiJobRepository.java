@@ -20,8 +20,9 @@ import org.springframework.data.repository.query.Param;
  * <p>Lock order (API 8.9, B13.8): result apply, non-success end and cancellation lock this row first
  * ({@link #findByIdForUpdate}) → onboarding root → choice_item (W1: → content_document). Request handling
  * (D-CH-02, EP-WR-05) never locks an existing job: it reads by key and counts under the shared acceptance gate
- * ({@code AiJobAcceptance}) and only inserts. The executor's PENDING → RUNNING claim locks only this row in its own
- * short transaction.
+ * ({@code AiJobAcceptance}) and only inserts. The executor's PENDING → RUNNING claim, in its own short transaction,
+ * locks this row, then the same gate, then counts RUNNING jobs ({@link #countByStatusIn}, the first plain read) for
+ * the global RUNNING limit (W2-3-7A-R1-2); it never holds the gate while waiting for a job row.
  */
 public interface AiJobRepository extends Repository<AiJob, Long> {
 
@@ -59,7 +60,10 @@ public interface AiJobRepository extends Repository<AiJob, Long> {
     /** Flushes pending changes so constraint and @Version effects happen inside the transaction. */
     void flush();
 
-    /** Unfinished jobs (PENDING/RUNNING) for the AI_QUEUE_FULL limit and the RUNNING concurrency limit. */
+    /**
+     * Jobs in {@code statuses}: PENDING/RUNNING for the AI_QUEUE_FULL limit (acceptance) and RUNNING alone for the
+     * global RUNNING limit (executor claim). Both callers run it under the gate, in a read view that starts after it.
+     */
     @Query("select count(j) from AiJob j where j.status in :statuses")
     long countByStatusIn(@Param("statuses") Collection<AiJobStatus> statuses);
 

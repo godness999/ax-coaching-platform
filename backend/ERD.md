@@ -415,6 +415,7 @@ AI 생성·진단·검토의 요청 입력, 상태, 실패·취소 정보를 공
 - 행 내부 CHECK: `snapshot_schema_version >= 1`; `input_tokens IS NULL OR input_tokens >= 0`; `output_tokens IS NULL OR output_tokens >= 0`; `(status IN ('PENDING','RUNNING') AND finished_at IS NULL) OR (status IN ('SUCCEEDED','FAILED','CANCELLED') AND finished_at IS NOT NULL)`; `status <> 'CANCELLED' OR cancel_requested_at IS NOT NULL`.
 - 서비스 불변조건(DB CHECK 아님): 문답 목적은 `product_id IS NULL`, 상품 글·진단·펀딩·SNS 목적은 `product_id IS NOT NULL`. 문답 후보 작업의 대상 항목은 `input_snapshot.target.choiceItemId`와 `choice_item.pending_ai_job_id`로 식별한다. W1 상품 소개글 작업(`PRODUCT_DESCRIPTION`)은 `product_id`=문서 상품이고 대상 문서는 `input_snapshot.target.contentDocumentId`(스냅샷 `target.productId`가 `product_id`와 같아야 함)이며, 진행 중 작업 포인터 컬럼은 없고 성공 결과는 `content_revision.ai_job_id`(UNIQUE) 한 행이다. W2 검토 작업(`CONTENT_REVIEW`, 실행·저장은 W2-3-5, EP-RV-01 접수는 W2-3-6에서 작업 브랜치에 구현)도 `product_id`=문서 상품, 대상은 `input_snapshot.target.contentDocumentId`·`contentRevisionId`, 진행 중 포인터 없음, 성공 결과는 `content_review.ai_job_id`(UNIQUE) 한 행과 제안 0~3행이다(API B14.5·B14.6).
 - 접수 한도(API 4.2): 미완료(PENDING·RUNNING) 수와 60초 접수 수는 `(status, created_at, ai_job_id)` 인덱스로 센다. 동시 접수가 한도를 넘지 않도록 모든 접수는 `creator_profile` ID 1 행을 `FOR UPDATE`로 잠근 뒤(공통 접수 게이트, 행 값은 바꾸지 않음) 키 조회·건수 확인·INSERT를 한다. 별도 카운터 테이블·컬럼은 두지 않는다(건수는 파생값).
+- 실행 한도(API 4.2, W2-3-7A-R1-2): RUNNING 동시 수는 같은 DB를 쓰는 모든 워커의 합산이다. 실행 예약은 작업 행 `FOR UPDATE` → 같은 `creator_profile` 게이트 `FOR UPDATE` → 같은 인덱스로 RUNNING 수 확인 → PENDING → RUNNING을 한 짧은 트랜잭션에서 하고 커밋 뒤에 제공자를 호출한다. 슬롯이 없으면 행을 바꾸지 않는다. 슬롯 테이블·컬럼과 마이그레이션은 추가하지 않았다(V1~V9 그대로).
 
 한 작업은 한 목적의 결과 묶음만 생성한다. 성공 결과와 SUCCEEDED 전환을 같은 트랜잭션에 저장한다. 취소는 결과 적용 중단이다: PENDING이면 외부 호출 없이 CANCELLED, RUNNING이면 `cancel_requested_at`만 기록하고 호출이 끝나면 결과를 버린 채 CANCELLED로 닫는다(8.7절). FK만으로는 여러 결과 테이블에 동시 저장되는 것을 막을 수 없으므로 서비스에서 purpose를 확인한다. 요청 스냅샷은 접수 후 수정하지 않는다. JSON에는 비밀키·인증 토큰을 넣지 않는다.
 
@@ -1368,3 +1369,19 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 | ERD-60 | 확정본 위에서 제안 반영 | `REVIEW_APPLIED` 행 1개, current만 이동, confirmed 포인터·`confirmed_at` 불변 |
 | ERD-61 | 검토가 있는 버전·문서·작업 행 삭제 시도 | FK RESTRICT로 거절(삭제 기능 없음) |
 | ERD-62 | 반영·보류·확정·직접 저장을 동시에 실행 | 문서 → 제안 잠금 순서로 직렬화, `revision_no` 중복 없음, 교착 없음(관찰) |
+
+**W2-3-7A 실행 기록** (2026-12-03, 작업 브랜치, MySQL 8.0.44). 4.6의 공통 접수 키·미완료/빈도 한도는 두 JVM의 동시 접수에서 유지됐다. 키 UNIQUE의 실제 1062와 작업·문서·게이트의 실제 1205에서 롤백 및 기존 업무 행 보존을 확인했다. RUNNING 한도는 단일 워커에서 2개였다. 두 워커 JVM이 같은 스키마를 사용하면 동시에 3개가 RUNNING이 되는 사례를 재현했다.
+
+4.13·4.14의 결과 적용은 동일 작업의 두 claim 중 한 번만 수행됐다. 검토는 원문 버전당 여러 건을 허용하고 작업당 1행이며, 검토별 0·1·3건의 제안에 연속 순번·UTF-16 위치·초기 결정 상태를 확인했다. 원문 수정·작업 상품 변경·확정과 접수의 양쪽 커밋 순서, 취소와 완료 순서, 순차 복구 및 ERD-58의 결과/상태 롤백을 재검증했다. EP-RV-04·05 반영을 포함하는 ERD-59·62는 해당 API 단계에서 검증한다. A-1~A-8의 상세 결과는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-2 실행 기록** (2026-12-03, 작업 브랜치, MySQL 8.0.44, 스키마 변경 없음). 4.6의 RUNNING 동시 수를 같은 DB의 모든 워커 합산으로 바꿨다. 실행 예약은 작업 행 → `creator_profile` 게이트 → RUNNING 수 → 전이 순이다. 슬롯이 없으면 행의 상태·version·`updated_at`·`started_at`을 바꾸지 않는다. 격리 MySQL에서 슬롯 부족·마지막 슬롯 경합·같은 작업 중복 예약·종료별 슬롯 반환·예약 롤백을 확인했다. 두 워커 JVM의 W1·W2·문답 교차 실행에서 RUNNING 최대 2를 확인했다. 장애·교착·지연 검증은 R1-3에 남았다. 상세는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-3 실행 기록** (2026-12-03, 작업 브랜치, MySQL 8.0.44, 스키마·제품 코드 변경 없음). 4.6의 전역 RUNNING 합산 한도를 실제 워커 JVM 두 개(W1·W2·문답 혼합, 5회 반복, 성공 응답 저장)에서 확인했다. 실행 중 취소(JVM 교차)와 자식 JVM 강제 종료 뒤 고아 RUNNING의 `WORKER_INTERRUPTED` 복구에서도 RUNNING 2를 넘지 않았다. 결과·토큰은 성공 작업에만 한 번 저장됐다(4.13·4.14 검토·제안 행, 후보·초안 행 중복 0). 실행 예약(작업 행 → 게이트)과 접수·취소·결과 반영·복구, 커밋 전 `creator_profile` 자식 INSERT의 FK 공유 잠금 사이에서 1213·예상 밖 1205는 관찰되지 않았다(관찰이며 증명 아님). 실행 예약의 실제 1205는 롤백되어 행이 바뀌지 않았다. 장애 구간에는 끊긴 클라이언트의 루프백 요청이 남아 처리 중 요청이 DB RUNNING보다 많을 수 있다. 상세는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-4 최종 기록** (2026-12-03, 작업 브랜치, MySQL 8.0.44, 스키마·제품 코드 변경 없음). 4.6의 전역 RUNNING 한도는 기존 `creator_profile` 공통 게이트를 재사용하며 새 테이블·컬럼·마이그레이션은 없다(V1~V9 그대로). 실행 예약의 잠금 순서는 `ai_job`(PENDING 행) → `creator_profile` 게이트 → RUNNING 수 일반 읽기 → 전이이고, 결과 반영·취소·복구는 게이트를 쓰지 않는다. 최종 작업 트리의 전체 회귀는 `test` 1,064 PASS·0 FAIL·1 SKIP, `integrationTest` 3회 중 1회 584 PASS·0 FAIL·7 SKIP, 2회는 이 변경과 무관한 기존 시험 `ProductDescriptionOnboardingConcurrencyMysqlTest`의 간헐 실패(583 PASS·1 FAIL·7 SKIP)였다. 원인은 미확정이어서 R1-4는 PARTIAL이며 W2-3-7A 전체 PASS로 확정하지 않았다. 처음 FAIL 기록(RUNNING 3개 재현)과 R1-2·R1-3 기록은 그대로 유지한다. 상세는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-4-R1 기록** (2026-12-03, 스키마·제품 코드 변경 없음). R1-4의 `ProductDescriptionOnboardingConcurrencyMysqlTest` 간헐 실패는 시험의 잠금 관측(시도 20회, 대기 없음)이 부하에서 요청 스레드보다 먼저 끝난 것으로 식별해 시간 기준 폴링으로 보강했다. 이 시험은 문답 루트 잠금과 EP-WR-12 준비의 잠금 순서(work 공유 → product 공유 → INSERT)·두 문서 분리를 검증하며 그 assertion과 스키마(V1~V9)는 바뀌지 않았다. 재개 뒤 단독 5회·혼합 3회·`test`·`compileJava`·`bootJar`·`integrationTest` 2회는 통과했으나 3회차가 자식 JVM 기동 지연으로 실패해(원인 미확정) R1-4-R1은 PARTIAL이고 W2-3-7A는 PASS로 확정하지 않았다. 상세는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-4-R2 기록** (2026-12-03, 스키마·제품 코드 변경 없음). R1-4-R1 ③의 자식 JVM 기동 실패는 시험 지원 코드의 실패 증거 보존을 더해 재현·진단했다: 자식은 막히지 않고 느리게 기동 중이었고(성공 43.2초, 실패 9건은 35~45초 제한 도달 전, 이 PC의 파일 호출 지연이 가장 유력하나 미확정) DB 연결·락·포트는 원인이 아니었다. 스키마(V1~V9)·데이터 계약은 바뀌지 않았다. 격리 MySQL은 `Max_used_connections` 150/151까지 올라간 적이 있어 전체 시험의 연결 여유가 1개라는 점을 위험으로 기록했다. 집중 검증이 통과하지 못해 R2는 PARTIAL이고 W2-3-7A는 PASS로 확정하지 않았다. 상세는 API.md B14.15에 있다.
+
+**W2-3-7A-R1-4-R3 기록** (2026-12-04, 스키마·제품 코드 변경 없음). 시험용 자식 JVM 기동 제한만 35·45초에서 120초(최대 대기)로 조정했다. 스키마(V1~V9)와 데이터 계약은 바뀌지 않았다. 집중 검증 2회(각 28건)와 전체 회귀(`test` 1,064 PASS·1 SKIP, `integrationTest` 586 PASS·7 SKIP, 0 FAIL)가 통과했고 격리 스키마는 시작 초기화 행만 남았다. 이번 자식 기동은 11~25초여서 이전 제한으로도 통과했을 시간이며 호스트 지연의 원인은 미확정이다. 원래의 ‘3회 연속 전체 회귀’ 기준은 충족하지 못했고, 사용자가 조정한 기준에서만 W2-3-7A를 PASS로 본다. 상세는 API.md B14.15에 있다.
