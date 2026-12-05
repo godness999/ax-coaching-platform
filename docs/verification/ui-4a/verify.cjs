@@ -409,7 +409,7 @@ async function main() {
       assert.deepEqual(loading.fails, [], '로딩 상태 대비')
       await H.shot(page, 'main-pc-work-loading')
       release()
-      await page.getByText('제작 작업 저장 기록을 읽지 못했어요.').first().waitFor()
+      await page.getByText('제작 작업을 불러오지 못했어요.').first().waitFor()
       assert.ok(await page.getByRole('button', { name: '다시 불러오기' }).first().isVisible(), '오류 상태 재시도 버튼')
       assert.deepEqual((await contrast(page, 'main')).fails, [], '오류 상태 대비')
       await goto(page, '/growth/opportunities')

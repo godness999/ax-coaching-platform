@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { matchPath, useLocation } from 'react-router-dom'
 import { browserDemoPresence } from '../../app/browserDemoPresence'
-import { workNewPath, workProjectPattern } from '../../app/navigation'
+import { workProjectPattern } from '../../app/navigation'
 import { useOnboarding } from '../../app/onboardingState'
 import Button from '../common/Button'
 import { QuestionSurface } from '../questions/QuestionParts'
@@ -23,9 +23,10 @@ export default function ServerEntry({ children }) {
     return () => { active = false }
   }, [])
   // UI-3A: 문답 주소와 문답을 불러오는 동안의 대기·오류 화면은 온보딩 테마(단색)를 쓴다.
-  // UI-4A: 관리 셸(AppLayout) 화면의 안내는 MAIN 테마로 이어 붙이고, 아직 MAIN 테마를 쓰지 않는 집중 작업 화면은 기존 값을 유지한다(UI-5).
+  // UI-4A: 관리 셸(AppLayout) 화면의 안내는 MAIN 테마로 이어 붙이고, 아직 MAIN 테마를 쓰지 않는 집중 작업 화면은 기존 값을 유지한다.
+  // UI-5A: 새 작업 화면(/work/new)은 MAIN 테마라 안내도 MAIN으로 잇는다. 제작 프로젝트 화면(UI-5B)만 기존 값이다.
   const onboarding = phase !== 'ready' || /^\/questions(\/|$)/i.test(pathname)
-  const focusWork = pathname === workNewPath || Boolean(matchPath(workProjectPattern, pathname))
+  const focusWork = Boolean(matchPath(workProjectPattern, pathname))
   // 안내와 화면을 세로 흐름 하나로 묶어, 안내 줄 때문에 문답 화면이 한 화면보다 길어지지 않게 한다.
   return <div className={styles.entry}>
     <aside className={styles.serverNotice} aria-label="서버 연동 안내" data-depth-theme={onboarding ? 'onboarding' : focusWork ? undefined : 'main'}>

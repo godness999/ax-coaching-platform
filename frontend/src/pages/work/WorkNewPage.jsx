@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { primaryProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { useOnboarding } from '../../app/onboardingState'
 import { useServerPhoto } from '../../app/serverPhoto'
@@ -52,7 +52,10 @@ export default function WorkNewPage() {
   const store = useWorkStore()
   const { storage } = store.session
   const [pending, setPending] = useState(() => readPending(storage))
-  const [type, setType] = useState(() => workTypes.find(t => t.code === pending?.body?.workType)?.value ?? defaultWorkType)
+  // 이미 보낸 생성 요청의 유형이 먼저이고, 없으면 제작 화면의 유형 카드가 준 ?type= 값(유형만 미리 고르며 저장하지 않는다)을 쓴다.
+  const [search] = useSearchParams()
+  const [type, setType] = useState(() => (workTypes.find(t => t.code === pending?.body?.workType)
+    ?? workTypes.find(t => t.code === search.get('type')))?.value ?? defaultWorkType)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const creating = useRef(false)
@@ -112,8 +115,8 @@ export default function WorkNewPage() {
         onClick={() => { setType(value); setError(null) }}>
         <FormatArt type={value} image={url} brand={brand} />
         <span className={[focus.optionMain, styles.galleryMain].join(' ')}>
-          <span className={focus.optionCopy}><strong>{label}</strong><small>{note}</small></span>
-          <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
+          <span className={[focus.optionCopy, styles.galleryCopy].join(' ')}><strong>{label}</strong><small>{note}</small></span>
+          <span className={[focus.radio, styles.galleryRadio].join(' ')} aria-hidden="true"><WorkIcon kind="check" /></span>
         </span>
       </button>)}
     </div>

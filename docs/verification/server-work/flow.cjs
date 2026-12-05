@@ -11,7 +11,7 @@ async function workFlow(page) {
   const errors = []
   context.on('weberror', e => errors.push(e.error().message))
   await page.goto(BASE + '/work')
-  await page.getByText('첫 결과물을 만들어 보세요.').waitFor()
+  await page.getByText('첫 작업을 시작해 보세요.').waitFor()
   const confirmed = async () => (await H.json('GET', '/api/results')).body.data
   const before = await confirmed()
   await page.getByRole('link', { name: '새 작업 만들기', exact: true }).click()

@@ -18,7 +18,8 @@ export default function WorkFocusShell({ name, step = 0, total = 1, title, descr
   }, [focusKey])
 
   const position = String(step + 1).padStart(2, '0')
-  return <div className={styles.shell} data-screen={screen}>
+  // v28 MAIN 집중 작업(UI-5A): 새 작업 화면(gallery)만 MAIN 테마를 켠다. 제작 0~7단계(summary·choices 등)는 UI-5B 전까지 기존 값이다.
+  return <div className={styles.shell} data-screen={screen} data-depth-theme={screen === 'gallery' ? 'main' : undefined}>
     <main id="main-content" className={styles.main}>
       <div className={styles.progress}>
         <span>{name}</span>
