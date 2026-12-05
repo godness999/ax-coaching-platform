@@ -141,7 +141,7 @@
 
 DEPTH v28의 승인된 목표와 작업 순서는 [구현 계약](docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](docs/design/depth-v28/SCREEN_MAP.md)를 따른다. UI-0은 분석 문서 단계다. 기존 동작을 기록한 아래 문단과 실제 라우트는 각 구현 단계에서 현행화한다.
 
-UI-1A(2026-12-05)에서 `tokens.css`에 v28 공통 역할과 인증·온보딩/MAIN 테마 범위를 추가했다. 운영 화면의 테마 연결은 각 구현 단계에서 진행한다. UI-1B(2026-12-05)에서 Button·LinkButton·FormField·Card·StatusBadge·PageHeader·StudioParts·Dialog·JobDialog·SaveStatus·BrandLogo가 이 토큰을 읽도록 연결했다(테마를 켜지 않은 기존 화면의 계산 스타일은 변하지 않음, `docs/verification/ui-1b/`). UI-2(2026-12-05)에서 로그인·회원가입·로그인 상태 확인 화면(`AuthSurface`)에 온보딩 테마의 단색 중앙 구성을 적용했다(인증 로직·라우팅 변경 없음, 모의 HTTP 브라우저 검증 `docs/verification/ui-2/`, 실서버 인증 검증은 UI-7). 다음 작업은 UI-3A 문답 공통 레이아웃이다.
+UI-1A(2026-12-05)에서 `tokens.css`에 v28 공통 역할과 인증·온보딩/MAIN 테마 범위를 추가했다. 운영 화면의 테마 연결은 각 구현 단계에서 진행한다. UI-1B(2026-12-05)에서 Button·LinkButton·FormField·Card·StatusBadge·PageHeader·StudioParts·Dialog·JobDialog·SaveStatus·BrandLogo가 이 토큰을 읽도록 연결했다(테마를 켜지 않은 기존 화면의 계산 스타일은 변하지 않음, `docs/verification/ui-1b/`). UI-2(2026-12-05)에서 로그인·회원가입·로그인 상태 확인 화면(`AuthSurface`)에 온보딩 테마의 단색 중앙 구성을 적용했다(인증 로직·라우팅 변경 없음, 모의 HTTP 브라우저 검증 `docs/verification/ui-2/`, 실서버 인증 검증은 UI-7). UI-3A(2026-12-06)에서 문답 셸(`QuestionLayout`)과 서버 대기·오류 화면(`ServerEntry`)에 온보딩 테마(단색 `#1C2A31`)를 켜고(`html`·`body`에는 걸지 않으며 관리 화면의 서버 연동 안내는 기존 값 유지), 시작 화면(`WelcomePage`)을 로고→제목→설명→시작 묶음이 같은 중심에 차례로 나타나는 구성으로 바꿨다(모션 감소 시 한 번에 표시, 키보드로 시작 버튼에 닿으면 즉시 표시). 진행 단계·안내·오류·로그아웃 오류의 표현을 공통 토큰으로 정리했다. 저장·가드·경로·재개 로직은 변경하지 않았다. 모의 HTTP 브라우저 검증 `docs/verification/ui-3a/`(35 PASS 줄), 실서버 검증은 UI-7. 다음 작업은 UI-3B 문답 전 단계 및 완료 화면이다.
 
 ### 공통
 

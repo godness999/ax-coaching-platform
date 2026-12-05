@@ -85,3 +85,11 @@
 
 @media (max-width: 1023px) { .choiceGrid { grid-template-columns: minmax(0, 1fr); } .choice { min-block-size: 0; } }
 @media (max-width: 767px) { .nav { grid-template-columns: minmax(0, 1fr); } .nav > :first-child, .nav > :last-child:not(:first-child) { grid-column: 1; justify-self: stretch; } .nav > :last-child:not(:first-child) { grid-row: 1; } .navEnd > :only-child { grid-column: 1; } }
+
+/* UI-3A: 온보딩·MAIN 테마 안의 공통 문답 표면. 카드 테두리·배경 없이 캔버스 위에 제목과 본문을 직접 둔다.
+   안내·오류는 색과 함께 테두리로도 구분한다. 테마 밖(기존 범위의 대화상자 등)의 값은 위의 규칙을 그대로 쓴다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .surface { padding: 0; border: 0; border-radius: 0; background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .use { border: var(--border-width) solid var(--border-subtle); background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .status { border: var(--border-width) solid var(--status-success-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .attention { border: var(--border-width) solid var(--feedback-attention-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .error { border: var(--border-width) solid var(--status-danger-border); font-size: var(--text-small); line-height: var(--leading-small); overflow-wrap: anywhere; }

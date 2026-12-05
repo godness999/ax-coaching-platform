@@ -83,18 +83,17 @@ export default function QuestionLayout() {
   if (redirect) return <Navigate to={redirect.to} replace state={redirect.notice ? { questionNotice: redirect.notice } : location.state} />
 
   const notice = location.state?.questionNotice
-  return <div className={styles.shell}>
+  return <div className={styles.shell} data-depth-theme="onboarding" data-welcome={welcome ? 'true' : undefined}>
     <a className="skip-link" href="#main-content">본문으로 이동</a>
     <div className={styles.sessionActions}><LogoutButton /></div>
     {!welcome && <header className={styles.header}>
       <nav className={styles.progress} aria-label="브랜드 준비 과정">
-        {questionStages.map(({ path: stagePath, title }, index) => <Link key={stagePath} to={stagePath} className={styles.stage} aria-label={(index + 1) + '번째 과정: ' + title} aria-current={index === stageIndex ? 'step' : undefined}>
+        {questionStages.map(({ path: stagePath, title }, index) => <Link key={stagePath} to={stagePath} className={styles.stage} aria-label={(index + 1) + '번째 과정: ' + title} aria-current={index === stageIndex ? 'step' : undefined} data-passed={index < stageIndex ? 'true' : undefined}>
           <span aria-hidden="true">{index + 1}</span>
         </Link>)}
       </nav>
       <div className={styles.topline}>
-        {stage && <div style={{ gridColumn: stageIndex + 1 }}>{stage.title}<small>{describeQuestionPosition(pathname, search)}</small></div>}
-        {!stage && <div style={{ gridColumn: '1 / -1' }}>준비 완료<small>{describeQuestionPosition(pathname, search)}</small></div>}
+        <div>{stage ? stage.title : '준비 완료'}<small>{describeQuestionPosition(pathname, search)}</small></div>
       </div>
     </header>}
     <main id="main-content" tabIndex={-1} className={welcome ? styles.welcome : styles.main}>
