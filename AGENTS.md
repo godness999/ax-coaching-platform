@@ -139,6 +139,10 @@
 
 ## 7. 프론트 작업 모드
 
+DEPTH v28의 승인된 목표와 작업 순서는 [구현 계약](docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](docs/design/depth-v28/SCREEN_MAP.md)를 따른다. UI-0은 분석 문서 단계다. 기존 동작을 기록한 아래 문단과 실제 라우트는 각 구현 단계에서 현행화한다.
+
+UI-1A(2026-12-05)에서 `tokens.css`에 v28 공통 역할과 인증·온보딩/MAIN 테마 범위를 추가했다. 운영 화면의 테마 연결은 각 구현 단계에서 진행한다. UI-1B(2026-12-05)에서 Button·LinkButton·FormField·Card·StatusBadge·PageHeader·StudioParts·Dialog·JobDialog·SaveStatus·BrandLogo가 이 토큰을 읽도록 연결했다(테마를 켜지 않은 기존 화면의 계산 스타일은 변하지 않음, `docs/verification/ui-1b/`). UI-2(2026-12-05)에서 로그인·회원가입·로그인 상태 확인 화면(`AuthSurface`)에 온보딩 테마의 단색 중앙 구성을 적용했다(인증 로직·라우팅 변경 없음, 모의 HTTP 브라우저 검증 `docs/verification/ui-2/`, 실서버 인증 검증은 UI-7). 다음 작업은 UI-3A 문답 공통 레이아웃이다.
+
 ### 공통
 
 - `frontend/DESIGN.md`를 읽고 `.jsx` 진입점·기존 실제 파일·설치된 라이브러리를 기준으로 작업한다. `App.js`를 별도로 만들지 않는다.

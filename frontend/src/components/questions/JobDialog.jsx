@@ -9,7 +9,10 @@ const defaultCopy = ['입력한 자료와 선택을 확인하고 있어요.', '�
 //   tag(예: '모의 생성'), title, detail, note(진행 중 보조 안내, 읽기 도우미에 알림), mode(초점을 다시 옮길 상태 이름),
 //   stages(처리 과정 이름 3개)·steps(읽기 도우미 문장 3개: kind의 기본 문구 대신 쓴다)
 // actions: [{ label, onClick, variant, disabled }]를 주면 기본 버튼(멈추기·다시 준비·돌아가기) 대신 쓴다. onEscape: Esc 동작.
-export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, onEscape }) {
+// theme: 호출 영역의 테마와 다르게 보여야 할 때만 'onboarding'|'main'|'legacy'를 지정한다(생략하면 DOM 상속).
+//   온보딩·MAIN 테마 안에서는 화면 전체를 덮는 처리 화면(온보딩 단색·MAIN 그라데이션)으로 보이며, 표시만 바뀌고 작업 상태·콜백은 그대로다.
+//   회전 모양은 처리 중임을 나타내는 장식일 뿐 진행률이 아니다(실제 상태는 phase·단계 목록·문구가 알린다).
+export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, onEscape, theme }) {
   const dialog = useRef(null)
   const origin = useRef(null)
   const failed = job.status === 'failed'
@@ -39,7 +42,7 @@ export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, 
     ? [{ label: '다시 준비해볼게요', onClick: onRetry }, { label: '돌아가기', variant: 'quiet', onClick: onDismiss }]
     : [{ label: '잠깐 멈추기', variant: 'quiet', onClick: onCancel }])
 
-  return <dialog ref={dialog} className={styles.dialog} data-state={failed ? 'error' : 'working'} aria-labelledby="job-title" aria-describedby="job-detail"
+  return <dialog ref={dialog} className={styles.dialog} data-state={failed ? 'error' : 'working'} aria-labelledby="job-title" aria-describedby="job-detail" data-depth-theme={theme}
     onCancel={(event) => { event.preventDefault(); if (onEscape) onEscape(); else if (failed) onDismiss(); else onCancel() }}>
     <div className={styles.motion} aria-hidden="true">
       <svg viewBox="0 0 128 128" focusable="false">

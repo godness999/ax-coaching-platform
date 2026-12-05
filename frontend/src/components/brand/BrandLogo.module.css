@@ -1,4 +1,5 @@
 .link { display: inline-flex; align-items: center; min-block-size: var(--touch-target); max-inline-size: 100%; }
 .link img { inline-size: 8.5rem; block-size: auto; object-fit: contain; }
-/* External SVG currentColor does not inherit; invert the original monochrome asset. */
-.inverse { filter: invert(1); }
+/* <img>로 불러온 SVG의 currentColor는 상속되지 않아 원본(검정)을 반전해 흰색으로 쓴다. 이 이미지 하나에만 적용한다. */
+.link img[data-tone="light"] { filter: invert(1); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .link img:not([data-tone]) { filter: invert(1); }

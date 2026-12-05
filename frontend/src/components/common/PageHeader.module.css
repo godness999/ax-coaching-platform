@@ -1,10 +1,13 @@
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-block-end: var(--section-gap); }
 .copy { display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
-.copy h1 { white-space: pre-line; }
+.copy h1 { white-space: pre-line; font-weight: var(--weight-page); }
 .eyebrow { color: var(--text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
 .description { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-small); white-space: pre-line; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--action-gap); }
 .centered { justify-content: center; text-align: center; margin: 0; }
 .centered h1 { font-size: var(--text-question); line-height: var(--leading-question); }
 .centered .description { font-size: var(--text-body); line-height: var(--leading-body); }
+/* 온보딩·MAIN: 설명은 도움말 크기(MAIN 15/24.75)를 쓴다. 기존 범위는 위의 값을 유지한다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .description { font-size: var(--text-help); line-height: var(--leading-help); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .centered .description { font-size: var(--text-body); line-height: var(--leading-body); }
 @media (max-width: 767px) { .header { flex-direction: column; gap: var(--space-4); } .centered { align-items: center; } }

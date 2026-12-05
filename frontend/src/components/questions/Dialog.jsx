@@ -3,7 +3,9 @@ import Button from '../common/Button'
 import styles from './Dialog.module.css'
 
 // 진입 초점·내부 포커스 유지(native modal)·Esc 닫기·종료 후 원래 버튼으로 초점 복귀.
-export default function Dialog({ title, children, actions, onClose, wide = false }) {
+// 대화상자는 React Portal이 아니라 호출한 자리에서 렌더링되는 네이티브 <dialog>라 DOM 상속으로 호출 영역의 테마(data-depth-theme)를 그대로 받는다.
+// theme: 호출 영역의 테마와 다르게 열어야 할 때만 'onboarding'|'main'|'legacy'를 직접 지정한다. 생략하면 상속에 맡긴다.
+export default function Dialog({ title, children, actions, onClose, wide = false, theme }) {
   const dialog = useRef(null)
   const titleId = useId()
   const origin = useRef(null)
@@ -19,7 +21,7 @@ export default function Dialog({ title, children, actions, onClose, wide = false
     }
   }, [])
 
-  return <dialog ref={dialog} className={[styles.dialog, wide && styles.wide].filter(Boolean).join(' ')} aria-labelledby={titleId}
+  return <dialog ref={dialog} className={[styles.dialog, wide && styles.wide].filter(Boolean).join(' ')} aria-labelledby={titleId} data-depth-theme={theme}
     onCancel={(event) => { event.preventDefault(); onClose() }}>
     <header className={styles.header}>
       <h2 id={titleId} tabIndex={-1}>{title}</h2>

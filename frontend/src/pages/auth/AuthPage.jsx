@@ -7,8 +7,9 @@ import Button from '../../components/common/Button.jsx'
 import FormField from '../../components/common/FormField.jsx'
 import styles from './AuthPage.module.css'
 
+// 로그인·회원가입·로그인 상태 확인·확인 실패가 함께 쓰는 단색 중앙 화면. 인증 영역에만 온보딩 테마를 켠다.
 export function AuthSurface({ title, children }) {
-  return <main className={styles.page}>
+  return <main className={styles.page} data-depth-theme="onboarding">
     <section className={styles.panel} aria-labelledby="auth-title">
       <div className={styles.logo}><BrandLogo to="/login" /></div>
       <h1 id="auth-title">{title}</h1>

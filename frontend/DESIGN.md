@@ -1,5 +1,7 @@
 # DEPTH 화면과 동작의 React 구현 기준
 
+DEPTH v28의 승인된 목표는 [구현 계약](../docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](../docs/design/depth-v28/SCREEN_MAP.md)에 있다. 아래 기록은 기존 화면과 동작을 설명한다. 완료 기본 경로 `/home` 및 독립 홈의 적용 시점은 UI-4B다.
+
 ## feat/auth 인증 화면 연결 계획
 
 - `/signup`과 `/login`은 같은 DEPTH 입력 칸·버튼·로고를 사용한다. 가입 성공 시 로그인 화면을 열고, 로그인 후에는 기존 문답 재개·완료자의 `/work` 진입 규칙을 사용한다. 로그아웃은 공방의 설정과 문답 화면에서 실행한다.

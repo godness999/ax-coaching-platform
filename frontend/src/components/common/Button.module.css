@@ -1,16 +1,28 @@
-.button { display: inline-flex; justify-content: center; align-items: center; gap: var(--space-2); max-inline-size: 100%; min-block-size: var(--control-height); padding: var(--space-2) var(--control-inset-inline); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: var(--weight-semibold); text-align: center; white-space: normal; transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
-.primary { color: var(--action-primary-text); background: var(--action-primary); }
+/* 버튼·링크 버튼 공통. 색·높이·글꼴은 tokens.css의 역할 토큰(기본/온보딩/MAIN)을 읽어 테마마다 달라진다. */
+.button { display: inline-flex; justify-content: center; align-items: center; gap: var(--space-2); max-inline-size: 100%; min-block-size: var(--button-height); padding: var(--button-padding-block) var(--button-padding-inline); border: var(--border-width) solid transparent; border-radius: var(--radius-control); font-size: var(--text-button); line-height: var(--leading-button); font-weight: var(--weight-button); text-align: center; text-decoration: none; white-space: normal; overflow-wrap: anywhere; transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+/* 아이콘·화살표(currentColor)는 글자색을 그대로 따른다. 방문한 링크도 변형마다 :visited 색을 같게 지정해 유지한다. */
+.button svg { flex: none; }
+.primary, .primary:visited { color: var(--action-primary-text); background: var(--action-primary); }
 .primary:hover { background: var(--action-primary-hover); }
 .primary:active { background: var(--action-primary-active); }
-.secondary { color: var(--action-secondary-text); background: var(--action-secondary); border-color: var(--border-control); }
-.secondary:hover { background: var(--action-secondary-hover); }
+.secondary, .secondary:visited { color: var(--action-secondary-text); background: var(--action-secondary); border-color: var(--border-action-secondary); }
+.secondary:hover { background: var(--action-secondary-hover); border-color: var(--border-action-secondary-hover); }
 .secondary:active { background: var(--action-secondary-active); }
-.quiet { color: var(--text-secondary); background: transparent; }
+.quiet, .quiet:visited { color: var(--text-secondary); background: transparent; }
 .quiet:hover { color: var(--text-primary); background: var(--surface-hover); }
-.inverse { color: var(--text-inverse); background: transparent; border-color: var(--text-inverse-muted); }
+.inverse, .inverse:visited { color: var(--text-inverse); background: transparent; border-color: var(--text-inverse-muted); }
 .inverse:hover { background: var(--nav-hover); }
 .inverse:focus-visible { outline-color: var(--focus-contrast); }
+/* 위험 작업. 색만으로 구분하지 않도록 호출부가 문구로 위험을 밝힌다. */
+.danger, .danger:visited { color: var(--action-danger-text); background: var(--action-danger); }
+.danger:hover { background: var(--action-danger-hover); }
 .small { min-block-size: var(--control-height-small); padding: var(--fine-6) var(--space-3); font-size: var(--text-small); }
 .large { min-block-size: var(--control-height-large); padding-inline: var(--space-6); }
-.button:disabled { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); }
+/* 처리 중(aria-busy)은 눌러도 반응하지 않는다는 점을 커서로만 알리고 요청 흐름은 호출부가 정한다. */
+.button[aria-busy=true] { cursor: progress; }
+.button:disabled, .button[aria-disabled=true] { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); cursor: not-allowed; }
+.button:disabled:hover, .button[aria-disabled=true]:hover { color: var(--text-disabled); background: var(--surface-disabled); border-color: var(--border-default); }
 @media (max-width: 767px) { .button { min-block-size: var(--control-height-large); } .small { min-block-size: var(--touch-target); } }
+/* 온보딩·MAIN은 모바일에서도 버튼 높이 44px 기준을 유지한다(기존 범위는 위의 48px). */
+@media (max-width: 767px) { :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .button { min-block-size: var(--button-height); } }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }

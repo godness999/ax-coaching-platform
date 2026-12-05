@@ -1,3 +1,4 @@
+
 # Local secrets
 .env
 .env.*
@@ -12,12 +13,19 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+.vite/
+
+# Frontend test artifacts
+playwright-report/
+test-results/
+playwright/.cache/
 
 # Backend
 .gradle/
 build/
 out/
 *.class
+*.hprof
 
 # IDE
 .idea/
@@ -29,6 +37,7 @@ uploads/
 logs/
 *.log
 tmp/
+*.pid
 
 # OS
 .DS_Store
