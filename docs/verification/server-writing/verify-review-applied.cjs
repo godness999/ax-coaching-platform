@@ -11,6 +11,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 // 캡처 폴더(기본: 이 폴더의 out/review-applied, Git 추적 제외 out/)
 const OUT = process.env.OUT || path.join(__dirname, 'out', 'review-applied')
 const { complete } = require('../server-entry/verify.cjs')
@@ -18,7 +19,7 @@ const { complete } = require('../server-entry/verify.cjs')
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(8000)
     const state = complete()
     const time = state.data.profile.createdAt
@@ -217,8 +218,9 @@ async function main() {
     // fn: productDescriptions.js의 내보낸 함수 이름, args: 인자 배열. 결과 'ok:<요약>' | 'invalid' | 'http:<status>' | 'error:<message>'
     const call = (fn, args) => page.evaluate(async ([fn, args]) => {
       const M = await import('/src/services/api/productDescriptions.js')
+      const client = await import('/src/services/api/client.js'); const transport = { getJson: p => client.getJson(p), sendJson: (m, p, b, o) => client.sendJson(m, p, b, o) } // UI-5B: 인증 병합 뒤 API 함수의 첫 인자(transport)
       try {
-        const r = await M[fn](...args)
+        const r = await M[fn](transport, ...args)
         return 'ok:' + JSON.stringify(r).length
       } catch (err) {
         return err?.kind === 'invalid' ? 'invalid' : err?.kind === 'http' ? 'http:' + err.status : 'error:' + (err?.message ?? String(err))
@@ -573,7 +575,7 @@ async function main() {
     await page.evaluate(([k, id]) => sessionStorage.setItem(k, JSON.stringify({ version: 1, documentId: id,
       input: { baseVersion: '1', fields: { title: 'D 직접 제목', body: 'D 이 탭의 입력' }, at: '2026-11-20T00:00:00.000Z' },
       stale: { baseVersion: '0', fields: { title: 'D 오래된 제목', body: 'D 오래된 이전 본문' }, at: '2026-11-19T00:00:00.000Z' } })),
-    ['ax-coaching-platform:depth:work-document-recovery:' + docId(entry7), docId(entry7)])
+    [accountStoragePrefix + 'ax-coaching-platform:depth:work-document-recovery:' + docId(entry7), docId(entry7)])
     await openWork(work7)
     const behind = page.locator('[role=alert]').filter({ hasText: '이전 버전의 글에서 시작했고' })
     await behind.waitFor()
@@ -855,7 +857,14 @@ async function main() {
       const el = document.createElement('div')
       document.body.append(el)
       function Probe() { window.__probe = E.useWorkDocumentEditor(detail, '훅 차단 확인'); return null }
-      createRoot(el).render(React.createElement(Probe))
+      // UI-5B: 인증 병합 뒤 훅은 AuthContext의 세션(useSession)을 읽는다. 앱과 같은 방식(createSessionTransport + bindBusinessApi)으로 모의 계정 세션을 공급한다.
+      const A = await import('/src/app/authState.js')
+      const S = await import('/src/services/api/session.js')
+      const B = await import('/src/services/api/business.js')
+      const auth = await import('/src/services/api/auth.js')
+      const session = S.createSessionTransport({ accountId: '1', loginId: 'tester', creatorProfileId: '1', sessionContext: '11111111-1111-1111-1111-111111111111' }, auth.fetchCsrf, () => {})
+      session.api = B.bindBusinessApi(session)
+      createRoot(el).render(React.createElement(A.AuthContext.Provider, { value: { phase: 'authenticated', session } }, React.createElement(Probe)))
       await wait(() => window.__probe?.detail, 'mount')
       const p = () => window.__probe
       const out = {}

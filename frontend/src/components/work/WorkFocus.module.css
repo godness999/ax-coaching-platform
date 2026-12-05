@@ -1,35 +1,24 @@
-/* 첨부본 집중 작업 화면의 최종 값(task-flows.css → task-design.css .design-focus → studio.css·workshop.css 덮어쓰기)을
-   이 셸 범위에서만 적용한다. 공통 토큰은 바꾸지 않는다. 반응형 경계도 원본(1200/700/600/420px)을 따른다.
-   보조 글자색만 원본 색조에서 배경별 WCAG AA 4.5:1을 넘도록 조금 어둡게 했다(원본 2.6~4.0:1). */
+/* v28 MAIN 집중 작업 셸(UI-5A 새 작업, UI-5B 제작 0~7단계). WorkFocusShell이 셸에 data-depth-theme="main"을 켜고, 이 모듈은 MAIN 역할 토큰만 읽는다
+   (원본 main-v25.css #app .mx-task·.wf-title·.wf-navigation·.mx-task-body의 값). 배경 MAIN 그라데이션, 제목 700·가운데, 본문은 12열 중 가운데 8열(--v28-task-column),
+   카드·요약·글 표면은 투명 바탕에 흰색 반투명 선, 입력 칸은 문답과 같은 테두리형(초점을 받으면 흰 바탕·어두운 글자)이다.
+   원본은 1920×1080 고정 화면(overflow:hidden)이지만 제품은 세로 스크롤과 고정 하단 이동 줄을 유지해 낮은 화면·확대에서도 모든 버튼에 닿게 한다.
+   새 작업(data-screen=gallery)은 UI-5A의 폭·왼쪽 정렬 제목을 그대로 둔다(아래 gallery 규칙). */
 .shell {
   --focus-footer-height: 142px;
-  --focus-content-width: 920px;
-  --focus-paper: #fafaf8;
-  --focus-ink: #363931;
-  --focus-heading: #363831;
-  --focus-muted: #6f7664;
-  --focus-description: #717566;
-  --focus-exit: #6f756a;
-  --focus-save: #6d7567;
-  --focus-save-dot: #66785b;
-  --focus-line: #e5e8df;
-  --focus-card-border: #e2e8d9;
-  --focus-label: #707865;
-  --focus-input: #414c38;
-  --focus-placeholder: #767a6f;
-  --focus-option-strong: #545e47;
-  --focus-option-small: #6c7361;
-  --focus-more: #6d7663;
-  --focus-primary: #363930;
-  --focus-primary-hover: #4e5b4b;
-  --focus-quiet: #65715f;
+  --focus-line: var(--border-subtle);
+  --focus-card-line: var(--border-choice);
   display: flex;
   flex-direction: column;
   min-block-size: 100dvh;
   padding-block-end: calc(var(--focus-footer-height) + env(safe-area-inset-bottom, 0px));
-  background: var(--focus-paper);
-  color: var(--focus-ink);
+  background: var(--surface-app);
+  color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+/* 셸 밖에 그려지는 대화상자(진행·확인·버전 보기·내보내기)가 셸과 같은 MAIN 테마를 상속하도록 감싼다. 상자를 만들지 않는다. */
+.scope {
+  display: contents;
 }
 
 /* Tab 초점이 고정 하단 버튼 줄(--focus-footer-height) 뒤에 가려지지 않도록 문서 스크롤 영역 아래를 비운다(WCAG 2.4.11).
@@ -38,17 +27,21 @@
   scroll-padding-block-end: calc(142px + env(safe-area-inset-bottom, 0px) + 12px);
 }
 
-@media (min-width: 1200px) {
-  .shell[data-screen=writing] {
-    --focus-content-width: 820px;
-  }
+/* 원본 .mx-task-canvas: 최대 1920px, 좌우 clamp(32px, 10.4vw, 200px), 12열. 진행·제목·본문은 가운데 8열(767px 이하 전체 열). */
+.main {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--v28-task-grid-gap);
+  align-content: start;
+  box-sizing: border-box;
+  inline-size: min(100%, var(--v28-canvas-max));
+  margin: 0 auto;
+  padding: clamp(24px, 3.7vh, 40px) var(--v28-canvas-inset) 46px;
 }
 
-.main {
-  display: flex;
-  flex-direction: column;
-  inline-size: min(calc(100% - 64px), var(--focus-content-width));
-  margin: 38px auto 46px;
+.main>* {
+  grid-column: var(--v28-task-column);
+  min-inline-size: 0;
 }
 
 .main:focus {
@@ -60,9 +53,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-block-end: 16px;
-  color: var(--focus-muted);
-  font-size: 12px;
+  margin-block-end: 8px;
+  color: var(--text-secondary);
+  font-size: .75rem;
   line-height: 26px;
   letter-spacing: .015em;
 }
@@ -75,7 +68,7 @@
 }
 
 .progress b {
-  color: var(--focus-ink);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -83,17 +76,56 @@
   opacity: .35;
 }
 
+/* 한 단계짜리 화면(새 작업 등)은 가는 막대, 여러 단계 작업은 원본 .mx-task-progress-track의 점 줄이다.
+   점은 현재 단계만 크게(10px) 그리고 나머지는 모두 같은 작은 점이다. 지나온 단계를 ‘끝남’으로 표시하지 않는다(위치일 뿐 완료가 아님). */
 .track {
   block-size: 2px;
   overflow: hidden;
-  background: #e2e5dc;
+  background: rgb(255 255 255 / .2);
 }
 
 .track>span {
   display: block;
   block-size: 100%;
-  background: #637262;
+  background: var(--text-strong);
   transition: width .2s;
+}
+
+.track[data-kind=steps] {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--focus-steps), minmax(0, 1fr));
+  align-items: center;
+  block-size: 26px;
+  overflow: visible;
+  background: none;
+}
+
+.track[data-kind=steps]::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  block-size: 1px;
+  background: var(--text-strong);
+  opacity: .28;
+}
+
+.track[data-kind=steps]>span {
+  position: relative;
+  justify-self: center;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--text-strong);
+  opacity: .45;
+  transition: none;
+}
+
+.track[data-kind=steps]>span[data-current] {
+  inline-size: 10px;
+  block-size: 10px;
+  opacity: 1;
+  box-shadow: 0 0 0 4px var(--surface-canvas);
 }
 
 .pause {
@@ -106,8 +138,9 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--focus-exit);
-  font-size: 12px;
+  min-block-size: 26px;
+  color: var(--text-secondary);
+  font-size: .8125rem;
   line-height: 26px;
 }
 
@@ -117,67 +150,74 @@
 }
 
 .exit:hover {
-  color: #30312c;
+  color: var(--text-strong);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
+/* 원본 .wf-title·.wf-description: 26~32px/1.35·700, 가운데. 설명 15/24. */
 .heading {
-  max-inline-size: 800px;
-  margin-block-end: 30px;
+  margin-block-end: 32px;
+  text-align: center;
 }
 
 .heading h1 {
   margin: 0 0 12px;
-  color: var(--focus-heading);
-  font-size: clamp(27px, 2.7vw, 36px);
-  line-height: 1.5;
-  font-weight: 600;
-  letter-spacing: -.012em;
+  color: var(--text-strong);
+  font-size: var(--v28-task-title);
+  line-height: var(--v28-task-title-leading);
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: var(--tracking-heading);
   word-break: keep-all;
+  text-wrap: balance;
 }
 
 /* 단계 이동 시 위치를 알리려고 프로그램으로 주는 초점이다(Tab 순서에는 없음). 원본처럼 테두리를 그리지 않는다. */
-/* 7단계 완료(원본 .design-focus[data-screen=complete] h1) */
-.shell[data-screen=complete] .heading h1 {
-  color: #4f6040;
-}
-
 .heading h1:focus {
   outline: none;
 }
 
 .description {
+  margin: 0 auto;
   max-inline-size: 680px;
-  margin: 0;
-  color: var(--focus-description);
-  font-size: 15px;
-  line-height: 1.85;
+  color: var(--text-secondary);
+  font-size: .9375rem;
+  line-height: var(--v28-task-description-leading);
   word-break: keep-all;
 }
 
 .body {
   display: grid;
-  gap: 22px;
+  gap: 20px;
   min-inline-size: 0;
 }
 
-/* 고정 하단: 이동 버튼과 저장 상태 */
+/* 고정 하단: 이동 버튼과 저장 상태. 원본 .wf-navigation은 화살표 두 개(40px)지만, 제품은 다음 동작 이름(‘내용 확인하기’ 등)을 보이는 버튼으로 두어
+   본문 8열 폭에 맞춘다(4열에는 ‘이 버전으로 확정하기’가 한 줄에 들어가지 않는다). */
 .footer {
   position: fixed;
   z-index: var(--z-sticky);
   inset: auto 0 0;
   min-block-size: calc(var(--focus-footer-height) + env(safe-area-inset-bottom, 0px));
-  padding: 18px 32px calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: 18px 0 calc(18px + env(safe-area-inset-bottom, 0px));
   border-block-start: 1px solid var(--focus-line);
-  background: rgb(250 250 248 / .97);
+  background: var(--nav-bg);
   backdrop-filter: blur(16px);
-  box-shadow: 0 -12px 32px rgb(47 52 38 / .025);
 }
 
 .footerInner {
-  inline-size: min(100%, 920px);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--v28-task-grid-gap);
+  box-sizing: border-box;
+  inline-size: min(100%, var(--v28-canvas-max));
   margin: auto;
+  padding-inline: var(--v28-canvas-inset);
+}
+
+.footerInner>* {
+  grid-column: var(--v28-task-column);
+  min-inline-size: 0;
 }
 
 .nav {
@@ -195,7 +235,7 @@
   min-block-size: 54px;
   border: 1px solid transparent;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: .875rem;
   line-height: 22px;
   font-weight: 500;
   letter-spacing: -.015em;
@@ -208,7 +248,7 @@
   min-inline-size: 90px;
   padding: 8px 16px 8px 0;
   background: transparent;
-  color: var(--focus-quiet);
+  color: var(--text-secondary);
 }
 
 .back::before {
@@ -219,7 +259,7 @@
 }
 
 .back:hover {
-  color: var(--focus-ink);
+  color: var(--text-strong);
 }
 
 .next {
@@ -229,9 +269,9 @@
   min-inline-size: 176px;
   max-inline-size: calc(100% - 110px);
   padding: 14px 26px;
-  background: var(--focus-primary);
-  border-color: var(--focus-primary);
-  color: #fff;
+  background: var(--action-primary);
+  border-color: var(--action-primary);
+  color: var(--action-primary-text);
 }
 
 .next::after {
@@ -242,14 +282,25 @@
 }
 
 .next:hover:not(:disabled) {
-  background: var(--focus-primary-hover);
-  border-color: var(--focus-primary-hover);
+  background: var(--action-primary-hover);
+  border-color: var(--action-primary-hover);
 }
 
 .next:disabled {
+  border-color: var(--border-subtle);
   background: var(--surface-disabled);
-  border-color: var(--border-default);
-  color: var(--text-disabled);
+  color: var(--text-secondary);
+}
+
+.back:focus-visible,
+.next:focus-visible,
+.exit:focus-visible,
+.saveAction:focus-visible,
+.inlineButton:focus-visible,
+.historyToggle:focus-visible,
+.more summary:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 3px;
 }
 
 .save {
@@ -260,8 +311,8 @@
   gap: 4px 10px;
   min-block-size: 18px;
   margin: 20px 0 0;
-  color: var(--focus-save);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: .75rem;
   line-height: 1.6;
   text-align: center;
 }
@@ -270,41 +321,56 @@
   content: '·' / '';
   display: inline-block;
   margin-inline-end: 6px;
-  color: var(--focus-save-dot);
 }
 
+/* 작은 보조 버튼(원본 .mx-task-body .btn: 투명 바탕·흰색 .5 선). 저장 상태 줄·안내·버전 기록이 함께 쓴다. */
 .saveAction {
-  min-block-size: 24px;
-  padding: 2px 8px;
-  border: 1px solid #d7ddcd;
+  min-block-size: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border-action-secondary);
   border-radius: 6px;
-  background: #fff;
-  color: var(--focus-input);
-  font-size: 11px;
+  background: transparent;
+  color: var(--action-secondary-text);
+  font-size: .75rem;
   line-height: 1.5;
   font-weight: 600;
 }
 
-.saveAction:hover {
-  background: #f0f3e9;
+.saveAction:hover:not(:disabled) {
+  border-color: var(--border-action-secondary-hover);
+  background: var(--action-secondary-hover);
+}
+
+.saveAction:disabled {
+  border-color: var(--border-subtle);
+  background: var(--surface-disabled);
+  color: var(--text-secondary);
 }
 
 /* 본문 요소: 원본 .focus-error·.notice·.focus-options·.field·.focus-summary·.focus-more */
+/* 오류·확인이 필요한 안내: 표면과 붉은 테두리·밝은 글자와 문구로 구분한다(색만으로 구분하지 않는다). */
 .alert {
   display: grid;
   gap: 10px;
   margin: 0;
   padding: 14px 18px;
-  border-inline-start: 3px solid #a78b70;
+  border: 1px solid var(--status-danger-border);
+  border-inline-start-width: 3px;
   border-radius: 8px;
-  background: #f8f0e8;
-  color: #6e5946;
-  font-size: 12px;
+  background: var(--surface-default);
+  color: var(--text-primary);
+  font-size: .8125rem;
   line-height: 1.6;
 }
 
 .alert p {
   margin: 0;
+}
+
+.alert .saveAction {
+  justify-self: start;
+  min-block-size: 36px;
+  padding-inline: 14px;
 }
 
 .alertActions {
@@ -313,17 +379,18 @@
   gap: 8px;
 }
 
-/* 이 탭에 임시 보관한 미저장 입력 안내(저장 완료 안내와 구분되는 대기 색) */
+/* 이 탭에 임시 보관한 미저장 입력 안내(저장 완료 안내와 구분되는 대기 표면·왼쪽 굵은 선) */
 .recovery {
   display: grid;
   gap: 12px;
   margin: 0;
   padding: 14px 18px;
+  border: 1px solid var(--focus-card-line);
   border-inline-start: 3px solid var(--feedback-pending-border);
   border-radius: 8px;
   background: var(--feedback-pending-bg);
-  color: var(--feedback-pending-text);
-  font-size: 12px;
+  color: var(--text-primary);
+  font-size: .8125rem;
   line-height: 1.6;
 }
 
@@ -332,14 +399,7 @@
 }
 
 .recovery .summary {
-  padding: 4px 18px;
-  box-shadow: none;
-}
-
-.recovery .summary>div {
-  grid-template-columns: 110px 1fr;
-  gap: 14px;
-  padding: 10px 0;
+  padding: 12px 16px;
 }
 
 .recovery .summary dd {
@@ -348,44 +408,47 @@
 
 .notice {
   margin: 0;
-  padding: var(--space-4);
-  border-radius: 10px;
+  padding: 14px 18px;
+  border-radius: 8px;
   background: var(--feedback-pending-bg);
-  color: var(--feedback-pending-text);
-  font-size: 12px;
-  line-height: 1.85;
+  color: var(--text-primary);
+  font-size: .8125rem;
+  line-height: 1.75;
 }
 
+/* 본문 안의 보조 동작(원본 .mx-task-body>.btn) */
 .inlineButton {
   justify-self: start;
-  min-block-size: 42px;
-  padding: 10px 16px;
-  border: 1px solid #d7ddcd;
-  border-radius: 9px;
-  background: #f0f3e9;
-  color: #637354;
-  font-size: 12px;
+  min-block-size: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--border-action-secondary);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--action-secondary-text);
+  font-size: .8125rem;
   line-height: 1.5;
   font-weight: 500;
 }
 
 .inlineButton:hover:not(:disabled) {
-  background: #e6ebdc;
+  border-color: var(--border-action-secondary-hover);
+  background: var(--action-secondary-hover);
 }
 
 .inlineButton:disabled {
+  border-color: var(--border-subtle);
   background: var(--surface-disabled);
-  border-color: var(--border-default);
-  color: var(--text-disabled);
+  color: var(--text-secondary);
 }
 
 .actionNote {
-  margin: -14px 0 0;
-  color: var(--focus-option-small);
-  font-size: 12px;
+  margin: -12px 0 0;
+  color: var(--text-secondary);
+  font-size: .8125rem;
   line-height: 1.7;
 }
 
+/* 선택 카드(원본 .mx-choice): 투명한 어두운 표면과 흰색 .28 선. 선택은 선(.85)·안쪽 선·체크 원으로도 구분한다. */
 .options {
   display: grid;
   gap: 12px;
@@ -395,33 +458,34 @@
   display: block;
   inline-size: 100%;
   min-block-size: 86px;
-  padding: 22px 24px;
+  padding: 20px 24px;
   overflow: hidden;
-  border: 1px solid #e0e5d7;
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 5px 16px #3b502806;
-  color: inherit;
+  border: 1px solid var(--border-choice);
+  border-radius: 10px;
+  background: var(--surface-choice);
+  box-shadow: none;
+  color: var(--text-primary);
   font: inherit;
   line-height: 1.6;
   text-align: start;
   transition: border-color .18s, background .18s;
 }
 
-.option[aria-pressed=true] {
-  border-color: #8f9d7e;
-  background: #f5f6ef;
-  box-shadow: inset 0 0 0 1px #8f9d7e, 0 6px 18px #41583008;
+.option:hover:not(:disabled) {
+  border-color: var(--border-choice-hover);
+  background: var(--surface-choice-hover);
 }
 
-.option:hover {
-  border-color: #9ca88e;
-  background: #f8faf5;
+.option[aria-pressed=true],
+.option[aria-pressed=true]:hover:not(:disabled) {
+  border-color: var(--border-selected);
+  background: var(--surface-choice-selected);
+  box-shadow: inset 0 0 0 1px var(--border-selected);
 }
 
 .option:focus-visible {
-  outline: 3px solid #818e88;
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 4px;
 }
 
 .optionMain {
@@ -438,29 +502,32 @@
 
 .optionCopy strong {
   display: block;
-  color: var(--focus-option-strong);
-  font-size: 16px;
+  color: var(--text-strong);
+  font-size: 1.0625rem;
   line-height: 1.5;
-  font-weight: 500;
+  font-weight: 600;
+  word-break: keep-all;
 }
 
 .optionCopy small {
   display: block;
   margin-block-start: 6px;
-  color: var(--focus-option-small);
-  font-size: 12px;
-  line-height: 1.8;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+  line-height: 1.6;
 }
 
+/* 원본 .mx-choice-check: 흰색 .4 선 원, 선택하면 흰 바탕에 어두운 체크 */
 .radio {
   display: grid;
   place-items: center;
   flex: none;
   inline-size: 22px;
   block-size: 22px;
-  border: 1px solid #a9b19f;
+  border: 1px solid rgb(255 255 255 / .4);
   border-radius: 50%;
-  background: #fff;
+  background: transparent;
+  color: var(--text-strong);
 }
 
 .radio svg {
@@ -470,9 +537,9 @@
 }
 
 .option[aria-pressed=true] .radio {
-  border: 0;
-  background: #63775a;
-  color: #fff;
+  border-color: var(--text-strong);
+  background: var(--surface-inverse);
+  color: var(--action-primary-text);
 }
 
 .option[aria-pressed=true] .radio svg {
@@ -485,9 +552,10 @@
   flex: none;
   inline-size: 58px;
   block-size: 58px;
-  border-radius: 12px;
-  background: #f1f3ec;
-  color: #879776;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-strong);
 }
 
 .optionIcon svg {
@@ -495,14 +563,15 @@
   block-size: 32px;
 }
 
+/* 상품 사진은 실제 사진 그대로 보인다(사진 뒤 바탕은 사진이 없을 때만 보이는 중립 표면). */
 .productPhoto {
   display: block;
   flex: none;
   inline-size: 76px;
   block-size: 76px;
   overflow: hidden;
-  border-radius: 10px;
-  background: #f1f0e9;
+  border-radius: 8px;
+  background: rgb(255 255 255 / .05);
 }
 
 .productPhoto img {
@@ -511,130 +580,160 @@
   object-fit: cover;
 }
 
+/* 입력 칸(원본 .mx-task-body .field: 카드 없이 이름 → 칸). 칸은 문답의 FormField와 같은 테두리형이며, 초점을 받으면 흰 바탕·어두운 글자로 바뀐다. */
 .field {
   display: flex;
   flex-direction: column;
+  gap: 10px;
   min-inline-size: 0;
-  padding: 30px 32px;
-  border: 1px solid var(--focus-card-border);
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 9px 28px #3d552708;
-}
-
-.field:focus-within {
-  border-color: #a3b096;
-  box-shadow: 0 0 0 3px #92a47b12;
 }
 
 .field label {
   display: flex;
   align-items: center;
-  margin-block-end: 18px;
-  padding-block-end: 8px;
-  color: var(--focus-label);
-  font-size: 11px;
-  line-height: 22px;
-  font-weight: 600;
-  letter-spacing: .015em;
+  color: var(--text-strong);
+  font-size: .9375rem;
+  line-height: 24px;
+  font-weight: 500;
 }
 
 .input,
 .textarea {
+  box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: 12px 16px;
+  border: var(--border-width, 1px) solid var(--border-control);
+  border-radius: var(--radius-control, 6px);
+  background: var(--surface-input);
   box-shadow: none;
-  color: var(--focus-input);
-  line-height: 1.9;
-  outline-offset: 8px;
+  color: var(--text-input);
+  caret-color: currentColor;
+  line-height: 1.7;
+  transition: background-color .15s, border-color .15s, color .15s;
 }
 
 .input {
-  min-block-size: 60px;
-  font-size: 24px;
-  letter-spacing: -.03em;
+  min-block-size: 52px;
+  font-size: 1.125rem;
+  letter-spacing: -.02em;
 }
 
 .textarea {
   min-block-size: 200px;
-  font-size: 17px;
+  font-size: 1rem;
+  line-height: 1.75;
   resize: vertical;
 }
 
 .input::placeholder,
 .textarea::placeholder {
-  color: var(--focus-placeholder);
+  color: var(--text-placeholder);
   opacity: 1;
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--border-focus);
+  background: var(--surface-input-focus);
+  color: var(--text-input-focus);
+}
+
+.input:focus::placeholder,
+.textarea:focus::placeholder {
+  color: var(--text-placeholder-focus);
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  outline: var(--focus-input-width) solid var(--focus-input);
+  outline-offset: var(--focus-offset);
+}
+
+/* 읽기 전용 칸(상품이 바뀐 소개글 등)은 초점을 받아도 어두운 표면·흐린 글자로 둔다(고칠 수 있는 칸처럼 보이지 않게). */
+.input[readonly],
+.textarea[readonly],
+.input[readonly]:focus,
+.textarea[readonly]:focus {
+  border-style: dashed;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
 }
 
 .input[aria-invalid=true],
 .textarea[aria-invalid=true] {
+  border-color: var(--status-danger-border);
+  border-width: 2px;
   text-decoration: none;
 }
 
-.field:has([aria-invalid=true]) {
-  border-color: #a78b70;
+.fieldCount {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .fieldError {
-  margin: 14px 0 0;
-  color: #6e5946;
-  font-size: 12px;
+  margin: 0;
+  color: var(--status-danger-text);
+  font-size: .8125rem;
   line-height: 1.6;
 }
 
+.fieldError::before {
+  content: '! ' / '';
+  font-weight: 700;
+}
+
+/* 요약(원본 .focus-summary): 흰색 .28 선 상자 안에 항목명(흐린 글자)·값(밝은 글자)을 칸으로 나눈다. 긴 값·좁은 폭에서는 칸이 줄을 바꾼다. */
 .summary {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+  gap: 16px 28px;
   margin: 0;
-  padding: 8px 26px;
-  border: 1px solid #e4ead9;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 8px 26px #3d552706;
+  padding: 20px 24px;
+  border: 1px solid var(--focus-card-line);
+  border-radius: 10px;
+  background: transparent;
 }
 
 .summary>div {
   display: grid;
-  grid-template-columns: 125px 1fr;
-  gap: 22px;
-  padding: 18px 0;
-  border-block-end: 1px solid #ecede7;
-}
-
-.summary>div:last-child {
-  border: 0;
+  align-content: start;
+  gap: 6px;
+  min-inline-size: 0;
 }
 
 .summary dt {
-  color: var(--focus-label);
-  font-size: 12px;
-  line-height: 1.7;
+  color: var(--text-secondary);
+  font-size: .8125rem;
+  line-height: 1.6;
 }
 
 .summary dd {
   margin: 0;
-  color: #535f48;
-  font-size: 14px;
-  line-height: 1.7;
+  color: var(--text-strong);
+  font-size: 1rem;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
+/* 펼침(원본 .focus-more: 위 선, 13px 제목) */
 .more {
-  padding: 18px 0;
-  border-block-start: 1px solid #e0e4d7;
+  padding: 12px 0;
+  border-block-start: 1px solid var(--focus-card-line);
   color: inherit;
-  font-size: 12px;
+  font-size: .8125rem;
 }
 
 .more summary {
-  min-block-size: 24px;
-  color: var(--focus-more);
-  font-size: 12px;
-  line-height: 1.6;
+  min-block-size: 32px;
+  padding-block: 4px;
+  color: var(--text-strong);
+  font-size: .8125rem;
+  line-height: 24px;
   list-style: none;
   cursor: pointer;
 }
@@ -654,8 +753,42 @@
 
 .more>div {
   display: grid;
-  gap: 20px;
-  padding-block-start: 20px;
+  gap: 16px;
+  padding-block-start: 14px;
+}
+
+/* 4·5·7단계와 버전 보기에서 서버에 저장된 상품 소개글을 읽기 전용으로 보인다(원본 .focus-copy: 흰색 .3 선, 16/28).
+   줄바꿈·공백은 저장값 그대로 보인다. */
+.copy {
+  margin: 0;
+  padding: 22px 24px;
+  border: 1px solid var(--focus-card-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.copy :is(h2, h3) {
+  margin: 0 0 12px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border-subtle);
+  color: var(--text-strong);
+  font-size: 1rem;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+.copy p {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+/* 4단계 본문 편집 칸: 긴 글을 쓰는 칸이라 기본 높이를 늘리고, 글자 수·칸별 오류를 칸 아래에 둔다. */
+.bodyArea {
+  min-block-size: 320px;
+  line-height: 1.8;
 }
 
 @media (max-width: 700px) {
@@ -668,12 +801,11 @@
   }
 
   .main {
-    inline-size: calc(100% - 40px);
-    margin-block: 26px 30px;
+    padding-block: 26px 30px;
   }
 
   .pause {
-    margin-block-end: 24px;
+    margin-block-end: 22px;
   }
 
   .heading {
@@ -681,21 +813,21 @@
   }
 
   .heading h1 {
-    font-size: 27px;
+    font-size: 1.5rem;
   }
 
   .description {
-    font-size: 13px;
+    font-size: .8125rem;
   }
 
   .footer {
-    padding: 15px 20px calc(15px + env(safe-area-inset-bottom, 0px));
+    padding-block: 15px calc(15px + env(safe-area-inset-bottom, 0px));
   }
 
   .back,
   .next {
     min-block-size: 50px;
-    font-size: 13px;
+    font-size: .8125rem;
   }
 
   .next {
@@ -706,12 +838,12 @@
 
   .save {
     margin-block-start: 18px;
-    font-size: 10px;
+    font-size: .6875rem;
   }
 
   .option,
   .option[aria-pressed=true] {
-    padding: 18px;
+    padding: 16px;
   }
 
   .optionMain {
@@ -719,11 +851,11 @@
   }
 
   .optionCopy strong {
-    font-size: 14px;
+    font-size: .9375rem;
   }
 
   .optionCopy small {
-    font-size: 11px;
+    font-size: .75rem;
   }
 
   .radio {
@@ -734,7 +866,6 @@
   .optionIcon {
     inline-size: 46px;
     block-size: 46px;
-    border-radius: 9px;
   }
 
   .optionIcon svg {
@@ -742,95 +873,44 @@
     block-size: 27px;
   }
 
-  /* 원본은 studio.css의 전역 값(입력 카드 여백 30/32px, 글상자 최소 높이 200px)이 이 구간의 축소 값을 다시 덮는다. */
+  .productPhoto {
+    inline-size: 60px;
+    block-size: 60px;
+  }
+
   .input {
-    min-block-size: 48px;
-    font-size: 21px;
+    font-size: 1.0625rem;
   }
 
   .textarea {
-    font-size: 15px;
+    font-size: .9375rem;
   }
 
   .summary {
-    padding: 4px 22px;
-  }
-
-  .summary>div {
-    grid-template-columns: 86px 1fr;
-    gap: 14px;
+    gap: 12px 20px;
+    padding: 14px 16px;
   }
 
   .summary dt {
-    font-size: 11px;
+    font-size: .75rem;
   }
 
   .summary dd {
-    font-size: 13px;
+    font-size: .875rem;
   }
-}
-
-/* 4·7단계에서 서버에 저장된 상품 소개글을 읽기 전용으로 보인다(원본 .focus-copy). 줄바꿈·공백은 저장값 그대로 보인다. */
-.copy {
-  margin: 0;
-  padding: 24px 26px;
-  border: 1px solid #e4ead9;
-  border-radius: 12px;
-  background: #fff;
-  color: #535f48;
-}
-
-.copy h2 {
-  margin: 0 0 12px;
-  color: var(--focus-heading);
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.copy p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.85;
-  white-space: pre-wrap;
-}
-
-/* 4단계 본문 편집 칸: 긴 글을 쓰는 칸이라 기본 높이를 늘리고, 글자 수·칸별 오류를 칸 안 아래에 둔다. */
-.bodyArea {
-  min-block-size: 320px;
-  line-height: 1.8;
-}
-
-.input[readonly],
-.textarea[readonly] {
-  color: var(--focus-option-small);
-}
-
-.fieldCount {
-  margin: 12px 0 0;
-  color: var(--focus-option-small);
-  font-size: 12px;
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.fieldError {
-  margin: 8px 0 0;
-  color: #6e4a2f;
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 @media (max-width: 600px) {
-  .field {
-    padding: 26px 25px;
-  }
-
   .bodyArea {
     min-block-size: 260px;
   }
 
   .copy {
-    padding: 20px;
+    padding: 18px;
+  }
+
+  .copy p {
+    font-size: .9375rem;
   }
 }
 
@@ -843,8 +923,23 @@
 
 @media (prefers-reduced-motion: reduce) {
   .option,
-  .track>span {
+  .track>span,
+  .input,
+  .textarea {
     transition: none;
+  }
+}
+
+/* 강제 색 모드에서는 배경색이 사라지므로 진행 점과 선택 체크를 글자색으로 그린다. */
+@media (forced-colors: active) {
+  .track[data-kind=steps]::before,
+  .track[data-kind=steps]>span {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .option[aria-pressed=true] {
+    outline: 2px solid Highlight;
   }
 }
 
@@ -852,25 +947,26 @@
 .history {
   display: grid;
   gap: 14px;
-  padding: 18px 0;
-  border-block-start: 1px solid #e0e4d7;
+  padding: 16px 0;
+  border-block-start: 1px solid var(--focus-card-line);
 }
 
 .historyToggle {
   justify-self: start;
-  min-block-size: 32px;
-  padding: 4px 12px;
-  border: 1px solid #d7ddcd;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--focus-input);
-  font-size: 12px;
+  min-block-size: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-action-secondary);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--action-secondary-text);
+  font-size: .8125rem;
   line-height: 1.5;
   font-weight: 600;
 }
 
-.historyToggle:hover {
-  background: #f0f3e9;
+.historyToggle:hover:not(:disabled) {
+  border-color: var(--border-action-secondary-hover);
+  background: var(--action-secondary-hover);
 }
 
 .historyBody {
@@ -884,15 +980,18 @@
   gap: 8px;
 }
 
-.historyFilter [aria-pressed=true] {
-  border-color: #8f9d7e;
-  background: #f0f3e9;
+/* 고른 범위는 흰 바탕·어두운 글자로 바꾸고(aria-pressed) 색만으로 구분하지 않는다. */
+.historyFilter [aria-pressed=true],
+.historyFilter [aria-pressed=true]:hover {
+  border-color: var(--action-primary);
+  background: var(--action-primary);
+  color: var(--action-primary-text);
 }
 
 .historyNote {
   margin: 0;
-  color: var(--focus-option-small);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: .8125rem;
   line-height: 1.7;
 }
 
@@ -909,9 +1008,9 @@
   gap: 6px;
   justify-items: start;
   padding: 14px 18px;
-  border: 1px solid #e4ead9;
-  border-radius: 12px;
-  background: #fff;
+  border: 1px solid var(--focus-card-line);
+  border-radius: 10px;
+  background: transparent;
 }
 
 .historyMain {
@@ -920,8 +1019,8 @@
   gap: 4px 10px;
   align-items: baseline;
   min-inline-size: 0;
-  color: #535f48;
-  font-size: 14px;
+  color: var(--text-strong);
+  font-size: .9375rem;
   line-height: 1.6;
 }
 
@@ -931,8 +1030,8 @@
 
 .historyMeta {
   margin: 0;
-  color: var(--focus-option-small);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: .8125rem;
   line-height: 1.6;
 }
 
@@ -946,11 +1045,12 @@
 }
 
 .historyTags li {
-  padding: 2px 8px;
+  padding: 2px 9px;
+  border: 1px solid var(--border-subtle);
   border-radius: 999px;
-  background: var(--feedback-pending-bg);
-  color: var(--feedback-pending-text);
-  font-size: 11px;
+  background: var(--surface-selected);
+  color: var(--text-primary);
+  font-size: .75rem;
   line-height: 1.6;
 }
 
@@ -959,27 +1059,27 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  color: var(--focus-option-small);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: .8125rem;
 }
 
-.history .saveAction:disabled,
 .historyToggle:disabled {
+  border-color: var(--border-subtle);
   background: var(--surface-disabled);
-  color: var(--text-disabled);
+  color: var(--text-secondary);
 }
 
 /* 5단계 확인 대상과 6단계 활용 선택지 */
-.option:disabled {
+.option:disabled,
+.option:disabled:hover {
+  border-color: var(--border-subtle);
   background: var(--surface-disabled);
-  border-color: var(--border-default);
-  color: var(--text-disabled);
   box-shadow: none;
+  color: var(--text-secondary);
 }
 
-.option:disabled:hover {
-  border-color: var(--border-default);
-  background: var(--surface-disabled);
+.option:disabled .optionIcon {
+  color: var(--text-secondary);
 }
 
 .useOption {
@@ -994,7 +1094,7 @@
 }
 
 .exportLead .summary {
-  padding: 4px 18px;
+  padding: 12px 16px;
 }
 
 /* 창에서는 대상 확인용이라 긴 제목(300자)을 세 줄까지만 보인다(글은 그대로 DOM에 있고, 파일·미리 보기는 전체를 쓴다). */
@@ -1006,24 +1106,18 @@
   overflow: hidden;
 }
 
-@media (max-width: 480px) {
-  .exportLead .summary>div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    padding: 12px 0;
-  }
-}
-
-/* 7단계 완료 표시(원본 .focus-done·.design-complete-mark) */
+/* 7단계 완료 표시(원본 .focus-done: 64px 흰 선 원과 체크, 가운데) */
 .done {
   display: grid;
   place-items: center;
-  inline-size: 68px;
-  block-size: 68px;
+  justify-self: center;
+  inline-size: 64px;
+  block-size: 64px;
   margin: 4px 0;
+  border: 1px solid var(--border-strong);
   border-radius: 50%;
-  background: #e8eedf;
-  color: #72885d;
+  background: transparent;
+  color: var(--text-strong);
 }
 
 .doneActions {
@@ -1039,49 +1133,91 @@
 
 /* 긴 작업 이름·제목(공백 없는 300자 포함)이 좁은 화면에서 가로로 넘치지 않게 한다 */
 .summary dd,
-.copy h2,
+.copy :is(h2, h3),
 .copy p {
   overflow-wrap: anywhere;
 }
 
-/* v28 MAIN 집중 작업(UI-5A): 새 작업 화면(data-screen=gallery)만 MAIN 테마(WorkFocusShell이 data-depth-theme="main"을 켠다)의 역할 토큰을 읽는다.
-   제작 0~7단계(summary·choices 등)는 이 규칙을 받지 않고 위의 기존 값을 쓴다(UI-5B에서 이관). 원본 .mx-task·.wf-title·.wf-navigation의 값:
-   배경 MAIN 그라데이션, 제목 26~32/1.35·700, 설명 15/24, 이동 줄은 흰색 기본 버튼과 투명 보조 버튼. 하단 이동 줄은 고정이라 낮은 화면에서는 본문이 스크롤된다. */
-.shell[data-screen=gallery] {
-  --focus-paper: var(--surface-app);
-  --focus-ink: var(--text-primary);
-  --focus-heading: var(--text-strong);
-  --focus-muted: var(--text-secondary);
-  --focus-description: var(--text-secondary);
-  --focus-exit: var(--text-secondary);
-  --focus-save: var(--text-secondary);
-  --focus-save-dot: var(--text-secondary);
-  --focus-line: var(--border-subtle);
-  --focus-quiet: var(--text-secondary);
-  --focus-primary: var(--action-primary);
-  --focus-primary-hover: var(--action-primary-hover);
-  background: var(--surface-app);
-  color: var(--text-primary);
+/* 새 작업(UI-5A, data-screen=gallery)은 UI-5A에서 확인한 폭(920px 단일 열)·왼쪽 정렬 제목을 그대로 둔다. 갤러리 카드는 WorkNewPage.module.css가 그린다. */
+.shell[data-screen=gallery] .main {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(calc(100% - 64px), 920px);
+  margin: 38px auto 46px;
+  padding: 0;
 }
 
-.shell[data-screen=gallery] .progress b { color: var(--text-strong); }
-.shell[data-screen=gallery] .track { background: rgb(255 255 255 / .2); }
-.shell[data-screen=gallery] .track > span { background: var(--text-strong); }
-.shell[data-screen=gallery] .exit:hover,
-.shell[data-screen=gallery] .back:hover { color: var(--text-strong); }
-.shell[data-screen=gallery] .heading h1 { font-size: clamp(1.625rem, 2.2vw, 2rem); line-height: 1.35; font-weight: var(--weight-bold, 700); letter-spacing: var(--tracking-heading); }
-.shell[data-screen=gallery] .description { font-size: .9375rem; line-height: 1.6; }
+.shell[data-screen=gallery] .heading {
+  max-inline-size: 800px;
+  margin-block-end: 30px;
+  text-align: start;
+}
 
-.shell[data-screen=gallery] .footer { border-block-start-color: var(--border-subtle); background: var(--nav-bg); box-shadow: none; }
-.shell[data-screen=gallery] .next { color: var(--action-primary-text); }
-.shell[data-screen=gallery] .next:disabled { border-color: var(--border-subtle); background: var(--surface-disabled); color: var(--text-secondary); }
-.shell[data-screen=gallery] .back:focus-visible,
-.shell[data-screen=gallery] .next:focus-visible,
-.shell[data-screen=gallery] .exit:focus-visible,
-.shell[data-screen=gallery] .saveAction:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 3px; }
-.shell[data-screen=gallery] .saveAction { border-color: var(--border-control); background: transparent; color: var(--text-strong); }
-.shell[data-screen=gallery] .saveAction:hover { background: var(--surface-selected); }
+.shell[data-screen=gallery] .heading h1 {
+  font-size: clamp(1.625rem, 2.2vw, 2rem);
+  line-height: 1.35;
+  text-wrap: wrap;
+}
 
-/* 생성 실패·저장 확인 안내: 표면과 붉은 테두리·밝은 글자와 문구로 구분한다(색만으로 구분하지 않는다). */
-.shell[data-screen=gallery] .alert { border: 1px solid var(--status-danger-border); border-inline-start-width: 3px; background: var(--surface-default); color: var(--text-primary); font-size: .8125rem; }
-.shell[data-screen=gallery] .alert .saveAction { justify-self: start; min-block-size: 36px; padding-inline: 14px; }
+.shell[data-screen=gallery] .description {
+  margin: 0;
+  font-size: .9375rem;
+  line-height: 1.6;
+}
+
+.shell[data-screen=gallery] .body {
+  gap: 22px;
+}
+
+.shell[data-screen=gallery] .progress {
+  margin-block-end: 16px;
+}
+
+.shell[data-screen=gallery] .exit {
+  font-size: 12px;
+}
+
+.shell[data-screen=gallery] .save {
+  font-size: 11px;
+}
+
+.shell[data-screen=gallery] .saveAction {
+  min-block-size: 24px;
+  padding: 2px 8px;
+  border-color: var(--border-control);
+  font-size: 11px;
+}
+
+.shell[data-screen=gallery] .alert .saveAction {
+  min-block-size: 36px;
+  padding-inline: 14px;
+}
+
+.shell[data-screen=gallery] .footer {
+  padding-inline: 32px;
+}
+
+.shell[data-screen=gallery] .footerInner {
+  display: block;
+  inline-size: min(100%, 920px);
+  padding-inline: 0;
+}
+
+@media (max-width: 700px) {
+  .shell[data-screen=gallery] .main {
+    inline-size: calc(100% - 40px);
+    margin-block: 26px 30px;
+  }
+
+  .shell[data-screen=gallery] .heading {
+    margin-block-end: 24px;
+  }
+
+  .shell[data-screen=gallery] .save {
+    font-size: 10px;
+  }
+
+  .shell[data-screen=gallery] .footer {
+    padding-inline: 20px;
+  }
+}

@@ -894,7 +894,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   else nextState = { disabled: saving || reviewing || !descriptionDoc || productMismatch || documentStopKinds.includes(documentError),
     describedBy: descriptionDoc ? 'work-body-note' : undefined }
 
-  return <>
+  // 대화상자(초안 진행·확인·버전 보기·내보내기·나가기)는 셸의 형제로 그려지므로, 셸과 같은 MAIN 테마를 상속하도록 상자 없는 범위(display: contents)로 감싼다.
+  return <div className={focus.scope} data-depth-theme="main">
     <WorkFocusShell name={saved.type + ' 만들기'} step={step} total={workStepTotal} title={copy.title} description={copy.description}
       screen={step === 0 || step === useStep ? 'choices' : step === doneStep ? 'complete' : 'writing'} focusKey={saved.id + ':' + step} alert={alerts} onExit={requestExit}
       back={{ label: step ? '이전으로' : '목록으로', onClick: goBack, busy: saving }}
@@ -939,7 +940,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       <p>지금 나가면 이 화면에서 고친 {dirty && doc.dirty ? '작업 준비 정보와 상품 소개글' : doc.dirty ? '상품 소개글 제목·본문' : '내용'}은 저장되지 않고, 서버에 저장한 마지막 저장본({savedAt})이 남아요.</p>
       {leaveError && <p className={focus.alert} role="alert">{leaveError}</p>}
     </Dialog>}
-  </>
+  </div>
 }
 
 function MessageScreen({ title, description, children }) {

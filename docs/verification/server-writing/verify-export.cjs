@@ -6,6 +6,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { ORIGINAL } = require('../management-layout/lib.cjs')
 const { complete } = require('../server-entry/verify.cjs')
 
@@ -31,7 +32,7 @@ async function main() {
   await fs.mkdir(OUT, { recursive: true })
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(10000)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE })
     const state = complete()

@@ -115,4 +115,22 @@ function dbRows(query) {
 }
 const storageFiles = () => require('node:fs').readdirSync(process.env.STORAGE).sort()
 
-module.exports = { recordForms, formCalls, dbRows, storageFiles, BASE, launch, open, assert, sleep, until, pathOf, makeImage, payload, harness, recordApp, calls }
+// 인증 병합(PR #39) 뒤 앱은 업무 요청 전에 GET /api/auth/me·/api/auth/csrf를 부르고, 탭 저장소 키 앞에 계정 접두어를 붙인다
+// (services/api/session.js createAccountStorage). 그 전에 쓴 W1 모의 HTTP 검증(server-writing/verify*.cjs)이 이 두 인증 요청만
+// 모의 계정으로 받도록 context.route를 감싼다. 그 밖의 요청 처리·기록·단언은 각 스크립트의 것을 그대로 쓴다(UI-5B에서 추가, 실서버 live*.cjs는 쓰지 않음).
+const mockAccount = { accountId: '1', loginId: 'tester', creatorProfileId: '1', sessionContext: '11111111-1111-1111-1111-111111111111' }
+const accountStoragePrefix = 'ax-coaching-platform:account:' + mockAccount.accountId + ':'
+function mockAuth(opened) {
+  const { context } = opened
+  const route = context.route.bind(context)
+  const reply = (r, data) => r.fulfill({ status: 200, json: { data, meta: { requestId: 'verify-auth', replayed: false } } })
+  context.route = (url, handler, options) => route(url, (r, request) => {
+    const target = new URL(request.url())
+    if (request.method() === 'GET' && target.pathname === '/api/auth/me') return reply(r, mockAccount)
+    if (request.method() === 'GET' && target.pathname === '/api/auth/csrf') return reply(r, { headerName: 'X-CSRF-TOKEN', token: 'verify-csrf' })
+    return handler(r, request)
+  }, options)
+  return opened
+}
+
+module.exports = { mockAuth, accountStoragePrefix, recordForms, formCalls, dbRows, storageFiles, BASE, launch, open, assert, sleep, until, pathOf, makeImage, payload, harness, recordApp, calls }

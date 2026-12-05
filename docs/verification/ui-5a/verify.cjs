@@ -529,14 +529,14 @@ async function main() {
       assert.equal(await page.locator('div[data-depth-theme="main"]').count(), 1, '관리 셸 MAIN 유지')
       await goto(page, '/work')
       assert.equal(await page.locator('nav[aria-label="주 메뉴"] a[aria-current]').textContent(), '제작', '/work에서 제작 메뉴가 현재')
-      // 제작 프로젝트 화면: 기존 값(MAIN 아님)·대표 단계 렌더링
+      // 제작 프로젝트 화면: UI-5B부터 MAIN(셸·안내)·대표 단계 렌더링. 상세 디자인 검증은 docs/verification/ui-5b/verify.cjs.
       await page.goto(BASE + '/work/projects/9001'); await page.waitForSelector('main#main-content h1'); await sleep(400)
-      assert.equal(await page.locator('div[data-depth-theme="main"][data-screen]').count(), 0, '제작 프로젝트(0~7단계) 셸은 이번 단계에서 MAIN으로 바꾸지 않음')
-      const shellBg = await page.locator('div[data-screen]').first().evaluate((el) => getComputedStyle(el).backgroundColor)
-      assert.equal(shellBg, 'rgb(250, 250, 248)', '기존 집중 작업 배경 유지')
+      assert.equal(await page.locator('div[data-depth-theme="main"][data-screen]').count(), 1, '제작 프로젝트(0~7단계) 셸은 UI-5B부터 MAIN')
+      const shellBg = await page.locator('div[data-screen]').first().evaluate((el) => getComputedStyle(el).backgroundImage)
+      assert.match(shellBg, /linear-gradient/, '집중 작업 배경은 MAIN 그라데이션')
       assert.ok(await page.getByRole('button', { name: /다음으로|지금 저장하기/ }).first().isVisible(), '프로젝트 단계 이동 버튼 렌더링')
-      assert.equal(await page.locator('aside[aria-label="서버 연동 안내"]').getAttribute('data-depth-theme'), null, '프로젝트 화면의 안내는 기존 값')
-      pass('회귀: 홈·제작 메뉴·관리 셸 MAIN 유지, 제작 프로젝트 화면은 기존 집중 작업 값(MAIN 아님)·단계 이동 렌더링')
+      assert.equal(await page.locator('aside[aria-label="서버 연동 안내"]').getAttribute('data-depth-theme'), 'main', '프로젝트 화면의 안내도 MAIN')
+      pass('회귀: 홈·제작 메뉴·관리 셸 MAIN 유지, 제작 프로젝트 화면 MAIN(UI-5B)·단계 이동 렌더링')
     }
     {
       const { page } = await open(browser, PC, { meOut: true })

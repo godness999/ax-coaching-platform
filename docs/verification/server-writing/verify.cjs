@@ -3,12 +3,13 @@
 // W1-4-3 변경(의도된 화면 변경만 고침): 4단계 ‘내용 확인하기’ 비활성·‘아직 연결하지 않았어요’ 단언을 활성·확인 동작 안내로 바꿨다(156행 부근).
 // W1-4-4 변경(의도된 화면 변경만 고침): 7단계 ‘파일 내보내기’를 연결해 비활성 단언을 활성으로 바꿨다(198행 부근). 내보내기 자체는 verify-export.cjs가 확인한다.
 const { BASE, launch, open, assert } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { complete } = require('../server-entry/verify.cjs')
 
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(7000)
     const state = complete()
     const time = state.data.profile.createdAt

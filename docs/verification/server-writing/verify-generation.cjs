@@ -7,16 +7,17 @@
 // ‘편집 칸에 새 초안·EP-WR-08 없음·고친 입력은 이전 본문’으로 바꿨고, 이력 초안 안내 문구를 DESIGN.md 문구로 맞췄다. 접수·폴링·중단·거절 단언은 그대로다.
 // 새 동작 전체(EP-WR-07·09, 경쟁·복구)는 verify-results.cjs가 확인한다.
 const { BASE, launch, open, assert, until, sleep } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { complete } = require('../server-entry/verify.cjs')
 
-const recoveryPrefix = 'ax-coaching-platform:depth:work-document-recovery:'
-const generationPrefix = 'ax-coaching-platform:depth:work-document-generation:'
+const recoveryPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-recovery:'
+const generationPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-generation:'
 const terminal = s => ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(s)
 
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(8000)
     const state = complete()
     const time = state.data.profile.createdAt
@@ -292,19 +293,20 @@ async function main() {
     const reads = await page.evaluate(async ([productId]) => {
       const { getAiJob } = await import('/src/services/api/aiJobs.js')
       const { getDescriptionJob } = await import('/src/services/api/productDescriptions.js')
+      const client = await import('/src/services/api/client.js'); const transport = { getJson: p => client.getJson(p), sendJson: (m, p, b, o) => client.sendJson(m, p, b, o) } // UI-5B: 인증 병합 뒤 API 함수의 첫 인자(transport)
       const attempt = async (fn) => { try { await fn(); return 'ok' } catch (e) { return e.kind } }
       const expected = { documentId: '7000', productId }
       return {
-        onboarding801: await attempt(() => getAiJob('801')),
-        onboarding802: await attempt(() => getAiJob('802')),
-        description802: await attempt(() => getDescriptionJob('802', expected)),
-        otherDocument802: await attempt(() => getDescriptionJob('802', { ...expected, documentId: '7001' })),
-        otherProduct802: await attempt(() => getDescriptionJob('802', { ...expected, productId: '1' })),
-        description801: await attempt(() => getDescriptionJob('801', expected)),
-        wrongUrl803: await attempt(() => getDescriptionJob('803', expected)),
-        wrongType804: await attempt(() => getDescriptionJob('804', expected)),
-        onboardingWrongType805: await attempt(() => getAiJob('805')),
-        missingProduct806: await attempt(() => getDescriptionJob('806', expected)),
+        onboarding801: await attempt(() => getAiJob(transport, '801')),
+        onboarding802: await attempt(() => getAiJob(transport, '802')),
+        description802: await attempt(() => getDescriptionJob(transport, '802', expected)),
+        otherDocument802: await attempt(() => getDescriptionJob(transport, '802', { ...expected, documentId: '7001' })),
+        otherProduct802: await attempt(() => getDescriptionJob(transport, '802', { ...expected, productId: '1' })),
+        description801: await attempt(() => getDescriptionJob(transport, '801', expected)),
+        wrongUrl803: await attempt(() => getDescriptionJob(transport, '803', expected)),
+        wrongType804: await attempt(() => getDescriptionJob(transport, '804', expected)),
+        onboardingWrongType805: await attempt(() => getAiJob(transport, '805')),
+        missingProduct806: await attempt(() => getDescriptionJob(transport, '806', expected)),
       }
     }, [productId])
     assert.deepEqual(reads, { onboarding801: 'ok', onboarding802: 'invalid', description802: 'ok', otherDocument802: 'invalid', otherProduct802: 'invalid',
