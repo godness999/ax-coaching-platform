@@ -52,12 +52,12 @@ export default function WorkFocusShell({ name, workTitle, step = 0, total = 1, t
       <div className={styles.footerInner}>
         <nav className={styles.nav} aria-label="작업 단계 이동">
           {back ? <button type="button" className={styles.back} onClick={back.onClick} aria-busy={back.busy || undefined}>{back.label}</button> : <span />}
-          {next ? <button type="button" className={styles.next} onClick={next.onClick} disabled={next.disabled} aria-busy={next.busy || undefined} aria-describedby={next.describedBy}>{next.label}</button> : <span />}
+          {next ? <button type={next.type ?? 'button'} className={styles.next} onClick={next.onClick} disabled={next.disabled} aria-busy={next.busy || undefined} aria-describedby={next.describedBy}>{next.label}</button> : <span />}
         </nav>
-        <div className={styles.save}>
-          <span className={styles.saveText} aria-live="polite">{status}</span>
+        {(status || statusAction) && <div className={styles.save}>
+          {status && <span className={styles.saveText} aria-live="polite">{status}</span>}
           {statusAction}
-        </div>
+        </div>}
       </div>
     </footer>
   </div>

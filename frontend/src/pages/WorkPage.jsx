@@ -107,7 +107,7 @@ export default function WorkPage() {
           <footer className={styles.recordFoot}>
             {!loading && !error && drafts.length > 0 && <Link className={styles.footLink} to={workLibraryPath}><span>전체 {drafts.length}개 작업</span>{arrow}</Link>}
             <Link className={styles.footLink} to="/work/exports"><span>확정한 결과물</span>{arrow}</Link>
-            <Link className={styles.footLink} to="/assets/products"><span>상품과 사진</span>{arrow}</Link>
+            <Link className={styles.footLink} to="/assets/products" state={{ returnTo: '/work' }}><span>상품과 사진</span>{arrow}</Link>
             <Link className={styles.footLink} to={workshopPath}><span>브랜드 기준</span>{arrow}</Link>
           </footer>
         </section>

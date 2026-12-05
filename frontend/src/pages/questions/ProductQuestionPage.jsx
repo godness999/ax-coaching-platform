@@ -1,29 +1,27 @@
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getQuestionCheckpointPath } from '../../app/navigation'
 import { isPositivePrice } from '../../app/onboardingModel'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { moneyPattern } from '../../app/productWrites'
-import { parseQuestionLocation } from '../../app/questionRoutes'
+import { parseQuestionLocation, resolveQuestionLocation } from '../../app/questionRoutes'
 import { cutLabel, photoLimits, productDetailSteps } from '../../app/questionContent'
 import Button from '../../components/common/Button'
 import FormField from '../../components/common/FormField'
 import LinkButton from '../../components/common/LinkButton'
 import PhotoImage from '../../components/questions/PhotoImage'
 import SaveStatus from '../../components/questions/SaveStatus'
-import { ContextDetails, Notice, QuestionNav, QuestionSurface, QuestionTools } from '../../components/questions/QuestionParts'
+import { ContextDetails, Notice, QuestionTools } from '../../components/questions/QuestionParts'
+import { Summary } from '../../components/work/WorkFocusParts'
+import WorkIcon from '../../components/work/WorkIcons'
 import ProductPhotoPage from './ProductPhotoPage'
+import ProductSurface from './ProductSurface'
 import storyStyles from './StoryQuestionPage.module.css'
 import styles from './ProductQuestionPage.module.css'
 
 const base = '/questions/products'
+const managementBase = '/assets/products'
 const maxPhotos = 10
-
-export function MissingRecord({ title, description, to, label }) {
-  return <QuestionSurface title={title} use={description}>
-    <QuestionNav endOnly><LinkButton to={to} variant="primary">{label}</LinkButton></QuestionNav>
-  </QuestionSurface>
-}
 
 const formatProductValue = (field, value) => field === 'price' && value ? Number(value).toLocaleString('ko-KR') + '원' : value
 
@@ -34,34 +32,31 @@ function creationBody(profile) {
   return { name: name && name.length <= 200 ? name : null, material: material && material.length <= 500 ? material : null }
 }
 
-function ProductStart() {
+function ProductStart({ flow }) {
   const { store, data } = useOnboarding()
-  const navigate = useNavigate()
   const creator = store.productCreator()
   const state = useExternal(creator)
   async function create() {
-    const productId = await creator.create(creationBody(data.profile))
-    if (productId) navigate(base + '/' + productId)
+    const productId = await creator.create(flow.managed ? { name: null, material: null } : creationBody(data.profile))
+    if (productId) flow.go(flow.base + '/' + productId + (flow.managed ? '/edit' : ''))
   }
-  return <QuestionSurface title="어떤 작품을 먼저 소개할까요?" use="이름·소재·가격부터 정리해요. 사진은 나중에 올려도 됩니다." label="상품 시작">
-    {data.products.length > 0 && <ul className={styles.list}>
+  const action = { onClick: create, disabled: state.phase === 'creating',
+    label: state.phase === 'creating' ? '상품을 만드는 중…' : state.phase === 'unknown' ? '같은 요청으로 다시 확인하기' : '새 상품 준비하기' }
+  return <ProductSurface flow={flow} total={1} title="어떤 작품을 먼저 소개할까요?" use="이름·소재·가격부터 정리해요. 사진은 나중에 올려도 됩니다." label="상품 시작"
+    back={flow.managed ? { label: '상품 목록으로', onClick: () => flow.go(flow.base) } : undefined} next={flow.managed ? action : undefined}>
+    {!flow.managed && data.products.length > 0 && <ul className={styles.list}>
       {data.products.map((product) => <li key={product.productId} className={styles.row}>
         <div><strong>{product.name || '이름 없는 상품'}</strong><span>{product.basicReady ? '기본 정보 준비됨' : '기본 정보 작성 중'} · 사진 {product.images.length}장</span></div>
         <LinkButton to={base + '/' + product.productId}>상품 이어서 준비</LinkButton>
       </li>)}
     </ul>}
     {state.message && <Notice tone="error" role="alert">{state.message}</Notice>}
-    <QuestionTools>
-      <Button disabled={state.phase === 'creating'} onClick={create}>
-        {state.phase === 'creating' ? '상품을 만드는 중…' : state.phase === 'unknown' ? '같은 요청으로 다시 확인하기' : '새 상품 준비하기'}
-      </Button>
-    </QuestionTools>
-  </QuestionSurface>
+    {!flow.managed && <QuestionTools><Button disabled={action.disabled} onClick={create}>{action.label}</Button></QuestionTools>}
+  </ProductSurface>
 }
 
-function ProductBasic({ product }) {
+function ProductBasic({ product, flow }) {
   const { store } = useOnboarding()
-  const navigate = useNavigate()
   const draft = store.productDraft(product.productId)
   const saveState = useExternal(draft)
   const [submitted, setSubmitted] = useState(false)
@@ -79,11 +74,14 @@ function ProductBasic({ product }) {
     const first = Object.keys(errors).find((key) => errors[key])
     if (first) { setSubmitted(true); form.elements.namedItem(first)?.focus(); return }
     // 이동 전에 입력을 서버에 저장한다. 저장하지 못하면 이 화면에 머물며 사유를 보인다.
-    if (await draft.flush()) navigate(base + '/' + product.productId + '/details/0')
+    if (await draft.flush()) flow.go(flow.own + '/details/0')
   }
   const show = (key) => (submitted && errors[key]) || saveState.fieldErrors[key] || undefined
   return <form onSubmit={submit} noValidate>
-    <QuestionSurface title="이 브랜드의 어떤 작품을 소개할까요?" use="상품의 이름·소재·가격을 알려주세요. 나머지는 필요할 때 덧붙일 수 있어요." label="상품 기본 정보">
+    <ProductSurface flow={flow} screen="writing" title={flow.managed ? '작품의 기본 정보를 적어볼까요?' : '이 브랜드의 어떤 작품을 소개할까요?'}
+      use="상품의 이름·소재·가격을 알려주세요. 나머지는 필요할 때 덧붙일 수 있어요." label="상품 기본 정보"
+      back={{ label: flow.managed ? '상품 상세로' : '이전으로', onClick: () => flow.go(flow.managed ? flow.own : base) }}
+      next={{ type: 'submit', label: '다음으로', disabled: saveState.phase === 'saving' || saveState.phase === 'checking' }}>
       <FormField name="name" label="상품 이름" placeholder="예: 칠보 팔찌" required value={value('name')} error={show('name')} onChange={(e) => draft.edit({ name: e.target.value })} />
       <FormField name="material" label="소재" placeholder="예: 순동 칠보와 끈" required value={value('material')} error={show('material')} onChange={(e) => draft.edit({ material: e.target.value })} />
       <div className={styles.price}>
@@ -95,32 +93,25 @@ function ProductBasic({ product }) {
         <output className={styles.priceOutput} htmlFor="product-price-range" aria-live="polite">{amount ? amount.toLocaleString('ko-KR') + '원' : '가격을 정해 주세요'}</output>
       </div>
       <SaveStatus draft={draft} format={formatProductValue} title="상품 정보" />
-      <QuestionNav>
-        <Button variant="secondary" onClick={() => navigate(base)}>이전으로</Button>
-        <Button type="submit" disabled={saveState.phase === 'saving' || saveState.phase === 'checking'}>다음으로</Button>
-      </QuestionNav>
-    </QuestionSurface>
+    </ProductSurface>
   </form>
 }
 
-function ProductDetail({ product, step }) {
+function ProductDetail({ product, step, flow }) {
   const { store } = useOnboarding()
-  const navigate = useNavigate()
   const draft = store.productDraft(product.productId)
   const saveState = useExternal(draft)
   const detail = productDetailSteps[step]
-  const go = async (path) => { if (await draft.flush()) navigate(path) }
-  const next = () => go(base + '/' + product.productId + (step === 2 ? '/photos' : '/details/' + (step + 1)))
-  return <QuestionSurface title={detail.title} use={detail.use} label={'상품 상세 ' + (step + 1) + ' / 3'}
-    top={<Button variant="quiet" size="small" onClick={next}>이건 나중에 적을게요</Button>}>
+  const go = async (path) => { if (await draft.flush()) flow.go(path) }
+  const next = () => go(flow.own + (step === 2 ? '/photos' : '/details/' + (step + 1)))
+  return <ProductSurface flow={flow} step={step + 1} screen="writing" title={detail.title} use={detail.use} label={'상품 상세 ' + (step + 1) + ' / 3'}
+    top={<Button variant="quiet" size="small" onClick={next}>이건 나중에 적을게요</Button>}
+    back={{ label: '이전으로', onClick: () => go(flow.own + (step ? '/details/' + (step - 1) : flow.managed ? '/edit' : '')) }}
+    next={{ label: step === 2 ? '제품 사진으로' : '다음으로', onClick: next }}>
     <FormField label={detail.label} multiline={detail.multiline} placeholder={detail.placeholder} help="선택 사항이에요." error={saveState.fieldErrors[detail.name]}
       value={draft.value(detail.name) ?? ''} onChange={(e) => draft.edit({ [detail.name]: e.target.value })} />
     <SaveStatus draft={draft} format={formatProductValue} title="상품 정보" />
-    <QuestionNav>
-      <Button variant="secondary" onClick={() => go(base + '/' + product.productId + (step ? '/details/' + (step - 1) : ''))}>이전으로</Button>
-      <Button onClick={next}>{step === 2 ? '제품 사진으로' : '다음으로'}</Button>
-    </QuestionNav>
-  </QuestionSurface>
+  </ProductSurface>
 }
 
 const phaseText = { queued: '올릴 차례를 기다리고 있어요.', sending: '서버에 올리는 중…', saved: '서버에 저장했어요.', failed: '올리지 못했어요.', unknown: '결과를 확인하지 못했어요.' }
@@ -147,9 +138,8 @@ function UploadList({ uploader, images }) {
   </ul>
 }
 
-function ProductPhotos({ product }) {
+function ProductPhotos({ product, flow }) {
   const { store } = useOnboarding()
-  const navigate = useNavigate()
   const uploader = store.photoUploader(product.productId)
   const entries = useExternal(uploader)
   const [selection, setSelection] = useState('')
@@ -173,47 +163,113 @@ function ProductPhotos({ product }) {
     setMoving(false)
     if (!ok) { setFinishError('상품 정보를 저장하거나 서버 상태를 확인하지 못했어요. 위 안내를 확인한 뒤 다시 눌러 주세요.'); return }
     const latest = store.product(product.productId)
-    navigate(latest?.basicReady ? getQuestionCheckpointPath('products') : base + '/' + product.productId)
+    if (flow.managed) flow.go(latest?.basicReady ? flow.own : flow.own + '/edit', { productSaved: latest?.basicReady })
+    else flow.go(latest?.basicReady ? getQuestionCheckpointPath('products') : flow.own)
   }
 
-  return <QuestionSurface title="지금 있는 제품 사진을 올려주세요." use="지금 가진 사진을 한 번에 올려주세요. 아직 없다면 다음으로 넘어가도 돼요." label="제품 사진 5 / 5" wide>
+  return <ProductSurface flow={flow} step={4} screen="upload" title="지금 있는 제품 사진을 올려주세요." use="지금 가진 사진을 한 번에 올려주세요. 아직 없다면 다음으로 넘어가도 돼요." label="제품 사진 5 / 5" wide
+    back={{ label: '이전으로', onClick: () => flow.go(flow.own + '/details/2') }}
+    next={{ label: moving ? '저장을 확인하는 중…' : flow.managed ? '상품 정보 확인하기' : '디자인으로 이어가기', disabled: moving || uploading, onClick: finish }}>
     <label className={styles.upload}>
+      {flow.managed && <span className={styles.uploadIcon}><WorkIcon kind="photo" /></span>}
       <strong>{product.images.length ? '사진 더 올리기' : '제품 사진 올리기'}</strong>
-      <span>한 번에 최대 {photoLimits.perSelection}장 · 상품당 {maxPhotos}장 · JPG, PNG, WebP · 장당 5MB · 올린 사진은 서버에 저장돼요</span>
+      <span>한 번에 최대 {photoLimits.perSelection}장 · 상품당 {maxPhotos}장 · JPG, PNG, WebP · 장당 5 MiB 이하</span>
       <input type="file" accept={photoLimits.types.join(',')} multiple onChange={upload} disabled={full} aria-label="제품 사진 파일 선택" />
     </label>
     {full && <Notice role="status">이 상품에는 사진을 {maxPhotos}장까지 올릴 수 있어요. 다른 사진으로 바꾸려면 사진을 열어 ‘이 사진 바꾸기’를 사용해 주세요.</Notice>}
     {selection && <Notice tone="error" role="alert">{selection}</Notice>}
     {(uploading || unresolved) && <Notice role="status">사진은 한 장씩 차례로 올려요. 새로고침하거나 창을 닫으면 아직 올리지 못한 파일은 다시 골라야 해요.</Notice>}
     <UploadList uploader={uploader} images={product.images} />
-    {product.images.length > 0 && <ul className={styles.photos} aria-label="올린 제품 사진">
-      {product.images.map((image) => <li key={image.productImageId}>
-        <button type="button" className={styles.photo} onClick={() => navigate(base + '/' + product.productId + '/photos/' + image.productImageId)}>
-          <PhotoImage image={image} alt={cutLabel(image.cutCode) + ' 원본'} compact />
-          <span className={styles.photoName}>{image.originalFilename}</span>
-          <span className={styles.photoState}>{cutLabel(image.cutCode)} · {image.reviewApprovedAt ? '원본 검수 완료' : '검수 전'}{product.primaryImageId === image.productImageId ? ' · 대표 사진' : ''}</span>
-        </button>
-      </li>)}
-    </ul>}
+    <PhotoCards product={product} flow={flow} />
     <ContextDetails summary="사진을 더 찍는다면">정면·윗면·옆면·45도·디테일처럼 작품의 다른 면을 보여주면 좋아요. 지금 모두 준비할 필요는 없어요.</ContextDetails>
     {finishError && <Notice tone="error" role="alert">{finishError}</Notice>}
-    <QuestionNav>
-      <Button variant="secondary" onClick={() => navigate(base + '/' + product.productId + '/details/2')}>이전으로</Button>
-      <Button disabled={moving || uploading} onClick={finish}>{moving ? '저장을 확인하는 중…' : '디자인으로 이어가기'}</Button>
-    </QuestionNav>
-  </QuestionSurface>
+  </ProductSurface>
 }
 
-export default function ProductQuestionPage() {
-  const { pathname } = useLocation()
-  const { data } = useOnboarding()
-  const location = parseQuestionLocation(pathname)
-  const product = location.productId ? data.products.find((row) => row.productId === location.productId) : null
+function PhotoCards({ product, flow }) {
+  if (!product.images.length) return flow.managed ? <Notice>등록한 사진이 없어요.</Notice> : null
+  return <ul className={styles.photos} aria-label="올린 제품 사진">
+    {product.images.map((image) => <li key={image.productImageId} className={styles.photo}>
+      <PhotoImage image={image} alt={cutLabel(image.cutCode) + ' 원본'} compact />
+      <LinkButton to={flow.own + '/photos/' + image.productImageId} state={flow.state} variant="quiet" className={styles.photoLink}>
+        <span className={styles.photoName}>{image.originalFilename}</span>
+        <span className={styles.photoState}>{cutLabel(image.cutCode)} · {image.reviewApprovedAt ? '원본 검수 완료' : '검수 전'}{product.primaryImageId === image.productImageId ? ' · 대표 사진' : ''}</span>
+      </LinkButton>
+    </li>)}
+  </ul>
+}
 
-  if (!location.productId) return <ProductStart />
-  if (!product) return <MissingRecord title="상품을 찾을 수 없어요." description="주소가 바뀌었거나 서버에 없는 상품이에요. 상품 목록에서 다시 골라주세요." to={base} label="상품 목록으로" />
-  if (location.section === 'details') return <ProductDetail key={product.productId + location.part} product={product} step={Number(location.part)} />
-  if (location.section === 'photos' && location.part) return <ProductPhotoPage key={product.productId + location.part + location.view} product={product} photoId={location.part} view={location.view?.toLowerCase() || 'photo'} />
-  if (location.section === 'photos') return <ProductPhotos key={product.productId} product={product} />
-  return <ProductBasic key={product.productId} product={product} />
+function ProductSummary({ product, flow, saved, needsReview }) {
+  const title = saved ? '상품 정보를 저장했어요.' : product.name || '이름 없는 작품'
+  const rows = [
+    ['상품 이름', product.name], ['소재', product.material], ['판매 가격', formatProductValue('price', product.price)],
+    ['규격·크기', product.sizeDescription], ['제작 방식', product.productionMethod], ['상품 설명', product.description],
+  ].map(([label, value]) => [label, value?.trim() || '미입력'])
+  return <ProductSurface flow={flow} step={5} screen="complete" title={title}
+    use={product.basicReady ? '저장한 상품 정보와 등록 사진을 확인해요.' : '이름·소재·가격을 입력해 상품을 준비해 주세요.'}
+    back={{ label: '상품 목록으로', onClick: () => flow.leave(flow.base) }}
+    next={{ label: '상품 정보 수정하기', onClick: () => flow.go(flow.own + '/edit') }}>
+    {saved && <span className={styles.completeIcon}><WorkIcon kind="check" /></span>}
+    <Summary rows={rows} />
+    <div className={styles.photoHeader}>
+      <h2>등록한 사진 {product.images.length}장</h2>
+      {product.basicReady && <LinkButton to={flow.own + '/photos'} state={flow.state}>사진 등록하기</LinkButton>}
+    </div>
+    <PhotoCards product={product} flow={flow} />
+    {needsReview && <Notice>상품 정리를 다시 확인하면 작업으로 돌아갈 수 있어요.</Notice>}
+    {flow.state && <QuestionTools><Button variant="secondary" onClick={() => flow.leave(flow.state.returnTo)}>원래 작업으로 돌아가기</Button></QuestionTools>}
+  </ProductSurface>
+}
+
+export default function ProductQuestionPage({ managedScreen }) {
+  const { pathname, state } = useLocation()
+  const { productId, part, photoId, view } = useParams()
+  const navigate = useNavigate()
+  const { data, complete, stale, store } = useOnboarding()
+  const managed = Boolean(managedScreen)
+  const scope = managed ? managementBase : base
+  const questionPath = productId ? base + '/' + encodeURIComponent(productId) + (managedScreen === 'details' ? '/details/' + encodeURIComponent(part)
+    : managedScreen === 'photos' ? '/photos' + (photoId ? '/' + encodeURIComponent(photoId) : '') : '') : base
+  const location = parseQuestionLocation(managed ? questionPath : pathname)
+  const product = location.productId ? data.products.find((row) => row.productId === location.productId) : null
+  const returnTo = managed && state?.returnTo === '/work' ? state.returnTo : null
+  const returnState = returnTo ? { returnTo } : undefined
+  const own = scope + '/' + location.productId
+  async function leave(to) {
+    const latest = stale ? await store.refresh().catch(() => data) : data
+    const products = latest.stageStatus.products
+    if (!latest.status.complete && products.ready && products.checkpointStatus !== 'ACCEPTED') {
+      navigate(getQuestionCheckpointPath('products'), { state: { productReturnTo: to } })
+    } else navigate(to, { state: returnState })
+  }
+  const flow = { managed, base: scope, own, path: pathname, state: returnState, exit: returnTo || scope,
+    go: (to, nextState) => navigate(to, { state: { ...returnState, ...nextState } }), leave }
+
+  if (managed) {
+    const target = resolveQuestionLocation(questionPath, '', data)
+    if (target.to !== base && !target.to.startsWith(base + '/')) {
+      return <Navigate to={target.to} replace state={{ questionNotice: target.notice }} />
+    }
+    if (product && (location.section === 'details' || location.section === 'photos') && !product.basicReady) {
+      return <Navigate to={own + '/edit'} replace state={returnState} />
+    }
+    if (!target.missing && location.section === 'details' && target.to !== questionPath) {
+      return <Navigate to={target.to.replace(base, scope)} replace state={returnState} />
+    }
+    if (product && managedScreen === 'summary') {
+      return <ProductSummary product={product} flow={flow} saved={state?.productSaved && product.basicReady}
+        needsReview={!complete && data.stageStatus.products.checkpointStatus !== 'ACCEPTED'} />
+    }
+  }
+
+  if (!location.productId) return <ProductStart flow={flow} />
+  if (!product) return <ProductSurface flow={flow} total={1} title="상품을 찾을 수 없어요." use="주소가 바뀌었거나 서버에 없는 상품이에요. 상품 목록에서 다시 골라주세요."
+    next={{ label: '상품 목록으로', onClick: () => flow.go(scope) }} />
+  if (location.section === 'details') return <ProductDetail key={product.productId + ':' + location.part} product={product} step={Number(location.part)} flow={flow} />
+  if (location.section === 'photos' && location.part) {
+    const photoView = (managed ? view : location.view)?.toLowerCase() || 'photo'
+    return <ProductPhotoPage key={product.productId + ':' + location.part + ':' + photoView} product={product} photoId={location.part} view={photoView} flow={flow} />
+  }
+  if (location.section === 'photos') return <ProductPhotos key={product.productId} product={product} flow={flow} />
+  return <ProductBasic key={product.productId} product={product} flow={flow} />
 }

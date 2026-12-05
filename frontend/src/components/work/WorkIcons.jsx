@@ -12,6 +12,9 @@ const paths = {
   download: 'M17 4v17 M10 14l7 7 7-7 M6 22v7h22v-7',
   send: 'M4 15L30 4 20 30l-5-10z M15 20L30 4',
   save: 'M7 4h20v26L17 23 7 30z',
+  archive: 'M6 9h22v19H6z M5 5h24v5H5z M14 15h6',
+  vector: 'M7 25Q15 6 27 9 M5 23h4v4H5z M25 7h4v4h-4z M11 7h12 M15 5h4v4h-4z',
+  copy: 'M10 10h17v20H10z M7 24H5V5h17v2 M14 16h9 M14 21h9',
 }
 
 const workTypeIcons = { DETAIL_PAGE: 'document', SNS_IMAGE: 'image', WEB_LAYOUT: 'web', PRINT: 'print' }

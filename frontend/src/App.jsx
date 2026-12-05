@@ -20,6 +20,7 @@ import SalesPage, { ChannelsPage } from './pages/management/SalesPage'
 import OpportunitiesPage, { DocumentsPage } from './pages/management/OpportunitiesPage'
 import WorkshopPage from './pages/management/WorkshopPage'
 import AssetProductsPage from './pages/management/AssetProductsPage'
+import ProductQuestionPage from './pages/questions/ProductQuestionPage'
 import StudioPreparationPage from './pages/management/StudioPreparationPage'
 import NotFoundPage from './pages/NotFoundPage'
 import WelcomePage from './pages/questions/WelcomePage'
@@ -81,6 +82,10 @@ function AppRoutes() {
           <Route path={questionCompletePath} element={<QuestionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+        {/* 관리에서 시작한 상품 준비도 기존 상품 문답의 선행 조건을 따른다. 저장으로 상품 정리가 갱신돼도 준비 화면에서 마칠 수 있다. */}
+        {Object.entries({ new: 'start', ':productId': 'summary', ':productId/edit': 'edit', ':productId/details/:part': 'details',
+          ':productId/photos': 'photos', ':productId/photos/:photoId': 'photos', ':productId/photos/:photoId/:view': 'photos' }).map(([path, screen]) =>
+          <Route key={path} path={'/assets/products/' + path} element={<ProductQuestionPage managedScreen={screen} />} />)}
         <Route element={<ManagementGuard />}>
           {/* 집중 작업 화면은 관리 메뉴 없이 연다(첨부본 focusShell). */}
           <Route path={workNewPath} element={<WorkNewPage />} />
@@ -90,7 +95,7 @@ function AppRoutes() {
             <Route path="/home" element={<HomePage />} />
             <Route path="/work" element={<WorkPage />} />
             <Route path={workLibraryPath} element={<WorkLibraryPage />} />
-            <Route path="/work/exports" element={<ResultsPage exportMode />} />
+            <Route path="/work/exports" element={<ResultsPage />} />
             <Route path="/work/publishing" element={<PublishingPage />} />
             <Route path="/work/calendar" element={<PublishingPage />} />
             <Route path="/work/messages" element={<PublishingPage sms />} />

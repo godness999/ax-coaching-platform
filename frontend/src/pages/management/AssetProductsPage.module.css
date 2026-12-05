@@ -1,48 +1,24 @@
-/* 첨부본 studio.css .st-product-*·.st-shooting-reference. 연두 계열 보조 글자는 같은 색조에서 AA 대비로 어둡게 했다. */
-.list { display: grid; gap: 25px; }
-.list > .card { display: grid; grid-template-columns: 1fr 1fr; padding: 0; overflow: hidden; }
-.image { position: relative; display: grid; place-items: center; min-block-size: 350px; background: #f2f3ec; }
-.image > img { display: block; inline-size: 100%; block-size: 100%; max-block-size: 450px; object-fit: contain; }
-.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 25px; text-align: center; }
-.empty > span { color: #6f805d; font-size: 8px; line-height: 1.8; letter-spacing: .1em; }
-.emptyMark { inline-size: 124px; block-size: 124px; margin: 0; opacity: .38; }
-.card .empty > strong { font-size: 14px; line-height: 1.8; font-weight: 500; }
-.empty > small { color: #6f805d; font-size: 10px; line-height: 1.8; }
-.copy { min-inline-size: 0; padding: 34px 36px; }
-.card .copy > h2 { margin: 23px 0 15px; font-size: 28px; line-height: 1.55; font-weight: 550; letter-spacing: -.012em; overflow-wrap: anywhere; }
-.card .copy > p { max-inline-size: 390px; margin: 0 0 25px; font-size: 12px; line-height: 1.95; white-space: pre-line; }
-.copy > dl { margin: 0 0 27px; }
-.copy > dl > div { display: grid; grid-template-columns: 85px 1fr; align-items: center; gap: 20px; padding: 14px 0; border-block-start: 1px solid #edf0e3; }
-.copy dt { color: #66765a; font-size: 10px; line-height: 1.8; }
-.copy dd { margin: 0; color: #4f6440; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
-.copy > a { font-size: 11px; }
-.card .copy > p.editNote { max-inline-size: 22rem; margin: 8px 0 0; font-size: 10px; line-height: 1.6; word-break: keep-all; }
-.reference { margin-block-start: 25px; }
-.reference > summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: 13px; list-style: none; cursor: pointer; }
-.reference > summary::-webkit-details-marker { display: none; }
-.reference > summary > small { color: #66765a; font-size: 10px; }
-.reference > div { margin-block-start: 25px; }
-.reference h3 { margin: 0 0 18px; font-size: 23px; line-height: 1.6; font-weight: 500; letter-spacing: -.012em; }
-.reference p { max-inline-size: 330px; margin: 0; font-size: 12px; line-height: 2; }
-
-@media (max-width: 860px) {
-  .copy { padding: 28px; }
-  .card .copy > h2 { font-size: 24px; }
-  .image { min-block-size: 340px; }
+.list { display: grid; gap: 26px; }
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  gap: clamp(24px, 4vw, 48px);
+  padding-block: 22px;
+  border-block-start: 1px solid var(--border-subtle);
 }
-@media (max-width: 600px) {
-  .list > .card { grid-template-columns: 1fr; }
-  .image { min-block-size: 240px; }
-  .emptyMark { inline-size: 100px; block-size: 100px; }
-  .empty { gap: 11px; }
-  .card .copy > h2 { font-size: 26px; }
-  .copy > dl > div { padding: 13px 0; }
-  .copy > a { inline-size: 100%; }
-  .reference h3 { font-size: 22px; }
-  .reference > summary { font-size: 12px; }
+.image { min-inline-size: 0; margin: 0; }
+.copy { display: flex; flex-direction: column; align-items: flex-start; min-inline-size: 0; padding-block: 10px; overflow-wrap: anywhere; }
+.field { color: var(--text-secondary); font-size: var(--text-small); }
+.copy h2 { margin-block: 8px 14px; color: var(--text-strong); font-size: clamp(24px, 3vw, 38px); line-height: 1.25; }
+.copy p { margin-block: 0 14px; color: var(--text-secondary); white-space: pre-wrap; }
+.copy dl { inline-size: 100%; margin: 0 0 20px; }
+.copy dl > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 12px; align-items: baseline; padding-block: 11px; border-block-start: 1px solid var(--border-subtle); }
+.copy dl > div:last-child { border-block-end: 1px solid var(--border-subtle); }
+.copy dt { color: var(--text-secondary); font-size: var(--text-small); }
+.copy dd { margin: 0; }
+.copy > a { margin-block-start: auto; }
+@media (max-width: 700px) {
+  .list { gap: 12px; }
+  .card { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 14px; }
+  .copy { padding-block: 0; }
 }
-
-/* v28 MAIN 셸(UI-4A): 어두운 카드 안의 보조 글자·구분선을 역할 토큰으로 맞춘다. 사진 바탕(.image)은 그대로다. */
-[data-depth-theme="main"] .empty > span, [data-depth-theme="main"] .empty > small, [data-depth-theme="main"] .copy dt, [data-depth-theme="main"] .copy dd, [data-depth-theme="main"] .reference > summary > small { color: var(--text-secondary); }
-[data-depth-theme="main"] .copy > dl > div { border-block-start-color: var(--border-subtle); }
-[data-depth-theme="main"] .image .empty > span, [data-depth-theme="main"] .image .empty > small { color: #5f6a52; }

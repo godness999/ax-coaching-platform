@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { questionCompletePath, questionStages } from '../../app/navigation'
 import { checkpointMeta } from '../../app/questionContent'
@@ -23,6 +23,7 @@ function backPathFor(stageId, data) {
 export default function CheckpointPage({ stageId }) {
   const { store } = useOnboarding()
   const navigate = useNavigate()
+  const { state: routeState } = useLocation()
   const stageKey = stageId.toUpperCase()
   const sync = store.checkpoint(stageKey)
   const state = useExternal(sync)
@@ -46,7 +47,11 @@ export default function CheckpointPage({ stageId }) {
   }, [sync])
 
   const notice = (result) => result?.title ? '‘' + result.title + '’ 버전 ' + result.version + '이 기록됐어요.' : undefined
-  const go = (result) => navigate(nextPath, { state: result?.title ? { questionNotice: notice(result) } : undefined })
+  const returnTo = stageId === 'products' && ['/assets/products', '/work'].includes(routeState?.productReturnTo) ? routeState.productReturnTo : null
+  const go = (result) => {
+    if (returnTo && store.getSnapshot().complete) navigate(returnTo)
+    else navigate(nextPath, { state: result?.title ? { questionNotice: notice(result) } : undefined })
+  }
 
   async function accept() {
     if (accepted) { go(null); return }
@@ -85,7 +90,7 @@ export default function CheckpointPage({ stageId }) {
     <QuestionNav label="단계 정리 이동">
       <Button variant="secondary" disabled={busy} onClick={() => navigate(backPath)}>{meta.back}</Button>
       {readable
-        ? <Button disabled={busy || state.unsynced} onClick={accept}>{meta.next}</Button>
+        ? <Button disabled={busy || state.unsynced} onClick={accept}>{returnTo ? '확인하고 돌아가기' : meta.next}</Button>
         : !busy && ['build', 'refresh', 'save'].includes(state.failure) && <Button onClick={retryBuild}>정리 다시 만들기</Button>}
     </QuestionNav>
   </QuestionSurface>
