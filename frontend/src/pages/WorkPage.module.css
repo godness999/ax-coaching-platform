@@ -5,7 +5,7 @@
    분기: 1100px 이하 간격 24px·유형 2열, 700px 이하 한 열. */
 .page {
   --work-photo-bg: #1c3941;
-  --work-photo-shade: linear-gradient(180deg, rgb(0 0 0 / .17), rgb(0 0 0 / .08) 20%, rgb(5 23 30 / .8));
+  --work-photo-shade: linear-gradient(180deg, rgb(5 23 30 / .74), rgb(5 23 30 / .1) 32%, rgb(5 23 30 / .78) 70%, rgb(5 23 30 / .92));
   --work-on-photo: #fff;
   --work-on-photo-muted: rgb(255 255 255 / .82);
 }
@@ -16,14 +16,15 @@
 .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
 .quickItem { position: relative; display: grid; align-content: center; gap: 5px; min-inline-size: 0; min-block-size: 84px; padding: 18px 52px 18px 24px; border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-strong); transition: border-color .18s, background-color .18s; }
 .quickItem:hover { border-color: var(--border-strong); background: var(--surface-hover); }
-.quickItem strong { font-size: 1.0625rem; line-height: 26px; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.quickItem strong { display: flex; align-items: center; gap: 8px; font-size: 1.0625rem; line-height: 26px; font-weight: var(--weight-semibold); word-break: keep-all; overflow-wrap: anywhere; }
+.quickItem strong svg { flex: none; inline-size: 24px; block-size: 24px; }
 .quickItem span { font-size: .75rem; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }
-.quickItem svg { position: absolute; inset: calc(50% - 10px) 20px auto auto; inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.quickItem > svg { position: absolute; inset: calc(50% - 10px) 20px auto auto; inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .upper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; min-inline-size: 0; }
 
 /* 이어갈 작업 + 대표 사진 */
-.feature { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-6); min-inline-size: 0; min-block-size: clamp(320px, 48vh, 480px); padding: 24px 28px 32px; overflow: hidden; border-radius: var(--radius-8); background: var(--work-photo-bg); color: var(--work-on-photo); }
+.feature { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-self: start; gap: var(--space-6); min-inline-size: 0; min-block-size: clamp(320px, 53vh, 480px); padding: 24px 28px 32px; overflow: hidden; border-radius: var(--radius-8); background: var(--work-photo-bg); color: var(--work-on-photo); }
 .feature > img, .shade { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .feature > img { object-fit: cover; object-position: 50% 53%; z-index: -2; }
 .shade { z-index: -1; background: var(--work-photo-shade); }
@@ -63,7 +64,7 @@
   .quick { gap: var(--space-3); }
   .quickItem { min-block-size: 76px; padding: 14px 40px 14px 16px; }
   .quickItem strong { font-size: 1rem; line-height: 24px; }
-  .quickItem svg { inset-inline-end: 14px; }
+  .quickItem > svg { inset-inline-end: 14px; }
   .upper { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
   .feature { min-block-size: 300px; padding: 16px 16px 20px; }
   .featureCopy h2 { font-size: 1.375rem; }

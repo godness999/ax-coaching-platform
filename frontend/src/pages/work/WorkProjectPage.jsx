@@ -10,6 +10,7 @@ import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocument
 import { generationActive, useDocumentGeneration } from '../../app/workDocumentGeneration'
 import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
+import LinkButton from '../../components/common/LinkButton'
 import Dialog from '../../components/questions/Dialog'
 import DocumentGenerationDialog from '../../components/work/DocumentGenerationDialog'
 import GeneratedDraftDialog from '../../components/work/GeneratedDraftDialog'
@@ -64,17 +65,27 @@ function TextField({ id, label, value, onChange, multiline = false, placeholder,
 
 // 원본 designOptionArt: 상품 사진(검수한 원본 우선)이 있으면 사진, 없으면 작업 아이콘
 function ProductOption({ product, pressed, onSelect }) {
-  const { url } = useServerPhoto(productPhoto(product))
-  return <button type="button" className={focus.option} aria-pressed={pressed} onClick={onSelect}>
-    <span className={focus.optionMain}>
-      {url ? <span className={focus.productPhoto}><img src={url} alt="" /></span> : <span className={focus.optionIcon}><WorkIcon kind="work" /></span>}
-      <span className={focus.optionCopy}>
-        <strong>{product.name.trim() || '이름 없는 작품'}</strong>
-        <small>{[product.material.trim(), formatPrice(product.price)].filter(Boolean).join(' · ')}</small>
+  const photo = useServerPhoto(productPhoto(product))
+  const name = product.name.trim() || '이름 없는 작품'
+  const caption = { none: '등록한 사진 없음', loading: '사진 불러오는 중', error: '사진을 불러오지 못했어요.' }
+  return <div className={focus.choiceItem}>
+    <button type="button" className={focus.option + ' ' + focus.productOption} aria-pressed={pressed} onClick={onSelect}>
+      <span className={focus.optionMain}>
+        <span className={focus.productPhoto}>
+          {photo.url ? <img src={photo.url} alt="" /> : <WorkIcon kind="photo" />}
+        </span>
+        <span className={focus.optionCopy}>
+          <strong>{name}</strong>
+          <small>{[product.material.trim(), formatPrice(product.price)].filter(Boolean).join(' · ')}</small>
+          {!photo.url && <small>{caption[photo.status]}</small>}
+        </span>
+        <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
       </span>
-      <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
-    </span>
-  </button>
+    </button>
+    {photo.status === 'error' && <button type="button" className={focus.inlineButton} onClick={photo.retry}>
+      사진 다시 불러오기<span className="sr-only"> · {name}</span>
+    </button>}
+  </div>
 }
 
 // 이 탭에 임시 보관한 미저장 입력을 읽어 화면의 시작 상태를 정한다.
@@ -813,26 +824,35 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   let body
   if (step === 0) {
     body = <>
-      {products.length
-        ? <div className={focus.options} role="group" aria-label="소개할 상품 선택" aria-describedby={stepError ? 'work-step-error' : undefined}>
-          {products.map((item) => <ProductOption key={item.id} product={item} pressed={form.productId === item.id} onSelect={() => setField('productId', item.id)} />)}
+      {!products.length && <p className={focus.notice}>소개할 상품의 이름과 소재를 등록해 주세요.</p>}
+      <div className={focus.choiceGrid} role="group" aria-label="소개할 상품 선택" aria-describedby={stepError ? 'work-step-error' : undefined}>
+        {products.map((item) => <ProductOption key={item.id} product={item} pressed={form.productId === item.id} onSelect={() => setField('productId', item.id)} />)}
+        <div className={focus.choiceItem}>
+          <button type="button" className={focus.option + ' ' + focus.productOption} aria-pressed={form.productId === null} onClick={() => {
+            if (form.productId !== null) setField('productId', null)
+          }}>
+            <span className={focus.optionMain}>
+              <span className={focus.productPhoto}><WorkIcon kind="work" /></span>
+              <span className={focus.optionCopy}><strong>상품 없이 임시 저장</strong><small>나중에 상품을 선택하고 다음 단계로 갈 수 있어요.</small></span>
+              <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
+            </span>
+          </button>
         </div>
-        : <>
-          <p className={focus.notice}>먼저 소개할 상품의 이름과 소재를 등록해 주세요.</p>
-          <button type="button" className={focus.inlineButton} disabled aria-describedby="work-product-new-note">상품 등록하기</button>
-          <p id="work-product-new-note" className={focus.actionNote}>상품 등록 화면은 아직 준비 중이에요.</p>
-        </>}
+      </div>
       {form.productId && !product && <p className={focus.notice}>선택했던 상품을 문답 자료에서 찾을 수 없어요. 소개할 상품을 다시 골라 주세요.</p>}
+      <div className={focus.productLinks}>
+        <LinkButton to="/questions/products" target="_blank" rel="noopener" variant="secondary">상품 등록하기 <small>(새 탭)</small></LinkButton>
+        {product && <LinkButton to={'/questions/products/' + encodeURIComponent(product.id)} target="_blank" rel="noopener" variant="secondary">상품 정보 보완하기 <small>(새 탭)</small></LinkButton>}
+      </div>
+      <p className={focus.actionNote}>새 탭에서 상품을 저장했다면 이 작업을 새로고침해 주세요.</p>
       <More label="불러오는 브랜드 기준">
         <Summary rows={[['공방', workshop || '공방 이름 없음'], ['브랜드 버전', brandDocument ? 'v' + brandDocument.latestVersion : '확정본 없음']]} />
-        <Button variant="quiet" disabled aria-describedby="work-product-fix-note">상품 정보 보완하기</Button>
-        <p id="work-product-fix-note" className={focus.actionNote}>상품 정보 보완 화면은 아직 준비 중이에요.</p>
       </More>
     </>
   } else if (step === 1) {
     body = <>
       <TextField id="work-title" label="작업 이름" value={form.title} onChange={(value) => setField('title', value)} placeholder="예: 칠보 팔찌, 겨울 선물 소개" error={stepError} errorId="work-step-error" inputRef={fieldRef} />
-      <Summary rows={[['결과물', saved.type], ['사용할 상품', product?.name.trim() || (form.productId ? '상품 기록 없음' : '브랜드 자료')]]} />
+      <Summary rows={[['결과물', saved.type], ['사용할 상품', product?.name.trim() || (form.productId ? '상품 기록 없음' : '브랜드 자료')], ['공방', workshop]]} />
     </>
   } else if (step === 2) {
     body = <>
@@ -842,8 +862,14 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   } else if (step === lastPreparedStep) {
     body = <>
       <TextField id="work-concept" label="구성 방향" multiline value={form.concept} onChange={(value) => setField('concept', value)} placeholder="예: 소재의 특징 → 만드는 과정 → 선물로 쓰는 장면" error={stepError} errorId="work-step-error" inputRef={fieldRef} />
-      <button type="button" className={focus.inlineButton} disabled aria-describedby="work-suggest-note">구성 제안 받기</button>
-      <p id="work-suggest-note" className={focus.actionNote}>AI 구성 제안은 아직 연결하지 않았어요. 직접 적은 구성으로 저장할 수 있어요.</p>
+      <section className={focus.conceptExample} aria-labelledby="work-concept-example">
+        <h2 id="work-concept-example"><WorkIcon kind="document" />구성 예시</h2>
+        <ol><li>소재의 특징</li><li>만드는 과정</li><li>사용하는 장면</li></ol>
+        <div>
+          <button type="button" className={focus.inlineButton} disabled aria-describedby="work-suggest-note">구성 제안 받기</button>
+          <p id="work-suggest-note">AI 구성 제안은 아직 연결하지 않았어요. 직접 적은 구성으로 저장할 수 있어요.</p>
+        </div>
+      </section>
       {canOpenDocument
         ? <p id="work-next-note" className={focus.notice}>‘본문 작성하기’를 누르면 지금까지의 준비 정보를 저장하고, 이 작업의 상품 소개글 문서를 서버에 준비한 뒤 본문 단계로 넘어가요.</p>
         : <p id="work-next-note" className={focus.notice}>본문 작성은 지금은 ‘상품 소개 페이지’ 작업에서만 열려요. 지금까지 입력한 준비 정보는 ‘지금 저장하기’나 ‘나중에 이어하기’로 저장해 두세요.</p>}
@@ -896,7 +922,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
 
   // 대화상자(초안 진행·확인·버전 보기·내보내기·나가기)는 셸의 형제로 그려지므로, 셸과 같은 MAIN 테마를 상속하도록 상자 없는 범위(display: contents)로 감싼다.
   return <div className={focus.scope} data-depth-theme="main">
-    <WorkFocusShell name={saved.type + ' 만들기'} step={step} total={workStepTotal} title={copy.title} description={copy.description}
+    <WorkFocusShell name={saved.type + ' 만들기'} workTitle={saved.title.trim()} step={step} total={workStepTotal} title={copy.title} description={copy.description}
       screen={step === 0 || step === useStep ? 'choices' : step === doneStep ? 'complete' : 'writing'} focusKey={saved.id + ':' + step} alert={alerts} onExit={requestExit}
       back={{ label: step ? '이전으로' : '목록으로', onClick: goBack, busy: saving }}
       next={{ label: copy.next, onClick: goNext, busy: saving || entering || reviewing, ...nextState }}

@@ -18,6 +18,11 @@
   padding: 20px 22px;
 }
 
+.galleryIcon { display: grid; flex: none; place-items: center; }
+.galleryIcon svg { inline-size: 26px; block-size: 26px; }
+.photoNote { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--text-secondary); font-size: .8125rem; }
+.photoNote p { margin: 0; }
+
 .art {
   position: relative;
   display: flex;
@@ -62,13 +67,13 @@
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 5px;
   inline-size: 103px;
   block-size: 136px;
   padding: 12px;
   background: #fff;
   box-shadow: 3px 9px 18px #4e5c3d14;
-  transform: translate(0, 18px) rotate(-5deg);
+  transform: translateY(5px) rotate(-5deg);
 }
 
 .paper img {
@@ -84,7 +89,10 @@
   font-size: 7px;
   line-height: 1.2;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
+
+.paper strong { overflow: hidden; color: #31422c; font-size: 8px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 
 .rule {
   display: block;
@@ -123,6 +131,9 @@
   font-size: 6px;
   line-height: 1.4;
   text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .window {
@@ -165,6 +176,7 @@
   font-size: 6px;
   text-align: start;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .webCopy b {
@@ -174,6 +186,8 @@
   font-size: 10px;
   line-height: 1.6;
   font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .webImage {
@@ -216,6 +230,8 @@
   font-size: 6px;
   line-height: 1.2;
 }
+
+.card > span, .card small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .cardBack {
   border-color: #77866b;
@@ -298,10 +314,11 @@
   }
 
   .paper {
-    gap: 6px;
+    gap: 3px;
     inline-size: 78px;
-    block-size: 113px;
+    block-size: 105px;
     padding: 9px;
+    transform: rotate(-5deg);
   }
 
   .social {
@@ -316,22 +333,22 @@
   }
 
   .window {
-    inline-size: 125px;
+    inline-size: 96px;
     block-size: 85px;
-    transform: translate(10px, 0) rotate(-4deg);
+    transform: rotate(-4deg);
   }
 
   .webImage {
     inset-block-start: 22px;
-    inset-inline-end: 8px;
-    inline-size: 44px;
+    inset-inline-end: 6px;
+    inline-size: 38px;
     block-size: 52px;
   }
 
   .webCopy {
     inset-block-start: 24px;
     inset-inline-start: 8px;
-    max-inline-size: 53px;
+    max-inline-size: 40px;
     font-size: 4px;
   }
 
@@ -340,16 +357,19 @@
   }
 
   .card {
-    inline-size: 106px;
+    inline-size: 88px;
     block-size: 65px;
     padding: 10px;
     font-size: 6px;
-    transform: rotate(-12deg);
+    transform: rotate(-8deg);
   }
 
   .cardBack {
-    transform: translate(10px, 6px) rotate(6deg);
+    transform: translate(7px, 6px) rotate(6deg);
   }
+
+  .galleryMain { gap: 8px; }
+  .galleryIcon svg { inline-size: 18px; block-size: 18px; }
 }
 
 /* v28 MAIN 새 작업(UI-5A, 원본 main-v25.css #app .mx-task-body .mx-choice-gallery): 선택 카드를 투명한 어두운 표면과 흰색 계열 테두리로 두고
@@ -406,4 +426,5 @@
 
 @media (max-width: 420px) {
   [data-depth-theme="main"] .art { border-inline-end-color: var(--border-subtle); }
+  [data-depth-theme="main"] .galleryMain { padding-inline: 12px; }
 }

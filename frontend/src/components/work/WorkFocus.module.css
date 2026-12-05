@@ -72,12 +72,14 @@
   font-weight: 600;
 }
 
+.progressTitle { display: grid; min-inline-size: 0; }
+.progressTitle strong { color: var(--text-strong); font-size: .9375rem; line-height: 1.5; }
+
 .divider {
   opacity: .35;
 }
 
-/* 한 단계짜리 화면(새 작업 등)은 가는 막대, 여러 단계 작업은 원본 .mx-task-progress-track의 점 줄이다.
-   점은 현재 단계만 크게(10px) 그리고 나머지는 모두 같은 작은 점이다. 지나온 단계를 ‘끝남’으로 표시하지 않는다(위치일 뿐 완료가 아님). */
+/* 한 단계짜리 화면은 가는 막대, 여러 단계 작업은 현재 단계에 고리를 두고 지나온 단계의 점을 밝게 표시한다. */
 .track {
   block-size: 2px;
   overflow: hidden;
@@ -125,8 +127,11 @@
   inline-size: 10px;
   block-size: 10px;
   opacity: 1;
-  box-shadow: 0 0 0 4px var(--surface-canvas);
+  background: var(--surface-canvas);
+  box-shadow: 0 0 0 2px var(--text-strong), 0 0 0 5px var(--surface-canvas);
 }
+
+.track[data-kind=steps]>span[data-passed] { opacity: 1; }
 
 .pause {
   display: flex;
@@ -454,6 +459,26 @@
   gap: 12px;
 }
 
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 16px;
+}
+
+.choiceItem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.choiceItem .option { flex: 1; }
+.choiceItem .productOption { display: flex; align-items: flex-start; }
+.choiceItem > .inlineButton { align-self: start; }
+.choiceItem .optionMain { flex-direction: column; gap: 12px; text-align: center; }
+.choiceItem .optionCopy { flex: none; }
+.choiceItem .optionIcon { border: 0; }
+
 .option {
   display: block;
   inline-size: 100%;
@@ -565,19 +590,52 @@
 
 /* 상품 사진은 실제 사진 그대로 보인다(사진 뒤 바탕은 사진이 없을 때만 보이는 중립 표면). */
 .productPhoto {
-  display: block;
+  display: grid;
+  place-items: center;
   flex: none;
-  inline-size: 76px;
-  block-size: 76px;
+  inline-size: min(100%, 184px);
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: 8px;
   background: rgb(255 255 255 / .05);
 }
 
 .productPhoto img {
+  display: block;
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+
+.productPhoto svg { inline-size: 34px; block-size: 34px; color: var(--text-secondary); }
+
+.productLinks { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.conceptExample, .draftActions {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--focus-card-line);
+  border-radius: 10px;
+  background: var(--surface-default);
+}
+
+.conceptExample h2, .draftActions .inlineButton { display: inline-flex; align-items: center; gap: 8px; }
+.conceptExample h2 { margin: 0; font-size: 1rem; }
+.conceptExample svg, .draftActions svg { flex: none; inline-size: 24px; block-size: 24px; }
+.conceptExample p, .draftActions p { margin: 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.7; }
+.conceptExample .inlineButton { margin-block-end: 8px; }
+
+.conceptExample ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px 24px;
+  margin: 0;
+  padding-block: 12px;
+  padding-inline-start: 1.75em;
+  border-block: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: .875rem;
 }
 
 /* 입력 칸(원본 .mx-task-body .field: 카드 없이 이름 → 칸). 칸은 문답의 FormField와 같은 테두리형이며, 초점을 받으면 흰 바탕·어두운 글자로 바뀐다. */
@@ -768,6 +826,21 @@
   color: var(--text-primary);
 }
 
+.paperHeading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block-end: 16px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: .8125rem;
+}
+
+.paperHeading svg { flex: none; inline-size: 26px; block-size: 26px; }
+.paperHeading strong { margin-inline-start: auto; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.copy > .field + .field { margin-block-start: 20px; }
+
 .copy :is(h2, h3) {
   margin: 0 0 12px;
   padding-block-end: 12px;
@@ -778,7 +851,7 @@
   font-weight: 600;
 }
 
-.copy p {
+.copy > p {
   margin: 0;
   font-size: 1rem;
   line-height: 1.75;
@@ -850,6 +923,9 @@
     gap: 14px;
   }
 
+  .choiceItem .optionMain { flex-direction: row; text-align: start; }
+  .choiceItem .optionCopy { flex: 1; }
+
   .optionCopy strong {
     font-size: .9375rem;
   }
@@ -874,7 +950,7 @@
   }
 
   .productPhoto {
-    inline-size: 60px;
+    inline-size: 72px;
     block-size: 60px;
   }
 
@@ -909,7 +985,7 @@
     padding: 18px;
   }
 
-  .copy p {
+  .copy > p {
     font-size: .9375rem;
   }
 }
@@ -1080,11 +1156,6 @@
 
 .option:disabled .optionIcon {
   color: var(--text-secondary);
-}
-
-.useOption {
-  display: grid;
-  gap: 6px;
 }
 
 /* 6·7단계 상품 소개글 내보내기 대화상자의 대상 안내(서버 확정본 확인·고정) */

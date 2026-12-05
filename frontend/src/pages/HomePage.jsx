@@ -9,6 +9,7 @@ import { useWorkQuery } from '../app/workDraftState'
 import Button from '../components/common/Button'
 import LinkButton from '../components/common/LinkButton'
 import { StudioPage } from '../components/studio/StudioParts'
+import WorkIcon from '../components/work/WorkIcons'
 import styles from './HomePage.module.css'
 
 // v28 MAIN 홈(원본 main-v25.js mxHome): 이어갈 작업·대표 사진, 지금 할 일, 작업·발행·판매 요약.
@@ -59,7 +60,7 @@ function Feature({ work, works, data }) {
     <div className={styles.featureCopy}>
       <span>{work ? work.type : '브랜드로 시작하는 제작'}</span>
       <h2 id="home-feature-title" role={loading ? 'status' : undefined}>{title}</h2>
-      <p>{work ? work.type + ' · ' + formatSavedAt(work.updatedAt) + ' 저장' : ready ? '사진과 이야기로 작품을 전할 준비를 해요.' : error ? error.message : ' '}</p>
+      <p>{work ? formatSavedAt(work.updatedAt) + ' 저장 · 정리한 브랜드와 상품 정보로 이어가요.' : ready ? '사진과 이야기로 작품을 전할 준비를 해요.' : error?.message}</p>
       <div className={styles.featureActions}>
         {ready && (work
           ? <LinkButton to={workProjectPath(work.id)} variant="primary">작업 이어하기</LinkButton>
@@ -117,9 +118,9 @@ function Flow({ data, works }) {
   </section>
 }
 
-function SummaryItem({ label, value, description, to, status }) {
+function SummaryItem({ icon, label, value, description, to, status }) {
   return <Link className={styles.summaryItem} to={to}>
-    <span>{label}</span>
+    <span className={styles.summaryLabel}><WorkIcon kind={icon} />{label}</span>
     <strong role={status ? 'status' : undefined}>{value}</strong>
     <small>{description}</small>
     {arrow}
@@ -141,10 +142,10 @@ export default function HomePage() {
         <Flow data={data} works={works} />
       </div>
       <section className={styles.summary} aria-label="공방 작업 현황">
-        <SummaryItem label="저장한 작업" value={count} status={works.loading}
+        <SummaryItem icon="work" label="저장한 작업" value={count} status={works.loading}
           description={works.error ? '작업 목록을 불러오지 못했어요.' : '입력과 선택을 서버에 저장했어요.'} to={workLibraryPath} />
-        <SummaryItem label="발행 전 확인" value="준비 중" description="발행 기능을 연결하면 확인할 소식이 이곳에 나와요." to="/work/approvals" />
-        <SummaryItem label="이번 달 판매" value="준비 중" description="판매 채널을 연결하지 않아 기록이 없어요." to="/growth/sales" />
+        <SummaryItem icon="send" label="발행 전 확인" value="준비 중" description="발행 기능을 연결하면 확인할 소식이 이곳에 나와요." to="/work/approvals" />
+        <SummaryItem icon="sales" label="이번 달 판매" value="준비 중" description="판매 채널을 연결하지 않아 기록이 없어요." to="/growth/sales" />
       </section>
     </div>
   </StudioPage>

@@ -9,6 +9,7 @@ import Button from '../components/common/Button'
 import LinkButton from '../components/common/LinkButton'
 import { ActionLink, StudioPage } from '../components/studio/StudioParts'
 import WorkDraftList from '../components/work/WorkDraftList'
+import WorkIcon from '../components/work/WorkIcons'
 import WorkStorageAlert from '../components/work/WorkStorageAlert'
 import styles from './WorkPage.module.css'
 
@@ -53,7 +54,7 @@ function Feature({ work, product, works }) {
     <div className={styles.featureCopy}>
       <span>{work ? work.type : '브랜드로 시작하는 제작'}</span>
       <h2 id="work-feature-title" role={loading ? 'status' : undefined}>{title}</h2>
-      <p>{work ? work.type + ' · ' + formatSavedAt(work.updatedAt) + ' 저장' : ready ? '사진과 이야기로 작품을 전할 준비를 해요.' : error ? '자세한 이유는 ‘만들던 작업’ 안내에서 확인할 수 있어요.' : ' '}</p>
+      <p>{work ? [productName, formatSavedAt(work.updatedAt) + ' 저장'].filter(Boolean).join(' · ') : ready ? '사진과 이야기로 작품을 전할 준비를 해요.' : error ? '자세한 이유는 ‘만들던 작업’ 안내에서 확인할 수 있어요.' : ''}</p>
       <div className={styles.featureActions}>
         {ready && (work
           ? <LinkButton to={workProjectPath(work.id)} variant="primary">작업 이어하기</LinkButton>
@@ -78,7 +79,7 @@ export default function WorkPage() {
       <ul className={styles.quick} aria-label="만들 결과물 고르기">
         {workTypes.map(({ code, label }) => <li key={code}>
           <Link className={styles.quickItem} to={workNewPath + '?type=' + code}>
-            <strong>{label}</strong>
+            <strong><WorkIcon kind={code} />{label}</strong>
             <span>{quickNotes[code]}</span>
             {arrow}
           </Link>

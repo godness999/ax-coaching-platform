@@ -1,6 +1,6 @@
 import { formatSavedAt } from '../../app/workDraftModel'
 import Button from '../common/Button'
-import { More, Summary } from './WorkFocusParts'
+import { More, Summary, WorkDocumentPaper } from './WorkFocusParts'
 import WorkIcon from './WorkIcons'
 import { draftCaution, reviewAppliedLabel, reviewAppliedNote, sourceChangedNote } from './WorkDocumentEditor'
 import focus from './WorkFocus.module.css'
@@ -54,6 +54,10 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
       <p>확인하는 동안 서버의 상품 소개글이 바뀌었어요{current ? '(지금 현재 글 v' + current.revisionNo + ')' : ''}. 이 확인으로는 확정하지 않아요. 본문 단계에서 최신 글을 다시 보고 확인해 주세요.</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onBack} disabled={busy}>본문 단계로 돌아가기</button></div>
     </div>}
+    <WorkDocumentPaper label="확인할 상품 소개글" revisionNo={revision.revisionNo}>
+      <h2>{revision.title}</h2>
+      <p>{revision.body}</p>
+    </WorkDocumentPaper>
     <Summary rows={[
       ['확인할 글', 'v' + revision.revisionNo + ' · ' + sourceLabels[revision.sourceType] + ' · ' + formatSavedAt(revision.createdAt) + ' 저장'],
       ['상품 이름', textOr(product.name)],
@@ -65,10 +69,6 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
     {ai && <p className={focus.notice}>이 글은 AI 초안이에요. {draftCaution}</p>}
     {ai && revision.sourceChanged && <p className={focus.alert} role="note">{sourceChangedNote}</p>}
     {reviewApplied && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
-    <article className={focus.copy} aria-label="확인할 상품 소개글">
-      <h2>{revision.title}</h2>
-      <p>{revision.body}</p>
-    </article>
     {generating && <p className={focus.notice} role="status">이 소개글의 초안을 만드는 중이에요. 확정하기 전에 새 초안이 현재 글이 되면 이 확인은 무효가 되고, 최신 글을 다시 확인해야 해요. 확정한 뒤 끝난 초안은 버전 기록에만 남고 확정본은 그대로예요.</p>}
     <p id="work-confirm-note" className={focus.notice}>‘이 버전으로 확정하기’를 누르면 지금 보이는 v{revision.revisionNo}을 이 작업의 확정본으로 서버에 저장해요. 새 버전을 만들지 않고, 버전 기록은 그대로 남아요.
       {confirmed && confirmed.contentRevisionId !== revision.contentRevisionId ? ' 지금 확정본 v' + confirmed.revisionNo + '은 내용과 확정 시각 그대로 확정 이력에 남아요.' : ''}
@@ -90,9 +90,8 @@ const missingConfirmed = '아직 확정한 상품 소개글이 없어요. 본문
 export function UseStep({ confirmed, choice, onChoose }) {
   if (!confirmed) return <p className={focus.alert} role="alert">{missingConfirmed}</p>
   return <>
-    <Summary rows={[['확정본', 'v' + confirmed.revisionNo + ' · ' + formatSavedAt(confirmed.confirmedAt) + ' 확정'], ['소개글 제목', confirmed.title]]} />
-    <div className={focus.options} role="group" aria-label="확정한 소개글 활용 방법">
-      {useOptions.map(option => <div key={option.value} className={focus.useOption}>
+    <div className={focus.choiceGrid} role="group" aria-label="확정한 소개글 활용 방법">
+      {useOptions.map(option => <div key={option.value} className={focus.choiceItem}>
         <button type="button" className={focus.option} aria-pressed={choice === option.value} disabled={!!option.disabled}
           aria-describedby={option.disabled ? 'work-use-' + option.value + '-note' : undefined} onClick={() => onChoose(option.value)}>
           <span className={focus.optionMain}>
@@ -104,6 +103,7 @@ export function UseStep({ confirmed, choice, onChoose }) {
         {option.disabled && <p id={'work-use-' + option.value + '-note'} className={focus.historyNote}>{option.disabled}</p>}
       </div>)}
     </div>
+    <Summary rows={[['확정본', 'v' + confirmed.revisionNo + ' · ' + formatSavedAt(confirmed.confirmedAt) + ' 확정'], ['소개글 제목', confirmed.title]]} />
     <p id="work-use-next-note" className={focus.notice}>{choice === 'download'
       ? '‘계속하기’를 누르면 완료 화면으로 가서 내보내기 창을 열어요. 서버가 확정한 v' + confirmed.revisionNo + '만 파일로 만들거나 복사해요.'
       : '‘계속하기’를 누르면 완료 화면으로 가요. 확정본은 이미 서버에 저장돼 있어 다시 저장하지 않아요.'}</p>
@@ -133,10 +133,10 @@ export function DoneStep({ work, detail, actions, history }) {
     ]} />
     {/* 확정 뒤의 현재 글은 그 버전 자신의 출처로 구분해 알린다(확정본 출처와 섞지 않음). */}
     {current && <p className={focus.notice} role="note">확정한 뒤 저장한 현재 글 v{current.revisionNo}({sourceLabels[current.sourceType]})이 있어요. 아직 확정하지 않은 글이라 이 화면과 내보내기에는 확정본 v{confirmed.revisionNo}만 써요. 다시 확정하려면 ‘본문 수정하기’에서 ‘내용 확인하기’를 눌러 주세요.</p>}
-    <article className={focus.copy} aria-label="확정한 상품 소개글">
+    <WorkDocumentPaper label="확정한 상품 소개글" revisionNo={confirmed.revisionNo}>
       <h2>{confirmed.title}</h2>
       <p>{confirmed.body}</p>
-    </article>
+    </WorkDocumentPaper>
     <More label="다시 수정하거나 활용하기">
       <div className={focus.doneActions}>
         <Button variant="quiet" onClick={actions.onEdit} disabled={actions.busy}>본문 수정하기</Button>

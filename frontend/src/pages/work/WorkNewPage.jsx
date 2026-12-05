@@ -13,20 +13,20 @@ import focus from '../../components/work/WorkFocus.module.css'
 import styles from './WorkNewPage.module.css'
 
 // 첨부본 task-design.js designFormatArt의 결과물 미리보기. 예시 사진 대신 대표 상품 사진(없으면 빈 칸)을 쓴다.
-function FormatArt({ type, image, brand }) {
+function FormatArt({ type, image, brand, productName }) {
   const picture = image ? <img src={image} alt="" /> : <span className={styles.emptyImage} />
   const caption = workTypes.find(({ value }) => value === type)?.caption
   return <span className={[styles.art, styles['art-' + workTypes.findIndex(({ value }) => value === type)]].join(' ')} aria-hidden="true">
-    {type === '상세페이지' && <span className={styles.paper}><span className={styles.paperEyebrow}>작품 이야기</span>{picture}<span className={styles.rule} /><span className={[styles.rule, styles.short].join(' ')} /></span>}
-    {type === 'SNS 한 장' && <span className={styles.social}>{picture}<span>작은 색, 깊은 이야기.</span></span>}
+    {type === '상세페이지' && <span className={styles.paper}><span className={styles.paperEyebrow}>{brand}</span><strong>{productName || '작품 이야기'}</strong>{picture}<span className={styles.rule} /><span className={[styles.rule, styles.short].join(' ')} /></span>}
+    {type === 'SNS 한 장' && <span className={styles.social}>{picture}<span>{productName || '작품 이야기'}</span></span>}
     {type === '웹 시안' && <span className={styles.window}>
       <span className={styles.browser}><i /><i /><i /></span>
-      <span className={styles.webCopy}>{brand}<b>손끝에서 시작된<br />브랜드의 이야기</b></span>
+      <span className={styles.webCopy}>{brand}<b>{productName || '브랜드의 이야기'}</b></span>
       <span className={styles.webImage}>{picture}</span>
     </span>}
     {type === '인쇄물' && <>
       <span className={[styles.card, styles.cardBack].join(' ')} />
-      <span className={styles.card}><span>{brand}</span><small>오래 곁에 두는 작은 작품</small></span>
+      <span className={styles.card}><span>{brand}</span><small>{productName || '공방 소개 카드'}</small></span>
     </>}
     <span className={styles.caption}>{caption}</span>
   </span>
@@ -65,7 +65,9 @@ export default function WorkNewPage() {
     return () => { mounted.current = false }
   }, [])
   const product = primaryProduct(data)
-  const { url } = useServerPhoto(productPhoto(product))
+  const specimenProduct = productPhoto(product) ? product : data.stages.products.items.find(item => productPhoto(item)) ?? product
+  const photo = useServerPhoto(productPhoto(specimenProduct))
+  const productName = specimenProduct?.name.trim()
   const brand = workshopName(data) || '나의 브랜드'
 
   async function start() {
@@ -110,11 +112,18 @@ export default function WorkNewPage() {
     onExit={exit} back={{ label: '목록으로', onClick: exit }}
     next={{ label: '이 작업 시작하기', onClick: start, disabled: busy || pending?.invalid, busy, describedBy: 'work-new-status' }}
     status={<span id="work-new-status">{busy ? '작업을 저장하고 있어요.' : '‘이 작업 시작하기’를 누르면 서버에 저장돼요.'}</span>}>
+    {!photo.url && <div className={styles.photoNote}>
+      <p role={photo.status === 'none' ? undefined : 'status'}>{photo.status === 'error' ? '견본에 쓸 상품 사진을 불러오지 못했어요.'
+        : photo.status === 'loading' ? '견본에 쓸 상품 사진을 불러오고 있어요.' : '등록한 상품 사진이 없어 빈 사진 칸으로 보여드려요.'}</p>
+      {photo.status === 'error' && <button type="button" className={focus.saveAction} onClick={photo.retry}>사진 다시 불러오기</button>}
+    </div>}
+    {photo.url && specimenProduct !== product && <p className={styles.photoNote}>견본 사진 · {productName || '이름 없는 상품'}</p>}
     <div className={[focus.options, styles.gallery].join(' ')} role="group" aria-label="만들 결과물 선택">
-      {workTypes.map(({ value, label, note }) => <button key={value} type="button" className={[focus.option, styles.galleryOption].join(' ')} disabled={busy || !!pending} aria-pressed={type === value}
+      {workTypes.map(({ code, value, label, note }) => <button key={value} type="button" className={[focus.option, styles.galleryOption].join(' ')} disabled={busy || !!pending} aria-pressed={type === value}
         onClick={() => { setType(value); setError(null) }}>
-        <FormatArt type={value} image={url} brand={brand} />
+        <FormatArt type={value} image={photo.url} brand={brand} productName={productName} />
         <span className={[focus.optionMain, styles.galleryMain].join(' ')}>
+          <span className={styles.galleryIcon}><WorkIcon kind={code} /></span>
           <span className={[focus.optionCopy, styles.galleryCopy].join(' ')}><strong>{label}</strong><small>{note}</small></span>
           <span className={[focus.radio, styles.galleryRadio].join(' ')} aria-hidden="true"><WorkIcon kind="check" /></span>
         </span>

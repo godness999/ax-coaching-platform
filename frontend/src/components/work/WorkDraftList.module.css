@@ -32,6 +32,19 @@
   text-underline-offset: .2em;
 }
 
+.typeIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+
+.typeIcon svg { inline-size: 26px; block-size: 26px; }
+
 .copy {
   display: grid;
   flex: 1;
