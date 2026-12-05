@@ -140,13 +140,14 @@ async function main() {
 
     const done = complete()
     json(done)
-    await go('/', '/work', '제작')
+    await go('/', '/home', '서버 작가 작가님, 반가워요.')
+    await go('/work', '/work', '제작')
     assert.equal(await page.getByRole('link', { name: '새 작업 만들기', exact: true }).getAttribute('href'), '/work/new')
     await go('/growth/sales?tab=쿠팡', '/growth/sales?tab=쿠팡', '판매')
     await page.reload()
     await page.getByRole('heading', { name: '판매', exact: true }).waitFor()
     assert.equal(pathOf(page), '/growth/sales?tab=쿠팡')
-    await go('/home', '/work', '제작')
+    await go('/home', '/home', '서버 작가 작가님, 반가워요.')
     await go('/brand/document?panel=profile', '/workshop?panel=settings', '서버 검증 공방 · 설정')
     await page.getByRole('dialog').waitFor()
     await go('/products', '/assets/products', '상품과 사진')
@@ -167,7 +168,7 @@ async function main() {
     await page.getByRole('dialog').waitFor()
     await page.getByRole('button', { name: '닫기', exact: true }).last().click()
     await page.getByRole('button', { name: '관리 화면으로 이동' }).click()
-    await page.waitForURL(BASE + '/work')
+    await page.waitForURL(BASE + '/home')
     await go('/work/projects/a', '/work/projects/a', '작업 주소를 확인해 주세요.')
     await go('/work/new', '/work/new', '무엇을 만들고 싶나요?')
     await go('/work/library', '/work/library', '모든 작업')
@@ -221,7 +222,7 @@ async function main() {
       await a
       return [waiting.length, store.getSnapshot().entryPath, store.getSnapshot().data.products[0].version]
     }, [partial, done])
-    assert.deepEqual(race, [2, '/work', '9007199254740994'])
+    assert.deepEqual(race, [2, '/home', '9007199254740994'])
     assert.deepEqual(errors, [])
     assert.deepEqual(touches, [], 'app must never read/write business records')
     // ④: 다시 확인할 정리 화면의 진입은 D-CP-01(ABOUT)을 요청한다. ⑤: 상품 화면·관리 화면은 서버 사진 파일(D-IM-03)만 읽는다. 그 밖의 API는 나가지 않는다.

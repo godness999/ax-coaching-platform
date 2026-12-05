@@ -2,12 +2,15 @@ import { matchPath } from 'react-router-dom'
 
 export const questionWelcomePath = '/questions/welcome'
 export const questionCompletePath = '/questions/complete'
-// 문답을 마친 작가님이 루트(/)·완료 화면·소개 화면에서 여는 관리 시작점(제작). 로고도 이 주소로 간다.
-export const managementDefaultPath = '/work'
+// 문답을 마친 작가님이 루트(/)·완료 화면·소개 화면에서 여는 관리 시작점(홈). 로고도 이 주소로 간다.
+// 제작(/work)은 홈과 별개의 독립 화면이며 홈에서 리다이렉트하지 않는다.
+export const managementDefaultPath = '/home'
 export const workshopPath = '/workshop'
 
 // 첨부본 최종 관리 메뉴(views.js mainGroupNames·groupNav, workshop.js shell). 사이드바·하단 메뉴는 첫 주소로 이동하고,
 // 하위 주소는 화면 안의 링크·탭으로 오간다(원본 studioPage에는 하위 메뉴 줄이 없다).
+// 홈은 첫 메뉴이고 하위 화면이 없다(원본 mxHome). 나머지 메뉴보다 앞에 두어 데스크톱·모바일이 같은 목록을 쓴다.
+export const homeMenu = { id: 'home', title: '홈', path: '/home' }
 export const managementMenus = [
   { id: 'create', title: '제작', path: '/work', items: [
     { path: '/work', title: '새 작업·제작' },
@@ -30,6 +33,8 @@ export const managementMenus = [
 ]
 // 사이드바 아래·하단 메뉴 마지막의 공방 진입. 브랜드 기준·도움 화면도 공방에 속한다(요금 화면은 원본처럼 제작).
 export const workshopMenu = { id: 'workshop', title: '공방', path: workshopPath }
+// 왼쪽 메뉴·하단 메뉴가 공유하는 메뉴 목록(홈·제작·발행·판매·기회·공방).
+export const mainMenus = [homeMenu, ...managementMenus, workshopMenu]
 
 // MAIN 메뉴 분기(v28 기준 700/701px). 701px 이상은 가장자리 트리거로 여는 왼쪽 메뉴, 700px 이하는 하단 메뉴다.
 // CSS 미디어 쿼리는 같은 경계를 리터럴로 쓰므로(Sidebar·MobileNavigation·AppLayout 모듈) 바꿀 때 함께 바꾼다.
@@ -37,7 +42,7 @@ export const managementWideQuery = '(min-width: 701px)'
 
 // 상단 현재 위치 표시용 메뉴 이름. 등록되지 않은 주소(404 등)는 null.
 export function getManagementMenuTitle(menuId) {
-  return [...managementMenus, workshopMenu].find(({ id }) => id === menuId)?.title ?? null
+  return mainMenus.find(({ id }) => id === menuId)?.title ?? null
 }
 
 // 제작 작업 화면. 등록한 정적·동적 경로만 관리 주소로 인정한다(임의의 /work/* 아님).
@@ -77,19 +82,19 @@ export const preparationPages = [
 export const brandEditPage = { menu: 'workshop', title: '브랜드 기준 다듬기', eyebrow: 'BRAND SYSTEM', parent: workshopPath, parentLabel: '공방으로',
   body: '일곱 가지 브랜드 기준을 관리 화면에서 다듬는 공간은 아직 준비 중이에요. 지금은 문답의 브랜드 정리 단계에서 고칠 수 있어요.', edit: { to: '/questions/brand', label: '브랜드 정리 문답 열기' } }
 export const managementAliases = [
-  { path: '/home', to: managementDefaultPath },
   { path: '/brand', to: workshopPath },
   { path: '/account', to: workshopPath },
   { path: '/account/settings', to: workshopPath + '?panel=settings' },
   { path: '/account/help', to: workshopPath + '?panel=help' },
 ]
 
-// 현재 주소가 속한 최상위 메뉴(첨부본 groupFor의 최종 재정의: views.js → account.js → studio.js → workshop.js). 404 등 등록되지 않은 주소는 null.
+// 현재 주소가 속한 최상위 메뉴(첨부본 groupFor의 최종 재정의: views.js → account.js → studio.js → workshop.js, v28 MAIN의 홈 추가). 404 등 등록되지 않은 주소는 null.
 // 원본은 그 밖의 주소를 모두 '제작'으로 보내므로 /settings/billing도 제작이다. /funding은 원본에 화면이 없는 이전 주소라
 // 화면의 상위 링크(기회로)와 같은 기회에 둔다.
 export function getManagementMenu(pathname) {
   const path = pathname.replace(/\/+$/, '') || '/'
   const under = (prefix) => path === prefix || path.startsWith(prefix + '/')
+  if (path === homeMenu.path) return homeMenu.id
   if (['/work/publishing', '/work/messages', '/work/approvals', '/work/calendar'].some(under)) return 'publish'
   if (under('/work') || under('/assets') || path === '/settings/billing') return 'create'
   if (under('/growth/sales') || path === '/settings/channels') return 'sales'

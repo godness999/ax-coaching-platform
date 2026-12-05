@@ -1,5 +1,6 @@
 // 첨부본 views.js navIcon·workshop.js 공방 아이콘·task-design.js designIcon의 선 아이콘. 모두 장식용(aria-hidden)이다.
 const navPaths = {
+  home: <path d="M4 11.5 12 4l8 7.5M6 10v10h12V10M10 20v-5h4v5" />,
   create: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
   publish: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m-3 3h3" /></>,
   sales: <><path d="M3 20h18M5 16l5-5 4 3 5-7" /><path d="M16 7h3v3" /></>,

@@ -291,9 +291,9 @@ async function flows(browser) {
     await page.getByRole('dialog').waitFor()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '관리 화면으로 이동' }).click()
-    await page.waitForURL('**/work')
-    assert.equal(H.here(page), '/work')
-    pass('complete: blocked until DESIGN accepted, real summary, five badges, sample dialog, → /work')
+    await page.waitForURL('**/home')
+    assert.equal(H.here(page), '/home')
+    pass('complete: blocked until DESIGN accepted, real summary, five badges, sample dialog, → /home')
     await context.close()
   }
 

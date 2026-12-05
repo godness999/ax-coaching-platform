@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { managementMenus, managementWideQuery, workshopMenu, workshopPath } from '../../app/navigation'
+import { mainMenus, managementDefaultPath, managementWideQuery, workshopPath } from '../../app/navigation'
 import BrandLogo from '../brand/BrandLogo'
 import { cx } from '../studio/cx'
 import { NavIcon } from '../studio/StudioIcons'
 import styles from './Sidebar.module.css'
-
-const menus = [...managementMenus, workshopMenu]
 
 // v28 MAIN 왼쪽 메뉴(701px 이상). 기본은 닫혀 있고 화면 왼쪽 가운데 트리거에 마우스를 올리거나 트리거를 눌러 연다.
 // - 마우스: 트리거와 메뉴를 하나로 이어진 영역으로 보고, 둘 다 벗어나는 순간(창 이탈 포함) 초점·링크 클릭 여부와 관계없이 즉시 닫는다.
@@ -72,9 +70,9 @@ export default function Sidebar({ current }) {
     </button>
     <aside ref={panel} id="management-menu" className={cx(styles.sidebar, open && styles.open)} aria-label="관리 메뉴" aria-hidden={open ? undefined : true} inert={!open}
       onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onBlur={onBlur} onKeyDown={onKeyDown}>
-      <div className={styles.brand}><BrandLogo to="/work" /></div>
+      <div className={styles.brand}><BrandLogo to={managementDefaultPath} /></div>
       <nav className={styles.navigation} aria-label="주 메뉴">
-        {menus.map(({ id, title, path }) => <Link key={id} to={path} className={styles.link} aria-current={current === id ? 'page' : undefined}>
+        {mainMenus.map(({ id, title, path }) => <Link key={id} to={path} className={styles.link} aria-current={current === id ? 'page' : undefined}>
           <NavIcon kind={id} className={styles.icon} /><span>{title}</span>
         </Link>)}
       </nav>

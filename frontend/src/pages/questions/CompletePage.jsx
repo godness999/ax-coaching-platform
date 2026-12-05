@@ -24,7 +24,7 @@ export default function CompletePage() {
   const design = data.stages.design.items
   const brandHead = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
 
-  // 완료한 작가님의 관리 시작점은 제작(/work)이다. 이동 상태(mode·managementPath)를 따로 저장하지 않는다.
+  // 완료한 작가님의 관리 시작점은 홈(/home)이다. 이동 상태(mode·managementPath)를 따로 저장하지 않는다.
   function toManagement() {
     navigate(managementDefaultPath)
   }

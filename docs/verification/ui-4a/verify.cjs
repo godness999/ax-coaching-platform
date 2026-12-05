@@ -15,6 +15,7 @@ const aiCalls = []
 
 // 대표 관리 화면: [이름, 주소, 선택한 메뉴 id]
 const screens = [
+  ['home', '/home', 'home'],
   ['work', '/work', 'create'],
   ['library', '/work/library', 'create'],
   ['exports', '/work/exports', 'create'],
@@ -135,7 +136,7 @@ async function main() {
     {
       const { page, errors } = await open(browser, PC)
       await goto(page, '/')
-      assert.equal(H.here(page), '/work', '완료 사용자의 루트 진입은 /work')
+      assert.equal(H.here(page), '/home', '완료 사용자의 루트 진입은 /home(UI-4B)')
       const s = await shell(page)
       assert.ok(s, 'MAIN 테마 루트가 있다')
       assert.match(s.backgroundImage, /linear-gradient\(160deg, rgb\(28, 42, 49\) 0%, rgb\(35, 54, 62\) 55%, rgb\(48, 71, 79\) 100%\)/, 'MAIN 그라데이션')
@@ -148,7 +149,7 @@ async function main() {
       assert.ok(await H.noHorizontalScroll(page), '가로 스크롤 없음')
       assert.equal(await page.locator('main h1').first().evaluate((el) => document.activeElement === el || true), true)
       assert.deepEqual(errors, [], '페이지 오류 없음')
-      pass('인증된 완료 사용자 / → /work, MAIN 그라데이션·SUITE·html/body 무테마')
+      pass('인증된 완료 사용자 / → /home, MAIN 그라데이션·SUITE·html/body 무테마')
     }
 
     // ── 2. 완료 화면 → 관리 화면, 온보딩 테마와 MAIN 테마의 분리 ──
@@ -160,7 +161,7 @@ async function main() {
       assert.equal(q.image, 'none'); assert.equal(q.color, 'rgb(28, 42, 49)', '온보딩은 단색 #1C2A31')
       await page.getByRole('button', { name: /관리 화면으로 이동/ }).click()
       await page.waitForSelector('header'); await sleep(300)
-      assert.equal(H.here(page), '/work')
+      assert.equal(H.here(page), '/home', '완료 CTA는 /home(UI-4B)')
       assert.equal(await page.locator('[data-depth-theme="onboarding"]').count(), 0, '관리 화면에는 온보딩 테마(서버 안내 포함)가 남지 않는다')
       assert.ok(await shell(page), '관리 화면은 MAIN 테마')
       // 관리 → 문답(디자인) 이동 시 MAIN이 남지 않는다.
@@ -201,7 +202,7 @@ async function main() {
       m = await menuState(page)
       assert.deepEqual([m.inert, m.hidden, m.visibility, m.left, m.width], [false, null, 'visible', 16, 148], '열림: 왼쪽 16px·폭 148px')
       assert.equal(await mainLeft(page), before, '본문 좌표 고정')
-      assert.deepEqual(await page.locator('#management-menu nav a').allTextContents(), ['제작', '발행', '판매', '기회', '공방'])
+      assert.deepEqual(await page.locator('#management-menu nav a').allTextContents(), ['홈', '제작', '발행', '판매', '기회', '공방'])
       assert.deepEqual(await current(page), ['제작'])
       await page.screenshot({ path: require('node:path').join(H.SHOTS, 'menu-open-pc.png') })
       assert.equal((await menuState(page)).expanded, 'true', '스크린샷 뒤에도 열려 있다')
@@ -246,10 +247,10 @@ async function main() {
       await sleep(300)
       await page.keyboard.press('Tab')
       const first = await active()
-      assert.ok(first.inPanel && first.label === 'DEPTH 제작', '열린 뒤 첫 링크는 로고: ' + JSON.stringify(first))
+      assert.ok(first.inPanel && first.label === 'DEPTH 홈', '열린 뒤 첫 링크는 로고: ' + JSON.stringify(first))
       const labels = []
-      for (let i = 0; i < 6; i += 1) { await page.keyboard.press('Tab'); labels.push((await active()).label) }
-      assert.deepEqual(labels, ['제작', '발행', '판매', '기회', '공방', '도움이 필요해요'], '링크 순서')
+      for (let i = 0; i < 7; i += 1) { await page.keyboard.press('Tab'); labels.push((await active()).label) }
+      assert.deepEqual(labels, ['홈', '제작', '발행', '판매', '기회', '공방', '도움이 필요해요'], '링크 순서')
       const linkRing = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)] })
       assert.deepEqual(linkRing, ['solid', 2])
       await page.keyboard.press('Tab')
@@ -290,7 +291,7 @@ async function main() {
       await goto(page, '/work/publishing')
       const nav = await rect(page, 'nav[aria-label="모바일 주 메뉴"]')
       assert.deepEqual([Math.round(nav.x), Math.round(nav.w), Math.round(nav.h), Math.round(size[1] - nav.b)], [12, size[0] - 24, 58, 12], label + ': 하단 메뉴 12px 여백·58px')
-      assert.deepEqual(await page.locator('nav[aria-label="모바일 주 메뉴"] a').allTextContents(), ['제작', '발행', '판매', '기회', '공방'])
+      assert.deepEqual(await page.locator('nav[aria-label="모바일 주 메뉴"] a').allTextContents(), ['홈', '제작', '발행', '판매', '기회', '공방'])
       assert.deepEqual(await current(page), ['발행'])
       for (const link of await page.locator('nav[aria-label="모바일 주 메뉴"] a').all()) {
         const b = await link.boundingBox()
@@ -311,7 +312,7 @@ async function main() {
       await page.waitForSelector('main h1'); await sleep(200)
       assert.equal(H.here(page), '/growth/sales'); assert.deepEqual(await current(page), ['판매'])
       // 모바일 헤더: 로고·알림·공방·로그아웃
-      assert.ok(await page.locator('header a[aria-label="DEPTH 제작"] img').first().evaluate((i) => i.naturalWidth > 0 && i.getBoundingClientRect().width >= 60), label + ': 로고 표시')
+      assert.ok(await page.locator('header a[aria-label="DEPTH 홈"] img').first().evaluate((i) => i.naturalWidth > 0 && i.getBoundingClientRect().width >= 60), label + ': 로고 표시')
       assert.equal(await page.locator('header button[aria-label="알림"]').count(), 1)
       assert.ok(await page.getByRole('button', { name: '로그아웃' }).isVisible())
       pass(label + ' ' + size.join('×') + ': 하단 메뉴 값·터치 영역·활성·이동·본문 끝 간격·가로 스크롤 없음·헤더 로고')
@@ -338,7 +339,7 @@ async function main() {
         assert.ok(await shell(page), name + ': MAIN 셸')
         assert.ok(await H.noHorizontalScroll(page), `${label} ${name}: 가로 스크롤 없음`)
         assert.deepEqual(await H.overflowing(page), [], `${label} ${name}: 화면 밖으로 나간 요소`)
-        const want = { create: '제작', publish: '발행', sales: '판매', opportunity: '기회', workshop: '공방' }[menu]
+        const want = { home: '홈', create: '제작', publish: '발행', sales: '판매', opportunity: '기회', workshop: '공방' }[menu]
         assert.deepEqual(await current(page), want ? [want] : [], `${label} ${name}: 활성 메뉴`)
         await sleep(700) // 비동기 조회가 끝난 상태(오류·빈 상태 포함)를 본다
         const c = await contrast(page, 'header, main, nav[aria-label="모바일 주 메뉴"]')
@@ -353,7 +354,7 @@ async function main() {
     contrastFails.forEach((f) => { const k = f.name + '|' + f.text; if (!unique.has(k)) unique.set(k, f) })
     console.log('대비 4.5:1 미달(고유)', unique.size, JSON.stringify([...unique.values()]))
     assert.equal(unique.size, 0, '대표 화면 글자 대비 미달 없음')
-    pass('대표 관리 화면 14개×3크기: MAIN 셸·활성 메뉴·가로 스크롤/잘림 없음·글자 대비 AA')
+    pass('대표 관리 화면 15개(홈 포함)×3크기: MAIN 셸·활성 메뉴·가로 스크롤/잘림 없음·글자 대비 AA')
 
     // ── 10. 메뉴가 닫힌 채 Tab 순서·초점 표시(헤더) ──
     {

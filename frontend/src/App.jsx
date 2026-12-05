@@ -13,6 +13,7 @@ import WorkProjectPage from './pages/work/WorkProjectPage'
 import ResultsPage from './pages/management/ResultsPage'
 import QuestionLayout from './components/layout/QuestionLayout'
 import WorkPage from './pages/WorkPage'
+import HomePage from './pages/HomePage'
 import PublishingPage from './pages/management/PublishingPage'
 import ApprovalsPage from './pages/management/ApprovalsPage'
 import SalesPage, { ChannelsPage } from './pages/management/SalesPage'
@@ -28,7 +29,7 @@ import { useOnboarding } from './app/onboardingState'
 import { isRecoverySearch, resolveQuestionLocation } from './app/questionRoutes'
 import { brandEditPage, getQuestionCheckpointPath, managementAliases, preparationPages, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath, workLibraryPath, workNewPath, workProjectPattern, workshopPath } from './app/navigation'
 
-// 루트 진입: 서버 판정이 완료면 항상 제작(/work), 아니면 저장된 문답 위치(없으면 소개). 저장된 managementPath는 쓰지 않는다.
+// 루트 진입: 서버 판정이 완료면 항상 홈(/home), 아니면 저장된 문답 위치(없으면 소개). 저장된 managementPath는 쓰지 않는다.
 function EntryRoute() {
   const { entryPath } = useOnboarding()
   return <Navigate to={entryPath} replace />
@@ -86,6 +87,7 @@ function AppRoutes() {
           <Route path={workProjectPattern} element={<WorkProjectPage />} />
           {managementAliases.map(({ path, to }) => <Route key={path} path={path} element={<Navigate to={to} replace />} />)}
           <Route element={<AppLayout />}>
+            <Route path="/home" element={<HomePage />} />
             <Route path="/work" element={<WorkPage />} />
             <Route path={workLibraryPath} element={<WorkLibraryPage />} />
             <Route path="/work/exports" element={<ResultsPage exportMode />} />
