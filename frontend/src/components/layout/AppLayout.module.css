@@ -1,14 +1,64 @@
-/* 첨부본 workshop.css .studio-shell: 종이색 배경, 본문 왼쪽 여백 없음(사이드바는 겹쳐 열림), 하단 메뉴 높이만큼 아래 여백 */
-.shell { min-block-size: 100dvh; background: #f8f8f5; color: #30312d; }
-.sessionActions { padding-inline: clamp(1rem, 3vw, 2rem); text-align: end; }
-.sessionActions > div { justify-items: end; }
-.main { display: block; min-inline-size: 0; inline-size: 100%; background: #f8f8f5; }
+/* v28 MAIN 관리 셸(원본 main-v25.css .mx-shell·.mx-frame·.mx-topbar의 최종 값).
+   배경·글자색·프레임 폭은 data-depth-theme="main" 토큰(--surface-app·--text-primary·--layout-page-*)을 읽는다.
+   원본은 프레임 높이를 100dvh로 고정하지만 제품은 긴 화면·낮은 창·확대에서 본문이 잘리지 않도록 높이를 내용에 맡긴다.
+   메뉴 분기는 700/701px이며 JS 판정(app/navigation.js managementWideQuery)과 Sidebar·MobileNavigation 모듈이 같은 경계를 쓴다. */
+.shell {
+  --shell-line: rgb(255 255 255 / .25);
+  --shell-bottom-nav-space: 0px;
+  /* 서버 연동 안내(ServerEntry) 아래에서 남은 높이를 채운다(안내와 합쳐 한 화면을 넘기지 않음). */
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding-block-end: var(--shell-bottom-nav-space);
+  color: var(--text-primary);
+  background: var(--surface-app);
+  letter-spacing: var(--tracking-body);
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  flex: 1 0 auto;
+  inline-size: min(var(--layout-page-max), calc(100% - 2 * var(--layout-page-inset)));
+  margin-inline: auto;
+  padding-block: 32px var(--space-6);
+}
+
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding-block-end: var(--space-5); border-block-end: 1px solid var(--shell-line); }
+.mobileLogo { display: none; }
+.location { display: flex; align-items: center; gap: 15px; margin: 0; color: var(--text-secondary); font-size: .875rem; line-height: 1.5; }
+.location i { font-style: normal; font-size: .75rem; opacity: .8; }
+.location strong { color: var(--text-strong); font-weight: var(--weight-medium); }
+
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-6); margin-inline-start: auto; }
+.iconButton { display: grid; place-items: center; inline-size: var(--touch-target); block-size: var(--touch-target); padding: 0; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text-strong); }
+.iconButton:hover { background: var(--surface-selected); }
+.toolIcon { inline-size: 20px; block-size: 20px; }
+.profile { display: flex; align-items: center; gap: 10px; min-block-size: var(--touch-target); max-inline-size: 14rem; color: var(--text-strong); border-radius: var(--radius-8); }
+.profile:hover .avatar, .profile[aria-current='page'] .avatar { background: var(--surface-selected); border-color: var(--text-strong); }
+.profile strong { overflow: hidden; color: inherit; font-size: .875rem; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.avatar { display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px; border: 1px solid rgb(255 255 255 / .5); border-radius: var(--radius-avatar); font-size: .75rem; }
+
+/* 로그아웃: 기존 버튼과 동작을 그대로 두고, 실패 문구는 줄을 바꿔 전부 보이되 상단 줄의 배치를 밀지 않도록 버튼 아래에 띄운다. */
+.tools .logout { position: relative; padding-block: 0; justify-items: end; }
+.tools .logout [role='alert'] { position: absolute; inset-block-start: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: calc(var(--z-sticky) + 2); inline-size: min(22rem, calc(100vw - 2 * var(--layout-page-inset))); text-align: start; border-color: var(--status-danger-border); background: var(--surface-dialog); color: var(--status-danger-text); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+
+.main { display: block; flex: 1 1 auto; min-inline-size: 0; }
 .main:focus { outline: none; }
+
 .dialogText { color: var(--text-primary); font-size: var(--text-body); }
 .dialogNote { margin-block-start: var(--space-2); color: var(--text-secondary); font-size: var(--text-small); line-height: var(--leading-small); }
-@media (max-width: 1023px) {
-  .shell { padding-block-end: calc(72px + env(safe-area-inset-bottom, 0px)); }
-  /* Tab 초점·scrollIntoView가 초점 요소를 고정 하단 메뉴(72px) 뒤에 두지 않도록 문서 스크롤 영역 아래를 비운다(WCAG 2.4.11).
+
+@media (max-width: 700px) {
+  /* 하단 메뉴(58px + 아래 12px)와 safe area 아래로 본문 끝이 가려지지 않도록 비운다. */
+  .shell { --shell-bottom-nav-space: calc(58px + 12px + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+  .frame { gap: var(--space-4); padding-block: 18px var(--space-4); }
+  .topbar { gap: var(--space-2) var(--space-3); padding-block-end: var(--space-3); }
+  .mobileLogo { display: block; inline-size: 68px; }
+  .location, .profile strong { display: none; }
+  .tools { gap: var(--space-2) var(--space-3); }
+  /* Tab 초점·scrollIntoView가 초점 요소를 고정 하단 메뉴 뒤에 두지 않도록 문서 스크롤 영역 아래를 비운다(WCAG 2.4.11).
      관리 셸이 있을 때만 적용한다. 200% 확대처럼 화면 높이가 낮을 때 특히 필요하다. */
-  :global(html):has(.shell) { scroll-padding-block-end: calc(72px + env(safe-area-inset-bottom, 0px) + 12px); }
+  :global(html):has(.shell) { scroll-padding-block-end: calc(58px + 12px + env(safe-area-inset-bottom, 0px) + var(--space-3)); }
 }

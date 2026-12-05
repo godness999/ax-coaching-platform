@@ -439,3 +439,25 @@
     object-position: center 57%;
   }
 }
+/* v28 MAIN 셸(UI-4A): 히어로·패널의 색 변수를 역할 토큰으로 바꿔 어두운 표면에서 읽히게 한다. 사진 바탕·사진 위 라벨 칩은 그대로다.
+   제작 화면의 상세 디자인은 UI-5A에서 다시 다룬다. */
+[data-depth-theme="main"] .page {
+  --work-text: var(--text-primary);
+  --work-ink: var(--text-strong);
+  --work-copy-page: var(--text-secondary);
+  --work-copy-hero: var(--text-secondary);
+  --work-copy-panel: var(--text-secondary);
+  --work-quiet: var(--text-secondary);
+  --work-hero-bg: var(--surface-default);
+  --work-media-bg: var(--surface-selected);
+  --work-hero-border: var(--border-subtle);
+  --work-panel-border: var(--border-subtle);
+  --work-panel-shadow: none;
+  --work-row-line: var(--border-subtle);
+  --work-footer-line: var(--border-subtle);
+  --work-swatch-line: var(--border-subtle);
+  --work-symbol-bg: var(--surface-selected);
+  --work-symbol: var(--text-secondary);
+  --work-arrow: var(--text-secondary);
+}
+[data-depth-theme="main"] .page .panel { background: var(--surface-default); }

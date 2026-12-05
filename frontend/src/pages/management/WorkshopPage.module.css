@@ -186,3 +186,14 @@
   .noteActions { gap: 15px; }
   .noteActions > a, .noteActions > button { font-size: 10px; }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 바탕 위의 머리말·요약 줄·맺음 글자와 어두운 대화상자 안의 글자를 역할 토큰으로 맞춘다.
+   보드의 카드(.card)는 밝은 표면과 자체 글자색을 유지하며 공방 화면의 상세 디자인은 UI-6B에서 다룬다. */
+[data-depth-theme="main"] .heading > div > span, [data-depth-theme="main"] .meta > span, [data-depth-theme="main"] .footer > span { color: var(--text-secondary); }
+[data-depth-theme="main"] .page .heading h1 { color: var(--text-strong); }
+[data-depth-theme="main"] .page .heading p { color: var(--text-secondary); }
+[data-depth-theme="main"] .meta { border-block-end-color: var(--border-subtle); }
+[data-depth-theme="main"] .dialogProfile, [data-depth-theme="main"] .dialogLinks > a, [data-depth-theme="main"] .dialogLinks > button, [data-depth-theme="main"] .faq { border-color: var(--border-subtle); }
+[data-depth-theme="main"] .dialogAvatar { background: var(--surface-selected); color: var(--text-strong); }
+[data-depth-theme="main"] .dialogProfile strong, [data-depth-theme="main"] .dialogLinks strong, [data-depth-theme="main"] .faq summary { color: var(--text-strong); }
+[data-depth-theme="main"] .dialogProfile span, [data-depth-theme="main"] .dialogLinks small, [data-depth-theme="main"] .dialogCaption, [data-depth-theme="main"] .faq p, [data-depth-theme="main"] .dialogLinks b { color: var(--text-secondary); }

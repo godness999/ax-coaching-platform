@@ -41,3 +41,8 @@
   .reference h3 { font-size: 22px; }
   .reference > summary { font-size: 12px; }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 카드 안의 보조 글자·구분선을 역할 토큰으로 맞춘다. 사진 바탕(.image)은 그대로다. */
+[data-depth-theme="main"] .empty > span, [data-depth-theme="main"] .empty > small, [data-depth-theme="main"] .copy dt, [data-depth-theme="main"] .copy dd, [data-depth-theme="main"] .reference > summary > small { color: var(--text-secondary); }
+[data-depth-theme="main"] .copy > dl > div { border-block-start-color: var(--border-subtle); }
+[data-depth-theme="main"] .image .empty > span, [data-depth-theme="main"] .image .empty > small { color: #5f6a52; }

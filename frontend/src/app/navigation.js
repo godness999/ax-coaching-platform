@@ -31,6 +31,15 @@ export const managementMenus = [
 // 사이드바 아래·하단 메뉴 마지막의 공방 진입. 브랜드 기준·도움 화면도 공방에 속한다(요금 화면은 원본처럼 제작).
 export const workshopMenu = { id: 'workshop', title: '공방', path: workshopPath }
 
+// MAIN 메뉴 분기(v28 기준 700/701px). 701px 이상은 가장자리 트리거로 여는 왼쪽 메뉴, 700px 이하는 하단 메뉴다.
+// CSS 미디어 쿼리는 같은 경계를 리터럴로 쓰므로(Sidebar·MobileNavigation·AppLayout 모듈) 바꿀 때 함께 바꾼다.
+export const managementWideQuery = '(min-width: 701px)'
+
+// 상단 현재 위치 표시용 메뉴 이름. 등록되지 않은 주소(404 등)는 null.
+export function getManagementMenuTitle(menuId) {
+  return [...managementMenus, workshopMenu].find(({ id }) => id === menuId)?.title ?? null
+}
+
 // 제작 작업 화면. 등록한 정적·동적 경로만 관리 주소로 인정한다(임의의 /work/* 아님).
 export const workNewPath = '/work/new'
 export const workLibraryPath = '/work/library'

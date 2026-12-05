@@ -13,3 +13,8 @@
 .alert p {
   margin: 0;
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 패널 위에서는 붉은 반투명 바탕이 밝은 그라데이션 끝에서 글자 대비를 낮추므로,
+   바탕을 패널 표면으로 두고 붉은 테두리와 밝은 글자로 오류를 구분한다(색만으로 구분하지 않도록 문구는 그대로). */
+[data-depth-theme="main"] .alert { border: 1px solid var(--status-danger-border); background: var(--surface-default); color: var(--text-primary); }
+[data-depth-theme="main"] div.alert p { color: inherit; }

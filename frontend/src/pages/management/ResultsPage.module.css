@@ -41,3 +41,7 @@
 @media (max-width: 360px) {
   .gallery { grid-template-columns: 1fr; }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 카드 아래 설명 영역의 글자색을 역할 토큰으로 맞춘다. 미리보기 표지(.preview·.cover)는 밝은 견본 표면을 유지한다. */
+[data-depth-theme="main"] .caption > span { color: var(--text-secondary); }
+[data-depth-theme="main"] .card .caption > h2 { color: var(--text-strong); }

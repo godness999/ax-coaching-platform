@@ -240,3 +240,11 @@
   --st-card-copy: var(--text-secondary);
   --st-lead: var(--text-secondary);
 }
+
+/* MAIN 관리 셸 안: 본문 프레임(최대 1520px·좌우 여백)은 AppLayout이 맡으므로 화면 자체의 폭 제한과 안쪽 여백을 걷고,
+   머리말은 원본 관리 제목 크기(--text-page)를 쓴다. 온보딩 테마나 테마 밖의 화면에는 적용하지 않는다. */
+[data-depth-theme="main"] .page { inline-size: 100%; min-block-size: 0; padding: 0 0 var(--space-8); letter-spacing: var(--tracking-body); }
+[data-depth-theme="main"] .page.basePage { padding: 0 0 var(--space-8); }
+[data-depth-theme="main"] .heading { margin-block-end: var(--space-6); }
+[data-depth-theme="main"] .heading h1, [data-depth-theme="main"] .baseHeading h1 { margin-block: 0 var(--space-3); font-size: var(--text-page); line-height: var(--leading-page, 1.3); font-weight: var(--weight-page); letter-spacing: var(--tracking-heading); }
+[data-depth-theme="main"] .heading p { font-size: var(--text-help); line-height: var(--leading-help); }

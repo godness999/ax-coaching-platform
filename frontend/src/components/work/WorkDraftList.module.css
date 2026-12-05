@@ -92,3 +92,9 @@
     font-size: 7px;
   }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 패널 안의 목록 글자·선을 역할 토큰으로 맞춘다. */
+[data-depth-theme="main"] .row { border-block-start-color: var(--border-subtle); }
+[data-depth-theme="main"] .copy small, [data-depth-theme="main"] .index { color: var(--text-secondary); }
+[data-depth-theme="main"] .pill { background: var(--surface-selected); color: var(--text-secondary); }
+[data-depth-theme="main"] .arrow { color: var(--text-secondary); }

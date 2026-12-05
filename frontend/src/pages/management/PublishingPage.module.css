@@ -34,3 +34,8 @@
   .key { gap: 14px; margin-block-start: 20px; padding-block-start: 18px; }
   .key > span { font-size: 8px; }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 패널 안의 범례·승인 수 색을 역할 토큰으로 맞춘다. 소식 미리보기(.sms)는 자체 밝은 표면과 글자색을 유지한다. */
+[data-depth-theme="main"] .key { border-block-start-color: var(--border-subtle); }
+[data-depth-theme="main"] .key > span { color: var(--text-secondary); }
+[data-depth-theme="main"] .approval header > strong { color: var(--text-strong); }

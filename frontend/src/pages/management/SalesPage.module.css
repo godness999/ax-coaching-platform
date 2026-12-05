@@ -32,3 +32,12 @@
   .featureActions > button { font-size: 10px; }
   .connectEmpty { padding: 40px 8px; }
 }
+
+/* v28 MAIN 셸(UI-4A): 어두운 패널 안의 빈 상태·고객 반응 글자색을 역할 토큰으로 맞춘다. */
+[data-depth-theme="main"] .connectEmpty > svg { color: var(--text-secondary); }
+[data-depth-theme="main"] .connectEmpty h3 { color: var(--text-strong); }
+[data-depth-theme="main"] .connectEmpty > p:not([id]) { color: var(--text-secondary); }
+[data-depth-theme="main"] .quotation { color: var(--border-strong); }
+[data-depth-theme="main"] .feature .featureQuote, [data-depth-theme="main"] .details > summary { color: var(--text-strong); }
+[data-depth-theme="main"] .details > summary > span { color: var(--text-secondary); }
+[data-depth-theme="main"] .featureActions { border-block-start-color: var(--border-subtle); }
