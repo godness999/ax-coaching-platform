@@ -15,11 +15,14 @@ export function useServerPhoto(image) {
     if (source === null) return undefined
     let alive = true
     let url = null
-    fetchImageFile(source).then(({ blob }) => {
+    // StrictMode에서 즉시 정리될 효과는 사진을 요청하기 전에 건너뛴다.
+    Promise.resolve().then(async () => {
+      if (!alive) return
+      const { blob } = await fetchImageFile(source)
       if (!alive) return
       url = URL.createObjectURL(blob)
       setState({ key, url, status: 'ready', message: '' })
-    }, (error) => {
+    }).catch((error) => {
       if (alive) setState({ key, url: null, status: 'error', message: error.message })
     })
     return () => {

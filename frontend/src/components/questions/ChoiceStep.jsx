@@ -14,7 +14,7 @@ import styles from './Question.module.css'
  * - onConfirm이 없으면 확정 버튼을 비활성으로 두고 confirmNote를 버튼 곁에 연결한다.
  */
 export default function ChoiceStep({
-  item, phase, top, copy, evidence, evidenceSummary = '앞에서 들려주신 말 보기', stale, showVisualInReview = false,
+  item, phase, top, copy, evidence, evidenceSummary = '앞에서 들려주신 말 보기', stale, designContext,
   textOf, mark, hasEdits = false, onSelect, onEdit, onRegenerate, onChoose, onPrevious, onConfirm, confirmLabel, confirmNote,
   minLength = 1, chooseHint, status, busy = false, editError,
 }) {
@@ -48,14 +48,14 @@ export default function ChoiceStep({
       {item.candidates.map((candidate, i) => {
         const chosen = candidate.choiceCandidateId === selectedId
         const photo = getBrandReferencePhoto(item.itemKey, candidate.candidateNo)
-        const photoId = photo ? `${noteId}-photo-${candidate.candidateNo}` : undefined
+        const visualId = photo || designContext ? `${noteId}-visual-${candidate.candidateNo}` : undefined
         const summary = photo && candidate.reason && candidate.summary !== candidate.reason && candidate.summary
         return <button key={candidate.choiceCandidateId} type="button" className={photo ? `${styles.choice} ${styles.brandChoice}` : styles.choice}
-          aria-pressed={chosen} disabled={busy} aria-describedby={photoId}
+          aria-pressed={chosen} disabled={busy} aria-describedby={visualId}
           aria-label={'방향 ' + (i + 1) + ', ' + candidate.title + (chosen ? ' (선택됨)' : '') + ' 선택'} onClick={() => onSelect(candidate.choiceCandidateId)}>
           <span className={styles.choiceNumber}>방향 {i + 1}{chosen ? ' · 선택함' : ''}</span>
           <span className={styles.choiceHeading}>{candidate.title}</span>
-          <ChoiceVisual candidate={candidate} photo={photo} photoId={photoId} />
+          <ChoiceVisual candidate={candidate} photo={photo} id={visualId} itemKey={item.itemKey} designContext={designContext} />
           {summary && <span className={styles.brandChoiceSummary}>{summary}</span>}
           <span className={styles.choiceReason}>{candidate.reason || candidate.summary}</span>
           {mark?.(candidate)}
@@ -73,6 +73,8 @@ export default function ChoiceStep({
   if (phase === 'review') {
     const selected = item.candidates.find((candidate) => candidate.choiceCandidateId === selectedId)
     const photo = getBrandReferencePhoto(item.itemKey, selected?.candidateNo)
+    const wideReview = ['DESIGN_TYPOGRAPHY', 'DESIGN_FORMAT'].includes(item.itemKey) && Boolean(selected)
+    const panelClass = photo ? styles.brandSelected : wideReview ? styles.designReview : ''
     const value = selected ? textOf(selected) : ''
     const fieldError = error || editError
     const reviewText = <>
@@ -95,14 +97,14 @@ export default function ChoiceStep({
       setError('')
       onConfirm()
     }
-    return <QuestionSurface title={copy.review} use={copy.use} top={top}>
+    return <QuestionSurface title={copy.review} use={copy.use} top={top} wide={wideReview}>
       {stale && <Notice tone="attention">{stale}</Notice>}
       {item.approved && <Notice tone="status" role="status">이 내용으로 확정했어요. 고치면 다시 확정해야 해요.</Notice>}
       {photo && photoNote}
-      <div className={photo ? `${styles.selected} ${styles.brandSelected}` : styles.selected}>
+      <div className={[styles.selected, panelClass].filter(Boolean).join(' ')}>
         <span className={styles.choiceNumber}>선택한 방향 · {selected?.title || '직접 정리'}</span>
-        {(photo || showVisualInReview) && selected && <ChoiceVisual candidate={selected} photo={photo} />}
-        {photo ? <div className={styles.brandReviewText}>{reviewText}</div> : reviewText}
+        {(photo || designContext) && selected && <ChoiceVisual candidate={selected} photo={photo} itemKey={item.itemKey} designContext={designContext} review />}
+        {photo || wideReview ? <div className={photo ? styles.brandReviewText : styles.designReviewText}>{reviewText}</div> : reviewText}
         {photo && reviewTools}
       </div>
       {status}

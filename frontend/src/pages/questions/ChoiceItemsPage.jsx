@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useExternal, useOnboarding, useOptionalExternal } from '../../app/onboardingState'
 import { getQuestionCheckpointPath } from '../../app/navigation'
+import { primaryProduct, productPhoto, workshopName } from '../../app/onboardingModel'
 import { brandBenefits, brandFriendly, brandLayerNames, designBenefits, designFriendly, designLayerNames, storyQuestions } from '../../app/questionContent'
+import { useServerPhoto } from '../../app/serverPhoto'
 import Button from '../../components/common/Button'
 import ChoiceJob from '../../components/questions/ChoiceJob'
 import ChoiceStep from '../../components/questions/ChoiceStep'
@@ -27,7 +29,7 @@ const configs = {
     staleText: '앞의 답변이 바뀌었어요. 지금 후보는 이전 답변으로 준비한 것이에요. 고친 문장은 그대로 두었으니 필요하면 다시 준비해 주세요.',
   },
   design: {
-    title: '디자인', base: '/questions/design', friendly: designFriendly, names: designLayerNames, benefits: designBenefits, kind: 'design', minLength: 1, auto: true, showVisual: true,
+    title: '디자인', base: '/questions/design', friendly: designFriendly, names: designLayerNames, benefits: designBenefits, kind: 'design', minLength: 1, auto: true,
     confirm: (last) => last ? '브랜드 준비 마치기' : '확정하고 다음 항목', firstPrevious: getQuestionCheckpointPath('products'),
     staleText: '공방 이름이 바뀌었어요. 지금 후보는 이전 이름으로 준비한 것이에요. 고친 문장은 그대로 두었으니 필요하면 다시 준비해 주세요.',
   },
@@ -107,6 +109,20 @@ export default function ChoiceItemsPage({ stageId }) {
   const item = items[index]
   const view = params.get('view')
   const phase = view === 'choose' || view === 'review' ? view : 'prepare'
+  const representativeProduct = item.itemKey === 'DESIGN_FORMAT' ? primaryProduct(data) : null
+  const formatProduct = representativeProduct && (productPhoto(representativeProduct)
+    ? representativeProduct : data.products.find(productPhoto) || representativeProduct)
+  // 비교 후보와 확인 화면이 한 요청으로 받은 사진을 공유한다.
+  const image = phase === 'prepare' ? null : productPhoto(formatProduct)
+  const formatPhoto = useServerPhoto(image)
+  const designItems = data.stages.design.items
+  const designContext = stageId === 'design' ? {
+    name: workshopName(data) || '작가의 공방',
+    product: formatProduct,
+    photo: { ...formatPhoto, alt: image?.altText },
+    palette: designItems[0].approved ? designItems[0].candidates[designItems[0].selected] : null,
+    typeface: designItems[1].approved ? designItems[1].candidates[designItems[1].selected] : null,
+  } : undefined
   const sync = store.choice(item.itemKey)
   const state = useExternal(sync)
   const at = (v) => config.base + (direction ? (v ? '?view=' + v : '?q=4&pane=summary') : '?item=' + index + (v ? '&view=' + v : ''))
@@ -223,7 +239,7 @@ export default function ChoiceItemsPage({ stageId }) {
   return <>
     <ChoiceStep key={item.itemKey + '-' + phase} item={item} phase={phase} top={top} copy={copy}
       evidence={evidence} evidenceSummary={direction ? '앞에서 적은 이야기 보기' : undefined}
-      stale={item.candidatesStale ? config.staleText : ''} showVisualInReview={config.showVisual} minLength={config.minLength}
+      stale={item.candidatesStale ? config.staleText : ''} designContext={designContext} minLength={config.minLength}
       chooseHint={direction ? (data.storyAnswers.every((a) => a.skipped || !a.valid) ? '앞의 답을 모두 건너뛰어 사실을 담지 않은 표현 방향만 준비했어요.' : '한 방향을 골라주세요.') : undefined}
       textOf={sync.textOf} mark={(candidate) => <DraftMark draft={sync.draftFor(candidate.choiceCandidateId)} candidate={candidate} />}
       hasEdits={hasEdits} busy={busy} status={status} editError={draftState?.fieldErrors.editedText}
