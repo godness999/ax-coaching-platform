@@ -27,7 +27,7 @@ export default function WelcomePage() {
         <LinkButton to={resuming ? resumePath : questionStages[0].path} variant="primary" className={styles.start}>
           {resuming ? '작가님 이야기 이어하기' : '작가님 이야기 시작하기'}
         </LinkButton>
-        <p className={styles.notice}>작가 소개와 처음 이야기는 서버에 저장돼요. 방향 제안부터 이후 단계의 생성·확정은 연결 준비 중이에요.</p>
+        <p className={styles.notice}>적고 확정한 내용은 계정에 저장돼요. 저장하지 못한 입력은 이 탭에 임시로 보관해 두었다가 다시 불러와요.</p>
         {complete && <LinkButton to={managementDefaultPath} variant="quiet" size="small">관리 화면으로</LinkButton>}
       </div>
     </div>

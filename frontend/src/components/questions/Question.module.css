@@ -93,3 +93,32 @@
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .status { border: var(--border-width) solid var(--status-success-border); }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .attention { border: var(--border-width) solid var(--feedback-attention-border); }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .error { border: var(--border-width) solid var(--status-danger-border); font-size: var(--text-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
+
+/* UI-3B: v28 온보딩 문답 표면. 카드 상자 대신 얇은 선으로 구획하고(원본 question-grid.css), 선택은 선 굵기·"선택함" 문구·aria-pressed로도 구분한다.
+   테마 밖(대화상자 등)의 값은 위의 기본 규칙을 그대로 쓴다. 긴 문구는 잘라내지 않고 줄을 바꾼다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choiceGrid { gap: var(--space-5); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choice { gap: var(--space-3); min-block-size: 0; padding: var(--space-4) 0 var(--space-5); border: 0; border-block-end: var(--border-width) solid var(--border-control); border-radius: 0; background: var(--surface-choice); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choice:hover:not(:disabled) { background: var(--surface-choice-hover); border-block-end-color: var(--border-choice-hover); box-shadow: 0 1px 0 var(--border-choice-hover); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choice[aria-pressed=true] { background: var(--surface-choice-selected); border-block-end-color: var(--border-choice-hover); box-shadow: 0 1px 0 var(--border-choice-hover); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choice:disabled { opacity: .6; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choice[aria-pressed=true] .choiceNumber { color: var(--text-strong); font-weight: var(--weight-semibold); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .choiceHeading { font-size: var(--text-title); line-height: var(--leading-title); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .preview { align-items: flex-start; min-block-size: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .previewCaption { text-align: start; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .textPreview { display: block; text-align: start; -webkit-line-clamp: unset; overflow: visible; font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: anywhere; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) :is(.symbol, .layout, .styleLayout) { align-self: center; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .selected { gap: var(--space-4); padding: var(--space-5) 0; border: 0; border-block: var(--border-width) solid var(--border-choice); border-radius: 0; background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context { border: 0; border-block-start: var(--border-width) solid var(--border-subtle); border-radius: 0; background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context summary { padding-inline: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context > :not(summary) { padding-inline: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document { gap: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document section { gap: var(--space-2) var(--space-5); padding: var(--space-5) 0; border-block-start: var(--border-width) solid var(--border-choice); border-radius: 0; background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document section:last-child { border-block-end: var(--border-width) solid var(--border-choice); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document h2 { font-size: var(--text-ui); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document p { overflow-wrap: anywhere; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .outline button { overflow-wrap: anywhere; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .outlineIndex { border: var(--border-width) solid var(--border-control); background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .trigger { background: transparent; }
+@media (min-width: 768px) {
+  :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .document section { grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr); align-items: start; }
+}

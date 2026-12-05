@@ -16,3 +16,12 @@
 .hint, .result { color: var(--text-secondary); font-size: var(--text-small); }
 .manual summary { min-block-size: var(--touch-target); display: flex; align-items: center; cursor: pointer; color: var(--text-secondary); font-size: var(--text-ui); }
 @media (max-width: 767px) { .layout { grid-template-columns: minmax(0, 1fr); } .map { max-inline-size: 16rem; margin-inline: auto; } }
+
+/* UI-3B: v28 온보딩 지역 선택. 어두운 캔버스 위에서 선택한 지역은 흰색으로 채우고, 시·군·구 버튼은 선택 시 반전한다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .province { fill: rgb(255 255 255 / .3); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .province:hover { fill: rgb(255 255 255 / .65); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .province[aria-pressed=true] { fill: var(--action-primary); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .province:focus-visible { fill: rgb(255 255 255 / .65); stroke: var(--focus-outline); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .boundaries { stroke: var(--surface-canvas); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .city { background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .city[aria-pressed=true] { background: var(--action-primary); border-color: var(--action-primary); color: var(--action-primary-text); font-weight: var(--weight-bold); }

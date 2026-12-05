@@ -24,3 +24,17 @@
 .uploadRow > div { display: grid; gap: var(--space-1); min-inline-size: 0; overflow-wrap: anywhere; }
 .uploadRow span { color: var(--text-secondary); font-size: var(--text-small); }
 .uploadRow[data-phase=failed], .uploadRow[data-phase=unknown] { border-color: var(--border-selected); }
+
+/* UI-3B: v28 온보딩 상품·사진 표면. 상자 대신 선으로 구획한다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .list { gap: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .row { padding: var(--space-4) 0; border: 0; border-block-end: var(--border-width) solid var(--border-choice); border-radius: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .list .row:first-child { border-block-start: var(--border-width) solid var(--border-choice); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .upload { gap: var(--space-3); border: var(--border-width) dashed var(--border-strong); border-radius: var(--radius-control); background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .upload:hover { border-color: var(--border-choice-hover); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .photos { gap: var(--space-5); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .photo { padding: 0; border: 0; border-radius: 0; background: transparent; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .photo:hover .photoName { text-decoration: underline; text-underline-offset: .2em; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .checks { border-color: var(--border-control); border-radius: var(--radius-control); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .check input { accent-color: var(--action-primary); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .uploadRow { padding: var(--space-3) 0; border: 0; border-block-end: var(--border-width) solid var(--border-subtle); border-radius: 0; }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .uploadRow[data-phase=failed], :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .uploadRow[data-phase=unknown] { border-block-end-color: var(--status-danger-border); border-block-end-width: var(--border-width-selected); }
