@@ -17,11 +17,12 @@ import HomePage from './pages/HomePage'
 import PublishingPage from './pages/management/PublishingPage'
 import ApprovalsPage from './pages/management/ApprovalsPage'
 import SalesPage, { ChannelsPage } from './pages/management/SalesPage'
-import OpportunitiesPage, { DocumentsPage } from './pages/management/OpportunitiesPage'
+import GrowthReportPage from './pages/management/GrowthReportPage'
+import OpportunitiesPage, { DocumentsPage, NewDocumentPage } from './pages/management/OpportunitiesPage'
 import WorkshopPage from './pages/management/WorkshopPage'
 import AssetProductsPage from './pages/management/AssetProductsPage'
 import ProductQuestionPage from './pages/questions/ProductQuestionPage'
-import StudioPreparationPage from './pages/management/StudioPreparationPage'
+import StudioPreparationPage, { MessagePreparationPage } from './pages/management/StudioPreparationPage'
 import NotFoundPage from './pages/NotFoundPage'
 import WelcomePage from './pages/questions/WelcomePage'
 import QuestionPage from './pages/questions/QuestionPage'
@@ -90,6 +91,10 @@ function AppRoutes() {
           {/* 집중 작업 화면은 관리 메뉴 없이 연다(첨부본 focusShell). */}
           <Route path={workNewPath} element={<WorkNewPage />} />
           <Route path={workProjectPattern} element={<WorkProjectPage />} />
+          <Route path="/work/messages/new" element={<MessagePreparationPage />} />
+          <Route path="/growth/report" element={<GrowthReportPage />} />
+          <Route path="/growth/documents/new" element={<NewDocumentPage />} />
+          {preparationPages.filter(({ steps }) => steps).map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
           {managementAliases.map(({ path, to }) => <Route key={path} path={path} element={<Navigate to={to} replace />} />)}
           <Route element={<AppLayout />}>
             <Route path="/home" element={<HomePage />} />
@@ -108,7 +113,7 @@ function AppRoutes() {
             <Route path="/brand/document" element={<BrandDocumentRoute />} />
             <Route path="/assets/products" element={<AssetProductsPage />} />
             <Route path="/assets/results" element={<ResultsPage />} />
-            {preparationPages.map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
+            {preparationPages.filter(({ steps }) => !steps).map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

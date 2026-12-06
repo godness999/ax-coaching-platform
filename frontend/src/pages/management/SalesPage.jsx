@@ -1,99 +1,108 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { customerSalesPath, salesChannels } from '../../app/salesChannels'
+import { seoulToday } from '../../app/studioModel'
 import { DesignIcon } from '../../components/studio/StudioIcons'
-import { ActionLink, BasePage, Panel, PendingAction, PendingButton, PendingNote, Pill, StudioPage } from '../../components/studio/StudioParts'
-import { cx } from '../../components/studio/cx'
+import { ActionLink, Panel, PendingAction, Pill, StudioPage } from '../../components/studio/StudioParts'
 import s from '../../components/studio/studio.module.css'
 import styles from './SalesPage.module.css'
 
-// 첨부본 salesView(studio.js 최종): 채널 탭 + 연결한 채널의 기록. 판매 채널 연결·주문 수집이 아직 없어 모든 채널은 '연결 전'이다.
-// 예시 주문·매출·리뷰는 보여주지 않는다. 탭은 ?tab= 으로 주소에 남겨 새로고침·직접 접근에서도 유지한다.
-const salesTabs = ['통합', '쿠팡', '스마트스토어', '인스타그램', '고객 반응']
+const salesPath = '/growth/sales'
+const salesTabs = [
+  { name: '전체', path: salesPath },
+  ...salesChannels.map(({ name }) => ({ name, path: salesPath + '?tab=' + encodeURIComponent(name) })),
+  { name: '고객 반응', path: customerSalesPath },
+]
 
 function SalesTabs({ selected }) {
   return <nav className={s.segmented} aria-label="판매 채널">
-    {salesTabs.map((name) => <Link key={name} to={name === '통합' ? '/growth/sales' : '/growth/sales?tab=' + encodeURIComponent(name)} replace
-      aria-current={selected === name ? 'page' : undefined}>{name === '통합' ? '전체' : name}</Link>)}
+    {salesTabs.map(({ name, path }) => <Link key={name} to={path} replace aria-current={selected === name ? 'page' : undefined}>{name}</Link>)}
   </nav>
 }
 
+export function SalesChartEmpty({ period, unit = '원', children }) {
+  return <div className={styles.chart} role="group" aria-label="기간별 주문 차트">
+    <div className={styles.chartMeta}><span>{period}</span><span>단위 · {unit}</span></div>
+    <div className={styles.plot}>
+      <div className={styles.chartMessage}><DesignIcon kind="sales" /><p>판매 기록을 불러올 수 없어요.</p></div>
+    </div>
+    {children}
+  </div>
+}
+
 function CustomerView() {
-  const aiNote = 'customer-ai-note'
-  const inquiryNote = 'customer-inquiry-note'
-  const reviewNote = 'customer-review-note'
-  return <StudioPage eyebrow="CUSTOMER VOICE" title="고객의 말" description="숫자로 놓친 이야기를, 고객의 문장에서 찾아요." docTitle="고객의 말"
-    actions={<ActionLink to="/growth/sales" kind="quiet" replace>판매 기록</ActionLink>}>
+  return <StudioPage eyebrow="고객 반응" title="작품을 만난 사람들의 말을 살펴봐요."
+    description="고객의 반응과 문의에서 다음 안내에 보탤 내용을 찾습니다."
+    actions={<ActionLink to={salesPath} kind="quiet" replace>판매 기록으로</ActionLink>}>
     <SalesTabs selected="고객 반응" />
-    <div className={styles.customerLayout}>
-      <Panel className={styles.feature} title="고객 원문" titleId="customer-feature-title" action={<Pill>0건</Pill>}>
-        <span className={styles.quotation} aria-hidden="true">“</span>
-        <p className={styles.featureQuote}>아직 수집된 고객의 말이 없어요.</p>
-        <span className={s.caption}>연결·수집한 채널의 원문을 표시해요.</span>
-        <div className={styles.featureActions}>
-          <PendingButton noteId={aiNote}>리뷰 의미 정리</PendingButton>
-          <PendingButton kind="quiet" noteId={aiNote}>다음 콘텐츠 소재 찾기</PendingButton>
-          <PendingNote id={aiNote} className={styles.actionNote}>리뷰 의미 정리·소재 찾기(AI)는 아직 준비 중이에요.</PendingNote>
-        </div>
+    <div className={styles.twoColumns + ' ' + styles.customerLayout}>
+      <Panel title="작품을 만난 뒤의 이야기" titleId="customer-reviews" action={<Pill>미연동</Pill>}>
+        <div className={styles.recordHead}><span>판매 채널</span><span>고객 원문</span></div>
+        <div className={styles.recordEmpty}><DesignIcon kind="customer" /><p>고객 반응 조회가 연결되면 채널과 원문을 확인할 수 있어요.</p></div>
       </Panel>
-      <Panel className={styles.inquiries} title="답변을 기다리는 질문" titleId="customer-inquiry-title" action={<strong aria-label="답변을 기다리는 질문 0개">0</strong>}>
-        <p className={s.caption}>지금은 답변할 문의가 없어요.</p>
-        <div className={s.panelFooter}>
-          <PendingButton kind="quiet" noteId={inquiryNote}>안내 보완 검토</PendingButton>
-          <PendingNote id={inquiryNote}>안내 보완 검토는 아직 준비 중이에요.</PendingNote>
-        </div>
+      <Panel title="답변을 기다리는 문의" titleId="customer-inquiries" action={<Pill>미연동</Pill>}>
+        <div className={styles.quote}><p>판매 채널의 상품 문의를 확인할 수 있도록 준비 중이에요.</p></div>
+        <PendingAction noteId="customer-reply-note" note="문의 조회와 답변 전송은 아직 준비 중이에요.">답변 준비하기</PendingAction>
       </Panel>
     </div>
-    <details className={cx(s.panel, styles.details)}>
-      <summary>리뷰 원문 추가 <span>가진 리뷰를 붙여넣을 수 있어요.</span></summary>
-      <div>
-        <label className={styles.field} htmlFor="review-paste">리뷰 원문</label>
-        <textarea id="review-paste" className={styles.textarea} disabled aria-describedby={reviewNote} placeholder="한 줄에 한 개씩 적어주세요." />
-        <PendingButton noteId={reviewNote}>원문 저장</PendingButton>
-        <PendingNote id={reviewNote}>리뷰 원문 저장은 아직 준비 중이에요.</PendingNote>
-      </div>
-    </details>
   </StudioPage>
 }
 
 export default function SalesPage() {
   const [params] = useSearchParams()
   const requested = params.get('tab')
-  const channel = salesTabs.includes(requested) ? requested : '통합'
-  if (channel === '고객 반응') return <CustomerView />
-  const noteId = 'sales-pending-note'
-  return <StudioPage eyebrow="SALES & CUSTOMERS" title="판매" description="연결한 채널의 기록을 한눈에 살펴봐요.">
-    <Panel title="판매 기록 연결" titleId="sales-connect-title" action={<SalesTabs selected={channel} />} className={styles.connectPanel}>
-      <div className={styles.connectEmpty}>
-        <DesignIcon kind="sales" />
-        <h3>{channel === '통합' ? '아직 판매 채널을 연결하지 않았어요.' : channel + ' 연결이 필요해요.'}</h3>
-        <p>주문과 고객 반응을 불러와 다음 작업의 근거로 사용해요.</p>
-        <ActionLink to="/settings/channels" kind="primary" aria-describedby={noteId}>채널 연결하기</ActionLink>
-        <p id={noteId} className={s.inlineNote}>채널 연결 화면에서 연결 상태를 확인할 수 있어요. 실제 채널 연결·주문 수집은 아직 하지 않아요.</p>
+  if (requested === 'customer' || requested === '고객 반응') return <CustomerView />
+  const selected = salesChannels.some(({ name }) => name === requested) ? requested : '전체'
+  const [year, month] = seoulToday().split('-').map(Number)
+  const currentMonth = year + '년 ' + month + '월'
+  const channelLink = <ActionLink to="/settings/channels" state={{ salesTab: selected }} kind="quiet">판매 채널 연결</ActionLink>
+
+  return <StudioPage title="판매 기록에서 다음 작업을 살펴봐요."
+    description={currentMonth + ' · 판매와 주문, 고객의 말을 살펴보는 곳이에요.'}
+    actions={<ActionLink to="/growth/report">판매 기록 확인</ActionLink>}>
+    <div className={styles.sales}>
+      <dl className={styles.metrics} aria-label="판매 지표">
+        {['판매한 작품', '판매 금액', '출고 대기'].map((label) => <div key={label}>
+          <dt>{label}</dt><dd><span aria-hidden="true">—</span><small>미연동</small></dd>
+        </div>)}
+      </dl>
+      <div className={styles.twoColumns}>
+        <Panel className={styles.salesDetail} title="작품이 전해진 흐름" titleId="sales-trend" action={<Pill>미연동</Pill>}>
+          <SalesChartEmpty period={currentMonth}>{channelLink}</SalesChartEmpty>
+        </Panel>
+        <Panel className={styles.salesDetail} title="다음 소개에 보탤 이야기" titleId="sales-customer" action={<DesignIcon className={styles.icon} kind="customer" />}>
+          <span className={s.eyebrow}>고객의 말</span>
+          <div className={styles.quote}><p>고객의 반응이 모이면 이곳에서 살펴볼 수 있어요.</p></div>
+          <p className={styles.note}>답변 대기 문의 · 미연동</p>
+          <ActionLink to={customerSalesPath} kind="quiet">고객 반응 살펴보기</ActionLink>
+        </Panel>
       </div>
-    </Panel>
+      <Panel title="주문 및 출고 관리" titleId="sales-orders" action={<Pill>미연동</Pill>}>
+        <SalesTabs selected={selected} />
+        <div className={styles.orderHead}><span>채널</span><span>주문 정보</span><span>출고 상태</span></div>
+        <p className={styles.note}>{selected === '전체' ? '판매 채널' : selected} 주문을 조회할 수 있도록 준비 중이에요.</p>
+      </Panel>
+    </div>
   </StudioPage>
 }
 
-// 첨부본 channelsView(views.js page(), studio.js가 바꾸지 않음): 가운데 머리말 + 채널 카드(.record-card) + '연결 후 원작업으로' 카드.
-// 채널 연결·원작업 복귀는 아직 없어 원본 위치에 비활성 버튼과 바로 아래 이유를 둔다.
 export function ChannelsPage() {
-  const channels = [
-    ['쿠팡', '상품별 판매·주문·문의 흐름을 확인해요.'],
-    ['스마트스토어', '상품별 판매·주문·문의 흐름을 확인해요.'],
-    ['인스타그램', '게시물 도달·반응과 댓글을 함께 확인해요.'],
-  ]
-  return <BasePage title="채널 연결" description="채널을 연결하면 주문·반응·문의를 같은 작업 흐름에서 확인할 수 있어요.">
-    <div className={s.recordGrid}>
-      {channels.map(([name, description], i) => <article key={name} className={s.recordCard} aria-labelledby={'channel-' + i}>
-        <div className={s.statusLine}><span className={s.badge}>연결 전</span></div>
-        <h2 id={'channel-' + i}>{name}</h2>
-        <p>{description}</p>
-        <PendingAction kind="primary" noteId={'channel-pending-' + i} note="채널 연결(인증·키 등록)은 아직 준비 중이에요.">연결 방법·혜택</PendingAction>
-      </article>)}
+  const location = useLocation()
+  const sales = salesTabs.find(({ name }) => name === location.state?.salesTab)
+
+  return <StudioPage eyebrow="채널 연결" title="판매 채널을 연결해요." description="주문과 고객의 반응을 가져올 채널을 확인합니다."
+    actions={<ActionLink to="/workshop" kind="quiet">공방으로</ActionLink>}>
+    <div className={styles.channels}>
+      {salesChannels.map(({ name, records, icon }, index) => <Panel key={name} as="article" className={styles.channel}
+        title={name} titleId={'channel-' + index} action={<Pill>미연동</Pill>}>
+        <div className={styles.channelIcon}><DesignIcon kind={icon} /></div>
+        <dl><div><dt>수집하는 자료</dt><dd>{records}</dd></div><div><dt>연결 상태</dt><dd>연결 기능 준비 중</dd></div></dl>
+        <details className={styles.channelHelp}><summary>연결 방법 확인</summary>
+          <p>채널 인증과 자료 수집은 아직 준비 중이에요. 연결할 수 있게 되면 이곳에서 방법을 안내해 드릴게요.</p>
+        </details>
+      </Panel>)}
     </div>
-    <section className={s.card} aria-labelledby="channel-return-title">
-      <div className={s.cardHeader}><h2 id="channel-return-title">연결 후 원작업으로</h2></div>
-      <p>연결을 위해 이동한 작업의 입력과 선택을 유지해요.</p>
-      <PendingAction noteId="channel-return-note" note="채널 연결을 시작한 작업이 없어 돌아갈 곳이 없어요.">원작업으로 돌아가기</PendingAction>
-    </section>
-  </BasePage>
+    <div className={styles.channelFoot}>
+      <ActionLink to={sales?.path || '/workshop'} kind="quiet">{sales ? '판매 기록으로 돌아가기' : '공방으로 돌아가기'}</ActionLink>
+    </div>
+  </StudioPage>
 }

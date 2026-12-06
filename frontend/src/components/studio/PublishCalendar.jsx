@@ -5,16 +5,24 @@ import s from './PublishCalendar.module.css'
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']
 
+const dateLabel = (date) => {
+  const [year, month, day] = date.split('-').map(Number)
+  return `${year}년 ${month}월 ${day}일`
+}
+
 // 첨부본 studioCalendar. 달 이동은 화면 상태만 바꾸고 저장하지 않는다. 일정 기록 기능이 아직 없어 날짜 칸은 비어 있다.
 export default function PublishCalendar({ small = false, className }) {
   const today = seoulToday()
   const [month, setMonth] = useState(today.slice(0, 7))
+  const [selected, setSelected] = useState(today)
   const [year, mm] = month.split('-').map(Number)
   const days = new Date(year, mm, 0).getDate()
   const offset = new Date(year, mm - 1, 1).getDay()
   const move = (delta) => {
     const date = new Date(year, mm - 1 + delta, 1)
-    setMonth(date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0'))
+    const nextMonth = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0')
+    setMonth(nextMonth)
+    setSelected(nextMonth === today.slice(0, 7) ? today : nextMonth + '-01')
   }
   const title = year + '년 ' + mm + '월'
   return <div className={cx(s.calendar, small && s.small, className)}>
@@ -31,9 +39,16 @@ export default function PublishCalendar({ small = false, className }) {
       {Array.from({ length: days }, (_, i) => {
         const day = month + '-' + String(i + 1).padStart(2, '0')
         const isToday = day === today
-        return <div key={day} className={cx(s.day, isToday && s.today)} aria-hidden="true"><span>{i + 1}</span></div>
+        const classes = cx(s.day, isToday && s.today)
+        return small
+          ? <div key={day} className={classes} aria-hidden="true"><span>{i + 1}</span></div>
+          : <button key={day} type="button" className={classes} onClick={() => setSelected(day)}
+            aria-label={dateLabel(day)} aria-current={isToday ? 'date' : undefined}
+            aria-pressed={selected === day}><span>{i + 1}</span></button>
       })}
-      <p className={s.srOnly}>{title}에 등록된 일정이 없어요.</p>
     </div>
+    {small ? <p className={s.srOnly}>발행 일정 미연동</p> : <div className={s.selection} role="status">
+      <strong>{dateLabel(selected)}</strong><span>발행 일정은 아직 연결되지 않았어요.</span>
+    </div>}
   </div>
 }

@@ -4,7 +4,7 @@ import styles from './WorkFocus.module.css'
 
 // main-v25.js의 최종 focusShell을 바탕으로, 단계 이동은 아래 이전·다음 버튼에서 처리한다.
 // 관리 사이드바 없이 진행 표시·나중에 이어하기·질문·고정 하단 이동과 저장 상태를 보여준다.
-export default function WorkFocusShell({ name, workTitle, step = 0, total = 1, title, description, screen = 'choices', focusKey, alert, children, back, next, status, statusAction, onExit, exitTo = '/work' }) {
+export default function WorkFocusShell({ name, workTitle, step = 0, total = 1, title, description, screen = 'choices', focusKey, alert, children, back, next, status, statusAction, onExit, exitTo = '/work', exitLabel = '나중에 이어하기' }) {
   const heading = useRef(null)
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function WorkFocusShell({ name, workTitle, step = 0, total = 1, t
           if (!onExit) return
           event.preventDefault()
           onExit(event.currentTarget)
-        }}>나중에 이어하기</Link>
+        }}>{exitLabel}</Link>
       </div>
       <header className={styles.heading}>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>

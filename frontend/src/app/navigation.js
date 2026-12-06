@@ -24,6 +24,7 @@ export const managementMenus = [
   ] },
   { id: 'sales', title: '판매', path: '/growth/sales', items: [
     { path: '/growth/sales', title: '판매 현황' },
+    { path: '/growth/report', title: '기록 리포트' },
     { path: '/settings/channels', title: '채널 연결' },
   ] },
   { id: 'opportunity', title: '기회', path: '/growth/opportunities', items: [
@@ -56,11 +57,14 @@ export function workProjectPath(projectId) {
 // 관리 레이아웃 안의 '준비 중' 화면. 본문 업무 기능은 아직 없고, 쓸 수 있는 기존 기능으로 가는 링크를 둔다.
 export const preparationPages = [
   { path: '/work/messages/:messageId', menu: 'publish', title: '소식 상세', eyebrow: 'PUBLISHING', parent: '/work/messages', parentLabel: '단골 문자로',
-    body: '작성한 소식을 확인·편집하고 승인하는 화면이에요. 소식 작성과 승인은 아직 준비 중이라 열 수 있는 소식이 없어요.' },
+    unavailable: '소식을 열 수 없어요.', body: '소식 상세 조회는 아직 연결되지 않았어요.',
+    steps: ['전할 소식과 주제', '발행 주기 또는 수신 대상', '소식 본문', '예약 일시', '내용 및 발행 대상 확인', '완료'] },
   { path: '/growth/opportunities/:opportunityId', menu: 'opportunity', title: '공고 상세', eyebrow: 'OPPORTUNITIES', parent: '/growth/opportunities', parentLabel: '기회로',
-    body: '공고의 자격·마감을 원문과 함께 확인하고 준비 작업을 고르는 화면이에요. 공고 수집은 아직 연결하지 않았어요.' },
-  { path: '/growth/documents/:documentId', menu: 'opportunity', title: '사업 문서', eyebrow: 'OPPORTUNITIES', parent: '/growth/documents', parentLabel: '사업·제안 서류로',
-    body: '사업계획서·제안 자료를 작성하고 검토하는 화면이에요. 문서 작성은 아직 준비 중이에요.' },
+    unavailable: '공고를 열 수 없어요.', body: '공고 상세 조회는 아직 연결되지 않았어요.',
+    steps: ['기회 내용 및 출처 확인', '참가 조건 확인', '준비할 작업 선택'] },
+  { path: '/growth/documents/:documentId', menu: 'opportunity', title: '사업 문서', eyebrow: 'OPPORTUNITIES', parent: '/growth/documents', parentLabel: '사업·제안 문서로',
+    unavailable: '문서를 열 수 없어요.', body: '사업·제안 문서 상세 조회는 아직 연결되지 않았어요.',
+    steps: ['바탕 자료 선택', '문서 이름', '전할 이야기', '구성 정하기', '본문 작성', '내용 확인', '활용 방법', '완료'] },
   { path: '/brand/design', menu: 'workshop', title: '디자인 기준 다듬기', eyebrow: 'BRAND SYSTEM', parent: workshopPath, parentLabel: '공방으로',
     body: '컬러·서체·로고·판형·스타일을 관리 화면에서 다듬는 공간은 아직 준비 중이에요. 지금은 문답의 디자인 단계에서 고칠 수 있어요.', edit: { to: '/questions/design', label: '디자인 문답 열기' } },
   { path: '/brand/changes', menu: 'workshop', title: '수정과 이력', eyebrow: 'REFINE & CONNECT', parent: workshopPath, parentLabel: '공방으로',
@@ -93,7 +97,7 @@ export function getManagementMenu(pathname) {
   if (path === homeMenu.path) return homeMenu.id
   if (['/work/publishing', '/work/messages', '/work/approvals', '/work/calendar'].some(under)) return 'publish'
   if (under('/work') || under('/assets') || path === '/settings/billing') return 'create'
-  if (under('/growth/sales') || path === '/settings/channels') return 'sales'
+  if (under('/growth/sales') || path === '/growth/report' || path === '/settings/channels') return 'sales'
   if (under('/growth') || path === '/funding') return 'opportunity'
   if (under(workshopPath) || under('/brand') || under('/help') || under('/account')) return 'workshop'
   return null
