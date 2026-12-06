@@ -208,6 +208,9 @@
   background: var(--specimen-paper, #fff);
   color: var(--specimen-ink, #142a34);
 }
+/* UI-R2: 문답 캔버스의 .canvas :is(span, …) { color: #fff }보다 견본 안 글자(밝은 종이 위 짙은 글자)가 이기도록 우선순위를 올린다. */
+.stylePreview .styleSpecimen { color: var(--specimen-ink, #142a34); }
+.stylePreview .styleSpecimen > span { color: inherit; }
 .stylePreview .styleSpecimen > strong { color: inherit; font-family: var(--specimen-heading-font); font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.4; }
 .styleKicker { font-size: .75rem; letter-spacing: .08em; line-height: 1.4; }
 .styleCopy { font-size: .875rem; line-height: 1.5; }

@@ -76,16 +76,19 @@ function useFitTextarea(ref, value, enabled) {
 
 // 원본 .field(라벨 22 / 칸 56 / 도움말 20). 사용법은 공통 FormField와 같다(label, help, error, multiline, required ...).
 // 원본 라벨에는 '(필수)' 표시가 없어 기본값을 끈다. 필수 여부는 required 속성으로 전달된다.
-export function GridField({ label, help, error, multiline = false, id, required = false, showRequired = false, labelHidden = false, fit = true, className, ...props }) {
+export function GridField({ label, help, error, multiline = false, id, required = false, showRequired = false, labelHidden = false, fit = true, endAction, className, ...props }) {
   const generatedId = useId()
   const fieldId = id || generatedId
   const control = useRef(null)
   useFitTextarea(control, props.value, multiline && fit)
   const Control = multiline ? 'textarea' : 'input'
   const describedBy = [help && fieldId + '-help', error && fieldId + '-error', props['aria-describedby']].filter(Boolean).join(' ') || undefined
+  const input = <Control ref={control} {...props} id={fieldId} required={required} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={styles.control} data-grid-part="control" rows={multiline ? 2 : undefined} />
   return <div className={join(styles.field, className)} data-multiline={multiline ? '' : undefined} data-grid-field="">
     <label htmlFor={fieldId} data-grid-part="label" className={join(styles.fieldLabel, labelHidden && 'sr-only')}>{label}{required && showRequired && <span> (필수)</span>}</label>
-    <Control ref={control} {...props} id={fieldId} required={required} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={styles.control} data-grid-part="control" rows={multiline ? 2 : undefined} />
+    {endAction
+      ? <div className={styles.controlWithAction}>{input}{endAction}</div>
+      : input}
     {help && <p id={fieldId + '-help'} className={styles.fieldHelp} data-grid-part="help" data-grid-help="">{help}</p>}
     {error && <p id={fieldId + '-error'} className={styles.fieldError} data-grid-part="error" data-grid-help="">{error}</p>}
   </div>
@@ -108,12 +111,13 @@ export function GridChoiceGrid({ count, label, children, className }) {
 
 // 원본 .question-choice: 번호 → 제목 → 견본 → 이유(원본 questionChoices 순서). 선택은 aria-pressed와 아래 선 굵기로 구분한다.
 // visual: 원본 data-visual 값 'brand'(사진)|'color'|'type'|'symbol'|'ratio'|'style'|'text'. 모바일에서 brand·color만 세로 배치를 유지한다.
-export function GridChoice({ number, heading, reason, preview, visual = 'text', pressed = false, className, ...props }) {
+export function GridChoice({ number, heading, reason, preview, visual = 'text', pressed = false, className, children, ...props }) {
   return <button type="button" className={join(styles.choice, className)} data-grid-part="choice" aria-pressed={pressed} data-visual={visual} {...props}>
     {number && <span className={styles.choiceNumber}>{number}</span>}
     <strong className={styles.choiceHeading}>{heading}</strong>
     {preview && <span className={styles.choicePreview}>{preview}</span>}
     {reason && <span className={styles.choiceReason}>{reason}</span>}
+    {children}
   </button>
 }
 

@@ -1,44 +1,54 @@
-/* UI-3A: 문답 시작 화면. 온보딩 테마의 단색 캔버스(셸이 지정)에서 네 프레임이 같은 중심에 겹쳐 차례로 나타난다.
-   프레임은 opacity만 바꾸므로 숨겨진 동안에도 DOM·초점·낭독 순서가 그대로이고, 색·크기는 tokens.css 역할 토큰을 읽는다.
-   고정 높이·overflow:hidden(로고 자르기 상자 제외)이 없어 낮은 화면에서도 시작 버튼에 스크롤로 닿는다. */
-.welcome { display: grid; flex: 1; place-items: center; padding: var(--space-8) var(--layout-page-inset); text-align: center; }
+/* UI-R2: 문답 시작 화면. 원본 question-grid.css의 welcome 프레임(1920×1080 캔버스 안, 4열부터 6열·4행부터 3행의 같은 칸에 겹침)과
+   wf-welcome-intro 2초(0·2·4초 지연)·wf-welcome-final 0.5초(6초 뒤) 시퀀스를 그대로 따른다. 캔버스가 축소되므로 글자 크기는 원본 px 값이다.
+   프레임은 opacity·visibility만 바꾸므로 DOM·낭독 순서는 그대로다. 색은 흰색 단색 캔버스 위 흰 글자(원본). */
+.frame {
+  display: grid; place-content: center; justify-items: center; gap: 24px; inline-size: 100%; block-size: 100%; margin: 0; padding: 0;
+  text-align: center; min-inline-size: 0;
+}
 
-.sequence { display: grid; grid-template: minmax(0, auto) / minmax(0, 1fr); place-items: center; inline-size: 100%; max-inline-size: 43rem; }
-.frame { grid-area: 1 / 1; display: grid; justify-items: center; align-content: center; gap: var(--space-6); inline-size: 100%; min-inline-size: 0; margin: 0; }
-
-/* 로고: 기호 + 글자(원본처럼 기호가 두 번 보이지 않게 로고 SVG의 글자 부분만 보인다) */
-.logoFrame { gap: var(--space-6); }
+/* 로고: 기호 + 글자(원본처럼 기호가 두 번 보이지 않게 로고 SVG의 글자 부분만 보인다). 기호 96px, 글자 360px. */
+.logoFrame { display: grid; justify-items: center; gap: 24px; inline-size: 100%; }
 .logoFrame img { max-inline-size: none; filter: invert(1); }
-.symbol { inline-size: clamp(4.5rem, 20vw, 6rem); block-size: auto; }
-.wordmark { position: relative; display: block; inline-size: min(22.5rem, 80%); aspect-ratio: 3597 / 466; overflow: hidden; }
+.symbol { inline-size: 96px; block-size: auto; }
+.wordmark { position: relative; display: block; inline-size: min(360px, 100%); aspect-ratio: 3597 / 466; overflow: hidden; }
 .wordmark img { position: absolute; inset-block-start: 0; inset-inline-start: calc(-940 / 3597 * 100%); inline-size: calc(4537 / 3597 * 100%); block-size: 100%; }
 
-.titleFrame .title { margin: 0; }
-.titleFrame .title h1 { font-size: clamp(1.75rem, 1rem + 3.2vw, var(--v28-welcome-title)); line-height: var(--v28-welcome-title-leading); font-weight: var(--weight-bold); letter-spacing: var(--tracking-heading); }
+.titleFrame { font-size: 40px; line-height: 52px; letter-spacing: -.02em; font-weight: 700; word-break: keep-all; }
 /* 제목 초점은 화면 낭독용이며 눈에 보이는 초점 표시는 두지 않는다(시작 버튼 초점은 그대로). */
-.titleFrame .title h1:focus { outline: none; }
-.descriptionFrame { font-size: clamp(1.25rem, .8rem + 2.2vw, var(--v28-welcome-description)); line-height: 1.43; word-break: keep-all; }
+.titleFrame:focus { outline: none; }
+.descriptionFrame { font-size: 28px; line-height: 40px; font-weight: 400; word-break: keep-all; }
 
-.finale { gap: var(--space-5); }
-.lead { max-inline-size: 35rem; font-size: clamp(1.125rem, .7rem + 1.6vw, 1.5rem); line-height: 1.5; word-break: keep-all; }
-.start { min-inline-size: min(15rem, 100%); }
-.start::after { content: "›"; content: "›" / ""; margin-inline-start: var(--space-2); font-size: 1.375rem; line-height: 1; }
-.notice { max-inline-size: 35rem; font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--text-secondary); word-break: keep-all; }
+.finale { gap: 24px; }
+.lead { margin: 0; font-size: 24px; line-height: 36px; word-break: keep-all; }
+.start { min-block-size: 44px; min-inline-size: 0; padding: 10px 20px; border: 0; border-radius: 6px; background: #fff; color: #142a34; font-size: 14px; line-height: 24px; }
+.start:visited { color: #142a34; }
+/* 캔버스가 축소돼도 실제 누르는 영역은 44px 이상(보이는 크기는 원본 그대로). */
+.start { position: relative; }
+.start::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; transform: translateY(-50%); block-size: max(100%, 44px, calc(44px / var(--wf-scale, 1))); }
+.start::after { content: "›"; content: "›" / ""; margin-inline-start: 12px; font-size: 22px; line-height: 1; }
+.notice { margin: 0; max-inline-size: 520px; font-size: 14px; line-height: 22px; opacity: .72; word-break: keep-all; }
+.alerts { inline-size: min(100%, 560px); text-align: start; }
 
-/* 차례로 나타남: 프레임마다 1.3초, 마지막 묶음은 3.9초에 나타나 그대로 남는다. */
-.intro { opacity: 0; pointer-events: none; animation: frameIntro 1.3s ease-in-out both; }
-.titleFrame { animation-delay: 1.3s; }
-.descriptionFrame { animation-delay: 2.6s; }
-.finale { animation: frameFinale .5s ease-out 3.9s both; }
+/* 원본 시퀀스: 프레임마다 2초(15%에서 나타나 80%까지 유지, 이후 사라짐), 마지막 묶음은 6초에 0.5초 만에 나타나 그대로 남는다. */
+.intro { opacity: 0; visibility: hidden; pointer-events: none; animation: frameIntro 2s both; }
+.titleFrame { animation-delay: 2s; }
+.descriptionFrame { animation-delay: 4s; }
+.finale { opacity: 0; visibility: hidden; animation: frameFinale .5s 6s both; }
 /* 키보드로 시작 버튼에 닿으면 기다리지 않고 마지막 묶음만 보인다(장식 프레임이 초점을 가리지 않는다). */
-.welcome:has(a:focus-visible) .intro { animation: none; opacity: 0; }
-.welcome:has(a:focus-visible) .finale { animation: none; opacity: 1; }
-@keyframes frameIntro { 0%, 100% { opacity: 0; } 25%, 75% { opacity: 1; } }
-@keyframes frameFinale { from { opacity: 0; } to { opacity: 1; } }
+:global([data-welcome='true']):has(a:focus-visible) .intro { animation: none; opacity: 0; visibility: hidden; }
+:global([data-welcome='true']):has(a:focus-visible) .finale { animation: none; opacity: 1; visibility: visible; }
+@keyframes frameIntro { 0% { opacity: 0; visibility: visible; } 15%, 80% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes frameFinale { from { opacity: 0; visibility: visible; } to { opacity: 1; visibility: visible; } }
 
-/* 모션 감소: 기다리지 않고 모든 내용을 한 번에 위에서 아래로 보여 준다(시작 버튼이 바로 보인다). */
+/* 모션 감소: 기다리지 않고 마지막 안내만 보인다. 앞 프레임은 화면에서 숨기되 화면 낭독에는 남긴다. */
 @media (prefers-reduced-motion: reduce) {
-  .sequence { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); }
-  .frame { grid-area: auto; }
-  .intro, .finale, .welcome:has(a:focus-visible) .intro, .welcome:has(a:focus-visible) .finale { animation: none; opacity: 1; pointer-events: auto; }
+  .intro { animation: none; opacity: 1; visibility: visible; position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .finale, :global([data-welcome='true']):has(a:focus-visible) .finale { animation: none; opacity: 1; visibility: visible; }
+}
+
+@media (max-width: 767px) {
+  .titleFrame { font-size: 32px; line-height: 42px; }
+  .descriptionFrame { font-size: 22px; line-height: 32px; }
+  .lead { font-size: 20px; line-height: 30px; }
+  .notice { font-size: 13px; line-height: 20px; }
 }

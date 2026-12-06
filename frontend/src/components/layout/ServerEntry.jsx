@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { browserDemoPresence } from '../../app/browserDemoPresence'
 import { useOnboarding } from '../../app/onboardingState'
-import Button from '../common/Button'
+import { GridScreen } from '../grid/GridCanvas'
+import { GridButton } from '../grid/GridParts'
 import { QuestionSurface } from '../questions/QuestionParts'
 import styles from './QuestionLayout.module.css'
 
@@ -12,10 +13,21 @@ function errorMessage(error) {
   return error.message
 }
 
+// UI-R2 EX-01: 시연 자료 안내는 처음 한 번 알리고 닫으면 이 브라우저에서 다시 보이지 않는다(공방 설정 상세 안내는 UI-R3에서 더한다).
+const noticeKey = 'ax-coaching-platform:ui:server-notice-dismissed:v1'
+function noticeDismissed() {
+  try { return localStorage.getItem(noticeKey) === '1' } catch { return false }
+}
+
 export default function ServerEntry({ children }) {
   const { phase, error, retry } = useOnboarding()
   const { pathname } = useLocation()
   const [presence, setPresence] = useState(null)
+  const [dismissed, setDismissed] = useState(noticeDismissed)
+  function dismiss() {
+    setDismissed(true)
+    try { localStorage.setItem(noticeKey, '1') } catch { /* 저장할 수 없으면 이 화면에서만 닫는다 */ }
+  }
   useEffect(() => {
     let active = true
     browserDemoPresence().then(value => { if (active) setPresence(value) })
@@ -27,20 +39,23 @@ export default function ServerEntry({ children }) {
   const onboarding = phase !== 'ready' || /^\/questions(\/|$)/i.test(pathname)
   // 안내와 화면을 세로 흐름 하나로 묶어, 안내 줄 때문에 문답 화면이 한 화면보다 길어지지 않게 한다.
   return <div className={styles.entry}>
-    <aside className={styles.serverNotice} aria-label="서버 연동 안내" data-depth-theme={onboarding ? 'onboarding' : 'main'}>
-      {presence === 'present' && '기존 시연용 저장소가 있어요. '}
-      {presence === 'unknown' && '기존 저장소의 유무를 확인할 수 없어요. '}
-      이 브라우저의 시연 자료는 서버로 자동 이전되지 않아요.
-    </aside>
+    {!dismissed && <aside className={styles.serverNotice} aria-label="서버 연동 안내" data-depth-theme={onboarding ? 'onboarding' : 'main'} data-overlay={onboarding ? '' : undefined}>
+      <span>
+        {presence === 'present' && '기존 시연용 저장소가 있어요. '}
+        {presence === 'unknown' && '기존 저장소의 유무를 확인할 수 없어요. '}
+        이 브라우저의 시연 자료는 서버로 자동 이전되지 않아요.
+      </span>
+      <button type="button" className={styles.noticeClose} onClick={dismiss}>닫기</button>
+    </aside>}
     {phase === 'ready' ? children : <div className={styles.shell} data-depth-theme="onboarding">
-      <main className={styles.main}>
+      <GridScreen variant="question" canvasId="main-content">
         {phase === 'loading'
-          ? <div role="status"><QuestionSurface title="문답을 불러오고 있어요." /></div>
-          : <QuestionSurface title="서버 문답을 열 수 없어요.">
+          ? <QuestionSurface title="문답을 불러오고 있어요." label="문답 불러오는 중" alerts={<p role="status" className="sr-only">서버에서 문답을 불러오고 있어요.</p>} />
+          : <QuestionSurface title="서버 문답을 열 수 없어요." label="문답 열기 실패">
             <p role="alert" className={styles.waitError}>{errorMessage(error)}</p>
-            <Button onClick={retry}>다시 시도</Button>
+            <GridButton variant="primary" onClick={retry}>다시 시도</GridButton>
           </QuestionSurface>}
-      </main>
+      </GridScreen>
     </div>}
   </div>
 }

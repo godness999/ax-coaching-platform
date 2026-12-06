@@ -5,6 +5,8 @@ import { cutLabel, photoChecks, photoLimits } from '../../app/questionContent'
 import { checkNames } from '../../services/api/onboarding'
 import Button from '../../components/common/Button'
 import FormField from '../../components/common/FormField'
+import { GridFieldStack } from '../../components/grid/GridCanvas'
+import { GridField } from '../../components/grid/GridParts'
 import PhotoImage from '../../components/questions/PhotoImage'
 import SaveStatus from '../../components/questions/SaveStatus'
 import { Notice, QuestionTools } from '../../components/questions/QuestionParts'
@@ -81,12 +83,15 @@ function PhotoBody({ store, product, image, view, flow, listPath }) {
   if (view === 'request') {
     return <ProductSurface flow={flow} total={4} step={1} screen="writing" title="사진의 배경이나 빛을 바꿔볼까요?"
       use="실제 배경 분리와 합성 서비스는 아직 연결되어 있지 않아요." label={label}
-      top={!flow.managed && <Button variant="quiet" size="small" onClick={nextReview}>이건 나중에 할게요</Button>}
+      skip={flow.managed ? undefined : { label: '이건 나중에 할게요', onClick: nextReview }} kind="review"
       back={{ label: '이전으로', onClick: () => flow.go(photoPath) }}
       next={{ label: flow.managed ? '원본 확인하기' : '원본 검수로', disabled: !!busy, onClick: nextReview }}>
       {flow.managed && <details className={styles.original}><summary>등록한 원본 사진 보기</summary><PhotoImage image={image} alt={alt} large /></details>}
-      <FormField label="바꾸고 싶은 분위기" multiline placeholder="예: 밝은 배경에 자연스러운 그림자" error={draftState.fieldErrors.requestPrompt}
-        value={draft.value('requestPrompt') ?? ''} onChange={(e) => draft.edit({ requestPrompt: e.target.value })} />
+      {flow.managed
+        ? <FormField label="바꾸고 싶은 분위기" multiline placeholder="예: 밝은 배경에 자연스러운 그림자" error={draftState.fieldErrors.requestPrompt}
+          value={draft.value('requestPrompt') ?? ''} onChange={(e) => draft.edit({ requestPrompt: e.target.value })} />
+        : <GridFieldStack><GridField label="바꾸고 싶은 분위기" multiline fit={false} placeholder="예: 밝은 배경에 자연스러운 그림자" error={draftState.fieldErrors.requestPrompt}
+          value={draft.value('requestPrompt') ?? ''} onChange={(e) => draft.edit({ requestPrompt: e.target.value })} /></GridFieldStack>}
       <SaveStatus draft={draft} title="사진 요청 문구" />
       <QuestionTools>
         <Button variant="secondary" disabled={!!busy} onClick={() => act('cutout', '배경 분리 요청 기록', () => imageActions.cutout(store, draft, productId, productImageId), '배경 분리 요청을 기록했어요.')}>
@@ -119,7 +124,7 @@ function PhotoBody({ store, product, image, view, flow, listPath }) {
       if (flow.managed && result.ok && active.current) flow.go(photoPath + '/done')
     }
     const approveLabel = busy === 'approve' ? '확정하는 중…' : flow.managed ? '확인한 원본 저장' : '검수한 원본 저장'
-    return <ProductSurface flow={flow} total={4} step={2} screen="upload" title="원본 사진을 확인해 볼까요?" use="형태와 색이 실제 작품과 같은지 확인해 주세요." label={label}
+    return <ProductSurface flow={flow} total={4} step={2} screen="upload" kind="review" title="원본 사진을 확인해 볼까요?" use="형태와 색이 실제 작품과 같은지 확인해 주세요." label={label}
       back={{ label: '이전으로', onClick: () => flow.go(photoPath + '/request') }}
       next={flow.managed ? { label: approveLabel, disabled: !!busy, onClick: approve } : { label: '다른 컷 준비', onClick: () => flow.go(listPath) }}>
       <PhotoImage image={image} alt={alt} large={flow.managed} />
@@ -146,7 +151,7 @@ function PhotoBody({ store, product, image, view, flow, listPath }) {
     await act('replace', '사진 교체', () => imageActions.replace(store, draft, productDraft, productId, productImageId, file), '새 사진으로 바꿨어요. 검수를 다시 해 주세요.')
   }
 
-  return <ProductSurface flow={flow} total={4} screen="upload" title="올린 사진을 확인해 볼까요?" use="작품의 형태와 색이 잘 보이는 원본을 골라주세요." label={label}
+  return <ProductSurface flow={flow} total={4} screen="upload" kind="review" title="올린 사진을 확인해 볼까요?" use="작품의 형태와 색이 잘 보이는 원본을 골라주세요." label={label}
     back={{ label: flow.managed ? '상품 상세로' : '사진 목록으로', onClick: () => flow.go(flow.managed ? flow.own : listPath) }}
     next={{ label: '사진 작업으로', disabled: !!busy, onClick: () => flow.go(photoPath + '/request') }}>
     <PhotoImage image={image} alt={alt} large={flow.managed} />

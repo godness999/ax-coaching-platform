@@ -28,11 +28,11 @@ function Arrow({ direction, action, fallbackLabel, placeholder }) {
 function Center({ skip, note }) {
   if (note) return <div className={styles.navCenter}><p className={styles.note} data-grid-part="note" data-grid-desc="">{note}</p></div>
   if (!skip) return <div className={styles.navCenter} />
-  const { label, to, onClick, describedBy } = skip
+  const { label, to, onClick, describedBy, disabled } = skip
   return <div className={styles.navCenter}>
     {to
       ? <Link className={styles.skip} data-grid-part="skip" to={to} onClick={onClick} aria-describedby={describedBy}>{label}</Link>
-      : <button type="button" className={styles.skip} data-grid-part="skip" onClick={onClick} aria-describedby={describedBy}>{label}</button>}
+      : <button type="button" className={styles.skip} data-grid-part="skip" onClick={onClick} disabled={disabled} aria-describedby={describedBy}>{label}</button>}
   </div>
 }
 

@@ -5,11 +5,11 @@ import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { followup, goalPattern, summarize } from '../../app/onboardingWrites'
 import { moodDirections, storyQuestions } from '../../app/questionContent'
 import { storyKeys } from '../../services/api/onboarding'
-import Button from '../../components/common/Button'
-import FormField from '../../components/common/FormField'
+import { GridFieldStack } from '../../components/grid/GridCanvas'
+import { GridButton, GridField } from '../../components/grid/GridParts'
 import ChoiceJob from '../../components/questions/ChoiceJob'
 import SaveStatus from '../../components/questions/SaveStatus'
-import { Notice, QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
+import { Notice, QuestionSurface } from '../../components/questions/QuestionParts'
 import styles from './StoryQuestionPage.module.css'
 
 const base = '/questions/start'
@@ -35,7 +35,7 @@ function MoodControl({ value, onChange, error }) {
     </div>
     <details className={styles.custom} open={custom || undefined}>
       <summary>직접 적기</summary>
-      <FormField label="원하는 느낌" multiline placeholder="작가님만의 표현으로 적어주세요." value={custom ? value : ''} onChange={(event) => onChange(event.target.value)} />
+      <GridField label="원하는 느낌" multiline placeholder="작가님만의 표현으로 적어주세요." value={custom ? value : ''} onChange={(event) => onChange(event.target.value)} />
     </details>
     {error && <p className={styles.error} role="alert">{error}</p>}
   </div>
@@ -102,47 +102,49 @@ export default function StoryQuestionPage() {
   // 마지막 질문의 모든 화면(답·보충·정리)에서 첫 방향 준비 작업을 보여준다(건너뛰기도 여기서 요청함).
   const job = q === 4 ? <ChoiceJob sync={directionSync} label="브랜드 초안 3안" kind="brand-drafts" onApplied={toChoose} /> : null
 
-  if (pane === 'detail') return <QuestionSurface title={question.more} use="떠오르지 않으면 비우고 계속해도 돼요." label={'처음 이야기 ' + (q + 1) + ' 보충'}>
-    <FormField label="편하게 들려주세요" multiline placeholder="기억나는 장면이나 작은 에피소드를 적어주세요." value={detail} error={saveState.fieldErrors.detailText}
-      onChange={(event) => draft.edit({ detailText: event.target.value })} help="선택 사항이에요. 5,000자까지 적을 수 있고, 적은 내용은 정리에 함께 담겨요." />
-    {status}
-    <QuestionNav label="이야기 이동">
-      <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q)}>이전으로</Button>
-      <Button disabled={busy} onClick={() => act(async () => {
+  if (pane === 'detail') return <>
+    <QuestionSurface title={question.more} use="떠오르지 않으면 비우고 계속해도 돼요." kind="textarea" label={'처음 이야기 ' + (q + 1) + ' 보충'} navLabel="이야기 이동"
+      previous={{ label: '이전으로', disabled: busy, onClick: () => saveThen(base + '?q=' + q) }}
+      next={{ label: '내용 정리하기', disabled: busy, onClick: () => act(async () => {
         const result = await summarize(store, draft, questionKey)
         if (result.ok) navigate(base + '?q=' + q + '&pane=summary')
         else setActionError(requestMessage(result))
-      })}>내용 정리하기</Button>
-    </QuestionNav>
+      }) }}>
+      <GridFieldStack>
+        <GridField label="편하게 들려주세요" multiline placeholder="기억나는 장면이나 작은 에피소드를 적어주세요." value={detail} error={saveState.fieldErrors.detailText}
+          onChange={(event) => draft.edit({ detailText: event.target.value })} help="선택 사항이에요. 5,000자까지 적을 수 있고, 적은 내용은 정리에 함께 담겨요." />
+      </GridFieldStack>
+      {status}
+    </QuestionSurface>
     {job}
-  </QuestionSurface>
+  </>
 
   if (pane === 'summary') {
     const written = q === 4 ? [saved.answerText && saved.answerText + '점', saved.detailText].filter(Boolean).join('\n') : saved.summaryText
-    return <QuestionSurface title="들려주신 이야기를 정리했어요." use={question.effect} label={'처음 이야기 ' + (q + 1) + ' 정리'}>
-      <div className={styles.review}>
-        <p className={styles.hint}>작가님이 적어주신 내용</p>
-        <p>{saved.summaryText === null ? '아직 정리하지 않았어요.' : written}</p>
-      </div>
-      {saved.summaryText !== null && saved.summaryCurrent
-        ? <Notice tone="status" role="status">다음 브랜드 방향에 이 이야기를 활용할게요.</Notice>
-        : <Notice>{saved.summaryText === null ? '‘다시 정리하기’를 누르면 지금 저장된 답으로 정리해요.' : '정리한 뒤 답이 바뀌었어요. 지금 적힌 내용으로 다시 정리할 수 있어요.'}</Notice>}
-      {(saved.summaryText === null || !saved.summaryCurrent) && <div className={styles.help}>
-        <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
-          const result = await summarize(store, draft, questionKey)
-          if (!result.ok) setActionError(requestMessage(result))
-        })}>다시 정리하기</Button>
-      </div>}
-      {status}
-      <QuestionNav label="이야기 이동">
-        <Button variant="secondary" disabled={busy} onClick={() => saveThen(base + '?q=' + q + '&pane=detail')}>이전으로</Button>
-        <Button disabled={busy} onClick={() => q < 4 ? saveThen(base + '?q=' + (q + 1)) : act(async () => {
+    return <>
+      <QuestionSurface title="들려주신 이야기를 정리했어요." use={question.effect} kind="review" label={'처음 이야기 ' + (q + 1) + ' 정리'} navLabel="이야기 이동"
+        previous={{ label: '이전으로', disabled: busy, onClick: () => saveThen(base + '?q=' + q + '&pane=detail') }}
+        next={{ label: q < 4 ? '다음 이야기로' : '브랜드 방향 보기', disabled: busy, onClick: () => q < 4 ? saveThen(base + '?q=' + (q + 1)) : act(async () => {
           if (await draft.flush()) toDirections()
           else setActionError('입력을 저장하지 못해 요청하지 않았어요. 아래 안내를 확인해 주세요.')
-        })}>{q < 4 ? '다음 이야기로' : '브랜드 방향 보기'}</Button>
-      </QuestionNav>
+        }) }}>
+        <div className={styles.review}>
+          <p className={styles.hint}>작가님이 적어주신 내용</p>
+          <p>{saved.summaryText === null ? '아직 정리하지 않았어요.' : written}</p>
+        </div>
+        {saved.summaryText !== null && saved.summaryCurrent
+          ? <Notice tone="status" role="status">다음 브랜드 방향에 이 이야기를 활용할게요.</Notice>
+          : <Notice>{saved.summaryText === null ? '‘다시 정리하기’를 누르면 지금 저장된 답으로 정리해요.' : '정리한 뒤 답이 바뀌었어요. 지금 적힌 내용으로 다시 정리할 수 있어요.'}</Notice>}
+        {(saved.summaryText === null || !saved.summaryCurrent) && <div className={styles.help}>
+          <GridButton disabled={busy} onClick={() => act(async () => {
+            const result = await summarize(store, draft, questionKey)
+            if (!result.ok) setActionError(requestMessage(result))
+          })}>다시 정리하기</GridButton>
+        </div>}
+        {status}
+      </QuestionSurface>
       {job}
-    </QuestionSurface>
+    </>
   }
 
   function next() {
@@ -180,27 +182,27 @@ export default function StoryQuestionPage() {
   const answerError = error || saveState.fieldErrors.answerText
   const title = question.title((data.profile.workField ?? '').trim())
 
-  return <QuestionSurface title={title} label={'처음 이야기 ' + (q + 1) + ' / 5'}
-    top={<Button variant="quiet" size="small" disabled={busy} onClick={skip}>이 질문은 나중에 답할게요</Button>}>
-    <p className={styles.use}><strong>이 이야기는 이렇게 쓰여요</strong><span>{question.effect}</span></p>
-    {skipped && <Notice>이 질문은 나중에 답하기로 남겨뒀어요. 적어둔 초안은 보관하지만 제안 근거에는 쓰지 않아요.</Notice>}
-    {q === 4 ? <GoalControl value={answer} onChange={change} error={answerError} />
-      : q === 3 ? <MoodControl value={answer} onChange={change} error={answerError} />
-        : <FormField label={question.label} multiline placeholder={question.hint} value={answer} error={answerError || undefined} onChange={(event) => change(event.target.value)} />}
-    {q < 3 && <div className={styles.help}>
-      <Button variant="secondary" size="small" disabled={busy} onClick={() => act(async () => {
-        const result = await followup(store, draft, questionKey)
-        if (!result.ok) setActionError(requestMessage(result))
-      })}>무엇부터 적을지 모르겠어요</Button>
-      {saved.followupText && <Notice role="status">{saved.followupText}</Notice>}
-    </div>}
-    {status}
-    <QuestionNav label="이야기 이동">
-      <Button variant="secondary" disabled={busy} onClick={() => saveThen(q > 0
+  return <>
+    <QuestionSurface title={title} use={question.hint} kind={q === 3 ? 'form' : q === 4 ? 'slider' : 'textarea'} label={'처음 이야기 ' + (q + 1) + ' / 5'} navLabel="이야기 이동"
+      skip={{ label: '이 질문은 나중에 답할게요', disabled: busy, onClick: skip }}
+      previous={{ label: '이전으로', disabled: busy, onClick: () => saveThen(q > 0
         ? base + '?q=' + (q - 1) + (data.storyAnswers[q - 1].valid ? '&pane=summary' : '')
-        : getQuestionCheckpointPath('about'))}>이전으로</Button>
-      <Button disabled={busy} onClick={next}>다음으로</Button>
-    </QuestionNav>
+        : getQuestionCheckpointPath('about')) }}
+      next={{ label: '다음으로', disabled: busy, onClick: next }}>
+      <p className={styles.use}><strong>이 이야기는 이렇게 쓰여요</strong><span>{question.effect}</span></p>
+      {skipped && <Notice>이 질문은 나중에 답하기로 남겨뒀어요. 적어둔 초안은 보관하지만 제안 근거에는 쓰지 않아요.</Notice>}
+      {q === 4 ? <GoalControl value={answer} onChange={change} error={answerError} />
+        : q === 3 ? <MoodControl value={answer} onChange={change} error={answerError} />
+          : <GridFieldStack><GridField label={question.label} multiline value={answer} error={answerError || undefined} onChange={(event) => change(event.target.value)} /></GridFieldStack>}
+      {q < 3 && <div className={styles.help}>
+        <GridButton disabled={busy} onClick={() => act(async () => {
+          const result = await followup(store, draft, questionKey)
+          if (!result.ok) setActionError(requestMessage(result))
+        })}>무엇부터 적을지 모르겠어요</GridButton>
+        {saved.followupText && <Notice role="status">{saved.followupText}</Notice>}
+      </div>}
+      {status}
+    </QuestionSurface>
     {job}
-  </QuestionSurface>
+  </>
 }

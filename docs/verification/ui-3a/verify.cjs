@@ -96,7 +96,8 @@ async function until(check, message, timeout = 8000) {
 }
 // 프레임 안 내용(자식들)의 세로·가로 중심. 숨겨진 프레임도 배치는 그대로라 측정할 수 있다.
 const contentCenter = (page, selector) => page.locator(selector).first().evaluate((frame) => {
-  const rects = [...frame.querySelectorAll(':scope > *')].map((el) => el.getBoundingClientRect())
+  // 크기가 없는 자식(줄바꿈 br, 비어 있는 알림 영역)은 내용이 아니므로 제외한다.
+  const rects = [...frame.querySelectorAll(':scope > *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
   const box = rects.length ? rects : [frame.getBoundingClientRect()]
   const top = Math.min(...box.map((r) => r.top)), bottom = Math.max(...box.map((r) => r.bottom))
   const left = Math.min(...box.map((r) => r.left)), right = Math.max(...box.map((r) => r.right))
@@ -104,7 +105,8 @@ const contentCenter = (page, selector) => page.locator(selector).first().evaluat
 })
 
 const sizes = [['pc', [1280, 720]], ['mobile', [390, 844]], ['short', [390, 640]]]
-const frames = { logo: '[class*=logoFrame]', title: '[class*=titleFrame]', description: '[class*=descriptionFrame]', finale: '[class*=finale]' }
+// UI-R2: 프레임은 GridSlot 바깥 요소(data-welcome-frame)이며 로고 클래스는 그 안쪽 요소에 있다.
+const frames = { logo: '[data-welcome-frame=logo]', title: '[data-welcome-frame=title]', description: '[data-welcome-frame=description]', finale: '[data-welcome-frame=finale]' }
 
 async function main() {
   const browser = await chromium.launch({ executablePath: EXE, headless: true })
@@ -153,7 +155,9 @@ async function main() {
       const startStyle = await start.evaluate((el) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return { bg: s.backgroundColor, color: s.color, h: r.height, w: r.width } })
       assert.equal(startStyle.bg, 'rgb(255, 255, 255)')
       assert.equal(startStyle.color, 'rgb(20, 42, 52)')
-      assert.ok(startStyle.h >= 44, name + ' start height ' + startStyle.h)
+      // UI-R2: 캔버스 축소로 보이는 높이는 줄지만 누르는 영역(::before)은 44px 이상이다. 중심 위·아래 21px 지점의 누르기가 같은 링크에 닿는지 본다.
+      const hit44 = await start.evaluate((el) => { const r = el.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2; return [-21, 21].every((dy) => { const t = document.elementFromPoint(cx, cy + dy); return t === el || el.contains(t) }) })
+      assert.ok(hit44, name + ' start hit area >= 44px (visible ' + startStyle.h + ')')
       assert.ok(await noHorizontalScroll(page), name + ' no horizontal scroll')
       const doc = await page.evaluate(() => ({ s: document.documentElement.scrollHeight, c: document.documentElement.clientHeight }))
       if (name !== 'short') assert.ok(doc.s <= doc.c, name + ' welcome fits one screen ' + JSON.stringify(doc))
@@ -181,9 +185,9 @@ async function main() {
       const stages = page.getByRole('navigation', { name: '브랜드 준비 과정' }).getByRole('link')
       assert.equal(await stages.count(), 5)
       assert.equal(await stages.nth(0).getAttribute('aria-current'), 'step')
-      for (let i = 0; i < 5; i += 1) assert.ok((await stages.nth(i).boundingBox()).height >= 32, 'stage touch height')
-      assert.ok((await stages.nth(0).boundingBox()).height >= 44 || size[0] < 768)
-      const top = await page.locator('[class*=topline]').innerText()
+      // UI-R2: 단계 링크는 원본처럼 보이는 높이가 작고(축소 시 더 작음) 누르는 영역(::after)이 44px 이상이다. 중심 위·아래 21px 지점 누르기가 같은 링크에 닿는지 본다.
+      for (let i = 0; i < 5; i += 1) assert.ok(await stages.nth(i).evaluate((el) => { const r = el.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2; return [-21, 21].every((dy) => { const t = document.elementFromPoint(cx, cy + dy); return t === el || el.contains(t) }) }), 'stage hit area ' + i)
+      const top = await page.getByRole('navigation', { name: '브랜드 준비 과정' }).textContent() // UI-R2: 현재 위치는 진행 표시 아래 줄에 보인다.
       assert.match(top, /작가님 소개/)
       assert.match(top, /1 \/ 7/)
       assert.ok(await noHorizontalScroll(page), name + ' about no horizontal scroll')
@@ -219,9 +223,9 @@ async function main() {
       await page.getByRole('navigation', { name: '브랜드 준비 과정' }).waitFor()
       const second = page.getByRole('navigation', { name: '브랜드 준비 과정' }).getByRole('link')
       assert.equal(await second.nth(1).getAttribute('aria-current'), 'step')
-      assert.equal(await second.nth(0).getAttribute('data-passed'), 'true')
-      assert.equal(await second.nth(1).getAttribute('data-passed'), null)
-      assert.match(await page.locator('[class*=topline]').innerText(), /처음 이야기/)
+      // UI-R2: 원본 진행 표시는 현재 단계만 구분한다(지나온 단계 표시 data-passed 없음).
+      assert.equal(await second.nth(0).getAttribute('aria-current'), null)
+      assert.match(await page.getByRole('navigation', { name: '브랜드 준비 과정' }).textContent(), /처음 이야기/)
       assert.ok(await noHorizontalScroll(page))
       pass(name + ' progress marker follows the stage')
       await context.close()
@@ -342,7 +346,11 @@ async function main() {
       assert.equal(await page.locator('aside').getAttribute('data-depth-theme'), 'onboarding')
       assert.equal((await style(page, 'aside', ['backgroundColor'])).backgroundColor, 'rgb(28, 42, 49)', 'server notice blends with the canvas')
       const alert = page.getByRole('alert').filter({ hasText: '문답을 불러오지 못했어요' })
-      assert.equal((await style(page, '[role=alert]', ['color'])).color, 'rgb(255, 180, 189)')
+      // UI-R2: 원본 캔버스는 글자를 모두 흰색으로 두므로 오류는 색 대신 오류 배경(분홍 틴트)과 테두리로 구분한다.
+      const errStyle = await style(page, '[role=alert]', ['color', 'backgroundColor', 'borderTopWidth'])
+      assert.equal(errStyle.color, 'rgb(255, 255, 255)')
+      assert.notEqual(errStyle.backgroundColor, 'rgba(0, 0, 0, 0)', 'error has its own background')
+      assert.ok(parseFloat(errStyle.borderTopWidth) >= 1, 'error has a border')
       assert.ok(await noHorizontalScroll(page))
       const doc = await page.evaluate(() => ({ s: document.documentElement.scrollHeight, c: document.documentElement.clientHeight }))
       assert.ok(doc.s <= doc.c, name + ' error screen fits one screen')
@@ -368,8 +376,8 @@ async function main() {
       const { context, page } = await open(browser, [1280, 720], newState({ loggedIn: false }))
       await page.goto(BASE + '/login')
       await page.getByRole('heading', { level: 1 }).waitFor()
-      assert.equal((await style(page, 'main', ['backgroundColor'])).backgroundColor, 'rgb(28, 42, 49)')
-      assert.equal(await page.locator('main').getAttribute('data-depth-theme'), 'onboarding')
+      assert.equal((await style(page, '[data-depth-theme=onboarding]', ['backgroundColor'])).backgroundColor, 'rgb(28, 42, 49)')
+      assert.equal(await page.locator('main').evaluate((el) => el.closest('[data-depth-theme]')?.getAttribute('data-depth-theme')) /* UI-R2: 테마는 main을 감싼 화면 루트에 있다 */, 'onboarding')
       assert.equal(await page.locator('aside').count(), 0, 'login has no server notice')
       pass('auth screen unchanged (onboarding canvas, no document-level theme)')
       await context.close()

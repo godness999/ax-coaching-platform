@@ -6,6 +6,7 @@ import { primaryProduct, productPhoto, workshopName } from '../../app/onboarding
 import { brandBenefits, brandFriendly, brandLayerNames, designBenefits, designFriendly, designLayerNames, storyQuestions } from '../../app/questionContent'
 import { useServerPhoto } from '../../app/serverPhoto'
 import Button from '../../components/common/Button'
+import { GridToolButton } from '../../components/grid/GridParts'
 import ChoiceJob from '../../components/questions/ChoiceJob'
 import ChoiceStep from '../../components/questions/ChoiceStep'
 import Dialog from '../../components/questions/Dialog'
@@ -203,10 +204,10 @@ export default function ChoiceItemsPage({ stageId }) {
 
   const reachable = (i) => items.slice(0, i).every((current) => current.approved)
   const top = direction ? null : <>
-    {stageId === 'brand' && <Button variant="quiet" size="small" onClick={() => moveTo('/questions/brand?intro=0')}>안내 다시 보기</Button>}
-    <button type="button" className={styles.trigger} onClick={() => { setOutlineMessage(''); setOutlineOpen(true) }} aria-haspopup="dialog">
+    {stageId === 'brand' && <GridToolButton onClick={() => moveTo('/questions/brand?intro=0')}>안내 다시 보기</GridToolButton>}
+    <GridToolButton onClick={() => { setOutlineMessage(''); setOutlineOpen(true) }} aria-haspopup="dialog">
       <span className="sr-only">{config.title} </span>{index + 1} / {items.length} · 전체 항목 보기
-    </button>
+    </GridToolButton>
   </>
 
   let evidence = ''

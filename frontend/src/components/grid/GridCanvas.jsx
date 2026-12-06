@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { Children, forwardRef } from 'react'
 import { GridContext, useGrid } from './gridContext'
 import { GRID_MOBILE_MAX, slotFor } from './gridSpec'
 import useGridViewport from './useGridViewport'
@@ -45,7 +45,8 @@ export const GridTitle = forwardRef(function GridTitle({ children, className, ..
 
 // 원본 .wf-description. 문답에서 가운데 건너뛰기가 있으면 별도 슬롯(5행 위쪽), 없으면 GridNavigation 가운데의 note로 들어간다.
 export function GridDescription({ children, id, className }) {
-  return <GridSlot role="description" as="p" id={id} data-grid-desc="" className={[styles.description, className].filter(Boolean).join(' ')}>{children}</GridSlot>
+  const long = typeof children === 'string' && children.length > 28
+  return <GridSlot role="description" as="p" id={id} data-grid-desc="" data-long={long ? '' : undefined} className={[styles.description, className].filter(Boolean).join(' ')}>{children}</GridSlot>
 }
 
 // 본문 슬롯. 문답 kind: form|textarea|choices|review|document|map|photo|intro|slider (원본 kind()). role은 kind에서 정한다.
@@ -58,7 +59,18 @@ export const GridContent = forwardRef(function GridContent({ kind = 'form', as =
     data-wf-kind={variant === 'task' ? 'main-task' : kind} data-grid-content="" {...props}>{children}</GridSlot>
 })
 
+// UI-R2 EX-09 방식: 저장 상태·충돌·실패처럼 숨기면 안 되는 안내는 본문 맨 위에 항상 보인다(원본에 없는 요소).
+export function GridAlerts({ children, className }) {
+  if (!Children.toArray(children).length) return null
+  return <div className={[styles.alerts, className].filter(Boolean).join(' ')} data-grid-alerts="">{children}</div>
+}
+
 // 입력 칸 묶음. 원본 .intro-fields·.question-b1-answer는 20px, 상품 입력(.question-product-form)은 stack='product'로 36px.
 export function GridFieldStack({ stack, children, className }) {
   return <div className={[styles.fieldStack, className].filter(Boolean).join(' ')} data-stack={stack}>{children}</div>
+}
+
+// 화면 전체를 감싸는 form. 슬롯이 캔버스의 직접 자식으로 배치되도록 상자를 만들지 않는다(제출·Enter 동작은 그대로).
+export function GridForm({ children, ...props }) {
+  return <form className={styles.form} {...props}>{children}</form>
 }

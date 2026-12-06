@@ -3,36 +3,24 @@
    고정 높이·overflow:hidden을 쓰지 않아 낮은 화면과 모바일 키보드에서도 모든 버튼에 스크롤로 닿는다. */
 
 /* 서버 연동 안내와 화면을 세로 흐름 하나로 묶어, 안내 줄 때문에 한 화면보다 길어지지 않게 한다. */
-.entry { display: flex; flex-direction: column; min-block-size: 100dvh; }
+.entry { position: relative; display: flex; flex-direction: column; min-block-size: 100dvh; }
 .shell { position: relative; display: flex; flex: 1 0 auto; flex-direction: column; min-inline-size: 0; background: var(--surface-canvas); color: var(--text-primary); }
 /* 건너뛰기 링크는 본문 위에 겹쳐 보이므로 반투명 표면 대신 주요 버튼 색을 쓴다. */
 .shell :global(.skip-link) { background: var(--action-primary); color: var(--action-primary-text); }
 /* 제목은 화면 이동 때 낭독을 위해 프로그램으로 초점을 받을 뿐 키보드 이동 대상이 아니므로 초점 상자를 그리지 않는다(버튼·링크의 초점 표시는 그대로). */
 .shell h1:focus { outline: none; }
 
-.sessionActions { padding-inline: var(--layout-page-inset); text-align: end; }
-.sessionActions > div { justify-items: end; }
+/* UI-R2 EX-02: 로그아웃은 캔버스 위 오른쪽 위에 작은 글자로 둔다(원본에는 없지만 인증 기능상 필요). 동작·CSRF는 LogoutButton 그대로. */
+.sessionActions { position: absolute; z-index: 6; inset-block-start: 40px; inset-inline-end: clamp(12px, 2vw, 24px); display: grid; justify-items: end; }
+.sessionActions > div { justify-items: end; padding-block: 0; }
+.sessionActions button { min-block-size: 32px; min-inline-size: 0; padding: 4px 10px; border: 0; background: transparent; color: #fff; font-size: 12px; line-height: 20px; font-weight: 500; opacity: .62; transition: opacity 160ms ease-out; }
+.sessionActions button:is(:hover, :focus-visible):not(:disabled) { opacity: 1; background: transparent; }
 /* 로그아웃 실패 문구는 좁은 화면에서도 줄을 바꿔 전부 보이게 한다. */
-.sessionActions p { max-inline-size: min(100%, 28rem); text-align: start; }
+.sessionActions p { max-inline-size: min(100vw - 24px, 28rem); text-align: start; }
 
-/* 다섯 단계 숫자 진행. 번호는 이동 링크이고 현재 단계는 굵은 글자와 밑줄로도 구분한다(색만으로 구분하지 않음). */
-.progress { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); inline-size: 100%; max-inline-size: 40rem; margin-inline: auto; padding: var(--space-3) var(--layout-page-inset) 0; }
-.stage { position: relative; display: grid; place-items: center; min-inline-size: 0; min-block-size: var(--touch-target); border-radius: var(--radius-control); color: var(--text-secondary); font-size: var(--text-ui); }
-.stage:not(:last-child)::after { content: ""; position: absolute; inline-size: calc(100% - 2.5rem); block-size: 1px; inset-inline-start: calc(50% + 1.25rem); inset-block-start: 50%; background: var(--border-default); pointer-events: none; }
-.stage span { display: grid; place-items: center; min-inline-size: 2.5rem; min-block-size: 2.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.stage[data-passed] { color: var(--text-primary); }
-.stage[data-passed]::after { background: var(--border-control); }
-.stage[aria-current] { color: var(--text-strong); font-weight: var(--weight-bold); }
-.stage[aria-current] span { border-block-end: var(--border-width-selected) solid var(--action-primary); }
-.stage:hover { color: var(--text-strong); background: var(--surface-selected); }
-.topline { display: grid; justify-items: center; inline-size: 100%; max-inline-size: 40rem; margin-inline: auto; padding: var(--space-2) var(--layout-page-inset); text-align: center; color: var(--text-primary); font-size: var(--text-ui); font-weight: var(--weight-semibold); line-height: var(--leading-ui); overflow-wrap: anywhere; }
-.topline small { display: block; margin-block-start: var(--space-1); color: var(--text-secondary); font-size: var(--text-caption); font-weight: var(--weight-regular); line-height: var(--leading-caption); }
-
+/* 서버 대기·오류 화면(ServerEntry)이 쓰는 본문 틀. */
 .main { flex: 1 0 auto; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--layout-question-max); margin-inline: auto; padding: var(--space-6) var(--layout-page-inset) calc(var(--space-12) + env(safe-area-inset-bottom, 0px)); }
 .main:focus { outline: none; }
-/* 시작 화면은 위의 로그아웃 줄만큼 아래를 비워 시작 묶음이 화면의 가운데에 오게 한다(오류로 줄이 길어지면 내용이 아래로 밀린다). */
-.welcome { display: flex; flex: 1 0 auto; flex-direction: column; min-inline-size: 0; padding-block-end: 3.25rem; }
-.welcome:focus { outline: none; }
 
 /* 안내·오류·저장 문제. 색과 함께 테두리와 문구로 구분하고 긴 문구는 줄을 바꾼다. */
 .notice, .storageWarning { max-inline-size: var(--layout-question-writing); margin: 0 auto var(--space-4); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--feedback-attention-border); border-radius: var(--radius-inner); background: var(--feedback-attention-bg); color: var(--feedback-attention-text); font-size: var(--text-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
@@ -45,12 +33,13 @@
 .tools label { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--touch-target); }
 
 /* 서버 연동 안내와 문답을 불러오는 동안의 대기·오류 화면 */
-.serverNotice { padding: var(--space-2) var(--layout-page-inset); text-align: center; font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); background: var(--surface-app); overflow-wrap: anywhere; }
+.serverNotice { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) var(--layout-page-inset); text-align: center; font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); background: var(--surface-app); overflow-wrap: anywhere; }
+/* 문답(온보딩)은 한 화면 안에 들어가야 하므로 안내를 캔버스 위 맨 위에 겹쳐 둔다(진행 표시는 그 아래 행). */
+.serverNotice[data-overlay] { position: absolute; z-index: 8; inset-inline: 0; inset-block-start: 0; min-block-size: 0; block-size: 36px; padding-block: 0; background: var(--surface-canvas); }
+.serverNotice[data-overlay] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noticeClose { flex: none; min-block-size: 28px; padding: 0 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .85; }
+.noticeClose:is(:hover, :focus-visible) { opacity: 1; }
+.noticeClose:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .waitError { padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--status-danger-border); border-radius: var(--radius-inner); background: var(--status-danger-bg); color: var(--status-danger-text); font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: anywhere; }
 
-@media (max-width: 767px) {
-  .stage { font-size: var(--text-body); }
-  .stage span { min-inline-size: 2rem; min-block-size: 2rem; }
-  .stage:not(:last-child)::after { inline-size: calc(100% - 2rem); inset-inline-start: calc(50% + 1rem); }
-  .main { padding-block-start: var(--space-4); }
-}
+@media (max-width: 767px) { .main { padding-block-start: var(--space-4); } }

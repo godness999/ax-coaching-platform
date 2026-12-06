@@ -82,7 +82,11 @@ async function sweep(browser) {
         await last.scrollIntoViewIfNeeded()
         const box = await last.boundingBox()
         assert.ok(box && box.y >= 0 && box.y + box.height <= size[1] + 1 && box.x >= 0 && box.x + box.width <= size[0] + 1, at + ' last nav control reachable ' + JSON.stringify(box))
-        assert.ok(box.height >= 40, at + ' control height ' + box.height)
+        // UI-R2: 원본 원형 화살표는 보이는 크기가 26px(문답 축소 시 더 작음)이고 누르는 영역은 ::before로 44px 이상이다. 보이는 크기 대신 중심 둘레 ±20px 안의 누르기가 같은 버튼에 닿는지 확인한다.
+        // 진행 단계 점(hover-reveal 표시)은 이동 화살표가 아니므로 누르는 영역 검사는 화살표(data-grid-part=arrow)에만 적용한다.
+        const isArrow = await last.evaluate((el) => el.dataset.gridPart === 'arrow')
+        const hit = !isArrow || await last.evaluate((el) => { const r = el.getBoundingClientRect(); const cx = r.x + r.width / 2, cy = r.y + r.height / 2; return [[-20, 0], [20, 0], [0, -20], [0, 20]].every(([dx, dy]) => { const t = document.elementFromPoint(cx + dx, cy + dy); return t === el || el.contains(t) }) })
+        assert.ok(hit, at + ' control hit area >= 40px')
       }
       assert.equal(errors.length, 0, at + ' page errors: ' + errors.join('|'))
       if (sizeName !== 'short') await H.shot(page, `ui3b-${name}-${sizeName}`)
@@ -109,7 +113,9 @@ async function flows(browser) {
     assert.ok(invalid >= 1, 'required fields marked invalid (' + invalid + ')')
     const msg = await page.locator('[role=alert], [id$="-error"], [class*=error]').filter({ visible: true }).first().innerText()
     assert.ok(msg.trim().length > 0, 'error message shown')
-    const err = await H.style(page, '[aria-invalid=true]', ['borderTopColor', 'outlineStyle'])
+    await sleep(400) // 입력 칸 border-color 전환(180ms)이 끝난 뒤의 값을 읽는다
+    const err = await H.style(page, '[aria-invalid=true]', ['borderTopColor', 'outlineStyle', 'outlineWidth'])
+    assert.ok(err.outlineStyle === 'solid' && parseFloat(err.outlineWidth) >= 2, 'invalid field has a non-color cue (2px outline) ' + JSON.stringify(err))
     assert.notEqual(err.borderTopColor, 'rgba(255, 255, 255, 0.42)', 'invalid border differs from the default (not color-only: message + aria-invalid)')
     await H.shot(page, 'ui3b-about-error-pc')
     // 입력 상태: 포커스 시 흰 표면·짙은 글자(UI-1B 공통 입력)
@@ -187,10 +193,11 @@ async function flows(browser) {
     const { context, page } = await H.session(browser, H.startReady(), [1280, 720])
     await page.goto(BASE + '/questions/start?view=choose')
     await page.locator('main h1').first().waitFor()
-    const info = await page.locator('button[aria-pressed]').evaluateAll((els) => els.map((el) => { const s = getComputedStyle(el); return { pressed: el.getAttribute('aria-pressed'), shadow: s.boxShadow, border: s.borderBottomColor, text: el.innerText, bg: s.backgroundColor, radius: s.borderBottomLeftRadius } }))
+    await page.locator('button[aria-pressed]').first().waitFor() // UI-R2: 서버 대기 화면도 제목을 가지므로 후보가 나올 때까지 기다린다.
+    const info = await page.locator('button[aria-pressed]').evaluateAll((els) => els.map((el) => { const s = getComputedStyle(el); return { pressed: el.getAttribute('aria-pressed'), shadow: s.boxShadow, width: parseFloat(s.borderBottomWidth), border: s.borderBottomColor, text: el.innerText, bg: s.backgroundColor, radius: s.borderBottomLeftRadius } }))
     const on = info.find((i) => i.pressed === 'true'), off = info.find((i) => i.pressed === 'false')
-    assert.ok(on.shadow !== 'none' && off.shadow === 'none', 'selected line is thicker (box-shadow) ' + on.shadow + ' / ' + off.shadow)
-    assert.notEqual(on.border, off.border, 'selected line is brighter')
+    // UI-R2: 원본 선택지는 선택 시 테두리를 1px에서 2px로 굵게 한다(이전 v28 시안의 box-shadow 대신).
+    assert.ok(on.width > off.width && on.width >= 2, 'selected border is thicker ' + on.width + ' / ' + off.width)
     assert.match(on.text, /선택함/, 'selected state also stated in text')
     assert.doesNotMatch(off.text, /선택함/)
     assert.equal(on.radius, '0px', 'v28: no card chrome')

@@ -21,3 +21,6 @@
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .list li { grid-template-columns: 2.5rem minmax(0, 1fr); gap: var(--space-5); padding: var(--space-5) 0; border-block-start: var(--border-width) solid var(--border-choice); border-radius: 0; background: transparent; }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .list li:last-child { border-block-end: var(--border-width) solid var(--border-choice); }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .actions { gap: var(--space-3); }
+/* UI-R2: 슬롯 안에서 왼쪽 정렬로 둔다(원본 선택지·정리 슬롯). */
+.actions { justify-content: flex-start; margin-block-start: var(--space-5); }
+.checkpoints { justify-content: flex-start; margin-block-start: var(--space-5); }

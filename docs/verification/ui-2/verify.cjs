@@ -68,8 +68,8 @@ async function main() {
         await page.getByRole('heading', { level: 1 }).waitFor()
         await page.evaluate(() => document.fonts.ready)
         const label = `${w}x${h} ${route}`
-        const main_ = await style(page, 'main', ['backgroundColor', 'backgroundImage'])
-        assert.equal(await page.locator('main').getAttribute('data-depth-theme'), 'onboarding')
+        const main_ = await style(page, '[data-depth-theme=onboarding]', ['backgroundColor', 'backgroundImage'])
+        assert.equal(await page.locator('main').evaluate((el) => el.closest('[data-depth-theme]')?.getAttribute('data-depth-theme')) /* UI-R2: 테마는 main을 감싼 화면 루트에 있다 */, 'onboarding')
         assert.equal(main_.backgroundColor, 'rgb(28, 42, 49)', label + ' bg')
         assert.equal(main_.backgroundImage, 'none', label + ' bg image')
         assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-depth-theme') ?? document.body.getAttribute('data-depth-theme')), null, 'no global theme')
@@ -86,7 +86,8 @@ async function main() {
         assert.ok(parseFloat(input.height) >= 44, label + ' input height')
         const box = await page.locator('form').boundingBox()
         assert.ok(Math.abs(box.x + box.width / 2 - w / 2) < 2, label + ' centered x')
-        assert.ok(box.width <= 448 + 1, label + ' form max width')
+        // UI-R2: 폼 폭은 원본 격자의 본문 슬롯 폭(1280에서 500px)을 따른다. 이전 시안의 448px 상한 대신 슬롯 폭 안인지 본다.
+        assert.ok(box.width <= 520, label + ' form within the content slot ' + box.width)
         assert.ok(await noHorizontalScroll(page), label + ' no horizontal scroll')
         if (route === '/login') {
           const logo = await page.locator('main img').boundingBox()
@@ -165,7 +166,11 @@ async function main() {
     await page.locator('#auth-password-confirmation').focus()
     await page.locator('input[name=loginId]').focus()
     await sleep(500)
-    assert.equal((await style(page, 'input[name=passwordConfirmation]', ['borderTopColor'])).borderTopColor, 'rgb(255, 180, 189)')
+    // UI-R2: 원본 격자의 오류 입력은 분홍 테두리 대신 흰색 테두리와 2px 흰 윤곽(색만으로 구분하지 않음)이고 오류 문구가 함께 보인다.
+    const invalid = await style(page, 'input[name=passwordConfirmation]', ['borderTopColor', 'outlineStyle', 'outlineWidth'])
+    assert.equal(invalid.borderTopColor, 'rgb(255, 255, 255)')
+    assert.ok(invalid.outlineStyle === 'solid' && invalid.outlineWidth === '2px', 'invalid field outline ' + JSON.stringify(invalid))
+    assert.equal((await style(page, 'input[name=passwordConfirmation]', ['borderTopWidth'])).borderTopWidth, '1px')
     await page.screenshot({ path: path.join(SHOTS, 'signup-errors.png') })
     pass('빈 입력 오류와 첫 오류 칸 포커스, 비밀번호 확인 불일치(요청 0건), 오류 테두리 색')
 
@@ -191,7 +196,7 @@ async function main() {
     await page.getByRole('button', { name: '회원가입', exact: true }).click()
     await page.getByRole('status').filter({ hasText: '가입했어요' }).waitFor()
     assert.equal(new URL(page.url()).pathname, '/login')
-    assert.equal((await style(page, '[role=status]', ['color'])).color, 'rgb(194, 232, 211)')
+    assert.equal((await style(page, '[role=status]', ['color'])).color, 'rgb(255, 255, 255)') // UI-R2: 캔버스 안 글자는 원본처럼 흰색, 가입 안내는 role=status와 문구로 알린다
     assert.equal(post('/api/auth/login'), 0, 'no auto login')
     await page.screenshot({ path: path.join(SHOTS, 'login-signup-complete.png') })
     pass('가입 성공 → /login 이동·가입 안내(자동 로그인 요청 0건)')
@@ -202,7 +207,7 @@ async function main() {
     state.login = () => fail(401, 'INVALID_CREDENTIALS', 'x')
     await page.getByRole('button', { name: '로그인', exact: true }).click()
     await page.getByRole('alert').filter({ hasText: '아이디 또는 비밀번호를 확인해 주세요.' }).waitFor()
-    assert.equal((await style(page, '[role=alert]', ['color'])).color, 'rgb(255, 180, 189)')
+    assert.equal((await style(page, '[role=alert]', ['color'])).color, 'rgb(255, 255, 255)') // UI-R2: 캔버스 안 글자는 원본처럼 흰색, 오류는 role=alert와 문구로 알린다
     await page.screenshot({ path: path.join(SHOTS, 'login-error.png') })
     state.login = () => fail(429, 'RATE_LIMITED', 'x', [], { 'Retry-After': '30' })
     await page.getByRole('button', { name: '로그인', exact: true }).click()
@@ -235,11 +240,11 @@ async function main() {
     await mock(p2, s2)
     await p2.goto(BASE + '/login')
     await p2.getByRole('heading', { level: 1, name: '로그인 상태 확인', exact: true }).waitFor()
-    assert.equal((await style(p2, 'main', ['backgroundColor'])).backgroundColor, 'rgb(28, 42, 49)')
-    assert.equal(await p2.locator('main').getAttribute('data-depth-theme'), 'onboarding')
+    assert.equal((await style(p2, '[data-depth-theme=onboarding]', ['backgroundColor'])).backgroundColor, 'rgb(28, 42, 49)')
+    assert.equal(await p2.locator('main').evaluate((el) => el.closest('[data-depth-theme]')?.getAttribute('data-depth-theme')) /* UI-R2: 테마는 main을 감싼 화면 루트에 있다 */, 'onboarding')
     await p2.screenshot({ path: path.join(SHOTS, 'auth-checking.png') })
     await p2.getByRole('heading', { level: 1, name: '로그인 상태를 확인하지 못했어요' }).waitFor()
-    assert.equal(await p2.locator('main').getAttribute('data-depth-theme'), 'onboarding')
+    assert.equal(await p2.locator('main').evaluate((el) => el.closest('[data-depth-theme]')?.getAttribute('data-depth-theme')) /* UI-R2: 테마는 main을 감싼 화면 루트에 있다 */, 'onboarding')
     const retry = p2.getByRole('button', { name: '다시 확인하기' })
     const rb = await style(p2, 'main button', ['backgroundColor', 'color'])
     assert.equal(rb.backgroundColor, 'rgb(255, 255, 255)')

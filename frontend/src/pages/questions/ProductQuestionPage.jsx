@@ -8,6 +8,8 @@ import { parseQuestionLocation, resolveQuestionLocation } from '../../app/questi
 import { cutLabel, photoLimits, productDetailSteps } from '../../app/questionContent'
 import Button from '../../components/common/Button'
 import FormField from '../../components/common/FormField'
+import { GridFieldStack, GridForm } from '../../components/grid/GridCanvas'
+import { GridButton, GridField } from '../../components/grid/GridParts'
 import LinkButton from '../../components/common/LinkButton'
 import PhotoImage from '../../components/questions/PhotoImage'
 import SaveStatus from '../../components/questions/SaveStatus'
@@ -32,6 +34,11 @@ function creationBody(profile) {
   return { name: name && name.length <= 200 ? name : null, material: material && material.length <= 500 ? material : null }
 }
 
+// 문답 안(non-managed)은 원본 입력 칸 묶음, 관리 집중 화면(managed)은 기존 FormField 배치를 그대로 쓴다.
+function Fields({ managed, stack, children }) {
+  return managed ? children : <GridFieldStack stack={stack}>{children}</GridFieldStack>
+}
+
 function ProductStart({ flow }) {
   const { store, data } = useOnboarding()
   const creator = store.productCreator()
@@ -51,7 +58,7 @@ function ProductStart({ flow }) {
       </li>)}
     </ul>}
     {state.message && <Notice tone="error" role="alert">{state.message}</Notice>}
-    {!flow.managed && <QuestionTools><Button disabled={action.disabled} onClick={create}>{action.label}</Button></QuestionTools>}
+    {!flow.managed && <GridButton variant="primary" disabled={action.disabled} onClick={create}>{action.label}</GridButton>}
   </ProductSurface>
 }
 
@@ -77,24 +84,28 @@ function ProductBasic({ product, flow }) {
     if (await draft.flush()) flow.go(flow.own + '/details/0')
   }
   const show = (key) => (submitted && errors[key]) || saveState.fieldErrors[key] || undefined
-  return <form onSubmit={submit} noValidate>
+  const Form = flow.managed ? 'form' : GridForm
+  const Field = flow.managed ? FormField : GridField
+  return <Form onSubmit={submit} noValidate>
     <ProductSurface flow={flow} screen="writing" title={flow.managed ? '작품의 기본 정보를 적어볼까요?' : '이 브랜드의 어떤 작품을 소개할까요?'}
       use="상품의 이름·소재·가격을 알려주세요. 나머지는 필요할 때 덧붙일 수 있어요." label="상품 기본 정보"
       back={{ label: flow.managed ? '상품 상세로' : '이전으로', onClick: () => flow.go(flow.managed ? flow.own : base) }}
       next={{ type: 'submit', label: '다음으로', disabled: saveState.phase === 'saving' || saveState.phase === 'checking' }}>
-      <FormField name="name" label="상품 이름" placeholder="예: 칠보 팔찌" required value={value('name')} error={show('name')} onChange={(e) => draft.edit({ name: e.target.value })} />
-      <FormField name="material" label="소재" placeholder="예: 순동 칠보와 끈" required value={value('material')} error={show('material')} onChange={(e) => draft.edit({ material: e.target.value })} />
+      <Fields managed={flow.managed} stack="product">
+      <Field name="name" label="상품 이름" placeholder="예: 칠보 팔찌" required value={value('name')} error={show('name')} onChange={(e) => draft.edit({ name: e.target.value })} />
+      <Field name="material" label="소재" placeholder="예: 순동 칠보와 끈" required value={value('material')} error={show('material')} onChange={(e) => draft.edit({ material: e.target.value })} />
       <div className={styles.price}>
-        <FormField name="price" label="판매 가격 (원)" inputMode="numeric" placeholder="예: 38000" required value={price} error={show('price')}
+        <Field name="price" label="판매 가격 (원)" inputMode="numeric" placeholder="예: 38000" required value={price} error={show('price')}
           help="숫자만 적어주세요. 서버에 저장되는 기준 가격이며 실제 판매가로 등록되지는 않아요." onChange={(e) => draft.edit({ price: e.target.value.replace(/[^\d]/g, '') })} />
         <label className={storyStyles.hint} htmlFor="product-price-range">대략적인 가격 가늠하기</label>
         <input id="product-price-range" className={storyStyles.range} type="range" min="0" max="300000" step="1000" value={Math.min(300000, amount)}
           onChange={(e) => draft.edit({ price: e.target.value === '0' ? '' : e.target.value })} />
         <output className={styles.priceOutput} htmlFor="product-price-range" aria-live="polite">{amount ? amount.toLocaleString('ko-KR') + '원' : '가격을 정해 주세요'}</output>
       </div>
+      </Fields>
       <SaveStatus draft={draft} format={formatProductValue} title="상품 정보" />
     </ProductSurface>
-  </form>
+  </Form>
 }
 
 function ProductDetail({ product, step, flow }) {
@@ -104,12 +115,13 @@ function ProductDetail({ product, step, flow }) {
   const detail = productDetailSteps[step]
   const go = async (path) => { if (await draft.flush()) flow.go(path) }
   const next = () => go(flow.own + (step === 2 ? '/photos' : '/details/' + (step + 1)))
+  const Field = flow.managed ? FormField : GridField
   return <ProductSurface flow={flow} step={step + 1} screen="writing" title={detail.title} use={detail.use} label={'상품 상세 ' + (step + 1) + ' / 3'}
-    top={<Button variant="quiet" size="small" onClick={next}>이건 나중에 적을게요</Button>}
+    kind={detail.multiline ? 'textarea' : 'form'} skip={{ label: '이건 나중에 적을게요', onClick: next }}
     back={{ label: '이전으로', onClick: () => go(flow.own + (step ? '/details/' + (step - 1) : flow.managed ? '/edit' : '')) }}
     next={{ label: step === 2 ? '제품 사진으로' : '다음으로', onClick: next }}>
-    <FormField label={detail.label} multiline={detail.multiline} placeholder={detail.placeholder} help="선택 사항이에요." error={saveState.fieldErrors[detail.name]}
-      value={draft.value(detail.name) ?? ''} onChange={(e) => draft.edit({ [detail.name]: e.target.value })} />
+    <Fields managed={flow.managed}><Field label={detail.label} multiline={detail.multiline} placeholder={detail.placeholder} help="선택 사항이에요." error={saveState.fieldErrors[detail.name]}
+      value={draft.value(detail.name) ?? ''} onChange={(e) => draft.edit({ [detail.name]: e.target.value })} /></Fields>
     <SaveStatus draft={draft} format={formatProductValue} title="상품 정보" />
   </ProductSurface>
 }

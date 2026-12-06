@@ -1,41 +1,20 @@
 /* UI-2: 인증 화면(로그인·회원가입·로그인 상태 확인·오류). 온보딩 테마(data-depth-theme="onboarding")의 단색 배경과
    중앙 정렬을 쓴다. 색·글자·간격은 tokens.css 역할 토큰을 읽고 이 파일에는 값을 다시 적지 않는다.
    고정 높이·overflow:hidden을 쓰지 않아 낮은 화면과 모바일 키보드에서도 위·아래 콘텐츠에 스크롤로 닿는다. */
-.page {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
-  padding: clamp(1.5rem, 5vw, 3rem) var(--layout-page-inset);
-  background: var(--surface-canvas);
-  color: var(--text-primary);
-}
+.page { min-block-size: 100dvh; background: var(--surface-canvas); color: var(--text-primary); }
 
-.panel {
-  display: flex;
-  flex-direction: column;
-  inline-size: min(100%, var(--v28-auth-form-max));
-  min-inline-size: 0;
-}
-
-.logo { align-self: center; }
+/* 로고는 원본 진행 표시 자리(3열부터 8열, 2행) 가운데에 둔다. */
+.logo { display: grid; justify-items: center; align-content: center; }
 .logo a { min-block-size: auto; }
 .logo a img { inline-size: var(--v28-auth-logo-size); }
-.panel h1 {
-  margin: var(--space-6) 0 var(--space-5);
-  font-size: var(--text-page);
-  line-height: var(--leading-page);
-  font-weight: var(--weight-page);
-  letter-spacing: var(--tracking-heading);
-  text-align: center;
-  overflow-wrap: anywhere;
-}
+.body { display: grid; gap: 20px; inline-size: 100%; min-inline-size: 0; }
 /* 로그인 상태 확인·확인 실패 화면의 안내 문구와 '다시 확인하기' 버튼(App.jsx는 클래스를 주지 않는다). */
-.panel > p { margin: 0 0 var(--space-4); font-size: var(--text-ui); line-height: var(--leading-ui); text-align: center; overflow-wrap: anywhere; }
-.panel > p[role="alert"] { color: var(--status-danger-text); }
-.panel > button { inline-size: 100%; }
+.body > p { margin: 0; font-size: 16px; line-height: 24px; text-align: center; overflow-wrap: anywhere; }
+.body > p[role="alert"] { color: var(--status-danger-text); }
+.body > button { inline-size: 100%; }
 
-.form { display: grid; gap: var(--space-4); }
-.form > button { inline-size: 100%; margin-top: var(--space-1); }
+.form { display: grid; gap: 20px; }
+.form > button { inline-size: 100%; margin-top: 4px; }
 
 /* 비밀번호 보기 버튼. 입력란이 포커스를 받으면 표면이 밝아지므로 아이콘도 어두운 글자색으로 바꾼다. */
 .visibility {
@@ -59,7 +38,7 @@ input:focus + .visibility:focus-visible { outline-color: var(--focus-contrast); 
 .visibility:disabled { color: var(--text-disabled); cursor: not-allowed; }
 .visibility svg { inline-size: 1.25rem; block-size: 1.25rem; }
 
-.switch { margin: var(--space-6) 0 0; font-size: var(--text-ui); line-height: var(--leading-ui); text-align: center; color: var(--text-secondary); }
+.switch { margin: 0; font-size: var(--text-ui); line-height: var(--leading-ui); text-align: center; color: var(--text-secondary); }
 .switch a { color: var(--text-link); font-weight: var(--weight-bold); text-decoration: underline; text-underline-offset: .2em; }
 .switch a:visited { color: var(--text-link); }
 

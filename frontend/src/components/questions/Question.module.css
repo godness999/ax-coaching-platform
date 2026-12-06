@@ -225,3 +225,8 @@
   [data-depth-theme="onboarding"] .brandSelected:has(.brandPhotoFallback) { grid-template-rows: auto auto 1fr auto; }
   .brandSelected::before { background: linear-gradient(180deg, rgb(0 0 0 / .68) 20%, rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .82)); }
 }
+
+/* UI-R2: 선택지 본문의 도구 줄 묶음과 확인 화면 위의 보조 동작 줄. */
+.toolGroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-inline-size: 0; }
+.reviewBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 16px; }
+.photoNote { font-size: 12px; line-height: 20px; opacity: .72; max-inline-size: none; margin: 0; }

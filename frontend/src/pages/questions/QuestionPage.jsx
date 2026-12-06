@@ -3,8 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { parseQuestionLocation } from '../../app/questionRoutes'
 import { brandIntroSlides } from '../../app/questionContent'
-import Button from '../../components/common/Button'
-import { QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
+import { QuestionSurface } from '../../components/questions/QuestionParts'
 import AboutQuestionPage from './AboutQuestionPage'
 import CheckpointPage from './CheckpointPage'
 import ChoiceItemsPage from './ChoiceItemsPage'
@@ -27,15 +26,12 @@ function BrandIntro({ page }) {
     if (await progress.markBrandIntroSeen()) navigate('/questions/brand')
     else setError('안내 확인을 저장하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.')
   }
-  return <QuestionSurface title={title} use="브랜드 정리를 시작하기 전에 읽어보세요.">
+  return <QuestionSurface title={title} use="브랜드 정리를 시작하기 전에 읽어보세요." kind="intro" navLabel="질문 이동"
+    previous={page > 0 ? { label: '이전 글', onClick: () => navigate('/questions/brand?intro=' + (page - 1)) } : undefined}
+    next={last ? { label: seen ? '브랜드 정리로 돌아가기' : '브랜드 정리 시작하기', disabled: phase === 'saving', onClick: begin }
+      : { label: '다음 글', onClick: () => navigate('/questions/brand?intro=' + (page + 1)) }}>
     <p>{a}</p><p>{b}</p>
     {error && <p role="alert">{error}</p>}
-    <QuestionNav>
-      {page > 0 && <Button variant="secondary" onClick={() => navigate('/questions/brand?intro=' + (page - 1))}>이전 글</Button>}
-      {last
-        ? <Button disabled={phase === 'saving'} onClick={begin}>{seen ? '브랜드 정리로 돌아가기' : '브랜드 정리 시작하기'}</Button>
-        : <Button onClick={() => navigate('/questions/brand?intro=' + (page + 1))}>다음 글 →</Button>}
-    </QuestionNav>
   </QuestionSurface>
 }
 

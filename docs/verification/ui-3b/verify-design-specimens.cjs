@@ -183,6 +183,7 @@ async function desktop(browser) {
     assert.deepEqual(values, [['8px', '12px', '24px'], ['12px', '16px', '32px'], ['22px', '21px', '42px']]
       .map((row) => [...row, 'rgb(24, 35, 45)', 'rgb(240, 244, 245)', '800', '1px']))
     await select(page, 2)
+    await page.getByText(/선택한 방향 · /).waitFor() // 검토 화면이 그려진 뒤(비교 화면의 견본 3개가 사라진 뒤)에 견본을 찾는다
     await page.getByText('작품의 이야기를 전합니다.', { exact: true }).waitFor()
     await page.getByText('작가의 손끝에서 시작한 작은 장면', { exact: true }).waitFor()
     await page.getByText('모서리 22px · 간격 21px · 여백 42px', { exact: true }).waitFor()
