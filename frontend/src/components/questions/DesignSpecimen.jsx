@@ -82,14 +82,15 @@ function TypeSpecimen({ candidate, review, id }) {
   </section>
 }
 
-function SymbolSpecimen({ candidate, id, designContext }) {
+function SymbolSpecimen({ candidate, id, designContext, review }) {
+  const glyph = <span className={questionStyles.symbol} data-symbol={candidate.symbol} role="img" aria-label={candidate.title}>
+    <i /><i /><i />
+  </span>
   const { ink, paper } = paletteFor(designContext?.palette)
-  return <span id={id} className={styles.symbolPreview}>
-    <span className={styles.symbolStage} style={{ '--symbol-color': paper ? readableInk(paper, ink) : ink, '--symbol-paper': paper }}>
-      <span className={questionStyles.symbol} data-symbol={candidate.symbol} role="img" aria-label={candidate.title}>
-        <i /><i /><i />
-      </span>
-    </span>
+  return <span id={id} className={styles.symbolPreview} data-logo-preview={designContext ? undefined : ''} data-review={review}>
+    {designContext
+      ? <span className={styles.symbolStage} style={{ '--symbol-color': paper ? readableInk(paper, ink) : ink, '--symbol-paper': paper }}>{glyph}</span>
+      : glyph}
     <span className={styles.caption}>{candidate.symbolDetail}</span>
   </span>
 }
@@ -167,7 +168,7 @@ function StyleSpecimen({ candidate, designContext, id }) {
 export default function DesignSpecimen({ candidate, itemKey, designContext, review, id }) {
   if (itemKey === 'DESIGN_PALETTE') return <PaletteSpecimen {...{ candidate, review, id }} workshop={designContext?.useBrandColors} />
   if (itemKey === 'DESIGN_TYPOGRAPHY' && headingWeights.has(candidate.typeFamily)) return <TypeSpecimen {...{ candidate, review, id }} />
-  if (itemKey === 'DESIGN_LOGO' && symbols.has(candidate.symbol)) return <SymbolSpecimen candidate={candidate} id={id} designContext={designContext?.useBrandColors ? designContext : undefined} />
+  if (itemKey === 'DESIGN_LOGO' && symbols.has(candidate.symbol)) return <SymbolSpecimen candidate={candidate} id={id} review={review} designContext={designContext?.useBrandColors ? designContext : undefined} />
   if (itemKey === 'DESIGN_FORMAT' && [0, 1, 2].includes(candidate.layout)) return <ApplicationSpecimen {...{ candidate, designContext, review, id }} />
   if (itemKey === 'DESIGN_STYLE' && ['radius', 'gap', 'padding'].every((key) => Number.isInteger(candidate.style?.[key]))) {
     return <StyleSpecimen candidate={candidate} designContext={designContext} id={id} />

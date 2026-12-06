@@ -73,7 +73,7 @@ export default function ChoiceStep({
   if (phase === 'review') {
     const selected = item.candidates.find((candidate) => candidate.choiceCandidateId === selectedId)
     const photo = getBrandReferencePhoto(item.itemKey, selected?.candidateNo)
-    const wideReview = ['DESIGN_TYPOGRAPHY', 'DESIGN_FORMAT'].includes(item.itemKey) && Boolean(selected)
+    const wideReview = ['DESIGN_TYPOGRAPHY', 'DESIGN_FORMAT', 'DESIGN_LOGO'].includes(item.itemKey) && Boolean(selected)
     const panelClass = photo ? styles.brandSelected : wideReview ? styles.designReview : ''
     const value = selected ? textOf(selected) : ''
     const fieldError = error || editError

@@ -98,6 +98,19 @@
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .preview { align-items: flex-start; min-block-size: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .textPreview { display: block; text-align: start; -webkit-line-clamp: unset; overflow: visible; font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: anywhere; }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .selected { gap: var(--space-4); padding: var(--space-5) 0; border: 0; border-block: var(--border-width) solid var(--border-choice); border-radius: 0; background: transparent; }
+@media (max-width: 767px) {
+  [data-depth-theme="onboarding"] .choice:has(> [data-logo-preview]) {
+    display: grid;
+    grid-template-columns: min(112px, 32%) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    gap: 4px 16px;
+    padding-block: var(--space-2);
+  }
+  .choice > [data-logo-preview] { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+  .choice:has(> [data-logo-preview]) > :is(.choiceNumber, .choiceHeading, .choiceReason, .choiceEdited) { grid-column: 2; }
+  .choice:has(> [data-logo-preview]) > .choiceReason { margin-block-start: 0; }
+}
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context { border: 0; border-block-start: var(--border-width) solid var(--border-subtle); border-radius: 0; background: transparent; }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context summary { padding-inline: 0; }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .context > :not(summary) { padding-inline: 0; }

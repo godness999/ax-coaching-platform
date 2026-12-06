@@ -11,7 +11,7 @@ const defaultCopy = ['입력한 자료와 선택을 확인하고 있어요.', '�
 // actions: [{ label, onClick, variant, disabled }]를 주면 기본 버튼(멈추기·다시 준비·돌아가기) 대신 쓴다. onEscape: Esc 동작.
 // theme: 호출 영역의 테마와 다르게 보여야 할 때만 'onboarding'|'main'|'legacy'를 지정한다(생략하면 DOM 상속).
 //   온보딩·MAIN 테마 안에서는 화면 전체를 덮는 처리 화면(온보딩 단색·MAIN 그라데이션)으로 보이며, 표시만 바뀌고 작업 상태·콜백은 그대로다.
-//   회전 모양은 처리 중임을 나타내는 장식일 뿐 진행률이 아니다(실제 상태는 phase·단계 목록·문구가 알린다).
+//   팔각형 애니메이션은 장식이며 실제 상태는 phase·단계 목록·문구가 알린다.
 export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, onEscape, theme }) {
   const dialog = useRef(null)
   const origin = useRef(null)
@@ -44,22 +44,25 @@ export default function JobDialog({ job, onCancel, onRetry, onDismiss, actions, 
 
   return <dialog ref={dialog} className={styles.dialog} data-state={failed ? 'error' : 'working'} aria-labelledby="job-title" aria-describedby="job-detail" data-depth-theme={theme}
     onCancel={(event) => { event.preventDefault(); if (onEscape) onEscape(); else if (failed) onDismiss(); else onCancel() }}>
-    <div className={styles.motion} aria-hidden="true">
+    <div className={styles.motion} data-animated={!failed && job.phase < labels.length} aria-hidden="true">
       <svg viewBox="0 0 128 128" focusable="false">
-        <polygon className={styles.outer} points="38,26 90,26 102,38 102,90 90,102 38,102 26,90 26,38" />
-        <polygon className={styles.inner} points="48,44 80,44 84,48 84,80 80,84 48,84 44,80 44,48" />
+        <polygon className={styles.ring} points="28,8 100,8 120,28 120,100 100,120 28,120 8,100 8,28" />
+        <polygon className={styles.ring} points="38,26 90,26 102,38 102,90 90,102 38,102 26,90 26,38" />
+        <polygon className={styles.ring} points="48,44 80,44 84,48 84,80 80,84 48,84 44,80 44,48" />
       </svg>
       {failed && <span className={styles.errorMark}>!</span>}
+    </div>
+    <div className={styles.copy}>
+      <h2 id="job-title">{job.title ?? (failed ? '잠시 멈췄어요. 다시 준비해 볼까요?' : '조금만 기다려주세요.')}</h2>
+      <p id="job-detail">{job.detail ?? (failed ? job.message : '지금 검토할 내용을 정리하고 있어요.')}</p>
     </div>
     {!failed && <ol className={styles.stages} aria-label="현재 처리 과정">
       {labels.map((label, i) => <li key={label} data-state={i < job.phase ? 'done' : i === job.phase ? 'active' : 'waiting'}>
         <span className={styles.index} aria-hidden="true">{i + 1}</span><span>{label}</span>
       </li>)}
     </ol>}
-    <div className={styles.copy}>
+    <div className={styles.meta}>
       <p className={styles.label}>{job.label} · {job.tag ?? '모의 정리'}</p>
-      <h2 id="job-title">{job.title ?? (failed ? '잠시 멈췄어요. 다시 준비해 볼까요?' : '조금만 기다려주세요.')}</h2>
-      <p id="job-detail">{job.detail ?? (failed ? job.message : '지금 검토할 내용을 정리하고 있어요.')}</p>
       {job.note && <p className={styles.note} role="status">{job.note}</p>}
       <p className="sr-only" aria-live="polite">{failed ? '' : steps[job.phase]}</p>
     </div>

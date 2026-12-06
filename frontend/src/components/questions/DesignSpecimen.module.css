@@ -73,6 +73,31 @@
 .typeRow > code { font-weight: 400; }
 
 .symbolPreview { justify-items: center; }
+.symbolPreview[data-logo-preview] {
+  --symbol-color: var(--sage-500);
+  /* v28의 1920px 기준 캔버스에서 140px인 견본의 실제 표시 크기. */
+  --logo-size: clamp(60px, 7.292vw, 140px);
+  --oval-width: clamp(24px, 2.5vw, 48px);
+  align-content: center;
+  gap: 8px;
+  background: transparent;
+}
+.symbolPreview[data-logo-preview] > [data-symbol] {
+  inline-size: min(100%, var(--logo-size));
+  block-size: auto;
+  aspect-ratio: 1;
+}
+.symbolPreview[data-logo-preview] > [data-symbol='stack'] i {
+  inline-size: min(80%, var(--oval-width));
+  block-size: calc(var(--oval-width) / 2);
+}
+.symbolPreview[data-logo-preview] .caption { text-align: center; font-size: var(--text-caption); }
+
+@media (max-width: 767px) {
+  .symbolPreview[data-logo-preview] { --logo-size: 60px; --oval-width: 48px; }
+  .symbolPreview[data-logo-preview][data-review='true'] { --logo-size: clamp(60px, 16.4dvh, 140px); }
+}
+
 .symbolStage {
   display: grid;
   place-items: center;

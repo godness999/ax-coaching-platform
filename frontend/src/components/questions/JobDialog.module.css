@@ -5,45 +5,58 @@
 .dialog[open] { display: grid; justify-items: center; gap: var(--space-5); }
 .motion { position: relative; display: grid; place-items: center; inline-size: 7rem; block-size: 7rem; }
 .motion svg { inline-size: 100%; block-size: 100%; overflow: visible; }
-.outer, .inner { fill: none; stroke-width: 3; stroke-linejoin: round; transform-origin: 64px 64px; }
-.outer { stroke: var(--sage-500); stroke-dasharray: 40 24; animation: spin 2.4s linear infinite; }
-.inner { stroke: var(--brand-charcoal); stroke-dasharray: 22 14; animation: spin 1.8s linear infinite reverse; }
-.dialog[data-state=error] .outer, .dialog[data-state=error] .inner { animation: none; stroke: var(--status-danger-border); stroke-dasharray: none; }
+.ring { fill: none; stroke-width: 3; stroke-linejoin: round; transform-origin: 64px 64px; }
+.ring:nth-child(1) { stroke: var(--job-ring-stroke, var(--sage-300)); opacity: .45; --ring-delay: -1.6s; }
+.ring:nth-child(2) { stroke: var(--job-ring-stroke, var(--sage-500)); --ring-delay: -.8s; }
+.ring:nth-child(3) { stroke: var(--job-ring-stroke, var(--sage-700)); opacity: .65; --ring-delay: 0s; }
+.dialog[data-state=error] .ring { stroke: var(--status-danger-border); opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .motion[data-animated=true] .ring { animation: pulse 2.4s ease-in-out var(--ring-delay) infinite; }
+}
+@keyframes pulse {
+  0%, 100% { opacity: .45; transform: scale(.94); }
+  50% { opacity: 1; transform: scale(1.035); }
+}
 .errorMark { position: absolute; color: var(--status-danger-text); font-size: var(--text-section); font-weight: var(--weight-bold); }
 .stages { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); }
 .stages li { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
 .stages li[data-state=active] { color: var(--text-strong); font-weight: var(--weight-semibold); }
 .stages li[data-state=done] { color: var(--status-success-text); }
 .index { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border: var(--border-width) solid currentColor; border-radius: var(--radius-full); font-size: var(--text-caption); }
-.copy { display: grid; gap: var(--space-2); }
+.copy, .meta { display: grid; gap: var(--space-2); }
 .copy h2 { font-size: var(--text-subsection); line-height: var(--leading-subsection); }
-.copy p { color: var(--text-secondary); overflow-wrap: anywhere; }
+.copy p, .meta p { color: var(--text-secondary); overflow-wrap: anywhere; }
 .label { font-size: var(--text-caption); }
-.copy .note { font-size: var(--text-caption); color: var(--text-primary); }
+.meta .note { font-size: var(--text-caption); color: var(--text-primary); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .outer, .inner { animation: none; } }
 @media (max-width: 767px) { .dialog { inline-size: 100vw; max-inline-size: 100vw; block-size: 100dvh; max-block-size: 100dvh; border-radius: 0; align-content: center; } }
 
 /* 온보딩·MAIN 처리 화면(원본 dialog.wf-loader): 전체 화면·가운데 정렬, 내용 최대 720px, 낮은 화면은 스크롤.
    테마가 <dialog> 자신에 있거나 상위에 있는 두 경우를 모두 받는다. */
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .dialog,
 .dialog:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) {
+  --job-ring-stroke: var(--text-strong);
+  --job-logo-gap: clamp(24px, 5vh, 40px);
   position: fixed; inset: 0; box-sizing: border-box; inline-size: 100vw; max-inline-size: none; block-size: 100dvh; max-block-size: none; margin: 0;
   padding: var(--space-6) var(--layout-page-inset); border-radius: 0; background: var(--surface-ai); box-shadow: none; overflow: auto; overscroll-behavior: contain;
 }
 :is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .dialog[open],
 .dialog[open]:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) {
-  grid-template-columns: minmax(0, var(--v28-loader-max)); justify-content: center; align-content: safe center; gap: var(--space-5);
+  grid-template-columns: minmax(0, var(--v28-loader-max)); justify-content: center; align-content: safe center; gap: 0;
 }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .motion { inline-size: var(--v28-loader-logo); block-size: var(--v28-loader-logo); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .outer { stroke: var(--text-strong); opacity: .45; }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .inner { stroke: var(--text-strong); opacity: .65; }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .dialog[data-state=error] .outer,
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .dialog[data-state=error] .inner { opacity: 1; }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .copy { gap: var(--space-3); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .copy h2 { font-size: var(--v28-loader-title); line-height: var(--v28-loader-title-leading); font-weight: var(--weight-semibold); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .copy p { color: var(--text-primary); font-size: var(--v28-loader-detail); line-height: var(--v28-loader-detail-leading); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .copy .label { color: var(--text-secondary); font-size: var(--text-caption); line-height: var(--leading-caption); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .copy .note { color: var(--text-secondary); }
-:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .actions { gap: var(--space-3); }
+:is([data-depth-theme="onboarding"] .dialog, [data-depth-theme="main"] .dialog, .dialog[data-depth-theme="onboarding"], .dialog[data-depth-theme="main"]) {
+  .motion { inline-size: var(--v28-loader-logo); block-size: var(--v28-loader-logo); margin-block-end: var(--job-logo-gap); }
+  .copy { gap: 14px; }
+  .copy h2 { font-size: var(--v28-loader-title); line-height: var(--v28-loader-title-leading); font-weight: var(--weight-semibold); }
+  .copy p { color: var(--text-primary); font-size: var(--v28-loader-detail); line-height: var(--v28-loader-detail-leading); }
+  .stages { align-content: center; min-block-size: 44px; margin-block-start: 22px; }
+  .meta { margin-block-start: 20px; font-size: var(--text-caption); line-height: var(--leading-caption); }
+  .actions { margin-block-start: 24px; }
+
+  @media (max-height: 550px) {
+    --v28-loader-logo: 72px;
+    --job-logo-gap: 18px;
+    .stages { min-block-size: 0; }
+    .actions { margin-block-start: 16px; }
+  }
+}
