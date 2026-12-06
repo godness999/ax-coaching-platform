@@ -113,6 +113,7 @@ async function contrast(page, scope = 'main') {
       if (s.visibility === 'hidden' || s.display === 'none' || !el.getClientRects().length) continue
       let opacity = 1
       for (let n = el; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity)
+      if (opacity === 0) continue // 마우스·초점이 올라올 때만 보이는 진행 번호(UI-R4 원본 진행 선)
       const fg = num(s.color); fg[3] *= opacity
       const photoCard = el.closest('section[class*="feature"]')
       // 견본(문서·SNS·웹·인쇄 미리보기)은 aria-hidden 장식이라 위에서 제외된다. 사진 위 글자는 사진이 없는 표면(#1C3941 + 어두운 겹침)에서 확인한다.
@@ -486,10 +487,12 @@ async function main() {
       const cols = await page.getByRole('group', { name: '만들 결과물 선택' }).evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
       assert.equal(cols, 1, label + ' 420px 이하는 카드 1열')
       const reach = await startButtonReachable(page)
-      assert.ok(reach.bottom <= reach.vh && reach.top >= 0, label + ' 시작 버튼(고정 하단 줄)이 항상 화면 안: ' + JSON.stringify(reach))
-      const footer = await page.locator('footer[aria-label="작업 이동과 저장 상태"]').boundingBox()
+      assert.ok(reach.bottom <= reach.vh && reach.top >= 0, label + ' 시작 버튼(본문 슬롯 맨 아래 줄)이 항상 화면 안: ' + JSON.stringify(reach))
+      // UI-R4: 푸터 대신 본문 슬롯 맨 아래 줄. 본문 스크롤 칸을 끝까지 내렸을 때 마지막 카드가 그 줄에 가려지지 않는지 본다.
+      await page.evaluate(() => { const row = document.querySelector('[aria-label="저장 상태와 다음 동작"]'); row.previousElementSibling.scrollTop = row.previousElementSibling.scrollHeight })
+      const footer = await page.locator('[aria-label="저장 상태와 다음 동작"]').boundingBox()
       const lastCard = await page.getByRole('group', { name: '만들 결과물 선택' }).getByRole('button').last().boundingBox()
-      assert.ok(lastCard.y + lastCard.height <= footer.y + 1, label + ' 끝까지 스크롤하면 마지막 카드가 고정 하단 줄에 가려지지 않음: ' + JSON.stringify([lastCard.y + lastCard.height, footer.y]))
+      assert.ok(lastCard.y + lastCard.height <= footer.y + 1, label + ' 본문 칸을 끝까지 내리면 마지막 카드가 저장 상태·시작 버튼 줄에 가려지지 않음: ' + JSON.stringify([lastCard.y + lastCard.height, footer.y]))
       const cards = await page.getByRole('group', { name: '만들 결과물 선택' }).getByRole('button').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)))
       assert.ok(cards.every((h) => h >= 44), label + ' 카드 높이 44↑')
       // 키보드: Tab으로 카드 → Space 선택 → aria-pressed

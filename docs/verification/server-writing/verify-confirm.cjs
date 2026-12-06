@@ -309,9 +309,9 @@ async function main() {
     const openWork = async (work, name = step4) => { await page.goto(BASE + '/work/projects/' + work.workProjectId); await heading(name) }
     const titleField = () => page.getByLabel('소개글 제목', { exact: true })
     const bodyField = () => page.getByLabel('본문', { exact: true })
-    const status = () => page.locator('footer [aria-live]').innerText()
-    const next = () => page.locator('footer nav button').last()
-    const back = () => page.locator('footer nav button').first()
+    const status = () => page.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
+    const back = () => page.locator('nav[aria-label="작업 단계 이동"] [data-direction=previous]')
     const draft = () => page.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = () => page.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async () => (await jobDialog().count()) ? page.locator('#job-title').innerText() : ''
@@ -434,7 +434,7 @@ async function main() {
     await button('본문 수정하기').click()
     await heading(step4)
     await bodyField().fill('확정 뒤 고친 본문')
-    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await status()), 'saved after confirm')
     assert.equal(stateOf(entry1.document), 'DRAFT_WITH_CONFIRMED_VERSION')
     await page.reload()
@@ -830,7 +830,7 @@ async function main() {
     const work10 = addWork(10, { title: 'SNS 작업', workType: 'SNS_IMAGE' })
     await page.goto(BASE + '/work/projects/' + work10.workProjectId)
     await heading('이야기를 어떤 순서로 풀어볼까요?')
-    assert.ok(await page.locator('footer nav button').last().isDisabled())
+    assert.ok(await page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]').isDisabled())
     assert.ok(workPatches.every(b => b.step === undefined || b.step <= 3))
     console.log('PASS F59~F61 다른 유형은 본문 단계 비활성, D-WK-04 step ≤ 3')
 

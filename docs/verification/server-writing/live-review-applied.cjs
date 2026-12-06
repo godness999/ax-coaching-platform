@@ -43,7 +43,7 @@ async function main() {
     const step7 = '작업을 저장했어요.'
     const bodyField = () => page.getByLabel('본문', { exact: true })
     const titleField = () => page.getByLabel('소개글 제목', { exact: true })
-    const next = () => page.locator('footer nav button').last()
+    const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
     const mainText = () => page.locator('main').innerText()
     const sourceNotes = (scope = page) => scope.locator('[data-source-note="REVIEW_APPLIED"]')
     const reviewLabel = '검토 제안 반영'

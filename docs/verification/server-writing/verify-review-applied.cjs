@@ -354,7 +354,7 @@ async function main() {
     const openWork = async (work, name = step4) => { await page.goto(BASE + '/work/projects/' + work.workProjectId); await heading(name) }
     const titleField = () => page.getByLabel('소개글 제목', { exact: true })
     const bodyField = () => page.getByLabel('본문', { exact: true })
-    const next = () => page.locator('footer nav button').last()
+    const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
     const mainText = () => page.locator('main').innerText()
     const versionDialog = () => page.getByRole('dialog', { name: '저장된 버전 보기' })
     const inVersion = name => versionDialog().getByRole('button', { name, exact: true })
@@ -557,7 +557,7 @@ async function main() {
     assert.equal(await summaryValue('현재 글'), 'v1 · 직접 작성', '15 기존 MANUAL_EDIT 4단계 표시 그대로')
     await bodyField().fill('C 이 탭에서 고친 본문')
     serverRow(entry6, 'C 반영 제목', 'C 다른 탭의 검토 반영 본문', 'REVIEW_APPLIED')
-    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /다른 탭이나 기기에서 이 상품 소개글이 먼저 저장됐어요/.test(await mainText()), 'conflict alert')
     assert.equal(revisionPosts.filter(r => r.id === docId(entry6)).length, 1, 'EP-WR-08 한 번(409)')
     assert.equal(entry6.revisions.length, 2, '409는 버전을 만들지 않음')
@@ -730,8 +730,8 @@ async function main() {
         const bounds = element.getBoundingClientRect()
         const x = (bounds.left + bounds.right) / 2
         const top = Math.max(0, bounds.top)
-        const footer = document.querySelector('footer[aria-label="작업 이동과 저장 상태"]')
-        const usableBottom = footer && !element.closest('footer, dialog') ? footer.getBoundingClientRect().top : innerHeight
+        const footer = document.querySelector('[aria-label="저장 상태와 다음 동작"]') // UI-R4: 푸터 대신 본문 슬롯 맨 아래 줄
+        const usableBottom = footer && !element.closest('[aria-label="저장 상태와 다음 동작"], dialog') ? footer.getBoundingClientRect().top : innerHeight
         const bottom = Math.min(usableBottom, bounds.bottom)
         if (bottom <= top) return false
         return [0.25, 0.5, 0.75].some(fraction => element.contains(document.elementFromPoint(x, top + (bottom - top) * fraction)))
@@ -754,7 +754,7 @@ async function main() {
         const name = await locator.evaluate(element => element.getAttribute('aria-label') || element.labels?.[0]?.textContent || element.textContent)
         assert.ok(await active(locator), 'Tab으로 도달할 수 없음: ' + name)
         if (!await reachesScreen(locator)) {
-          const positions = await locator.evaluate(element => ({ control: element.getBoundingClientRect().toJSON(), footerTop: document.querySelector('body > #root footer')?.getBoundingClientRect().top, scrollY, innerHeight }))
+          const positions = await locator.evaluate(element => ({ control: element.getBoundingClientRect().toJSON(), footerTop: document.querySelector('[aria-label="저장 상태와 다음 동작"]')?.getBoundingClientRect().top, scrollY, innerHeight }))
           assert.fail('Tab 초점이 가려짐: ' + name + ' ' + JSON.stringify(positions))
         }
       }

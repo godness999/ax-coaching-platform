@@ -285,7 +285,7 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await heading('본문을 작성해 볼까요?', p) }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const draft = (p = page) => p.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = (p = page) => p.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async (p = page) => (await jobDialog(p).count()) ? p.locator('#job-title').innerText() : ''
@@ -301,7 +301,7 @@ async function main() {
     const posts = entry => revisionPosts.filter(r => r.id === docId(entry))
     const puts = entry => selectPuts.filter(r => r.id === docId(entry))
     const aiRows = entry => entry.revisions.filter(r => r.sourceType === 'AI_GENERATED')
-    const saveNow = () => page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    const saveNow = () => page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     const aiBody = job => '모의 생성 본문 ' + job.aiJobId.slice(-3)
     const aiTitle = job => 'AI 초안 ' + job.aiJobId.slice(-3)
     // 앱 안 이동(새로고침 없이 라우터만 바꿈). 탭의 생성 추적은 이어진다.

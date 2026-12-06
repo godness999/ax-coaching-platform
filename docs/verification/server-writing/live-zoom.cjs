@@ -32,7 +32,7 @@ async function main() {
       const ok = (res, status) => { assert.equal(res.status, status, JSON.stringify(res.body)); return res.body.data }
       const button = (name, scope = page) => scope.getByRole('button', { name, exact: true })
       const heading = name => page.getByRole('heading', { level: 1, name }).waitFor()
-      const next = () => page.locator('footer nav button').last()
+      const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
       const jobDialog = () => page.locator('dialog[aria-labelledby="job-title"]')
       const jobTitle = async () => (await jobDialog().count()) ? page.locator('#job-title').innerText() : ''
       const exportDialog = () => page.getByRole('dialog', { name: '상품 소개글 내보내기' })
@@ -91,7 +91,7 @@ async function main() {
       const latest = ok(await H.json('GET', '/api/documents/' + docId), 200)
       ok(await H.json('POST', '/api/documents/' + docId + '/revisions', { expectedVersion: latest.document.version, title: '다른 탭 제목', body: '다른 탭 본문' }), 201)
       await page.getByLabel('본문', { exact: true }).fill('이 탭에서 고친 본문 ' + label)
-      await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+      await page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
       await page.getByRole('alert').filter({ hasText: '먼저 저장됐어요' }).waitFor()
       await check('conflict')
       await button('최신 본문 불러오기').click()

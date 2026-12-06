@@ -219,12 +219,14 @@ async function session(browser, [w, h], extra = {}) {
 // ── 화면 도우미 ──
 const h1 = (page, name) => page.getByRole('heading', { level: 1, name }).waitFor()
 const button = (page, name) => page.getByRole('button', { name, exact: true })
-const status = (page) => page.locator('footer [aria-live]').innerText()
+const STATUS_ROW = '[aria-label="저장 상태와 다음 동작"]' // UI-R4(EX-09): 푸터 대신 본문 슬롯 맨 아래 줄
+const status = (page) => page.locator(STATUS_ROW + ' [aria-live]').innerText()
 const jobDialog = (page) => page.locator('dialog[aria-labelledby="job-title"]')
 const jobTitle = async (page) => (await jobDialog(page).count()) ? page.locator('#job-title').innerText() : ''
 const waitJob = (page, pattern, timeout = 15000) => until(async () => pattern.test(await jobTitle(page)), 'job ' + pattern, timeout)
 const openWork = async (page, work, title) => { await page.goto(BASE + '/work/projects/' + work.workProjectId); await h1(page, title); await sleep(250) }
-const stepNow = (page) => page.locator('[role=progressbar]').getAttribute('aria-valuenow')
+// UI-R4: 원본 진행 선(TaskProgress). 현재 단계는 트랙의 '이름 · n / N' 글과 현재 점(data-current)이다.
+const stepNow = async (page) => (await page.locator('[data-grid-part=track-label]').innerText()).match(/(\d+) \/ \d+$/)[1]
 async function shot(page, name, full = true) {
   await page.evaluate(() => window.scrollTo(0, 0))
   await sleep(120)
@@ -234,7 +236,7 @@ async function shot(page, name, full = true) {
 // MAIN 테마·SUITE·html/body 테마 없음
 async function themeOf(page) {
   return page.evaluate(() => {
-    const shell = document.querySelector('main#main-content').parentElement
+    const shell = document.querySelector('[data-grid-variant=task]')
     const s = getComputedStyle(shell)
     return { theme: shell.getAttribute('data-depth-theme'), image: s.backgroundImage, font: getComputedStyle(document.querySelector('main#main-content h1')).fontFamily,
       root: document.documentElement.getAttribute('data-depth-theme') + '|' + document.body.getAttribute('data-depth-theme'), suite: document.fonts.check('16px SUITE') }
@@ -249,15 +251,27 @@ const overflowing = (page) => page.evaluate(() => {
     return r.right > w + 1 || r.left < -1
   }).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 40) + ' ' + Math.round(el.getBoundingClientRect().right))
 })
-// 끝까지 내렸을 때 본문 마지막 요소가 고정 하단 줄 위에 있고, 다음 버튼이 화면 안에 있는지
-const footerClear = (page) => page.evaluate(() => {
-  window.scrollTo(0, document.documentElement.scrollHeight)
-  const footer = document.querySelector('footer[aria-label="작업 이동과 저장 상태"]').getBoundingClientRect()
-  const visible = [...document.querySelectorAll('main#main-content *')].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only, details:not([open]) > div'))
-  const lastEl = visible.reduce((best, el) => !best || el.getBoundingClientRect().bottom > best.getBoundingClientRect().bottom ? el : best, null)
-  const last = lastEl ? lastEl.getBoundingClientRect().bottom : 0
-  const next = document.querySelector('footer nav button:last-of-type')?.getBoundingClientRect()
-  return { footerTop: Math.round(footer.top), contentBottom: Math.round(last), nextBottom: next ? Math.round(next.bottom) : null, vh: innerHeight, last: lastEl && lastEl.tagName + '.' + String(lastEl.className).slice(0, 40) }
+// UI-R4: 그리드 슬롯(진행·제목·설명·내비게이션·본문)이 서로 겹치지 않고, 저장 상태·주 동작 줄이 화면 안에서 본문 스크롤 칸 아래에 있는지
+const layoutClear = (page) => page.evaluate(() => {
+  window.scrollTo(0, document.documentElement.scrollHeight) // 캔버스 위의 서버 안내 띠(EX-01, 미승인이라 그대로) 높이만큼 문서가 길다
+  const rect = (el) => el && el.getBoundingClientRect()
+  const slots = ['progress', 'title', 'description', 'navigation', 'content'].map((role) => [role, rect(document.querySelector('[data-grid-slot="' + role + '"]'))]).filter(([, r]) => r)
+  const overlaps = []
+  for (let i = 0; i < slots.length; i += 1) for (let j = i + 1; j < slots.length; j += 1) {
+    const [an, a] = slots[i], [bn, b] = slots[j]
+    // 설명과 내비게이션은 원본에서 같은 5행을 위아래로 나눠 쓴다(설명 위·내비 아래)
+    const sameRow = (an === 'description' && bn === 'navigation')
+    const x = a.left < b.right - 1 && b.left < a.right - 1, y = a.top < b.bottom - 1 && b.top < a.bottom - 1
+    if (x && y && !sameRow) overlaps.push(an + '×' + bn)
+    if (x && y && sameRow) { const d = document.querySelector('[data-grid-slot="description"]'); const dh = [...d.childNodes].length ? d.scrollHeight : 0; if (a.top + dh > b.top + 1) overlaps.push('설명×내비 ' + Math.round(a.top + dh) + '>' + Math.round(b.top)) }
+  }
+  const row = document.querySelector('[aria-label="저장 상태와 다음 동작"]')
+  const scroller = row ? row.previousElementSibling : null
+  const r = rect(row)
+  const content = rect(document.querySelector('[data-grid-slot="content"]'))
+  const nav = rect(document.querySelector('[data-grid-slot="navigation"]'))
+  return { overlaps, vh: innerHeight, rowBottom: r ? Math.round(r.bottom) : null, rowInContent: !r || (r.bottom <= content.bottom + 1 && r.top >= content.top - 1),
+    scrollerAboveRow: !r || !scroller || scroller.getBoundingClientRect().bottom <= r.top + 1, navBottom: Math.round(nav.bottom), contentTop: Math.round(content.top) }
 })
 // 보이는 글자의 WCAG 대비(UI-4A~5A와 같은 방식: 그라데이션은 3지점, 반투명 표면은 겹쳐 계산)
 const contrast = (page, scope) => page.evaluate((scopeSelector) => {
@@ -287,6 +301,7 @@ const contrast = (page, scope) => page.evaluate((scopeSelector) => {
     if (!l) continue
     let opacity = 1
     for (let n = el; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity)
+    if (opacity === 0) continue // 마우스·초점이 올라올 때만 보이는 진행 번호(UI-R4 원본 진행 선)
     const fg = num(s.color); fg[3] *= opacity
     const bases = l.includes('G') ? STOPS : (!l.length || l[l.length - 1][3] < 1 ? [[255, 255, 255]] : [null])
     const ratios = bases.map((base) => {
@@ -312,15 +327,16 @@ async function design(page, label, { dialog = false } = {}) {
   assert.equal(t.root, 'null|null', label + ' html/body 테마 없음')
   assert.ok(await noHorizontalScroll(page), label + ' 가로 스크롤 없음')
   assert.deepEqual(await overflowing(page), [], label + ' 화면 밖으로 나간 요소 없음')
-  for (const scope of dialog ? ['dialog[open]'] : ['main#main-content', 'footer[aria-label="작업 이동과 저장 상태"]']) {
+  for (const scope of dialog ? ['dialog[open]'] : ['main#main-content']) {
     const c = await contrast(page, scope)
     assert.ok(c.checked > 0, label + ' 대비 검사 대상')
     assert.deepEqual(c.fails, [], label + ' ' + scope + ' 글자 대비 AA')
   }
   if (!dialog) {
-    const f = await footerClear(page)
-    assert.ok(f.contentBottom <= f.footerTop + 1, label + ' 고정 하단 줄이 본문을 가리지 않음 ' + JSON.stringify(f))
-    assert.ok(f.nextBottom === null || f.nextBottom <= f.vh, label + ' 다음 버튼이 화면 안 ' + JSON.stringify(f))
+    const f = await layoutClear(page)
+    assert.deepEqual(f.overlaps, [], label + ' 슬롯이 서로 겹치지 않음 ' + JSON.stringify(f))
+    assert.ok(f.rowInContent && f.scrollerAboveRow, label + ' 저장 상태·주 동작 줄이 본문 슬롯 맨 아래에 있고 스크롤 칸을 가리지 않음 ' + JSON.stringify(f))
+    assert.ok(f.rowBottom === null || f.rowBottom <= f.vh + 1, label + ' 저장 상태·주 동작 줄이 화면 안 ' + JSON.stringify(f))
   }
 }
 
@@ -345,9 +361,9 @@ async function main() {
     const startA = log.length
     await openWork(page, workA, '어떤 상품을 소개할까요?')
     assert.equal(await stepNow(page), '1')
-    const dots = await page.locator('[role=progressbar] > span').evaluateAll(s => s.map(n => n.hasAttribute('data-current')))
+    const dots = await page.locator('[data-grid-part=stage]').evaluateAll(s => s.map(n => n.hasAttribute('data-current')))
     assert.deepEqual(dots, [true, false, false, false, false, false, false, false], '진행 점 8개 · 현재 단계만 표시(지나온 단계 완료 표시 없음)')
-    assert.equal(await page.locator('[role=progressbar]').getAttribute('aria-valuemax'), '8')
+    assert.match(await page.locator('[data-grid-part=track-label]').innerText(), /1 \/ 8$/)
     const center = await page.locator('main#main-content h1').evaluate(el => getComputedStyle(el).textAlign)
     assert.equal(center, 'center', '원본처럼 제목 가운데')
     const col = await page.evaluate(() => { const r = document.querySelector('main#main-content h1').getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), vw: innerWidth } })
@@ -371,6 +387,7 @@ async function main() {
     await button(page, '다음으로').click()
     await h1(page, '누구에게, 어떤 점을 전하고 싶나요?')
     await page.getByLabel('전하고 싶은 이야기', { exact: true }).fill('작은 선물을 찾는 분께 직접 구운 칠보의 색을 소개하고 싶어요.')
+    await sleep(350) // 입력 칸 배경·글자 전환(.15s)이 끝난 뒤 잰다
     await design(page, '2단계 PC')
     await shot(page, 'step2-pc')
     await button(page, '구성 정하기').click()
@@ -379,6 +396,7 @@ async function main() {
     assert.ok(await suggest.isDisabled(), 'AI 구성 제안은 기존처럼 비활성')
     assert.match(await page.locator('#work-suggest-note').innerText(), /아직 연결하지 않았어요/)
     await page.getByLabel('구성 방향', { exact: true }).fill('소재의 특징 → 만드는 과정 → 선물로 쓰는 장면')
+    await sleep(350) // 입력 칸 배경·글자 전환(.15s)이 끝난 뒤 잰다
     await design(page, '3단계 PC')
     await shot(page, 'step3-pc')
     const patches = kinds(startA)
@@ -394,7 +412,7 @@ async function main() {
     await h1(page, '본문을 작성해 볼까요?')
     assert.deepEqual(kinds(before4), ['PATCH /api/work-projects/:id', 'POST /api/work-projects/:id/document'], '3→4: 준비 정보 저장 + 문서 준비 각 1건(연속 클릭 1회): ' + kinds(before4))
     assert.equal(workA.step, 3, '서버 작업 step은 3 그대로')
-    pass('0~3단계: MAIN·SUITE·8열·진행 점(현재만)·대비·하단 줄, 상품 미선택 차단, 단계 저장 PATCH 3건, 새로고침 복구, 3→4 PATCH+문서 준비(연속 클릭 1회), 구성 제안 비활성 유지')
+    pass('0~3단계: MAIN·SUITE·8열·진행 점(현재만)·대비·슬롯 배치, 상품 미선택 차단, 단계 저장 PATCH 3건, 새로고침 복구, 3→4 PATCH+문서 준비(연속 클릭 1회), 구성 제안 비활성 유지')
 
     // ═══ 2. 4단계 편집·저장·실패·새로고침 ═══
     assert.equal(await stepNow(page), '5')
@@ -554,6 +572,12 @@ async function main() {
     await exportDialog.waitFor()
     await sleep(400)
     await shot(page, 'step7-export-dialog-pc', false)
+    // 내보내기 기능 보존: 확정본 대상 → 다음으로 → 파일 받기가 브라우저 파일을 만든다(쓰기 요청 없음)
+    const beforeFile = log.length
+    await exportDialog.getByRole('button', { name: '다음으로', exact: true }).click()
+    const [file] = await Promise.all([page.waitForEvent('download'), exportDialog.getByRole('button', { name: '파일 받기', exact: true }).click()])
+    assert.match(file.suggestedFilename(), /\.(zip|txt|html|pdf|svg|png)$/i, '확정본 파일 생성: ' + file.suggestedFilename())
+    assert.deepEqual(writes(beforeFile), [], '내보내기는 서버에 쓰지 않음')
     await page.keyboard.press('Escape')
     await until(async () => (await page.locator('dialog[open]').count()) === 0, 'export closed')
     await page.locator('summary').filter({ hasText: '다시 수정하거나 활용하기' }).click()
@@ -572,7 +596,7 @@ async function main() {
     let reached = null
     for (let i = 0; i < 40 && !reached; i += 1) {
       await page.keyboard.press('Tab')
-      reached = await page.evaluate(() => document.activeElement?.closest('footer nav') && document.activeElement.textContent.includes('내용 확인하기') ? getComputedStyle(document.activeElement).outlineStyle : null)
+      reached = await page.evaluate(() => document.activeElement?.closest('[aria-label="저장 상태와 다음 동작"]') && document.activeElement.textContent.includes('내용 확인하기') ? getComputedStyle(document.activeElement).outlineStyle : null)
     }
     assert.equal(reached, 'solid', 'Tab으로 다음 버튼까지 닿고 초점 윤곽 표시')
     const beforeExit = log.length
@@ -604,8 +628,8 @@ async function main() {
       await openWork(s.page, workA, '본문을 작성해 볼까요?')
       await design(s.page, '4단계 ' + name)
       const box = await s.page.getByLabel('본문', { exact: true }).boundingBox()
-      assert.ok(box.width >= size[0] - 40, name + ' 편집 칸 폭 ' + box.width)
       await shot(s.page, 'step4-' + name)
+      assert.ok(box.width >= size[0] - 70, name + ' 편집 칸 폭 ' + box.width) // 16px 여백 + 편집 카드 안쪽 여백
       await s.page.getByRole('button', { name: '버전 기록 보기', exact: true }).click()
       await s.page.locator('section[aria-label="버전 기록"] ol > li').first().waitFor()
       await design(s.page, '버전 기록 ' + name)
@@ -615,7 +639,7 @@ async function main() {
       assert.deepEqual(writes(start), [], name + ' 진입·탐색만으로 쓰기 없음')
       await s.page.context().close()
     }
-    pass('390×844·390×640: 0·4·7단계와 버전 기록 MAIN, 가로 스크롤·잘림 없음, 고정 하단 줄 비가림·다음 버튼 화면 안, 대비 AA, 탐색 쓰기 0')
+    pass('390×844·390×640: 0·4·7단계와 버전 기록 MAIN, 가로 스크롤·잘림 없음, 슬롯 비겹침·저장 상태·주 동작 줄 화면 안, 대비 AA, 탐색 쓰기 0')
 
     // ═══ 7. 요청 집계 ═══
     const all = kinds(0)

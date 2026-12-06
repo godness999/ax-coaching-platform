@@ -178,6 +178,10 @@ button.trackStep { cursor: pointer; }
 .skip { opacity: .52; transition: opacity 160ms ease-out; }
 .screen[data-grid-variant='question'] .skip { border-radius: 6px; } /* 문답 건너뛰기는 원본 .btn(6px): 초점 윤곽 모양 */
 .skip:is(:hover, :focus-visible):not(:disabled) { opacity: 1; }
+/* UI-R4: 단계가 바뀔 때 위치를 알리려고 프로그램으로 주는 제목 초점은 윤곽을 그리지 않는다(Tab 순서에 없는 tabindex=-1, 이전 제작 화면과 같은 동작). */
+.screen[data-grid-variant='task'] .title:focus-visible { outline: none; }
+/* UI-R4 가독성 보정: MAIN 그라데이션의 가장 밝은 쪽(#30474f)에서 원본 .52는 대비가 3.97이라 AA(4.5)에 못 미친다. 작업 화면의 쉬는 상태만 .62로 올린다. */
+.screen[data-grid-variant='task'] .skip:not(:disabled, :hover, :focus-visible) { opacity: .62; }
 .skip:disabled { opacity: .25; cursor: default; }
 .skip:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
@@ -400,6 +404,8 @@ textarea.control[data-overflow] { overflow-y: auto; }
   /* 문답은 진행 표시만 3열부터 8열을 유지하고, 작업 화면은 진행 표시까지 전체 폭(원본 focusShell 슬롯에 역할 속성이 없음). */
   .screen[data-grid-variant='question'] .slot:not([data-grid-role='progress']) { grid-column: 1 / span 12; }
   .screen[data-grid-variant='task'] .slot { grid-column: 1 / span 12; }
+  /* UI-R4: 설명이 두 줄(40px)이면 아래 26px 내비게이션과 겹치므로 작업 화면 5행의 최소 높이만 56 → 76px로 둔다(원본 값은 한 줄 설명 기준). */
+  .screen[data-grid-variant='task'] .canvas { grid-template-rows: minmax(0, 1fr) minmax(54px, 1fr) minmax(0, 1fr) minmax(60px, 1fr) minmax(76px, 1fr) repeat(7, minmax(0, 1fr)); }
   .title { font-size: 24px; line-height: 30px; }
   .description { font-size: 13px; line-height: 20px; }
   .navigation { column-gap: 12px; }

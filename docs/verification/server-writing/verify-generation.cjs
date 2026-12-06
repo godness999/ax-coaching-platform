@@ -248,7 +248,7 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await heading('본문을 작성해 볼까요?', p) }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const draft = (p = page) => p.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = (p = page) => p.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async (p = page) => (await jobDialog(p).count()) ? p.locator('#job-title').innerText() : ''
@@ -422,7 +422,7 @@ async function main() {
     await waitTitle(/초안 요청을 접수했어요/)
     await inJob('닫고 계속 작성하기').click()
     await bodyField().fill('H 생성 중 저장')
-    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await status()), 'H saved')
     await waitTitle(/초안을 만들었어요/, page, 20000)
     assert.match(await jobText(), /기록에만 남겼어요/)

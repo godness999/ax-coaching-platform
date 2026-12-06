@@ -132,7 +132,7 @@ async function main() {
     const openWork = async (work) => { log.length = 0; await page.goto(BASE + '/work/projects/' + work.workProjectId) }
     const posts = id => log.filter(l => l === 'POST /api/work-projects/' + id + '/document').length
     const docReads = id => log.filter(l => l === 'GET /api/work-projects/' + id + '/document').length
-    const step = async () => page.locator('[role=progressbar]').getAttribute('aria-valuenow')
+    const step = async () => page.locator('[data-grid-part=track-label]').innerText().then(t => t.match(/(\d+) \/ \d+$/)[1]) // UI-R4 원본 진행 선
 
     // 1. 0~2단계 기존 흐름: 2단계 작업은 문서를 조회하지 않고 저장 단계로 연다. 2→3은 D-WK-04 step 3 저장.
     await openWork(fresh)
@@ -194,7 +194,9 @@ async function main() {
     await openWork(confirmedWork)
     await heading('작업을 저장했어요.')
     assert.equal(await step(), '8')
-    await page.getByText('v2', { exact: true }).waitFor()
+    // 요약의 '확정 버전'과 확정 글 머리의 버전 표시 두 곳이 보인다(HEAD 964aff9부터). 요약 칸으로 좁혀 확인한다.
+    await page.getByRole('definition').filter({ hasText: /^v2$/ }).waitFor()
+    await page.getByRole('article', { name: '확정한 상품 소개글' }).getByText('v2', { exact: true }).waitFor()
     await page.getByText(/확정한 한글 본문/).waitFor()
     await page.getByText('다시 수정하거나 활용하기').click()
     assert.equal(await button('파일 내보내기').isDisabled(), false, 'W1-4-4: 확정본 파일 내보내기 연결')
@@ -308,8 +310,10 @@ async function main() {
     // 키보드: 4단계 제목 → Tab 이동 시 비활성 버튼은 건너뛰고 이전으로에 닿는다.
     await openWork(draftWork)
     await heading('본문을 작성해 볼까요?')
-    for (let i = 0; i < 8 && await page.evaluate(() => document.activeElement?.textContent) !== '이전으로'; i++) await page.keyboard.press('Tab')
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), '이전으로')
+    // UI-R4: 이전 이동은 글자 없는 원형 화살표라 접근 가능한 이름(aria-label)으로 확인한다.
+    const activeName = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+    for (let i = 0; i < 8 && await activeName() !== '이전으로'; i++) await page.keyboard.press('Tab')
+    assert.equal(await activeName(), '이전으로')
     await page.keyboard.press('Enter')
     await heading('이야기를 어떤 순서로 풀어볼까요?')
 

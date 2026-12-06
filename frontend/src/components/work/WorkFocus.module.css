@@ -1,331 +1,86 @@
-/* v28 MAIN 집중 작업 셸(UI-5A 새 작업, UI-5B 제작 0~7단계). WorkFocusShell이 셸에 data-depth-theme="main"을 켜고, 이 모듈은 MAIN 역할 토큰만 읽는다
-   (원본 main-v25.css #app .mx-task·.wf-title·.wf-navigation·.mx-task-body의 값). 배경 MAIN 그라데이션, 제목 700·가운데, 본문은 12열 중 가운데 8열(--v28-task-column),
-   카드·요약·글 표면은 투명 바탕에 흰색 반투명 선, 입력 칸은 문답과 같은 테두리형(초점을 받으면 흰 바탕·어두운 글자)이다.
-   원본은 1920×1080 고정 화면(overflow:hidden)이지만 제품은 세로 스크롤과 고정 하단 이동 줄을 유지해 낮은 화면·확대에서도 모든 버튼에 닿게 한다.
-   새 작업(data-screen=gallery)은 UI-5A의 폭·왼쪽 정렬 제목을 그대로 둔다(아래 gallery 규칙). */
-.shell {
-  --focus-footer-height: 142px;
+/* v28 MAIN 집중 작업의 본문 요소 스타일(UI-5A·5B). 셸 배치(진행 선·제목·화살표 내비·본문 슬롯)는 UI-R4부터 components/grid의 GridScreen(variant="task")이 맡고,
+   이 모듈은 본문 슬롯 안의 안내·선택 카드·입력 칸·요약·버전 기록·저장 상태 줄만 그린다(MAIN 역할 토큰, 원본 main-v25.css .mx-task-body 값). */
+
+/* 본문 슬롯(GridContent): 위쪽은 안내·본문이 스크롤하는 칸, 아래쪽은 저장 상태와 주 동작 줄(UI-R4 EX-06·EX-09).
+   스크롤은 슬롯 안에서만 하고 아래 줄은 항상 보인다. 그리드의 .taskBody(화면 종류별 행 규칙)보다 구체적으로 덮는다. */
+:is(section, div).body[data-grid-content][data-wf-kind] {
   --focus-line: var(--border-subtle);
   --focus-card-line: var(--border-choice);
   display: flex;
   flex-direction: column;
-  min-block-size: 100dvh;
-  padding-block-end: calc(var(--focus-footer-height) + env(safe-area-inset-bottom, 0px));
-  background: var(--surface-app);
+  gap: 12px;
+  overflow: hidden;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
+.scroller {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-content: start;
+  min-block-size: 0;
+  padding-block-end: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .45) transparent;
+  overscroll-behavior: contain;
+}
+
+/* 7단계 완료는 본문을 가운데에 둔다. */
+:global([data-screen=complete]) .scroller { align-content: center; }
+
+.footerRow {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-inline-size: 0;
+}
+
+/* 저장 상태(EX-09): 진행 선·내비게이션·본문을 가리지 않도록 본문 슬롯 맨 아래 줄 왼쪽에 둔다. 저장 중·완료·실패 문구와 다시 저장 동작이 함께 보인다. */
+.save {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-block-size: 20px;
+  min-inline-size: 0;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  line-height: 1.6;
+  text-align: start;
+}
+
+.mainAction {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* 이름 있는 주 동작은 누르는 영역을 44px로 둔다(그리드의 작업 본문 버튼 36px보다 구체적으로). */
+.footerRow > .mainAction[data-grid-part] {
+  min-block-size: 44px;
+  padding-inline: 20px;
+}
+
 /* 셸 밖에 그려지는 대화상자(진행·확인·버전 보기·내보내기)가 셸과 같은 MAIN 테마를 상속하도록 감싼다. 상자를 만들지 않는다. */
 .scope {
+  --focus-line: var(--border-subtle);
+  --focus-card-line: var(--border-choice);
   display: contents;
 }
 
-/* Tab 초점이 고정 하단 버튼 줄(--focus-footer-height) 뒤에 가려지지 않도록 문서 스크롤 영역 아래를 비운다(WCAG 2.4.11).
-   변수는 .shell에 있어 html에서 읽을 수 없으므로 같은 값(142px, 700px 이하 132px)을 쓴다. 집중 작업 셸이 있을 때만 적용한다. */
-:global(html):has(.shell) {
-  scroll-padding-block-end: calc(142px + env(safe-area-inset-bottom, 0px) + 12px);
-}
-
-/* 원본 .mx-task-canvas: 최대 1920px, 좌우 clamp(32px, 10.4vw, 200px), 12열. 진행·제목·본문은 가운데 8열(767px 이하 전체 열). */
-.main {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--v28-task-grid-gap);
-  align-content: start;
-  box-sizing: border-box;
-  inline-size: min(100%, var(--v28-canvas-max));
-  margin: 0 auto;
-  padding: clamp(24px, 3.7vh, 40px) var(--v28-canvas-inset) 46px;
-}
-
-.main>* {
-  grid-column: var(--v28-task-column);
-  min-inline-size: 0;
-}
-
-.main:focus {
-  outline: none;
-}
-
-.progress {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-block-end: 8px;
-  color: var(--text-secondary);
-  font-size: .75rem;
-  line-height: 26px;
-  letter-spacing: .015em;
-}
-
-.progress>span:last-child>span[aria-hidden] {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.progress b {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.progressTitle { display: grid; min-inline-size: 0; }
-.progressTitle strong { color: var(--text-strong); font-size: .9375rem; line-height: 1.5; }
-
-.divider {
-  opacity: .35;
-}
-
-/* 한 단계짜리 화면은 가는 막대, 여러 단계 작업은 현재 단계에 고리를 두고 지나온 단계의 점을 밝게 표시한다. */
-.track {
-  block-size: 2px;
-  overflow: hidden;
-  background: rgb(255 255 255 / .2);
-}
-
-.track>span {
-  display: block;
-  block-size: 100%;
-  background: var(--text-strong);
-  transition: width .2s;
-}
-
-.track[data-kind=steps] {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(var(--focus-steps), minmax(0, 1fr));
-  align-items: center;
-  block-size: 26px;
-  overflow: visible;
-  background: none;
-}
-
-.track[data-kind=steps]::before {
-  content: '';
-  position: absolute;
-  inset: 50% 0 auto;
-  block-size: 1px;
-  background: var(--text-strong);
-  opacity: .28;
-}
-
-.track[data-kind=steps]>span {
-  position: relative;
-  justify-self: center;
-  inline-size: 5px;
-  block-size: 5px;
-  border-radius: 50%;
-  background: var(--text-strong);
-  opacity: .45;
-  transition: none;
-}
-
-.track[data-kind=steps]>span[data-current] {
-  inline-size: 10px;
-  block-size: 10px;
-  opacity: 1;
-  background: var(--surface-canvas);
-  box-shadow: 0 0 0 2px var(--text-strong), 0 0 0 5px var(--surface-canvas);
-}
-
-.track[data-kind=steps]>span[data-passed] { opacity: 1; }
-
-.pause {
-  display: flex;
-  justify-content: flex-end;
-  margin: 12px 0 27px;
-}
-
-.exit {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 26px;
-  color: var(--text-secondary);
-  font-size: .8125rem;
-  line-height: 26px;
-}
-
-.exit::after {
-  content: '↗' / '';
-  font-size: 14px;
-}
-
-.exit:hover {
-  color: var(--text-strong);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-/* 원본 .wf-title·.wf-description: 26~32px/1.35·700, 가운데. 설명 15/24. */
-.heading {
-  margin-block-end: 32px;
-  text-align: center;
-}
-
-.heading h1 {
-  margin: 0 0 12px;
-  color: var(--text-strong);
-  font-size: var(--v28-task-title);
-  line-height: var(--v28-task-title-leading);
-  font-weight: var(--weight-bold, 700);
-  letter-spacing: var(--tracking-heading);
-  word-break: keep-all;
-  text-wrap: balance;
-}
-
-/* 단계 이동 시 위치를 알리려고 프로그램으로 주는 초점이다(Tab 순서에는 없음). 원본처럼 테두리를 그리지 않는다. */
-.heading h1:focus {
-  outline: none;
-}
-
-.description {
-  margin: 0 auto;
-  max-inline-size: 680px;
-  color: var(--text-secondary);
-  font-size: .9375rem;
-  line-height: var(--v28-task-description-leading);
-  word-break: keep-all;
-}
-
-.body {
-  display: grid;
-  gap: 20px;
-  min-inline-size: 0;
-}
-
-/* 고정 하단: 이동 버튼과 저장 상태. 원본 .wf-navigation은 화살표 두 개(40px)지만, 제품은 다음 동작 이름(‘내용 확인하기’ 등)을 보이는 버튼으로 두어
-   본문 8열 폭에 맞춘다(4열에는 ‘이 버전으로 확정하기’가 한 줄에 들어가지 않는다). */
-.footer {
-  position: fixed;
-  z-index: var(--z-sticky);
-  inset: auto 0 0;
-  min-block-size: calc(var(--focus-footer-height) + env(safe-area-inset-bottom, 0px));
-  padding: 18px 0 calc(18px + env(safe-area-inset-bottom, 0px));
-  border-block-start: 1px solid var(--focus-line);
-  background: var(--nav-bg);
-  backdrop-filter: blur(16px);
-}
-
-.footerInner {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--v28-task-grid-gap);
-  box-sizing: border-box;
-  inline-size: min(100%, var(--v28-canvas-max));
-  margin: auto;
-  padding-inline: var(--v28-canvas-inset);
-}
-
-.footerInner>* {
-  grid-column: var(--v28-task-column);
-  min-inline-size: 0;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-block-size: 56px;
-}
-
-.back,
-.next {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 54px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-size: .875rem;
-  line-height: 22px;
-  font-weight: 500;
-  letter-spacing: -.015em;
-  text-align: center;
-}
-
-.back {
-  justify-content: flex-start;
-  gap: 8px;
-  min-inline-size: 90px;
-  padding: 8px 16px 8px 0;
-  background: transparent;
-  color: var(--text-secondary);
-}
-
-.back::before {
-  content: '←' / '';
-  margin-inline-end: 12px;
-  font-size: 18px;
-  font-weight: 400;
-}
-
-.back:hover {
-  color: var(--text-strong);
-}
-
-.next {
-  flex: 0 1 auto;
-  justify-content: center;
-  gap: 22px;
-  min-inline-size: 176px;
-  max-inline-size: calc(100% - 110px);
-  padding: 14px 26px;
-  background: var(--action-primary);
-  border-color: var(--action-primary);
-  color: var(--action-primary-text);
-}
-
-.next::after {
-  content: '→' / '';
-  font-size: 19px;
-  font-weight: 400;
-  line-height: 1;
-}
-
-.next:hover:not(:disabled) {
-  background: var(--action-primary-hover);
-  border-color: var(--action-primary-hover);
-}
-
-.next:disabled {
-  border-color: var(--border-subtle);
-  background: var(--surface-disabled);
-  color: var(--text-secondary);
-}
-
-.back:focus-visible,
-.next:focus-visible,
-.exit:focus-visible,
 .saveAction:focus-visible,
 .inlineButton:focus-visible,
 .historyToggle:focus-visible,
 .more summary:focus-visible {
   outline: 2px solid var(--focus-outline);
   outline-offset: 3px;
-}
-
-.save {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 10px;
-  min-block-size: 18px;
-  margin: 20px 0 0;
-  color: var(--text-secondary);
-  font-size: .75rem;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.saveText::before {
-  content: '·' / '';
-  display: inline-block;
-  margin-inline-end: 6px;
 }
 
 /* 작은 보조 버튼(원본 .mx-task-body .btn: 투명 바탕·흰색 .5 선). 저장 상태 줄·안내·버전 기록이 함께 쓴다. */
@@ -523,6 +278,7 @@
 .optionCopy {
   flex: 1;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .optionCopy strong {
@@ -865,54 +621,6 @@
 }
 
 @media (max-width: 700px) {
-  .shell {
-    --focus-footer-height: 132px;
-  }
-
-  :global(html):has(.shell) {
-    scroll-padding-block-end: calc(132px + env(safe-area-inset-bottom, 0px) + 12px);
-  }
-
-  .main {
-    padding-block: 26px 30px;
-  }
-
-  .pause {
-    margin-block-end: 22px;
-  }
-
-  .heading {
-    margin-block-end: 24px;
-  }
-
-  .heading h1 {
-    font-size: 1.5rem;
-  }
-
-  .description {
-    font-size: .8125rem;
-  }
-
-  .footer {
-    padding-block: 15px calc(15px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .back,
-  .next {
-    min-block-size: 50px;
-    font-size: .8125rem;
-  }
-
-  .next {
-    gap: 15px;
-    min-inline-size: 145px;
-    padding: 12px 18px;
-  }
-
-  .save {
-    margin-block-start: 18px;
-    font-size: .6875rem;
-  }
 
   .option,
   .option[aria-pressed=true] {
@@ -990,29 +698,16 @@
   }
 }
 
-@media (max-width: 420px) {
-  .next {
-    gap: 12px;
-    min-inline-size: 138px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .option,
-  .track>span,
-  .input,
-  .textarea {
+.input,
+.textarea {
     transition: none;
   }
 }
 
 /* 강제 색 모드에서는 배경색이 사라지므로 진행 점과 선택 체크를 글자색으로 그린다. */
 @media (forced-colors: active) {
-  .track[data-kind=steps]::before,
-  .track[data-kind=steps]>span {
-    background: CanvasText;
-    forced-color-adjust: none;
-  }
 
   .option[aria-pressed=true] {
     outline: 2px solid Highlight;
@@ -1207,88 +902,4 @@
 .copy :is(h2, h3),
 .copy p {
   overflow-wrap: anywhere;
-}
-
-/* 새 작업(UI-5A, data-screen=gallery)은 UI-5A에서 확인한 폭(920px 단일 열)·왼쪽 정렬 제목을 그대로 둔다. 갤러리 카드는 WorkNewPage.module.css가 그린다. */
-.shell[data-screen=gallery] .main {
-  display: flex;
-  flex-direction: column;
-  inline-size: min(calc(100% - 64px), 920px);
-  margin: 38px auto 46px;
-  padding: 0;
-}
-
-.shell[data-screen=gallery] .heading {
-  max-inline-size: 800px;
-  margin-block-end: 30px;
-  text-align: start;
-}
-
-.shell[data-screen=gallery] .heading h1 {
-  font-size: clamp(1.625rem, 2.2vw, 2rem);
-  line-height: 1.35;
-  text-wrap: wrap;
-}
-
-.shell[data-screen=gallery] .description {
-  margin: 0;
-  font-size: .9375rem;
-  line-height: 1.6;
-}
-
-.shell[data-screen=gallery] .body {
-  gap: 22px;
-}
-
-.shell[data-screen=gallery] .progress {
-  margin-block-end: 16px;
-}
-
-.shell[data-screen=gallery] .exit {
-  font-size: 12px;
-}
-
-.shell[data-screen=gallery] .save {
-  font-size: 11px;
-}
-
-.shell[data-screen=gallery] .saveAction {
-  min-block-size: 24px;
-  padding: 2px 8px;
-  border-color: var(--border-control);
-  font-size: 11px;
-}
-
-.shell[data-screen=gallery] .alert .saveAction {
-  min-block-size: 36px;
-  padding-inline: 14px;
-}
-
-.shell[data-screen=gallery] .footer {
-  padding-inline: 32px;
-}
-
-.shell[data-screen=gallery] .footerInner {
-  display: block;
-  inline-size: min(100%, 920px);
-  padding-inline: 0;
-}
-
-@media (max-width: 700px) {
-  .shell[data-screen=gallery] .main {
-    inline-size: calc(100% - 40px);
-    margin-block: 26px 30px;
-  }
-
-  .shell[data-screen=gallery] .heading {
-    margin-block-end: 24px;
-  }
-
-  .shell[data-screen=gallery] .save {
-    font-size: 10px;
-  }
-
-  .shell[data-screen=gallery] .footer {
-    padding-inline: 20px;
-  }
 }

@@ -58,10 +58,10 @@ async function main() {
     const step7 = '작업을 저장했어요.'
     const titleField = () => page.getByLabel('소개글 제목', { exact: true })
     const bodyField = () => page.getByLabel('본문', { exact: true })
-    const status = () => page.locator('footer [aria-live]').innerText()
-    const next = () => page.locator('footer nav button').last()
+    const status = () => page.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
     const mainText = () => page.locator('main').innerText()
-    const saveNow = () => page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    const saveNow = () => page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     const draft = () => page.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = () => page.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async () => (await jobDialog().count()) ? page.locator('#job-title').innerText().catch(() => '') : ''

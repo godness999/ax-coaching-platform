@@ -32,7 +32,7 @@ async function main() {
     const heading = (name, p = page) => p.getByRole('heading', { level: 1, name }).waitFor()
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const draft = (p = page) => p.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = (p = page) => p.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async (p = page) => (await jobDialog(p).count()) ? p.locator('#job-title').innerText() : ''
@@ -42,7 +42,7 @@ async function main() {
     const draftDialog = () => page.getByRole('dialog', { name: '기록에 남은 AI 초안' })
     const inDraft = name => draftDialog().getByRole('button', { name, exact: true })
     const alertsText = async () => (await page.locator('[role=alert], [role=status]').allInnerTexts()).join('\n')
-    const saveNow = () => page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    const saveNow = () => page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     const appCalls = (method, path) => app.filter(e => e.method === method && e.path === path)
     const docRow = id => dbRows('SELECT current_revision_id AS cur, confirmed_revision_id AS conf, version FROM content_document WHERE content_document_id = ' + Number(id))[0]
     const revRows = id => dbRows('SELECT content_revision_id AS id, revision_no AS no, source_type AS source, ai_job_id AS job, title, body, confirmed_at AS confirmedAt FROM content_revision WHERE content_document_id = ' + Number(id) + ' ORDER BY revision_no')

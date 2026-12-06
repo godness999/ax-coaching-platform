@@ -35,8 +35,9 @@
 /* 서버 연동 안내와 문답을 불러오는 동안의 대기·오류 화면 */
 .serverNotice { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) var(--layout-page-inset); text-align: center; font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); background: var(--surface-app); overflow-wrap: anywhere; }
 /* 문답(온보딩)은 한 화면 안에 들어가야 하므로 안내를 캔버스 위 맨 위에 겹쳐 둔다(진행 표시는 그 아래 행). */
-.serverNotice[data-overlay] { position: absolute; z-index: 8; inset-inline: 0; inset-block-start: 0; min-block-size: 0; block-size: 36px; padding-block: 0; background: var(--surface-canvas); }
-.serverNotice[data-overlay] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* UI-R4: 100dvh 그리드 캔버스(집중 작업)가 안내 줄 높이만큼 아래로 밀려 아래 저장 상태·주 동작 줄이 첫 화면 밖으로 나가지 않도록, 집중 작업 화면에서도 안내 줄은 캔버스 위에 겹쳐 둔다. */
+.serverNotice[data-overlay], .entry:has([data-grid-variant='task']) > .serverNotice { position: absolute; z-index: 8; inset-inline: 0; inset-block-start: 0; min-block-size: 0; block-size: 36px; padding-block: 0; background: var(--surface-canvas); }
+.serverNotice[data-overlay] > span, .entry:has([data-grid-variant='task']) > .serverNotice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noticeClose { flex: none; min-block-size: 28px; padding: 0 10px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; opacity: .85; }
 .noticeClose:is(:hover, :focus-visible) { opacity: 1; }
 .noticeClose:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

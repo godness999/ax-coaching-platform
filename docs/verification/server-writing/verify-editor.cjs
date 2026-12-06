@@ -193,8 +193,8 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await p.getByRole('heading', { level: 1 }).waitFor() }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
-    const saveNow = (p = page) => p.locator('footer').getByRole('button', { name: '지금 저장하기', exact: true })
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const saveNow = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기', exact: true })
     const posts = id => revisionPosts.filter(r => r.id === id)
     const docId = entry => entry.document.contentDocumentId
     const recovery = (entry, p = page) => p.evaluate(key => sessionStorage.getItem(key), recoveryPrefix + docId(entry))

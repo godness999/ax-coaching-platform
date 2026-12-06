@@ -204,9 +204,9 @@ async function main() {
     const step7 = '작업을 저장했어요.'
     const openWork = async (work, name) => { await page.goto(BASE + '/work/projects/' + work.workProjectId); await heading(name) }
     const bodyField = () => page.getByLabel('본문', { exact: true })
-    const next = () => page.locator('footer nav button').last()
-    const back = () => page.locator('footer nav button').first()
-    const status = () => page.locator('footer [aria-live]').innerText()
+    const next = () => page.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]')
+    const back = () => page.locator('nav[aria-label="작업 단계 이동"] [data-direction=previous]')
+    const status = () => page.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const mainText = () => page.locator('main').innerText()
     const exportDialog = () => page.getByRole('dialog', { name: '상품 소개글 내보내기' })
     const inDialog = name => button(name, exportDialog())
