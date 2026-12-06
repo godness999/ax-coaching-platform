@@ -68,7 +68,7 @@ const shell = (page) => page.evaluate(() => {
 })
 const rect = (page, selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom } })
 const menuState = (page) => page.evaluate(() => {
-  const trigger = document.querySelector('button[aria-controls="management-menu"]')
+  const trigger = document.querySelector('button[aria-label="주 메뉴 열기"]')
   const panel = document.getElementById('management-menu')
   const s = getComputedStyle(panel)
   return { expanded: trigger?.getAttribute('aria-expanded'), inert: panel.inert, hidden: panel.getAttribute('aria-hidden'), visibility: s.visibility, left: Math.round(panel.getBoundingClientRect().left), width: Math.round(panel.getBoundingClientRect().width) }
@@ -190,7 +190,7 @@ async function main() {
     {
       const { page } = await open(browser, PC)
       await goto(page, '/work')
-      const t = await rect(page, 'button[aria-controls="management-menu"]')
+      const t = await rect(page, 'button[aria-label="주 메뉴 열기"]')
       assert.deepEqual([Math.round(t.x), Math.round(t.w), Math.round(t.h), Math.round(t.y + t.h / 2)], [0, 24, 128, 360], '트리거 24×128, 왼쪽 가운데')
       let m = await menuState(page)
       assert.deepEqual([m.expanded, m.inert, m.hidden, m.visibility], ['false', true, 'true', 'hidden'], '기본 닫힘 + inert')
@@ -257,7 +257,7 @@ async function main() {
       await until(async () => (await menuState(page)).expanded === 'false', '메뉴 밖 Tab → 닫힘', 800)
       // Escape: 닫고 트리거로 복귀, 다시 열리지 않음
       await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab')
-      await page.locator('button[aria-controls="management-menu"]').focus()
+      await page.locator('button[aria-label="주 메뉴 열기"]').focus()
       await page.keyboard.press('Enter'); await until(async () => (await menuState(page)).expanded === 'true', 'open again')
       await page.keyboard.press('Tab'); assert.equal((await active()).inPanel, true)
       await page.keyboard.press('Escape')
@@ -271,7 +271,7 @@ async function main() {
     {
       const { page } = await open(browser, [701, 800])
       await goto(page, '/work')
-      const at = async () => page.evaluate(() => ({ trigger: !!document.querySelector('button[aria-controls="management-menu"]')?.getClientRects().length, bottom: !!document.querySelector('nav[aria-label="모바일 주 메뉴"]')?.getClientRects().length }))
+      const at = async () => page.evaluate(() => ({ trigger: !!document.querySelector('button[aria-label="주 메뉴 열기"]')?.getClientRects().length, bottom: !!document.querySelector('nav[aria-label="모바일 주 메뉴"]')?.getClientRects().length }))
       assert.deepEqual(await at(), { trigger: true, bottom: false }, '701px: 트리거')
       await page.setViewportSize({ width: 700, height: 800 }); await sleep(200)
       assert.deepEqual(await at(), { trigger: false, bottom: true }, '700px: 하단 메뉴')
@@ -299,7 +299,7 @@ async function main() {
         const hit = await link.evaluate((el) => { const r = el.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('a') === el })
         assert.ok(hit, label + ': 링크가 가려지지 않는다')
       }
-      assert.equal(await page.evaluate(() => !!document.querySelector('button[aria-controls="management-menu"]')?.getClientRects().length), false, '모바일에는 왼쪽 트리거 없음')
+      assert.equal(await page.evaluate(() => !!document.querySelector('button[aria-label="주 메뉴 열기"]')?.getClientRects().length), false, '모바일에는 왼쪽 트리거 없음')
       assert.ok(await H.noHorizontalScroll(page), label + ': 가로 스크롤 없음')
       assert.deepEqual(await H.overflowing(page), [], label + ': 화면 밖으로 나간 요소 없음')
       // 마지막 본문이 하단 메뉴에 가려지지 않는다
@@ -413,7 +413,7 @@ async function main() {
       assert.ok(await page.getByRole('button', { name: '다시 불러오기' }).first().isVisible(), '오류 상태 재시도 버튼')
       assert.deepEqual((await contrast(page, 'main')).fails, [], '오류 상태 대비')
       await goto(page, '/growth/opportunities')
-      assert.ok(await page.getByText('저장된 공고가 없어요.').isVisible(), '빈 상태 문구')
+      assert.ok(await page.getByText('아직 공고를 불러올 수 없어요.').isVisible(), '빈 상태 문구')
       await goto(page, '/nowhere-ui4a')
       assert.ok(await page.getByText('페이지를 찾을 수 없어요').isVisible(), '404 안내')
       pass('기존 로딩·오류(재시도)·빈 상태·404 안내가 MAIN 셸 안에서 표시되고 읽힌다')

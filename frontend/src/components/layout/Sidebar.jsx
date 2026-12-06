@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import { mainMenus, managementDefaultPath, managementWideQuery, workshopPath } from '../../app/navigation'
 import BrandLogo from '../brand/BrandLogo'
@@ -12,11 +13,14 @@ import styles from './Sidebar.module.css'
 //   Escape는 닫고 트리거로 초점을 돌려준다(초점만으로는 열리지 않아 다시 열리지 않는다).
 // - 터치: 트리거를 눌러 열고 바깥을 누르거나 Escape로 닫는다. 화면 이동·뷰포트 분기 변화에서는 항상 닫는다.
 // 닫힌 메뉴는 inert·aria-hidden이라 포인터와 키보드가 즉시 차단된다. 본문은 메뉴가 겹쳐 열려도 움직이지 않는다.
-export default function Sidebar({ current }) {
+// toggleSlot: 상단 줄(AppLayout)의 햄버거 자리 요소. 원본 .mx-nav-toggle처럼 트리거와 같은 메뉴를 여닫는다(701px 이상에서만 보인다).
+export default function Sidebar({ current, toggleSlot }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const [lastPath, setLastPath] = useState(pathname)
   const trigger = useRef(null)
+  const toggle = useRef(null)
+  const pointer = useRef('mouse')
   const panel = useRef(null)
 
   // 다른 화면으로 이동하면 닫는다(렌더 중 상태 보정).
@@ -25,7 +29,8 @@ export default function Sidebar({ current }) {
     if (open) setOpen(false)
   }
 
-  const inside = (node) => node instanceof Node && Boolean(panel.current?.contains(node) || trigger.current?.contains(node))
+  // 포인터는 햄버거·트리거·메뉴를 하나로 이어진 영역으로 본다. 키보드 초점은 메뉴 다음 Tab 순서에 햄버거가 오므로 햄버거를 메뉴 밖으로 본다(메뉴 밖 Tab → 닫힘).
+  const inside = (node, withToggle = false) => node instanceof Node && Boolean(panel.current?.contains(node) || trigger.current?.contains(node) || (withToggle && toggle.current?.contains(node)))
 
   useEffect(() => {
     const query = window.matchMedia(managementWideQuery)
@@ -36,7 +41,7 @@ export default function Sidebar({ current }) {
 
   useEffect(() => {
     if (!open) return undefined
-    const outside = (event) => { if (!inside(event.target)) setOpen(false) }
+    const outside = (event) => { if (!inside(event.target, true)) setOpen(false) }
     const close = () => setOpen(false)
     document.addEventListener('pointerdown', outside)
     window.addEventListener('blur', close)
@@ -48,7 +53,7 @@ export default function Sidebar({ current }) {
 
   function onPointerEnter(event) { if (event.pointerType !== 'touch') setOpen(true) }
   function onPointerLeave(event) {
-    if (event.pointerType === 'touch' || inside(event.relatedTarget)) return
+    if (event.pointerType === 'touch' || inside(event.relatedTarget, true)) return
     setOpen(false)
   }
   function onBlur(event) {
@@ -62,7 +67,16 @@ export default function Sidebar({ current }) {
     trigger.current?.focus()
   }
 
+  const hamburger = toggleSlot && createPortal(
+    <button ref={toggle} type="button" className={styles.toggle} aria-label={open ? '메뉴 숨기기' : '메뉴 펼치기'} aria-controls="management-menu" aria-expanded={open}
+      onPointerDown={(event) => { pointer.current = event.pointerType }}
+      onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onBlur={onBlur} onKeyDown={onKeyDown}
+      onClick={(event) => setOpen((now) => (event.detail === 0 || pointer.current === 'touch' ? !now : true))}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+    </button>, toggleSlot)
+
   return <>
+    {hamburger}
     <button ref={trigger} type="button" className={styles.trigger} aria-label="주 메뉴 열기" aria-controls="management-menu" aria-expanded={open}
       onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onBlur={onBlur} onKeyDown={onKeyDown}
       onClick={(event) => setOpen((now) => (event.detail === 0 ? !now : true))}>

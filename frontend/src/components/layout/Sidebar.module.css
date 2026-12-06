@@ -2,10 +2,16 @@
    트리거 24×128px(화면 왼쪽 가운데), 메뉴 148px 고정 오버레이(왼쪽 16px·세로 가운데). 열림 모션은 transform 220ms·opacity 160ms.
    원본은 닫힌 메뉴를 화면 밖(-120%)에서 밀어 넣지만, 여기서는 16px만 밀어 넣는다: 트리거에서 링크로 빠르게 움직여도 열리는 동안 메뉴가 포인터 아래에 있어
    '트리거와 메뉴를 벗어났다'고 판정해 닫히는 일이 없게 하기 위한 제품 값이다. */
-.trigger, .sidebar { display: none; }
+.trigger, .sidebar, .toggle { display: none; }
 
 @media (min-width: 701px) {
   .trigger { position: fixed; z-index: var(--z-sticky); inset-block-start: calc(50% - 64px); inset-inline-start: 0; display: grid; place-items: center; inline-size: 24px; block-size: 128px; margin: 0; padding: 0; border: 0; border-radius: 0 var(--radius-8) var(--radius-8) 0; background: transparent; color: var(--text-strong); cursor: pointer; }
+  /* 상단 줄 햄버거(원본 .mx-nav-toggle): 32×32 상자. 누르는 영역은 44px로 넓히되 줄의 높이를 키우지 않는다. */
+  .toggle { position: relative; display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; margin: -6px 0; padding: 0; border: 0; background: transparent; color: var(--text-strong); cursor: pointer; }
+  .toggle::before { content: ''; position: absolute; inline-size: 32px; block-size: 32px; border: 1px solid rgb(255 255 255 / .5); border-radius: 6px; transition: background-color .18s, border-color .18s; }
+  .toggle svg { position: relative; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .toggle:hover::before, .toggle[aria-expanded='true']::before { background: rgb(255 255 255 / .08); border-color: var(--text-strong); }
+  .toggle:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 0; }
   .trigger:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: -2px; background: rgb(255 255 255 / .08); }
   .grip { inline-size: 2px; block-size: 44px; border-radius: 2px; background: rgb(255 255 255 / .35); transition: background .2s; }
   .trigger:hover .grip, .trigger:focus-visible .grip { background: var(--text-strong); }
@@ -34,5 +40,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar, .grip, .link { transition: none; }
+  .sidebar, .grip, .link, .toggle::before { transition: none; }
 }

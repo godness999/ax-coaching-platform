@@ -19,19 +19,23 @@ export default function AppLayout() {
   const { pathname } = useLocation()
   const { data } = useOnboarding()
   const [notifications, setNotifications] = useState(false)
+  const [toggleSlot, setToggleSlot] = useState(null)
   const current = getManagementMenu(pathname)
   const location = getManagementMenuTitle(current)
   const profile = workshopProfile(data)
   return <div className={styles.shell} data-depth-theme="main">
     <a className="skip-link" href="#main-content">본문으로 이동</a>
-    <Sidebar current={current} />
+    <Sidebar current={current} toggleSlot={toggleSlot} />
     <div className={styles.frame}>
       <header className={styles.topbar}>
         <div className={styles.mobileLogo}><BrandLogo to={managementDefaultPath} /></div>
-        <p className={styles.location}>
-          <span>작업 공간</span>
-          {location && <><i aria-hidden="true">/</i><strong>{location}</strong></>}
-        </p>
+        <div className={styles.start}>
+          <span ref={setToggleSlot} className={styles.toggleSlot} />
+          <p className={styles.location}>
+            <span>작업 공간</span>
+            {location && <><i aria-hidden="true">/</i><strong>{location}</strong></>}
+          </p>
+        </div>
         <div className={styles.tools}>
           <button type="button" className={styles.iconButton} aria-label="알림" onClick={() => setNotifications(true)}>
             <NavIcon kind="notifications" className={styles.toolIcon} />
@@ -46,9 +50,11 @@ export default function AppLayout() {
       <main id="main-content" tabIndex={-1} className={styles.main}>
         <Outlet />
       </main>
+      {/* 원본 .mx-footer 문구. 원본의 시연용 '공방 자료 백업' 버튼은 옮기지 않았다(UI-R0 EX-04). */}
+      <footer className={styles.footer}><span>작품과 이야기가 다음 작업으로 이어집니다.</span></footer>
     </div>
     <MobileNavigation current={current} />
-    {notifications && <Dialog title="알림" onClose={() => setNotifications(false)} actions={<Button onClick={() => setNotifications(false)}>닫기</Button>}>
+    {notifications && <Dialog title="알림" compact onClose={() => setNotifications(false)} actions={<Button onClick={() => setNotifications(false)}>닫기</Button>}>
       <p className={styles.dialogText}>새 알림이 없어요.</p>
       <p className={styles.dialogNote}>발행 일정·승인 요청·채널 연결 상태 알림은 해당 기능을 연결한 뒤 이곳에 모여요.</p>
     </Dialog>}

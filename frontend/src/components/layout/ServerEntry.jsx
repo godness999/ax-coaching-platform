@@ -13,7 +13,7 @@ function errorMessage(error) {
   return error.message
 }
 
-// UI-R2 EX-01: 시연 자료 안내는 처음 한 번 알리고 닫으면 이 브라우저에서 다시 보이지 않는다(공방 설정 상세 안내는 UI-R3에서 더한다).
+// UI-R2 EX-01: 시연 자료 안내는 처음 한 번 알리고 닫으면 이 브라우저에서 다시 보이지 않는다(같은 안내를 공방 설정 패널에도 둔다: WorkshopPage DemoNotice).
 const noticeKey = 'ax-coaching-platform:ui:server-notice-dismissed:v1'
 function noticeDismissed() {
   try { return localStorage.getItem(noticeKey) === '1' } catch { return false }

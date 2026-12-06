@@ -22,29 +22,36 @@
   flex: 1 0 auto;
   inline-size: min(var(--layout-page-max), calc(100% - 2 * var(--layout-page-inset)));
   margin-inline: auto;
-  padding-block: 32px var(--space-6);
+  padding-block: 32px 20px;
 }
 
-.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding-block-end: var(--space-5); border-block-end: 1px solid var(--shell-line); }
+/* 원본 .mx-topbar: 줄 높이 56px(내용 32 + 아래 여백 20 + 선 1에 맞춤). 44px 누르는 영역은 음수 여백으로 줄 높이를 키우지 않는다. */
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-block-size: 56px; padding-block-end: var(--space-5); border-block-end: 1px solid var(--shell-line); }
+.start { display: flex; align-items: center; gap: var(--space-4); min-inline-size: 0; }
+.toggleSlot { display: contents; }
 .mobileLogo { display: none; }
 .location { display: flex; align-items: center; gap: 15px; margin: 0; color: var(--text-secondary); font-size: .875rem; line-height: 1.5; }
 .location i { font-style: normal; font-size: .75rem; opacity: .8; }
 .location strong { color: var(--text-strong); font-weight: var(--weight-medium); }
 
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-6); margin-inline-start: auto; }
-.iconButton { display: grid; place-items: center; inline-size: var(--touch-target); block-size: var(--touch-target); padding: 0; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text-strong); }
+.iconButton { display: grid; place-items: center; inline-size: var(--touch-target); block-size: var(--touch-target); margin-block: -6px; padding: 0; border: 0; border-radius: var(--radius-8); background: transparent; color: var(--text-strong); }
 .iconButton:hover { background: var(--surface-selected); }
 .toolIcon { inline-size: 20px; block-size: 20px; }
-.profile { display: flex; align-items: center; gap: 10px; min-block-size: var(--touch-target); max-inline-size: 14rem; color: var(--text-strong); border-radius: var(--radius-8); }
+.profile { display: flex; align-items: center; gap: 10px; min-block-size: var(--touch-target); margin-block: -6px; max-inline-size: 14rem; color: var(--text-strong); border-radius: var(--radius-8); }
 .profile:hover .avatar, .profile[aria-current='page'] .avatar { background: var(--surface-selected); border-color: var(--text-strong); }
 .profile strong { overflow: hidden; color: inherit; font-size: .875rem; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px; border: 1px solid rgb(255 255 255 / .5); border-radius: var(--radius-avatar); font-size: .75rem; }
 
 /* 로그아웃: 기존 버튼과 동작을 그대로 두고, 실패 문구는 줄을 바꿔 전부 보이되 상단 줄의 배치를 밀지 않도록 버튼 아래에 띄운다. */
 .tools .logout { position: relative; padding-block: 0; justify-items: end; }
+/* 로그아웃은 원본 상단 도구처럼 테두리 없는 작은 글자로 둔다(UI-R0 EX-02: 원본에는 없지만 인증 기능상 필요). 동작·CSRF는 LogoutButton 그대로. */
+.tools .logout > button { min-block-size: var(--touch-target); margin-block: -6px; padding: 4px 10px; border: 0; background: transparent; color: var(--text-secondary); font-size: .8125rem; font-weight: var(--weight-medium); }
+.tools .logout > button:is(:hover, :focus-visible):not(:disabled) { background: transparent; color: var(--text-strong); text-decoration: underline; text-underline-offset: .25em; }
 .tools .logout [role='alert'] { position: absolute; inset-block-start: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: calc(var(--z-sticky) + 2); inline-size: min(22rem, calc(100vw - 2 * var(--layout-page-inset))); text-align: start; border-color: var(--status-danger-border); background: var(--surface-dialog); color: var(--status-danger-text); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 
 .main { display: block; flex: 1 1 auto; min-inline-size: 0; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: 24px; color: var(--text-secondary); font-size: .6875rem; line-height: 18px; }
 .main:focus { outline: none; }
 
 .dialogText { color: var(--text-primary); font-size: var(--text-body); }
@@ -53,7 +60,8 @@
 @media (max-width: 700px) {
   /* 하단 메뉴(58px + 아래 12px)와 safe area 아래로 본문 끝이 가려지지 않도록 비운다. */
   .shell { --shell-bottom-nav-space: calc(58px + 12px + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
-  .frame { gap: var(--space-4); padding-block: 18px var(--space-4); }
+  .frame { gap: var(--space-4); padding-block: 18px 16px; }
+  .footer { min-block-size: 18px; }
   .topbar { gap: var(--space-2) var(--space-3); padding-block-end: var(--space-3); }
   .mobileLogo { display: block; inline-size: 68px; }
   .location, .profile strong { display: none; }

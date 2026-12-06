@@ -168,7 +168,8 @@
 .dialogLinks > a:hover { background: var(--surface-hover); }
 .dialogLinks > button:disabled { cursor: not-allowed; }
 .dialogLinks small { display: block; margin-block-start: .25rem; }
-.dialogLogout { justify-self: end; }
+.dialogLogout { margin-inline-end: auto; }
+.dialogNotice { margin: 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.6; }
 .faq { padding: .5rem 0 .9rem; border-block-end: 1px solid var(--border-subtle); }
 .faq summary { cursor: pointer; }
 .faq p { margin: .65rem 0 0; line-height: 1.65; }

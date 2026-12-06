@@ -245,6 +245,16 @@
    머리말은 원본 관리 제목 크기(--text-page)를 쓴다. 온보딩 테마나 테마 밖의 화면에는 적용하지 않는다. */
 [data-depth-theme="main"] .page { inline-size: 100%; min-block-size: 0; padding: 0 0 var(--space-8); letter-spacing: var(--tracking-body); }
 [data-depth-theme="main"] .page.basePage { padding: 0 0 var(--space-8); }
-[data-depth-theme="main"] .heading { margin-block-end: var(--space-6); }
-[data-depth-theme="main"] .heading h1, [data-depth-theme="main"] .baseHeading h1 { margin-block: 0 var(--space-3); font-size: var(--text-page); line-height: var(--leading-page, 1.3); font-weight: var(--weight-page); letter-spacing: var(--tracking-heading); }
-[data-depth-theme="main"] .heading p { font-size: var(--text-help); line-height: var(--leading-help); }
+/* 원본 .mx-page-heading: 머리말 행 96px(내용이 더 길면 늘어남)·제목 clamp(28px,2.1vw,40px)·설명 15px. */
+[data-depth-theme="main"] .heading { align-items: center; min-block-size: 96px; margin-block-end: var(--space-6); }
+[data-depth-theme="main"] .heading h1, [data-depth-theme="main"] .baseHeading h1 { margin-block: 0; font-size: var(--text-page); line-height: var(--leading-page, 1.3); font-weight: var(--weight-page); letter-spacing: var(--tracking-heading); }
+[data-depth-theme="main"] .heading .eyebrow + h1 { margin-block-start: 6px; }
+[data-depth-theme="main"] .heading p { margin-block-start: 12px; font-size: var(--text-help); line-height: var(--leading-help); }
+@media (max-width: 700px) {
+  [data-depth-theme="main"] .heading { min-block-size: 80px; margin-block-end: var(--space-4); }
+  [data-depth-theme="main"] .heading p { margin-block-start: 8px; font-size: .8125rem; }
+}
+/* 600px 이하는 머리말이 세로로 쌓이므로 가운데가 아니라 왼쪽에 맞춘다(위 MAIN 규칙이 기본 규칙을 덮기 때문에 다시 지정). */
+@media (max-width: 600px) {
+  [data-depth-theme="main"] .heading { align-items: flex-start; }
+}

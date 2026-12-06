@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { browserDemoPresence } from '../../app/browserDemoPresence'
 import { luminance, paletteFor, readableInk } from '../../app/designPalette'
 import { useOnboarding } from '../../app/onboardingState'
 import { brandFriendly } from '../../app/questionContent'
@@ -58,8 +59,24 @@ function posterColors(paper, ink, accent, tint) {
   }
 }
 
+// UI-R0 EX-01: 시연 자료 안내는 첫 진입 때 한 번 알리고(ServerEntry), 닫은 뒤에도 이곳에서 다시 읽을 수 있다.
+function DemoNotice() {
+  const [presence, setPresence] = useState(null)
+  useEffect(() => {
+    let active = true
+    browserDemoPresence().then((value) => { if (active) setPresence(value) })
+    return () => { active = false }
+  }, [])
+  return <p className={styles.dialogNotice}>
+    {presence === 'present' && '기존 시연용 저장소가 있어요. '}
+    {presence === 'unknown' && '기존 저장소의 유무를 확인할 수 없어요. '}
+    이 브라우저의 시연 자료는 서버로 자동 이전되지 않아요.
+  </p>
+}
+
 function SettingsDialog({ profile, onClose }) {
-  return <Dialog title={profile.displayName + ' · 설정'} onClose={onClose}>
+  return <Dialog title={profile.displayName + ' · 설정'} compact onClose={onClose}
+    actions={<><div className={styles.dialogLogout}><LogoutButton /></div><Button variant="primary" onClick={onClose}>닫기</Button></>}>
     <div className={styles.dialogProfile}>
       <span className={styles.dialogAvatar} aria-hidden="true">{profile.initial}</span>
       <div><strong>{profile.displayName}</strong><span>{profile.creator || '작가님'}</span></div>
@@ -70,7 +87,7 @@ function SettingsDialog({ profile, onClose }) {
       <Link to="/settings/billing"><span><strong>요금제와 문자 잔액</strong><small>이용 상태 · 미연동</small></span><span aria-hidden="true">↗</span></Link>
       <button type="button" disabled aria-describedby="workshop-backup-note"><span><strong>공방 자료 백업</strong><small id="workshop-backup-note">전체 자료 백업은 준비 중이에요. 확정 결과물은 버전별로 받을 수 있어요.</small></span></button>
     </div>
-    <div className={styles.dialogLogout}><LogoutButton /></div>
+    <DemoNotice />
   </Dialog>
 }
 
@@ -82,7 +99,7 @@ const faqs = [
 ]
 
 function HelpDialog({ profile, onClose }) {
-  return <Dialog title={profile.displayName + ' · 도움'} onClose={onClose}>
+  return <Dialog title={profile.displayName + ' · 도움'} compact onClose={onClose} actions={<Button variant="primary" onClick={onClose}>닫기</Button>}>
     {faqs.map(([question, answer]) => <details className={styles.faq} key={question}><summary>{question}</summary><p>{answer}</p></details>)}
     <div className={styles.dialogLinks}><Link to="/help/inquiries"><span><strong>문의와 답변</strong><small>운영팀 문의 접수는 준비 중이에요.</small></span><span aria-hidden="true">↗</span></Link></div>
   </Dialog>
