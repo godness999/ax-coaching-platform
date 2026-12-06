@@ -1,7 +1,7 @@
 .opportunities, .documents { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: start; gap: clamp(20px, 4vw, 56px); }
 .opportunities .list, .opportunities .aside { padding: 0; border: 0; background: transparent; }
 .listHead { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 12px 0; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 12px; }
-.empty { display: grid; align-content: center; justify-items: start; gap: 10px; min-block-size: 235px; padding: 24px 0; }
+.empty { display: grid; align-content: center; justify-items: start; gap: 10px; min-block-size: 140px; padding: 24px 0; }
 .empty svg { inline-size: 38px; block-size: 38px; color: var(--text-secondary); }
 .empty h3, .empty p, .note { margin: 0; }
 .empty h3 { color: var(--text-strong); font-size: 20px; }
@@ -20,6 +20,8 @@
 .rules i:last-child { inline-size: 65%; }
 .paperFoot { margin-block-start: auto; color: #4c6269; font-size: 10px; }
 .documents { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; margin-block-end: 28px; }
+/* UI-R5: 문서 준비 화면은 소개와 문서 견본을 본문 높이의 가운데에 둔다(원본 .mx-opportunity-content의 문서 화면). */
+.documents { flex: 1 1 auto; margin-block-end: 0; }
 .documentIntro p { margin: 0 0 20px; }
 .paperGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.3vw, 20px); }
 .paperLink { display: grid; border-radius: 5px; text-decoration: none; }
@@ -45,3 +47,9 @@ button.paperOption { display: flex; flex-direction: column; padding: 0; text-ali
   .paperArt { flex: 0 0 39%; min-block-size: 126px; }
   .paperChoiceDetails { align-content: center; }
 }
+
+/* UI-R5: 기회 화면은 목록과 자료 준비 패널이 남은 높이를 채운다(원본 .mx-opportunity-content). */
+.opportunities { flex: 1 1 auto; align-items: stretch; }
+.opportunities .aside { display: flex; flex-direction: column; }
+.opportunities .tilt { margin-block: 16px 24px; }
+@media (max-width: 760px) { .opportunities .tilt { margin-block: 25px 32px; } }

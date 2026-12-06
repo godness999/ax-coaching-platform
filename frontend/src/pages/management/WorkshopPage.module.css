@@ -23,7 +23,7 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  min-block-size: clamp(22rem, 35vw, 30rem);
+  min-block-size: clamp(17rem, calc(100dvh - 21rem), 30rem);
   margin: 0;
   overflow: hidden;
   border-radius: 6px;

@@ -57,8 +57,8 @@ button.day { inline-size: 100%; font: inherit; text-align: start; cursor: pointe
 [data-depth-theme="main"] .calendar button.day:is(:hover, [aria-pressed="true"]) { background: var(--surface-hover); border-color: var(--border-selected); }
 [data-depth-theme="main"] .calendar button.day[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--border-selected); }
 [data-depth-theme="main"] .calendar button.day[aria-current="date"] > span { text-decoration: underline; text-underline-offset: .25em; }
-[data-depth-theme="main"] .calendar:not(.small) .day { min-block-size: 54px; }
-[data-depth-theme="main"] .calendar:not(.small) .title { margin-block: 14px; }
+[data-depth-theme="main"] .calendar:not(.small) .day { min-block-size: 44px; }
+[data-depth-theme="main"] .calendar:not(.small) .title { margin-block: 10px; }
 @media (max-width: 600px) {
   [data-depth-theme="main"] .calendar:not(.small) .day { min-block-size: 36px; }
   [data-depth-theme="main"] .calendar:not(.small) .title { margin-block: 8px; }

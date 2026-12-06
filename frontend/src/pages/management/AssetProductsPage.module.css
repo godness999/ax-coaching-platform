@@ -1,4 +1,4 @@
-.list { display: grid; gap: 26px; }
+.list { display: grid; flex: 1 1 auto; grid-auto-rows: minmax(300px, 1fr); gap: 26px; }
 .card {
   display: grid;
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
@@ -6,7 +6,9 @@
   padding-block: 22px;
   border-block-start: 1px solid var(--border-subtle);
 }
-.image { min-inline-size: 0; margin: 0; }
+.image { display: grid; min-block-size: 0; min-inline-size: 0; margin: 0; }
+/* UI-R5: 사진이 카드 높이를 채운다(원본 .mx-products-content figure). */
+.image > div { aspect-ratio: auto; max-block-size: none; min-block-size: 0; }
 .copy { display: flex; flex-direction: column; align-items: flex-start; min-inline-size: 0; padding-block: 10px; overflow-wrap: anywhere; }
 .field { color: var(--text-secondary); font-size: var(--text-small); }
 .copy h2 { margin-block: 8px 14px; color: var(--text-strong); font-size: clamp(24px, 3vw, 38px); line-height: 1.25; }
@@ -18,7 +20,8 @@
 .copy dd { margin: 0; }
 .copy > a { margin-block-start: auto; }
 @media (max-width: 700px) {
-  .list { gap: 12px; }
+  .list { grid-auto-rows: auto; gap: 12px; }
+  .image > div { aspect-ratio: 4 / 3; }
   .card { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-block: 14px; }
   .copy { padding-block: 0; }
 }

@@ -22,8 +22,7 @@ export default function WorkDraftList({ works }) {
           <span className={styles.copy}>
             <small>{work.type} · <span className={styles.status} data-status={work.status}>{draftStatusLabel[work.status]}</span></small>
             <strong>{work.title.trim() || '이름 없는 작업'}</strong>
-            <small>{productName} · {preparationSteps[work.step]} 단계 저장</small>
-            <small>{formatSavedAt(work.updatedAt)} 저장</small>
+            <small>{productName} · {preparationSteps[work.step]} 단계 저장 · {formatSavedAt(work.updatedAt)} 저장</small>
           </span>
           {arrow}
         </Link>

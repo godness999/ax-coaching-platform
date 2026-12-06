@@ -239,4 +239,5 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'react-summary-' + (process.env.SIZES || 'all') + '.json'), JSON.stringify(summary, null, 1))
   console.log('fixtures', summary.length, 'failed', summary.filter((s) => !s.ok).length)
 }
-main().catch((e) => { console.error(e); process.exit(1) })
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1) })
+module.exports = { session, workFake, makeFake, seedResults, settle, W }

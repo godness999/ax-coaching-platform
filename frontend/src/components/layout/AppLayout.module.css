@@ -50,7 +50,8 @@
 .tools .logout > button:is(:hover, :focus-visible):not(:disabled) { background: transparent; color: var(--text-strong); text-decoration: underline; text-underline-offset: .25em; }
 .tools .logout [role='alert'] { position: absolute; inset-block-start: calc(100% + var(--space-2)); inset-inline-end: 0; z-index: calc(var(--z-sticky) + 2); inline-size: min(22rem, calc(100vw - 2 * var(--layout-page-inset))); text-align: start; border-color: var(--status-danger-border); background: var(--surface-dialog); color: var(--status-danger-text); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
 
-.main { display: block; flex: 1 1 auto; min-inline-size: 0; }
+/* UI-R5: 본문이 남은 높이를 채워 일반 데이터에서는 원본처럼 한 화면에 맞고, 내용이 더 길면 문서가 늘어나 스크롤된다(높이 고정 없음). */
+.main { display: flex; flex-direction: column; flex: 1 1 auto; min-inline-size: 0; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-block-size: 24px; color: var(--text-secondary); font-size: .6875rem; line-height: 18px; }
 .main:focus { outline: none; }
 

@@ -1,15 +1,15 @@
-.sales { display: grid; gap: 24px; }
+.sales { display: grid; flex: 1 1 auto; grid-template-rows: auto 1fr auto; gap: 24px; }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--surface-default); }
 .metrics > div { display: grid; align-content: center; gap: 12px; min-block-size: 106px; padding: 14px clamp(10px, 2vw, 26px); }
 .metrics > div + div { border-inline-start: 1px solid var(--border-subtle); }
 .metrics dt, .metrics small { color: var(--text-secondary); font-size: 13px; }
 .metrics dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; color: var(--text-strong); font-size: clamp(28px, 4vw, 42px); line-height: 1; }
-.twoColumns { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: start; gap: clamp(20px, 3.75vw, 48px); }
-.sales .salesDetail { padding: 0; border: 0; background: transparent; }
+.twoColumns { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: stretch; gap: clamp(20px, 3.75vw, 48px); }
+.sales .salesDetail { display: flex; flex-direction: column; padding: 0; border: 0; background: transparent; }
 .salesDetail > header { margin-block-end: 12px; }
-.chart { display: grid; justify-items: start; gap: 12px; min-inline-size: 0; }
+.chart { display: grid; flex: 1 1 auto; grid-template-rows: auto minmax(110px, 1fr) auto; justify-items: start; gap: 12px; min-inline-size: 0; }
 .chartMeta { display: flex; justify-content: space-between; gap: 12px; inline-size: 100%; color: var(--text-secondary); font-size: 12px; }
-.plot { display: grid; place-items: center; inline-size: 100%; min-block-size: clamp(150px, 17vw, 225px); padding: 14px; border: 1px solid var(--border-subtle); border-radius: 8px; background: repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--border-subtle) calc(25% - 1px) 25%); }
+.plot { display: grid; place-items: center; inline-size: 100%; min-block-size: 110px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 8px; background: repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--border-subtle) calc(25% - 1px) 25%); }
 .chartMessage { display: grid; place-items: center; align-content: center; gap: 7px; padding: 10px 16px; border-radius: 8px; background: var(--surface-canvas); color: var(--text-secondary); text-align: center; font-size: 13px; }
 .chartMessage p, .quote p { margin: 0; }
 .chartMessage svg, .icon, .recordEmpty svg { inline-size: 32px; block-size: 32px; }
@@ -17,10 +17,10 @@
 .note { margin: 14px 0 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .orderHead, .recordHead { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 12px; margin-block-start: 16px; padding: 12px 0; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 12px; }
 .recordHead { grid-template-columns: 1fr 2fr; }
-.customerLayout { margin-block-start: 20px; }
+.customerLayout { flex: 1 1 auto; margin-block-start: 20px; }
 .recordEmpty { display: grid; place-items: center; align-content: center; gap: 8px; min-block-size: 160px; padding: 16px; color: var(--text-secondary); text-align: center; }
 .recordEmpty p { margin: 0; }
-.channels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.channels { display: grid; flex: 1 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .channel { display: flex; flex-direction: column; min-inline-size: 0; }
 .channelIcon { display: grid; place-items: center; inline-size: 52px; block-size: 52px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-choice); }
 .channelIcon svg { inline-size: 30px; block-size: 30px; }

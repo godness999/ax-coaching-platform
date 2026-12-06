@@ -10,7 +10,7 @@
   --work-on-photo-muted: rgb(255 255 255 / .82);
 }
 
-.content { display: grid; gap: var(--space-6); min-inline-size: 0; }
+.content { display: grid; flex: 1 1 auto; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-6); min-inline-size: 0; }
 
 /* 결과물 유형: 새 작업 화면으로 보내는 링크 */
 .quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
@@ -21,10 +21,10 @@
 .quickItem span { font-size: .75rem; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .quickItem > svg { position: absolute; inset: calc(50% - 10px) 20px auto auto; inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.upper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; min-inline-size: 0; }
+.upper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; min-inline-size: 0; min-block-size: 0; }
 
 /* 이어갈 작업 + 대표 사진 */
-.feature { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-self: start; gap: var(--space-6); min-inline-size: 0; min-block-size: clamp(320px, 53vh, 480px); padding: 24px 28px 32px; overflow: hidden; border-radius: var(--radius-8); background: var(--work-photo-bg); color: var(--work-on-photo); }
+.feature { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; gap: var(--space-6); min-inline-size: 0; min-block-size: 300px; padding: 24px 28px 32px; overflow: hidden; border-radius: var(--radius-8); background: var(--work-photo-bg); color: var(--work-on-photo); }
 .feature > img, .shade { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .feature > img { object-fit: cover; object-position: 50% 53%; z-index: -2; }
 .shade { z-index: -1; background: var(--work-photo-shade); }
