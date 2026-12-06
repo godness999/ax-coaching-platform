@@ -47,7 +47,7 @@ export default function PublishCalendar({ small = false, className }) {
             aria-pressed={selected === day}><span>{i + 1}</span></button>
       })}
     </div>
-    {small ? <p className={s.srOnly}>발행 일정 미연동</p> : <div className={s.selection} role="status">
+    {small ? <p className={s.srOnly}>오늘 {dateLabel(today)} · 발행 일정 미연동</p> : <div className={s.selection} role="status">
       <strong>{dateLabel(selected)}</strong><span>발행 일정은 아직 연결되지 않았어요.</span>
     </div>}
   </div>

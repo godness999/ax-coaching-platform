@@ -1,0 +1,83 @@
+.config {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .85rem;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.config > header { align-self: stretch; margin-block-end: .2rem; }
+.config h2 { font-size: var(--text-subsection); }
+.config p { margin: 0; line-height: 1.65; }
+.config .hint, .hint { color: var(--text-secondary); font-size: .85rem; }
+.config > :is(dl, .fields, .history, .recordHead, span) { inline-size: 100%; }
+
+.profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem clamp(1rem, 4vw, 2.5rem);
+  margin: 0 0 1rem;
+}
+.profile dt, .select label { color: var(--text-primary); font-size: .875rem; font-weight: 600; }
+.profile dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-block-size: 2.75rem;
+  margin: .45rem 0 0;
+  padding-inline: .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  font-size: .95rem;
+}
+
+.actions, .topUps { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.actions { margin-block-end: 1rem; }
+.config .actions { margin-block-end: 0; }
+.brandGrid, .designGrid, .split, .plans { display: grid; gap: 1rem; }
+.brandGrid, .designGrid, .split { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.plans { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 1.25rem; }
+.copy, .versionBody { white-space: pre-wrap; overflow-wrap: anywhere; }
+.brandGrid .config > a, .designGrid .config > a { margin-block-start: auto; }
+.versionBody { padding: 1rem; border: 1px solid var(--border-subtle); border-radius: 6px; line-height: 1.7; }
+.history { margin: 0; padding: 0; list-style: none; }
+.history li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  padding-block: .7rem;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.history time { display: block; margin-block-start: .35rem; color: var(--text-secondary); font-size: .8rem; }
+
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border-block: 1px solid var(--border-subtle); }
+.metrics div { padding: .85rem clamp(.75rem, 2vw, 1.3rem); }
+.metrics dt { font-size: .8rem; color: var(--text-secondary); }
+.metrics dd { margin: .35rem 0 0; font-size: clamp(1rem, 2vw, 1.45rem); font-weight: 650; }
+.planAction { display: grid; gap: .4rem; justify-items: start; margin-block-start: auto; }
+.topUps > button { min-inline-size: 5rem; }
+
+.fields, .select { display: grid; min-inline-size: 0; gap: .65rem; }
+.fields { gap: 1rem; }
+.select select {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font: inherit;
+  color-scheme: dark;
+}
+.recordHead { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: .5rem; padding-block: .6rem; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: .85rem; }
+.recordHead + div { inline-size: 100%; }
+
+@media (max-width: 700px) {
+  .brandGrid, .designGrid, .split, .plans, .profile { grid-template-columns: minmax(0, 1fr); }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics div:nth-child(-n + 2) { border-block-end: 1px solid var(--border-subtle); }
+}

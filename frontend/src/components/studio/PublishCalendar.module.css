@@ -45,14 +45,15 @@ button.day { inline-size: 100%; font: inherit; text-align: start; cursor: pointe
   .small .title > strong { font-size: 14px; }
 }
 
-/* v28 MAIN 셸(UI-4A): 발행 캘린더(큰 형태)는 어두운 패널 위에서 선 칸으로 보인다(원본 main-v25 .st-calendar-day). 공방 보드의 작은 형태(.small)는 밝은 카드 안이라 그대로 둔다. */
-[data-depth-theme="main"] .calendar:not(.small) .title > strong { color: var(--text-strong); }
-[data-depth-theme="main"] .calendar:not(.small) .nav { color: var(--text-secondary); }
-[data-depth-theme="main"] .calendar:not(.small) .nav:hover { color: var(--text-strong); }
-[data-depth-theme="main"] .calendar:not(.small) .weekday, [data-depth-theme="main"] .calendar:not(.small) .day > span { color: var(--text-secondary); }
-[data-depth-theme="main"] .calendar:not(.small) .day { border-color: var(--border-subtle); background: transparent; }
-[data-depth-theme="main"] .calendar:not(.small) .today { border-color: var(--border-selected); background: var(--surface-selected); }
-[data-depth-theme="main"] .calendar:not(.small) .today > span { color: var(--text-strong); }
+/* MAIN의 발행 및 공방 달력은 같은 선과 글자 토큰을 쓴다. */
+[data-depth-theme="main"] .calendar .title > strong { color: var(--text-strong); }
+[data-depth-theme="main"] .calendar .nav { color: var(--text-secondary); }
+[data-depth-theme="main"] .calendar .nav:hover { color: var(--text-strong); }
+[data-depth-theme="main"] .calendar .weekday, [data-depth-theme="main"] .calendar .day > span { color: var(--text-secondary); }
+[data-depth-theme="main"] .calendar .day { border-color: var(--border-subtle); background: transparent; }
+[data-depth-theme="main"] .calendar .today { border-color: var(--border-selected); background: var(--surface-selected); }
+[data-depth-theme="main"] .calendar .today > span { color: var(--text-strong); }
+[data-depth-theme="main"] .small .nav { min-inline-size: 32px; min-block-size: 32px; }
 [data-depth-theme="main"] .calendar button.day:is(:hover, [aria-pressed="true"]) { background: var(--surface-hover); border-color: var(--border-selected); }
 [data-depth-theme="main"] .calendar button.day[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--border-selected); }
 [data-depth-theme="main"] .calendar button.day[aria-current="date"] > span { text-decoration: underline; text-underline-offset: .25em; }

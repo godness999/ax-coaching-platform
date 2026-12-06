@@ -8,7 +8,7 @@ import focus from '../../components/work/WorkFocus.module.css'
 import s from '../../components/studio/studio.module.css'
 import styles from './StudioPreparationPage.module.css'
 
-// 관리 레이아웃 안의 준비 중 화면(navigation.js preparationPages·brandEditPage). 업무 기능 대신 지금 쓸 수 있는 기존 기능으로 안내한다.
+// 준비 중인 경로에는 현재 확인할 수 있는 단계와 복귀 링크를 제공한다.
 export default function StudioPreparationPage({ page }) {
   if (page.steps) return <UnavailableFocusPage page={page} />
 
@@ -78,9 +78,10 @@ export function MessagePreparationPage() {
   const [params] = useSearchParams()
   const sms = params.get('medium') === 'sms'
   const approvals = params.get('from') === 'approvals'
+  const workshop = params.get('from') === 'workshop'
   const schedule = params.get('schedule') === '1'
-  const exitTo = sms ? '/work/messages' : approvals ? '/work/approvals' : '/work/publishing'
-  const exitLabel = sms ? '단골 문자로' : approvals ? '승인함으로' : '발행 일정으로'
+  const exitTo = sms ? '/work/messages' : approvals ? '/work/approvals' : workshop ? '/workshop' : '/work/publishing'
+  const exitLabel = sms ? '단골 문자로' : approvals ? '승인함으로' : workshop ? '공방으로' : '발행 일정으로'
   const initialStep = approvals ? 4 : schedule ? 3 : 0
 
   return <MessagePreview key={exitTo + initialStep} sms={sms} initialStep={initialStep} exitTo={exitTo} exitLabel={exitLabel} />

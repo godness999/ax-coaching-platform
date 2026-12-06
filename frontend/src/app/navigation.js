@@ -65,22 +65,10 @@ export const preparationPages = [
   { path: '/growth/documents/:documentId', menu: 'opportunity', title: '사업 문서', eyebrow: 'OPPORTUNITIES', parent: '/growth/documents', parentLabel: '사업·제안 문서로',
     unavailable: '문서를 열 수 없어요.', body: '사업·제안 문서 상세 조회는 아직 연결되지 않았어요.',
     steps: ['바탕 자료 선택', '문서 이름', '전할 이야기', '구성 정하기', '본문 작성', '내용 확인', '활용 방법', '완료'] },
-  { path: '/brand/design', menu: 'workshop', title: '디자인 기준 다듬기', eyebrow: 'BRAND SYSTEM', parent: workshopPath, parentLabel: '공방으로',
-    body: '컬러·서체·로고·판형·스타일을 관리 화면에서 다듬는 공간은 아직 준비 중이에요. 지금은 문답의 디자인 단계에서 고칠 수 있어요.', edit: { to: '/questions/design', label: '디자인 문답 열기' } },
-  { path: '/brand/changes', menu: 'workshop', title: '수정과 이력', eyebrow: 'REFINE & CONNECT', parent: workshopPath, parentLabel: '공방으로',
-    body: '고객 반응으로 브랜드 기준을 보완하고 버전 이력을 비교하는 화면이에요. 수정 제안과 이력 비교는 아직 준비 중이에요. 확정한 버전은 결과물에서 그대로 내보낼 수 있어요.', extra: { to: '/assets/results', label: '확정 결과물 보기' } },
-  { path: '/settings/billing', menu: 'create', title: '요금제와 문자 잔액', eyebrow: 'MY WORKSHOP', parent: workshopPath, parentLabel: '공방으로',
-    body: '요금제·문자 충전은 실제 결제와 연결하지 않았어요. 이 화면은 아직 준비 중이에요.' },
-  { path: '/help/inquiries', menu: 'workshop', title: '문의와 답변', eyebrow: 'MY WORKSHOP', parent: workshopPath, parentLabel: '공방으로',
-    body: '운영팀에 연결·결제 등 궁금한 내용을 남기는 화면이에요. 문의 접수는 아직 연결하지 않았어요.' },
-  { path: '/help/inquiries/:inquiryId', menu: 'workshop', title: '문의 상세', eyebrow: 'MY WORKSHOP', parent: '/help/inquiries', parentLabel: '문의와 답변으로',
-    body: '남긴 문의와 답변을 확인하는 화면이에요. 문의 접수는 아직 연결하지 않았어요.' },
   { path: '/funding', menu: 'opportunity', title: '펀딩 준비', eyebrow: 'OPPORTUNITIES', parent: '/growth/opportunities', parentLabel: '기회로',
     body: '이전 주소로 들어온 펀딩 준비 화면이에요. 펀딩의 메뉴 위치와 작업 흐름은 아직 정하지 않았어요. 지원사업·행사 등은 기회에서 살펴봐요.' },
 ]
 // 편집 없는 /brand/document 와 아래 주소는 첨부본처럼 공방 보드의 별칭이다(replace 이동).
-export const brandEditPage = { menu: 'workshop', title: '브랜드 기준 다듬기', eyebrow: 'BRAND SYSTEM', parent: workshopPath, parentLabel: '공방으로',
-  body: '일곱 가지 브랜드 기준을 관리 화면에서 다듬는 공간은 아직 준비 중이에요. 지금은 문답의 브랜드 정리 단계에서 고칠 수 있어요.', edit: { to: '/questions/brand', label: '브랜드 정리 문답 열기' } }
 export const managementAliases = [
   { path: '/brand', to: workshopPath },
   { path: '/account', to: workshopPath },

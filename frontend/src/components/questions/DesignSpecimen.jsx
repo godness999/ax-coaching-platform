@@ -1,61 +1,24 @@
 import { useState } from 'react'
+import { contrastRatio, paletteFor, readableInk, roles } from '../../app/designPalette'
 import styles from './DesignSpecimen.module.css'
 import questionStyles from './Question.module.css'
 
-const roles = [
-  { name: '메인', labels: '메인|주색|주조색' },
-  { name: '서브', labels: '서브|보조색?|부색|강조색' },
-  { name: '텍스트', labels: '텍스트(?:색)?|글자(?:색)?|본문색' },
-  { name: '배경', labels: '배경(?:색)?|바탕(?:색)?|면' },
-]
 const typeWeights = [300, 400, 500, 600, 700, 800]
 const headingWeights = new Map([['sans', 600], ['bold', 800], ['serif', 500]])
 const symbols = new Set(['orbit', 'frame', 'stack'])
 
-function luminance(hex) {
-  const [red, green, blue] = [1, 3, 5].map((offset) => {
-    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-function paletteFor(candidate) {
-  const swatches = Array.isArray(candidate?.swatches) ? candidate.swatches : []
-  const colors = [...new Set(swatches.filter((color) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
-    .map((color) => color.toUpperCase()))]
-  // API는 색 순서를 정하지 않고, 역할은 생성 원문에 기록한다. 견본에는 서버 swatches 안의 값만 쓴다.
-  const labeled = roles.map(({ labels }) => {
-    const match = candidate?.originalText?.match(new RegExp(`(?:^|[\\s/·,;()])(?:${labels})\\s*[:：=]?\\s*(#[0-9a-f]{6})\\b`, 'i'))
-    const hex = match?.[1].toUpperCase()
-    return colors.includes(hex) ? hex : undefined
-  })
-  const [labeledMain, labeledSub, labeledInk, labeledPaper] = labeled
-  const byLight = [...colors].sort((a, b) => luminance(a) - luminance(b))
-  const main = labeledMain ?? colors[0]
-  const ink = labeledInk ?? (colors.length > 1 ? byLight.find((color) => color !== labeledPaper) : undefined)
-  const paper = labeledPaper ?? (colors.length > 1 ? byLight.findLast((color) => color !== ink) : undefined)
-  const sub = labeledSub ?? colors.find((color) => ![main, ink, paper].includes(color))
-  const values = [main, sub, ink, paper]
-  return {
-    values, ink, paper, extra: colors.filter((color) => !values.includes(color)),
-    inferred: values.some((color, index) => color && !labeled[index]),
-  }
-}
-
-function PaletteSpecimen({ candidate, review, id }) {
+function PaletteSpecimen({ candidate, review, id, workshop }) {
   const { values, ink, paper, extra, inferred } = paletteFor(candidate)
-  const lights = ink && paper ? [luminance(ink), luminance(paper)] : null
-  const ratio = lights ? (Math.max(...lights) + 0.05) / (Math.min(...lights) + 0.05) : null
+  const ratio = ink && paper ? contrastRatio(ink, paper) : null
 
-  return <span id={id} className={styles.paletteSpecimen} data-review={review}>
+  return <span id={id} className={styles.paletteSpecimen} data-review={review} data-workshop={workshop}>
     {review && <strong>색상 라이브러리 · 역할별 색상</strong>}
-    <span className={styles.paletteStrip} aria-hidden="true">
+    {!workshop && <span className={styles.paletteStrip} aria-hidden="true">
       {roles.map(({ name }, index) => <span key={name} style={{ '--swatch': values[index] }} />)}
-    </span>
+    </span>}
     <span className={styles.paletteLegend}>
       {roles.map(({ name }, index) => <span key={name} className={styles.paletteEntry}>
-        {review && <span className={styles.roleSwatch} style={{ '--swatch': values[index] }} aria-hidden="true" />}
+        {(review || workshop) && <span className={styles.roleSwatch} style={{ '--swatch': values[index] }} aria-hidden="true" />}
         <span>{name}</span><code>{values[index] ?? '색상 없음'}</code>
       </span>)}
     </span>
@@ -78,6 +41,15 @@ function PaletteSpecimen({ candidate, review, id }) {
 function headingWeight(candidate) {
   const weight = candidate?.typeDetail?.match(/제목\s*[:：]?\s*([1-9]00)\b/)?.[1]
   return weight ? Number(weight) : headingWeights.get(candidate?.typeFamily) ?? 600
+}
+
+export function TypographyPreview({ candidate, children, className, style, as: Tag = 'div' }) {
+  const family = headingWeights.has(candidate?.typeFamily) ? candidate.typeFamily : undefined
+  const bodyWeight = candidate?.typeDetail?.match(/본문\s*[:：]?\s*([1-9]00)\b/)?.[1]
+  return <Tag className={[styles.typographyPreview, className].filter(Boolean).join(' ')} data-family={family} style={{
+    ...style, '--specimen-heading-weight': family ? headingWeight(candidate) : undefined,
+    '--specimen-body-weight': family ? bodyWeight || 400 : undefined,
+  }}>{children}</Tag>
 }
 
 function TypeSpecimen({ candidate, review, id }) {
@@ -110,9 +82,10 @@ function TypeSpecimen({ candidate, review, id }) {
   </section>
 }
 
-function SymbolSpecimen({ candidate, id }) {
+function SymbolSpecimen({ candidate, id, designContext }) {
+  const { ink, paper } = paletteFor(designContext?.palette)
   return <span id={id} className={styles.symbolPreview}>
-    <span className={styles.symbolStage}>
+    <span className={styles.symbolStage} style={{ '--symbol-color': paper ? readableInk(paper, ink) : ink, '--symbol-paper': paper }}>
       <span className={questionStyles.symbol} data-symbol={candidate.symbol} role="img" aria-label={candidate.title}>
         <i /><i /><i />
       </span>
@@ -176,10 +149,11 @@ function ApplicationSpecimen({ candidate, designContext, review, id }) {
 function StyleSpecimen({ candidate, designContext, id }) {
   const { radius, gap, padding } = candidate.style
   const { ink, paper } = paletteFor(designContext.palette)
-  const { typeface } = designContext
+  const { typeface, useBrandColors } = designContext
   return <span id={id} className={styles.stylePreview}>
     <span className={styles.styleSpecimen} data-family={typeface?.typeFamily} style={{
-      borderRadius: radius, gap, padding, '--specimen-ink': ink, '--specimen-paper': paper,
+      borderRadius: radius, gap, padding: useBrandColors ? `min(${padding}px, 15%)` : padding,
+      '--specimen-ink': useBrandColors && paper ? readableInk(paper, ink) : ink, '--specimen-paper': paper,
     }}>
       <span className={styles.styleKicker}>BRAND SYSTEM</span>
       <strong style={{ fontWeight: headingWeight(typeface) }}>작품의 이야기를 전합니다.</strong>
@@ -191,9 +165,9 @@ function StyleSpecimen({ candidate, designContext, id }) {
 }
 
 export default function DesignSpecimen({ candidate, itemKey, designContext, review, id }) {
-  if (itemKey === 'DESIGN_PALETTE') return <PaletteSpecimen {...{ candidate, review, id }} />
+  if (itemKey === 'DESIGN_PALETTE') return <PaletteSpecimen {...{ candidate, review, id }} workshop={designContext?.useBrandColors} />
   if (itemKey === 'DESIGN_TYPOGRAPHY' && headingWeights.has(candidate.typeFamily)) return <TypeSpecimen {...{ candidate, review, id }} />
-  if (itemKey === 'DESIGN_LOGO' && symbols.has(candidate.symbol)) return <SymbolSpecimen candidate={candidate} id={id} />
+  if (itemKey === 'DESIGN_LOGO' && symbols.has(candidate.symbol)) return <SymbolSpecimen candidate={candidate} id={id} designContext={designContext?.useBrandColors ? designContext : undefined} />
   if (itemKey === 'DESIGN_FORMAT' && [0, 1, 2].includes(candidate.layout)) return <ApplicationSpecimen {...{ candidate, designContext, review, id }} />
   if (itemKey === 'DESIGN_STYLE' && ['radius', 'gap', 'padding'].every((key) => Number.isInteger(candidate.style?.[key]))) {
     return <StyleSpecimen candidate={candidate} designContext={designContext} id={id} />

@@ -20,6 +20,9 @@ import SalesPage, { ChannelsPage } from './pages/management/SalesPage'
 import GrowthReportPage from './pages/management/GrowthReportPage'
 import OpportunitiesPage, { DocumentsPage, NewDocumentPage } from './pages/management/OpportunitiesPage'
 import WorkshopPage from './pages/management/WorkshopPage'
+import WorkshopProfilePage from './pages/management/WorkshopProfilePage'
+import { BillingPage, BrandChangesPage, BrandDocumentPage, WorkshopDesignPage } from './pages/management/WorkshopManagementPages'
+import SupportPage, { SupportDetailPage } from './pages/management/SupportPage'
 import AssetProductsPage from './pages/management/AssetProductsPage'
 import ProductQuestionPage from './pages/questions/ProductQuestionPage'
 import StudioPreparationPage, { MessagePreparationPage } from './pages/management/StudioPreparationPage'
@@ -29,7 +32,7 @@ import QuestionPage from './pages/questions/QuestionPage'
 import OnboardingProvider from './app/OnboardingProvider'
 import { useOnboarding } from './app/onboardingState'
 import { isRecoverySearch, resolveQuestionLocation } from './app/questionRoutes'
-import { brandEditPage, getQuestionCheckpointPath, managementAliases, preparationPages, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath, workLibraryPath, workNewPath, workProjectPattern, workshopPath } from './app/navigation'
+import { getQuestionCheckpointPath, managementAliases, preparationPages, questionCompletePath, questionDetailPages, questionStages, questionWelcomePath, workLibraryPath, workNewPath, workProjectPattern, workshopPath } from './app/navigation'
 
 // 루트 진입: 서버 판정이 완료면 항상 홈(/home), 아니면 저장된 문답 위치(없으면 소개). 저장된 managementPath는 쓰지 않는다.
 function EntryRoute() {
@@ -55,12 +58,11 @@ function ManagementGuard() {
   return <WorkDraftProvider><Outlet /></WorkDraftProvider>
 }
 
-// /brand/document: 편집(?edit=1)은 브랜드 기준 다듬기(준비 중), 그 밖은 첨부본처럼 공방 보드의 별칭이다.
-// 이전 단계의 공방 프로필 패널(?panel=profile)은 공방 설정 대화상자로 옮긴다.
+// 편집 없는 문서 주소와 이전 프로필 패널 주소를 이어 준다.
 function BrandDocumentRoute() {
   const [params] = useSearchParams()
-  if (params.get('edit') === '1') return <StudioPreparationPage page={brandEditPage} />
-  return <Navigate to={workshopPath + (params.get('panel') === 'profile' ? '?panel=settings' : '')} replace />
+  if (params.get('edit') === '1') return <BrandDocumentPage />
+  return <Navigate to={params.get('panel') === 'profile' ? '/account/settings/profile' : workshopPath} replace />
 }
 
 function AppRoutes() {
@@ -70,7 +72,7 @@ function AppRoutes() {
         <Route path="/" element={<EntryRoute />} />
         <Route path="/start/brand" element={<Navigate to="/questions/start" replace />} />
         <Route path="/products" element={<Navigate to="/assets/products" replace />} />
-        <Route path="/profile" element={<Navigate to={workshopPath + '?panel=settings'} replace />} />
+        <Route path="/profile" element={<Navigate to="/account/settings/profile" replace />} />
         <Route path="/questions" element={<QuestionLayout />}>
           <Route index element={<Navigate to={questionWelcomePath} replace />} />
           <Route path={questionWelcomePath} element={<WelcomePage />} />
@@ -111,6 +113,12 @@ function AppRoutes() {
             <Route path="/growth/documents" element={<DocumentsPage />} />
             <Route path={workshopPath} element={<WorkshopPage />} />
             <Route path="/brand/document" element={<BrandDocumentRoute />} />
+            <Route path="/brand/design" element={<WorkshopDesignPage />} />
+            <Route path="/brand/changes" element={<BrandChangesPage />} />
+            <Route path="/account/settings/profile" element={<WorkshopProfilePage />} />
+            <Route path="/settings/billing" element={<BillingPage />} />
+            <Route path="/help/inquiries" element={<SupportPage />} />
+            <Route path="/help/inquiries/:inquiryId" element={<SupportDetailPage />} />
             <Route path="/assets/products" element={<AssetProductsPage />} />
             <Route path="/assets/results" element={<ResultsPage />} />
             {preparationPages.filter(({ steps }) => !steps).map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
