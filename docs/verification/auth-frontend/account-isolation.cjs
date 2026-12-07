@@ -34,8 +34,8 @@ async function main() {
     const step7 = '작업을 저장했어요.'
     const titleField = () => P1.getByLabel('소개글 제목', { exact: true })
     const bodyField = () => P1.getByLabel('본문', { exact: true })
-    const footerStatus = () => P1.locator('footer [aria-live]').innerText()
-    const next = () => P1.locator('footer nav button').last()
+    const footerStatus = () => P1.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const next = () => P1.locator('[aria-label="저장 상태와 다음 동작"] [data-grid-part=button], nav[aria-label="작업 단계 이동"] [data-direction=next]').first()
     const mainText = () => P1.locator('main').innerText()
     const bodyHtml = () => P1.locator('body').innerText()
     const jobDialog = () => P1.locator('dialog[aria-labelledby="job-title"]')
@@ -120,7 +120,7 @@ async function main() {
     const aiTitle = await titleField().inputValue()
     await titleField().fill(aiTitle + ' ' + MARK.edited)
     await bodyField().fill((await bodyField().inputValue()) + '\n\n' + MARK.edited)
-    await P1.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await P1.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await footerStatus()), 'saved')
     await next().click(); await heading(step5)
     await next().click(); await heading(step6)
@@ -296,7 +296,7 @@ async function main() {
     await P1.getByText(/AI 초안|초안/).first().waitFor()
     const afterAgain = await storage(P1)
     assert.ok(accountKeys(afterAgain, meA.accountId).length >= 1)
-    pass('7 A 재로그인: 완료 계정은 /work로 진입, 작업 2건이 서버에서 다시 보이고, 작업 2의 미저장 본문은 이 탭의 복구 상태(이전 본문)로 돌아오며 A의 AI 결과는 서버 문서의 현재 글(v1)')
+    pass('7 A 재로그인: 완료 계정은 로그인 뒤 /home으로 진입, 작업 2건이 서버에서 다시 보이고, 작업 2의 미저장 본문은 이 탭의 복구 상태(이전 본문)로 돌아오며 A의 AI 결과는 서버 문서의 현재 글(v1)')
 
     // ═══ 8. 마지막 점검: DB 대조·콘솔 ═══════════════════════════════════════════════════════════════════════════════
     assert.equal(one('SELECT COUNT(*) AS n FROM ai_job WHERE creator_profile_id = ' + profileB).n, 13, 'B의 AI 작업은 B의 문답 생성 13건뿐')
