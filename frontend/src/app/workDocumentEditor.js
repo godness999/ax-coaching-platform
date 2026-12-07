@@ -95,6 +95,9 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   const [review, setReviewState] = useState(null)
   // 확정 결과 안내 { kind: unknown|notConfirmed|failed|stopped|changed|confirmedThenChanged, code?, message?, revisionNo?, reloaded? }
   const [confirmIssue, setConfirmIssueState] = useState(null)
+  // AI 검토 제안 반영(EP-RV-05) 뒤 확인 대상을 다시 고정하는 상태 { phase: refixing|done|failed, revisionId, revisionNo, count, ranges }(RU-01).
+  // refixing·failed 동안 확인 대상은 무효이고 확정 요청을 보내지 않는다. done이면 새 현재 글(반영 버전)이 확인 대상이다.
+  const [reviewApplied, setReviewApplied] = useState(null)
   // 버전 기록(EP-WR-06)을 다시 읽어야 할 때마다 오른다: 기준 저장본이 바뀌거나 AI 작업 결과를 받음(같은 version이어도 이력에 초안이 더해질 수 있음)
   const [revisionsTick, setRevisionsTick] = useState(0)
   // 비동기 저장이 끝난 뒤에도 최신 값을 쓰기 위한 사본(이벤트 처리에서만 읽고 쓴다)
@@ -154,6 +157,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     setGenerated(null)
     applyDraftView(null)
     applyReview(null)
+    setReviewApplied(null)
     setConfirmIssue(null)
     lockRef.current = next.issue === 'unreadable'
   }
@@ -630,6 +634,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   async function prepareReview(title, readProduct) {
     if (!baseRef.current || savingRef.current || documentStopKinds.includes(errorRef.current?.kind)) return { ok: false }
     applyReview(null)
+    setReviewApplied(null)
     setConfirmIssue(null)
     const fields = formRef.current
     if (!fields.body.trim()) {
@@ -687,7 +692,41 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
   // 5→4 ‘이전으로’. 확인 대상만 내려놓는다(요청 없음, 입력·서버 글 그대로).
   function clearReview() {
     applyReview(null)
+    setReviewApplied(null)
     setConfirmIssue(null)
+  }
+
+  // AI 검토 제안 반영(EP-RV-05) 뒤(RU-01, API B14.13): 이전 확인 대상은 즉시 무효다. hint(반영 응답·확인 재조회로 만든 DocumentDetail)가 있으면
+  // 기준 저장본을 먼저 그 문서로 바꾸고, EP-WR-03·D-ON-01을 다시 읽어 새 현재 글이 target.revisionId일 때만 확인 대상으로 다시 고정한다(저장 요청 없음).
+  // 재조회 실패·그 사이 서버 글이 또 바뀜·상품 변경이면 확인 대상을 비우고(이전 대상으로 확정하지 않음) failed로 둔다. 자동 확정은 없다.
+  // target: { revisionId, revisionNo, count, ranges }. 반환: { ok } (ok=false면 호출부가 4단계 안내를 보인다)
+  async function refixAfterApply(target, hint, title, readProduct) {
+    const b = baseRef.current
+    if (!b) return { ok: false }
+    const documentId = b.detail.document.contentDocumentId
+    setConfirmIssue(null)
+    setReviewApplied({ ...target, phase: 'refixing' })
+    if (hint && hint.document.contentDocumentId === documentId && BigInt(versionOf(hint)) >= BigInt(versionOf(b.detail))) {
+      clearOutcome()
+      replaceBase(hint, title)
+    }
+    const outcome = await run('check', async () => {
+      const [read, product] = await Promise.allSettled([getDocumentDetail(documentId), readProduct(b.detail.document.productId)])
+      return { read, product }
+    })
+    if (!outcome) return { ok: false }
+    const latest = outcome.read.status === 'fulfilled' ? outcome.read.value : null
+    if (latest && BigInt(versionOf(latest)) >= BigInt(versionOf(baseRef.current.detail))) takeLatest(latest, title)
+    const current = latest?.currentRevision
+    if (!latest || latest.document.currentRevisionId !== target.revisionId || !current || !latest.document.productMatchesWork || outcome.product.status === 'rejected' ||
+      versionOf(baseRef.current.detail) !== versionOf(latest)) {
+      applyReview(null)
+      setReviewApplied({ ...target, phase: 'failed' })
+      return { ok: false }
+    }
+    applyReview({ documentId, version: versionOf(latest), revisionId: current.contentRevisionId, revision: current, product: outcome.product.value, at: new Date().toISOString() })
+    setReviewApplied({ ...target, phase: 'done', revisionNo: current.revisionNo })
+    return { ok: true }
   }
 
   // 반영 여부를 모르는 확정 뒤: 다시 보내지 않고 EP-WR-03으로 서버의 확정 포인터를 확인한다.
@@ -731,6 +770,7 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     if (outcome.detail) {
       takeLatest(outcome.detail, title)
       applyReview(null)
+      setReviewApplied(null)
       setConfirmIssue(null)
       return { ok: true }
     }
@@ -807,14 +847,14 @@ export function useWorkDocumentEditor(initialDetail, workTitle) {
     detail: base?.detail ?? null, form, dirty, saving, error, readError, fieldErrors, recovered, stale, issue,
     // 편집 칸의 미저장 입력이 지금 기준 저장본보다 오래된 version에서 시작했는지(서버 글이 그 뒤 바뀜)
     behind: dirty && inputBase !== null && inputBase !== base.detail.document.version,
-    generated, draftView, review, confirmIssue, revisionsTick,
+    generated, draftView, review, confirmIssue, revisionsTick, reviewApplied,
     // 확인 대상이 지금 기준 문서의 현재 글과 같은지(아니면 그 확인으로 확정하지 않는다)
     reviewValid: reviewMatches(review, base?.detail ?? null),
     // 저장하지 않고 고를 수 없는지: 편집 칸의 미저장 입력을 옮길 이전 본문 자리에 다른 입력이 있음
     staleBlocks: dirty && !!stale && !sameDocumentFields(stale.fields, form),
     isDirty, isSaving: () => savingRef.current, currentDetail: () => baseRef.current?.detail ?? null, stopped: () => documentStopKinds.includes(errorRef.current?.kind),
     hold, applyGenerated, dismissGenerated, openDraft, closeDraft, selectDraft, recheckSelect, showServerText,
-    prepareReview, clearReview, confirmReview, recheckConfirm,
+    prepareReview, clearReview, confirmReview, recheckConfirm, refixAfterApply,
     adopt, setField, save, recheck, reload, discardRecovered, applyStaleInput, discardStale, clearUnreadable, discardInput,
   }
 }

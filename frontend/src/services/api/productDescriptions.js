@@ -17,7 +17,7 @@ function stateOf(current, confirmed) {
 }
 
 // B13.7 ContentDocument(W1). W1은 펀딩 계획·보관(archivedAt)이 없다.
-function validDocument(d) {
+export function validDocument(d) {
   return id(d?.contentDocumentId) && id(d.productId) && id(d.workProjectId) && d.documentType === 'PRODUCT_DESCRIPTION' &&
     d.fundingPlanId === null && d.archivedAt === null && nullableId(d.currentRevisionId) && nullableId(d.confirmedRevisionId) &&
     states.includes(d.state) && d.state === stateOf(d.currentRevisionId, d.confirmedRevisionId) &&
@@ -45,7 +45,7 @@ function validSource(r) {
 }
 
 // B13.7 ContentRevision(W1, W2에서 REVIEW_APPLIED 추가). ID·문서 소속·번호·날짜·현재/확정 플래그 검사는 출처와 관계없이 그대로다.
-function validRevision(r, documentId) {
+export function validRevision(r, documentId) {
   return id(r?.contentRevisionId) && r.contentDocumentId === documentId && Number.isInteger(r.revisionNo) && r.revisionNo > 0 &&
     string(r.title) && string(r.body) && validSource(r) &&
     (r.confirmedAt === null || time(r.confirmedAt)) && time(r.createdAt) &&

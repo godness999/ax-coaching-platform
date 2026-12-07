@@ -294,6 +294,15 @@ async function main() {
         advance(job)
         return reply(jobDto(job))
       }
+      // W2-5B·W3-2 시험 지원(기대값 불변): 5단계 검토 목록(EP-RV-02)·3단계 구성 제안(EP-WC-02) 조회는 빈 상태로 답한다(쓰기·AI 접수 아님).
+      m = path.match(/^\/api\/documents\/(\d+)\/reviews$/)
+      if (m && method === 'GET') {
+        return reply({ items: [], page: Number(url.searchParams.get('page') || 0), size: Number(url.searchParams.get('size') || 20), totalElements: '0', totalPages: 0, hasNext: false })
+      }
+      m = path.match(/^\/api\/work-projects\/(\d+)\/composition-suggestions$/)
+      if (m && method === 'GET' && works.has(m[1])) {
+        return reply({ workProjectId: m[1], workVersion: works.get(m[1]).version, aiJobId: null, simulated: false, sourceChanged: false, createdAt: null, candidates: [] })
+      }
       unexpected.push(method + ' ' + path)
       return route.abort()
     }
