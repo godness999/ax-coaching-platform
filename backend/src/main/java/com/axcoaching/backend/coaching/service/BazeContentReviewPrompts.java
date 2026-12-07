@@ -42,16 +42,22 @@ final class BazeContentReviewPrompts {
 
     /** 닫힌 객체 스키마에서 공유하는 문자열 필드 정의. */
     private static final Map<String, Object> STRING = Map.of("type", "string");
-    /** 키는 필수지만 값은 명시적인 null을 허용하는 필드 정의. */
-    private static final Map<String, Object> NULLABLE_STRING = Map.of("type", List.of("string", "null"));
-    /** 서버에서 산출하는 위치·순번과 상태·식별자는 모델 출력에 포함하지 않는다. */
+    /**
+     * 키는 필수지만 값은 명시적인 null을 허용하는 필드 정의. 구조화 출력이 지원하는 {@code anyOf}로 쓴다
+     * ({@code "type": ["string", "null"]} 배열 형식은 쓰지 않는다, W2-6).
+     */
+    private static final Map<String, Object> NULLABLE_STRING = Map.of("anyOf", List.of(STRING, Map.of("type", "null")));
+    /**
+     * 서버에서 산출하는 위치·순번과 상태·식별자는 모델 출력에 포함하지 않는다. 제안 수 상한(0~3)은 구조화 출력이 지원하지 않는
+     * 배열 제약({@code maxItems})이라 스키마에 싣지 않고(W2-6: 실제 BAZE가 400으로 거절), 지시문과
+     * {@link ValidatedContentReview}의 서버 검증(초과 시 INVALID_AI_OUTPUT)으로 지킨다.
+     */
     static final Map<String, Object> SCHEMA = objectSchema(
             List.of("summary", "missingInformation", "factsToVerify", "suggestions"), Map.of(
                     "summary", STRING,
                     "missingInformation", NULLABLE_STRING,
                     "factsToVerify", NULLABLE_STRING,
-                    "suggestions", Map.of("type", "array", "minItems", 0,
-                            "maxItems", ValidatedContentReview.MAX_SUGGESTIONS,
+                    "suggestions", Map.of("type", "array",
                             "items", objectSchema(List.of("originalText", "replacementText", "reason"),
                                     Map.of("originalText", STRING, "replacementText", STRING, "reason", STRING)))));
 

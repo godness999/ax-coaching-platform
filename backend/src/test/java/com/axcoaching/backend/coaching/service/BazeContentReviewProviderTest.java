@@ -158,9 +158,10 @@ class BazeContentReviewProviderTest {
         assertThat(schema.get("schema")).isEqualTo(JSON.readTree("""
                 {"type":"object","additionalProperties":false,
                  "required":["summary","missingInformation","factsToVerify","suggestions"],
-                 "properties":{"summary":{"type":"string"},"missingInformation":{"type":["string","null"]},
-                 "factsToVerify":{"type":["string","null"]},
-                 "suggestions":{"type":"array","minItems":0,"maxItems":3,"items":{
+                 "properties":{"summary":{"type":"string"},
+                 "missingInformation":{"anyOf":[{"type":"string"},{"type":"null"}]},
+                 "factsToVerify":{"anyOf":[{"type":"string"},{"type":"null"}]},
+                 "suggestions":{"type":"array","items":{
                     "type":"object","additionalProperties":false,"required":["originalText","replacementText","reason"],
                     "properties":{"originalText":{"type":"string"},"replacementText":{"type":"string"},
                     "reason":{"type":"string"}}}}}}
