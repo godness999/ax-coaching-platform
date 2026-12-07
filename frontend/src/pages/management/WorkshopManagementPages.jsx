@@ -1,44 +1,85 @@
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../app/authState'
 import { useOnboarding } from '../../app/onboardingState'
-import { brandFriendly, designLayerNames } from '../../app/questionContent'
+import { brandFriendly, brandQuestions, designLayerNames, designQuestions } from '../../app/questionContent'
 import { useServerRead } from '../../app/serverRead'
-import { brandLayerText, brandStatus, confirmedText, workshopProfile } from '../../app/studioModel'
+import { brandStatus, confirmedText, workshopProfile } from '../../app/studioModel'
 import { useWorkshopDesign } from '../../app/workshopDesign'
 import Button from '../../components/common/Button'
+import { DetailRow } from '../../components/grid/GridParts'
 import BrandExportDialog from '../../components/questions/BrandExportDialog'
 import DesignSpecimen from '../../components/questions/DesignSpecimen'
 import Dialog from '../../components/questions/Dialog'
 import { ActionLink, Panel, PendingButton, PendingNote, Pill, StudioPage } from '../../components/studio/StudioParts'
+import WorkFocusShell from '../../components/work/WorkFocusShell'
 import { WorkshopStories } from './WorkshopPage'
 import styles from './WorkshopManagement.module.css'
 
 const brandPage = '/brand/document?edit=1'
+const designPage = '/brand/design'
 const formatTime = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul',
 })
+
+// 확정 자료를 항목별로 살펴보고, 수정은 해당 문답에서 이어간다.
+function WorkshopCriteria({ stage, items, description, candidates, designContext, children }) {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const requested = Number(params.get('item'))
+  const index = Number.isInteger(requested) && requested >= 0 && requested < items.length ? requested : 0
+  const brand = stage === 'brand'
+  const names = brand ? brandFriendly : designLayerNames
+  const questions = brand ? brandQuestions : designQuestions
+  const item = items[index]
+  const candidate = candidates?.[index]
+  const path = (i) => brand ? brandPage + '&item=' + i : designPage + '?item=' + i
+  const previous = index > 0
+    ? { label: '이전 항목', onClick: () => navigate(path(index - 1)) }
+    : { label: '공방으로 돌아가기', onClick: () => navigate('/workshop') }
+  const next = index < items.length - 1
+    ? { label: '다음으로', onClick: () => navigate(path(index + 1)) }
+    : undefined
+
+  return <WorkFocusShell key={item.itemKey} name={brand ? '브랜드 기준 다듬기' : '디자인 기준 다듬기'} step={index} total={items.length}
+    title={questions[index][0]} description={description} focusKey={item.itemKey} screen="document"
+    exitTo="/workshop" exitLabel="공방으로" back={previous} next={next}>
+    <section aria-labelledby={item.itemKey} className={styles.criterion}>
+      <header className={styles.criterionHeader}>
+        <h2 id={item.itemKey}>{names[index]}</h2>
+        <Pill>{item.approved ? '확정' : '미확정'}</Pill>
+      </header>
+      <p className={styles.criterionText}>{confirmedText(item) || '아직 확정한 기준이 없어요.'}</p>
+      <ActionLink to={'/questions/' + stage + '?item=' + index} aria-label={names[index] + ' 수정'}>문답에서 수정</ActionLink>
+    </section>
+    <DetailRow label="전체 항목 보기" className={styles.criterionOutline}>
+      <ul className={styles.criteriaList}>
+        {items.map((entry, i) => <li key={entry.itemKey}>
+          {i === index ? <span aria-current="step">{names[i]}</span> : <ActionLink to={path(i)} kind="quiet">{names[i]}</ActionLink>}
+          <Pill>{entry.approved ? '확정' : '미확정'}</Pill>
+        </li>)}
+      </ul>
+    </DetailRow>
+    {candidate && <DesignSpecimen itemKey={item.itemKey} candidate={candidate} designContext={designContext} />}
+    {children}
+  </WorkFocusShell>
+}
 
 export function BrandDocumentPage() {
   const { data } = useOnboarding()
   const status = brandStatus(data)
   const [exporting, setExporting] = useState(false)
-  return <StudioPage eyebrow="BRAND SYSTEM" title="브랜드 기준 다듬기"
-    description={status.document ? '저장된 브랜드 문서 ' + status.version + ' · 기준 ' + status.approved + '/' + status.total + ' 확정' : '아직 확정한 브랜드 문서가 없어요.'}
-    actions={<ActionLink to="/workshop" kind="quiet">공방으로</ActionLink>}>
-    <div className={styles.actions}>
-      <ActionLink to="/brand/design">디자인 기준</ActionLink>
+  const description = status.document ? `저장된 브랜드 문서 ${status.version} · 기준 ${status.approved}/${status.total} 확정`
+    : '아직 확정한 브랜드 문서가 없어요.'
+
+  return <WorkshopCriteria stage="brand" items={data.stages.brand.items} description={description}>
+    <div className={styles.criterionActions}>
+      <ActionLink to={designPage}>디자인 기준</ActionLink>
       <ActionLink to="/brand/changes">수정과 이력</ActionLink>
       <Button disabled={!status.document} onClick={() => setExporting(true)}>브랜드 문서 받기</Button>
     </div>
-    <div className={styles.brandGrid}>
-      {data.stages.brand.items.map((item, i) => <Panel key={item.itemKey} className={styles.config}
-        title={brandFriendly[i]} titleId={item.itemKey} action={<Pill>{item.approved ? '확정' : '미확정'}</Pill>}>
-        <p className={styles.copy}>{brandLayerText(data, i) || '아직 확정한 문장이 없어요.'}</p>
-        <ActionLink to={'/questions/brand?item=' + i} kind="quiet" aria-label={brandFriendly[i] + ' 수정'}>문답에서 수정 ↗</ActionLink>
-      </Panel>)}
-    </div>
     {exporting && status.document && <BrandExportDialog head={status.document} onClose={() => setExporting(false)} />}
-  </StudioPage>
+  </WorkshopCriteria>
 }
 
 export function WorkshopDesignPage() {
@@ -46,22 +87,13 @@ export function WorkshopDesignPage() {
   const { candidates, designContext } = useWorkshopDesign(data)
   const status = brandStatus(data)
   const document = data.resultHeads.find(head => head.resultSource === 'DESIGN_SYSTEM')
-  return <StudioPage eyebrow="BRAND SYSTEM" title="디자인 기준 다듬기"
-    description={'디자인 기준 ' + status.designApproved + '/' + status.designTotal + ' 확정'}
-    actions={<ActionLink to="/workshop" kind="quiet">공방으로</ActionLink>}>
-    <div className={styles.actions}>
+  return <WorkshopCriteria stage="design" items={data.stages.design.items} candidates={candidates} designContext={designContext}
+    description={`디자인 기준 ${status.designApproved}/${status.designTotal} 확정`}>
+    <div className={styles.criterionActions}>
       <ActionLink to={brandPage}>브랜드 기준</ActionLink>
       {document && <ActionLink to="/assets/results">디자인 확정본과 내보내기</ActionLink>}
     </div>
-    <div className={styles.designGrid}>
-      {data.stages.design.items.map((item, i) => <Panel key={item.itemKey} className={styles.config}
-        title={designLayerNames[i]} titleId={item.itemKey} action={<Pill>{item.approved ? '확정' : '미확정'}</Pill>}>
-        {candidates[i] && <DesignSpecimen itemKey={item.itemKey} candidate={candidates[i]} designContext={designContext} />}
-        <p className={styles.copy}>{confirmedText(item) || '아직 확정한 기준이 없어요.'}</p>
-        <ActionLink to={'/questions/design?item=' + i} kind="quiet" aria-label={designLayerNames[i] + ' 수정'}>문답에서 수정 ↗</ActionLink>
-      </Panel>)}
-    </div>
-  </StudioPage>
+  </WorkshopCriteria>
 }
 
 export function BrandChangesPage() {

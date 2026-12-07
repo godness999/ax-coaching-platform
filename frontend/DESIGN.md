@@ -1,6 +1,14 @@
 # DEPTH 화면과 동작의 React 구현 기준
 
-DEPTH v28의 승인된 목표는 [구현 계약](../docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](../docs/design/depth-v28/SCREEN_MAP.md)에 있다. 아래 기록은 기존 화면과 동작을 설명한다. 완료 기본 경로 `/home` 및 독립 홈의 적용 시점은 UI-4B다.
+DEPTH v28의 승인된 목표는 [구현 계약](../docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](../docs/design/depth-v28/SCREEN_MAP.md)에 있다. 아래에는 현재 동작과 단계별 변경 이력을 함께 기록한다. 완료 기본 경로 `/home`과 독립 홈의 적용 시점은 UI-4B다.
+
+## DEPTH v28 디자인 재구성 현황 (UI-R0~R6)
+
+- UI-R0에서 원본을 대조하고 UI-R1에서 공통 12×12 그리드를 마련했다. UI-R2는 로그인·회원가입과 온보딩, UI-R3는 `/home`과 MAIN 관리 셸·공방 패널, UI-R4는 제작 집중 화면과 상품 소개글 편집, UI-R5는 관리 목록·카드 배치를 적용했다. UI-R6에서 디자인 5항목과 브랜드 문서 7영역에 집중 그리드를 적용해 디자인 범위를 마쳤다.
+- 관리 화면은 현재의 MAIN 상단 줄과 데스크톱 메뉴, 700px 이하 모바일 메뉴를 사용한다. 브랜드·디자인 집중 화면은 한 항목씩 확정 문장과 견본을 표시하고 화살표나 전체 항목 목록으로 이동한다. ‘문답에서 수정’은 기존 후보 선택·편집·저장·재확정으로 이어진다. 공방 보드, 결과물, 수정과 이력 및 브랜드 문서 내보내기 진입을 유지한다.
+- EX-01 안내 띠, EX-05 가독성 하한 미적용, EX-06 본문 안쪽 스크롤, EX-08 기존 내보내기 대화상자, EX-09 저장 상태 위치를 유지한다. 3중 팔각형 AI 로딩, MAIN 푸터의 가독성 보정, 알림과 로그아웃 위치, 공방·문서의 비핵심 색 차이와 공방·제작 목록·6주 달력의 필요한 세로 스크롤도 유지한다.
+- 기존 인증·문답·상품·제작·소개글·결과물 API 연동을 유지했다. 판매·발행 등 외부 채널과 W2-5B AI 검토 화면은 미연동이다. UI-R6은 모의 HTTP Chromium(1280×720, 390×844) 대표 화면과 두 문답 편집 경로, 팔레트 띠 및 접근 가능한 색상 값을 확인했다. 실서버 인증·온보딩·제작·내보내기 통합과 `verify-export.cjs`는 UI-7로 넘긴다. `verify-review-applied.cjs`는 W2-5B 또는 UI-7, `management-layout/verify-flows.cjs` 및 인증 전 `server-products`·`server-entry`, 수정 후 미실행 `server-writing/live*.cjs`는 UI-7에서 필요한 범위만 확인한다.
+- `verify-brand-photos.cjs --palette-only`는 후보 3개와 확인 화면 1개의 실제 색상과 접근성 트리의 역할명·색상 코드를 검증한다. 이전 `img` 선택자는 현재 견본 구조와 어긋났다. `server-choices/live-brand-design.cjs`에도 이전 팔레트 선택자가 남아 있으며 실서버 검증은 이번 범위에서 실행하지 않았다.
 
 ## feat/auth 인증 화면 연결 계획
 
@@ -97,7 +105,7 @@ React/React DOM 19.3.1, Vite 8.3.5, react-router-dom 7.18.5는 프론트 잠금 
 
 | 원본 메뉴·화면 | React 경로 | 현재 동작 |
 | --- | --- | --- |
-| 셸(`workshop.js shell`) | `AppLayout`·`Sidebar`·`MobileNavigation` | 1024px 이상: 상단바 없이 본문만, 왼쪽 14px 트리거 hover·초점으로 200px 사이드바(로고 → `/work`, 제작·발행·판매·기회, 알림, 공방 진입). 1023px 이하: 하단 메뉴 5개(제작·발행·판매·기회·공방), 본문 아래 72px 여백. 배경 `#f8f8f5` |
+| MAIN 관리 셸 | `AppLayout`·`Sidebar`·`MobileNavigation` | 그라데이션 표면과 상단 위치·알림·공방·로그아웃. 701px 이상은 왼쪽 트리거 또는 상단 햄버거로 여는 메뉴, 700px 이하는 하단 메뉴를 쓴다. 메뉴는 홈·제작·발행·판매·기회·공방 6개다. |
 | 제작 `studioWorkView` | `/work`, `/work/library`, `/work/new`, `/work/projects/:projectId` | 문답 자료·제작 초안 읽기, 새 작업 생성·재개·0~3단계 저장(아래 ‘제작 작업 초안’). ‘나의 브랜드 보드’ → `/workshop` |
 | 발행 `mxPublishing`·`studioCalendar` | `/work/publishing`, `/work/calendar` | Asia/Seoul의 오늘 표시, 월 이동·날짜 선택, 일정 추가 안내. 다음 소식 카드는 채널과 등록 상품 사진 견본 또는 빈 사진 상태를 보여준다. |
 | 승인함 `mxApprovals`·단골 문자 | `/work/approvals`, `/work/messages` | 승인함에 검토 상태 범례와 화면 견본을 둔다. 단골 문자는 내용·수신 동의·명단·예약·비용을 표시한다. 두 화면에서 발행 일정으로 돌아갈 수 있다. |
@@ -111,7 +119,7 @@ React/React DOM 19.3.1, Vite 8.3.5, react-router-dom 7.18.5는 프론트 잠금 
 | 결과물 `mxResults` | `/work/exports`, `/assets/results` | D-RS-01의 전체 페이지를 읽어 유형과 확정 버전, 공방 이름, 실제 본문 또는 디자인 견본을 보여준다. 유형 탭(←/→ 키), 확정 본문 상세, 해당 버전을 선택한 내보내기, 작업 복귀가 있다. |
 | 상품 `mxProducts` | `/assets/products` | D-ON-01 상품 정보와 D-IM-03 대표 사진을 나란히 보여준다. ‘상품 등록’과 ‘상품·사진 이어서 준비’로 집중 작업을 연다. |
 | 상품·사진 집중 작업 `focusProductView`·`focusPhotoView` | `/assets/products/new`, `/assets/products/:productId`와 편집·사진 하위 경로 | `WorkFocusShell`에서 기존 상품 문답의 편집·검증·복구·사진 요청·검수를 재사용한다. 저장 뒤 서버 요약을 표시하고, 상품 정리를 다시 확인해야 하면 확인 뒤 목록이나 작업으로 돌아간다. |
-| 브랜드·디자인 관리 및 이력 | `/brand/document?edit=1`, `/brand/design`, `/brand/changes` | 브랜드 7영역과 디자인 5항목의 확정 자료를 읽고 항목별 문답으로 이동한다. 문서 내보내기는 `BrandExportDialog`를 사용한다. D-RS-01에서 브랜드 문서 버전·확정 시각·본문을 읽는다. 변경 사유·전후 비교·수정 제안은 준비 중이다. |
+| 브랜드·디자인 기준 `focusCriteriaView` 및 이력 | `/brand/document?edit=1`, `/brand/design`, `/brand/changes` | 브랜드 7영역·디자인 5항목은 `WorkFocusShell`에서 확정 자료를 한 항목씩 표시하고 기존 문답으로 수정할 항목을 연다. 이력은 관리 셸에서 D-RS-01의 브랜드 문서 버전·확정 시각·본문을 읽는다. 문서 내보내기는 `BrandExportDialog`를 사용한다. 변경 사유·전후 비교·수정 제안은 준비 중이다. |
 | 공방 프로필·설정·도움 | `/account/settings/profile`, `/workshop?panel=settings`·`?panel=help` | 프로필은 서버의 공방 정보와 월 목표를 표시한다. 기존 작가 소개·처음 이야기 문답에서 수정하고 필요한 정리를 다시 확인한다. 설정은 판매 채널·요금제·백업 안내·로그아웃, 도움말은 계정별 저장·임시 입력 복구·PDF 인쇄 저장을 안내한다. |
 | 요금제·운영팀 문의 | `/settings/billing`, `/help/inquiries`, `/help/inquiries/:inquiryId` | 이용 상태·요금제·충전 선택과 이력, 문의 입력·목록·상세 틀을 제공한다. 이용 정보·결제·문의 접수 및 답변 조회는 미연동이다. |
 | 펀딩 | `/funding` | 관리 셸 안의 `StudioPreparationPage`에서 준비 중 상태와 기회 링크를 제공한다. |

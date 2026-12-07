@@ -186,18 +186,37 @@ async function fallback(browser) {
 
 async function design(browser) {
   const { context, page, errors } = await H.session(browser, H.completeReady({ design: 'selected' }))
+  const specimen = '[class*="_paletteSpecimen_"]'
+  const verifyPalette = async (palette) => {
+    const swatches = palette.locator('[class*="_paletteStrip_"] > span')
+    assert.equal(await swatches.count(), 4)
+    for (const swatch of await swatches.all()) assert.ok(await swatch.isVisible())
+    assert.deepEqual(await swatches.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor)),
+      ['rgb(129, 142, 136)', 'rgb(48, 48, 44)', 'rgb(0, 12, 0)', 'rgb(255, 255, 255)'])
+    const accessible = await palette.ariaSnapshot()
+    assert.match(accessible, /메인[\s\S]*#818E88[\s\S]*서브[\s\S]*#30302C[\s\S]*텍스트[\s\S]*#000C00[\s\S]*배경[\s\S]*#FFFFFF/)
+  }
   try {
     await page.goto(BASE + '/questions/design?item=0&view=choose')
-    const palette = page.getByRole('img', { name: /^색 조합/ })
-    await palette.nth(2).waitFor()
-    assert.equal(await palette.count(), 3)
+    const palettes = cards(page).locator(specimen)
+    await palettes.nth(2).waitFor()
+    assert.equal(await palettes.count(), 3)
+    for (const card of await cards(page).all()) {
+      const palette = card.locator(specimen)
+      const id = await palette.getAttribute('id')
+      assert.ok(id)
+      assert.equal(await card.getAttribute('aria-describedby'), id)
+      await verifyPalette(palette)
+    }
     await cards(page).first().click()
     await page.waitForURL('**view=review')
-    await palette.first().waitFor()
+    const palette = page.locator('main').locator(specimen)
+    await palette.waitFor()
     assert.equal(await palette.count(), 1)
-    assert.equal(await reviewPhoto(page).count(), 0)
+    await verifyPalette(palette)
+    assert.equal(await page.locator('main img').count(), 0)
     assert.deepEqual(errors, [])
-    console.log('PASS design palette: existing candidate and review specimens')
+    console.log('PASS design palette: rendered swatches and accessible color values in candidate and review specimens')
   } finally {
     await context.close()
   }
@@ -206,9 +225,11 @@ async function design(browser) {
 async function main() {
   const browser = await H.launch()
   try {
-    await comparison(browser, [1280, 720], 'pc', [0, 1, 2, 3, 4, 5, 6])
-    await comparison(browser, [390, 844], 'mobile', [1, 6])
-    await fallback(browser)
+    if (!process.argv.includes('--palette-only')) {
+      await comparison(browser, [1280, 720], 'pc', [0, 1, 2, 3, 4, 5, 6])
+      await comparison(browser, [390, 844], 'mobile', [1, 6])
+      await fallback(browser)
+    }
     await design(browser)
   } finally {
     await browser.close()

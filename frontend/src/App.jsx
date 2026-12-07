@@ -96,6 +96,8 @@ function AppRoutes() {
           <Route path="/work/messages/new" element={<MessagePreparationPage />} />
           <Route path="/growth/report" element={<GrowthReportPage />} />
           <Route path="/growth/documents/new" element={<NewDocumentPage />} />
+          <Route path="/brand/document" element={<BrandDocumentRoute />} />
+          <Route path="/brand/design" element={<WorkshopDesignPage />} />
           {preparationPages.filter(({ steps }) => steps).map((page) => <Route key={page.path} path={page.path} element={<StudioPreparationPage page={page} />} />)}
           {managementAliases.map(({ path, to }) => <Route key={path} path={path} element={<Navigate to={to} replace />} />)}
           <Route element={<AppLayout />}>
@@ -112,8 +114,6 @@ function AppRoutes() {
             <Route path="/growth/opportunities" element={<OpportunitiesPage />} />
             <Route path="/growth/documents" element={<DocumentsPage />} />
             <Route path={workshopPath} element={<WorkshopPage />} />
-            <Route path="/brand/document" element={<BrandDocumentRoute />} />
-            <Route path="/brand/design" element={<WorkshopDesignPage />} />
             <Route path="/brand/changes" element={<BrandChangesPage />} />
             <Route path="/account/settings/profile" element={<WorkshopProfilePage />} />
             <Route path="/settings/billing" element={<BillingPage />} />
