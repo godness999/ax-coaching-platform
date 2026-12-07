@@ -61,10 +61,13 @@ class ProductDescriptionDocumentMysqlTest {
         initializer.afterSingletonsInstantiated();
     }
 
-    /** ERD-49의 V8 컬럼·UNIQUE·FK가 V9 적용 후에도 유지되는지 검증한다. */
+    /**
+     * ERD-49의 V8 컬럼·UNIQUE·FK가 이후 마이그레이션(V9 이상) 적용 후에도 유지되는지 검증한다.
+     * UI-7A: 이력은 V1~V9가 순서대로 성공했는지만 본다(이후 버전은 늘어나므로 정확한 끝 버전을 고정하지 않는다).
+     */
     @Test void migrationV8AddsANullableUniqueRestrictWorkDraftReference() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 "
-                + "ORDER BY installed_rank", String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                + "ORDER BY installed_rank", String.class)).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(jdbc.queryForMap("SELECT DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS "
                 + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'content_document' AND COLUMN_NAME = 'work_project_id'"))
                 .containsEntry("DATA_TYPE", "bigint").containsEntry("IS_NULLABLE", "YES").containsEntry("COLUMN_DEFAULT", null);
@@ -79,14 +82,15 @@ class ProductDescriptionDocumentMysqlTest {
     }
 
     /**
-     * 공유 격리 DB의 V1~V9 체크섬과 성공 상태를 읽기 전용으로 검증한다.
+     * 공유 격리 DB의 적용 이력(V1~V9로 시작해 저장소의 모든 마이그레이션까지)의 체크섬과 성공 상태를 읽기 전용으로 검증한다.
+     * UI-7A: 끝 버전을 고정하지 않는다. 대신 검증(체크섬 변경 감지)·미적용 없음·V1~V9 선두 순서로 누락·변경을 계속 잡는다.
      * 완전한 신규 설치는 별도의 빈 스키마 테스트에서 다룬다.
      */
     @Test void appliedHistoryIsV1ToV9WithMatchingChecksums() {
         var validation = flyway.validateWithResult();
         assertThat(validation.validationSuccessful).as(String.valueOf(validation.invalidMigrations)).isTrue();
         assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion())
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                .startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(flyway.info().applied()).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
         assertThat(flyway.info().pending()).isEmpty();
         for (MigrationInfo info : flyway.info().applied()) {

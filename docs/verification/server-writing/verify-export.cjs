@@ -190,6 +190,11 @@ async function main() {
         }
         return reply(detail(entry))
       }
+      // UI-7E: W2-5B·W3-2 이후 화면이 읽는 AI 검토 목록(EP-RV-02)과 구성 제안(EP-WC-02)은 이 검증에서 빈 응답이다(AI 요청은 여전히 0건).
+      m = p.match(/^\/api\/documents\/(\d+)\/reviews$/)
+      if (m && method === 'GET') return reply({ items: [], page: 0, size: 20, totalElements: '0', totalPages: 0, hasNext: false })
+      m = p.match(/^\/api\/work-projects\/(\d+)\/composition-suggestions$/)
+      if (m && method === 'GET' && works.has(m[1])) return reply({ workProjectId: m[1], workVersion: works.get(m[1]).version, aiJobId: null, simulated: false, sourceChanged: false, createdAt: null, candidates: [] })
       unexpected.push(method + ' ' + p)
       return route.abort()
     }
@@ -210,9 +215,25 @@ async function main() {
     const mainText = () => page.locator('main').innerText()
     const exportDialog = () => page.getByRole('dialog', { name: '상품 소개글 내보내기' })
     const inDialog = name => button(name, exportDialog())
-    const runExport = () => inDialog('내보내기')
+    // UI-7E: 내보내기 창이 3단계 마법사(형식 → 옵션·본문 확인 → 파일 받기)로 바뀌어, 예전의 한 화면 조작을 같은 순서의 단계 이동으로 옮겼다.
+    const FORMAT_LABEL = { PDF: 'PDF 문서', HTML: 'HTML 문서', ZIP: '전체 자료 ZIP', PNG: 'PNG 이미지', SVG: 'SVG 이미지', TXT: 'TXT 문서', 복사: '텍스트 복사' }
+    const toFormats = async () => { while (await inDialog('이전으로').count()) await inDialog('이전으로').click() }
+    const startButton = () => exportDialog().getByRole('button', { name: /^(파일 받기|다시 시도|다시 받기)$/ })
+    const runExport = () => ({
+      click: async () => { if (await inDialog('다음으로').count()) await inDialog('다음으로').click(); await startButton().click() },
+      // 확정본을 확인하지 못했거나 대상이 막힌 창에는 진행 버튼 자체가 없다(= 내보낼 수 없음).
+      isDisabled: async () => (await inDialog('다음으로').count()) ? inDialog('다음으로').isDisabled() : (await startButton().count()) ? startButton().isDisabled() : true,
+    })
     const dialogText = () => exportDialog().innerText()
-    const format = value => exportDialog().getByLabel('파일 형식').selectOption(value)
+    const format = async value => { await toFormats(); await exportDialog().getByRole('group', { name: '파일 형식' }).getByRole('button', { name: new RegExp('^' + FORMAT_LABEL[value]) }).click() }
+    const formatPressed = async () => { await toFormats(); return exportDialog().getByRole('group', { name: '파일 형식' }).locator('button[aria-pressed=true]').innerText() }
+    // 이미지 비율: PNG·SVG는 단계 2의 비율 버튼, ZIP은 단계 2의 ‘기록할 이미지 비율’ 선택 칸이다.
+    const setRatio = async value => {
+      if (await inDialog('다음으로').count()) await inDialog('다음으로').click()
+      const group = exportDialog().getByRole('group', { name: '이미지 비율' })
+      if (await group.count()) await group.getByRole('button', { name: new RegExp('^' + value + '$') }).click()
+      else await exportDialog().getByLabel('기록할 이미지 비율').selectOption(value)
+    }
     const ready = () => until(async () => /내보낼 확정본/.test(await dialogText()) && !(await runExport().isDisabled()), 'export target ready')
     const openMore = async () => { const more = page.locator('main details').filter({ hasText: '다시 수정하거나 활용하기' }); if ((await more.getAttribute('open')) === null) await more.locator('summary').click() }
     const openExport = async () => { await openMore(); await button('파일 내보내기').click(); await exportDialog().waitFor(); await ready() }
@@ -222,8 +243,10 @@ async function main() {
       const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
       assert.ok(sw <= cw, label + ': scrollWidth ' + sw + ' > ' + cw)
     }
-    async function download(fmt) {
+    async function download(fmt, ratio) {
       if (fmt) await format(fmt)
+      else await toFormats()
+      if (ratio) await setRatio(ratio)
       const event = page.waitForEvent('download', { timeout: 90000 })
       await runExport().click()
       const d = await event
@@ -322,7 +345,7 @@ async function main() {
     assert.ok(openReads >= 1 && openReads <= 2, '창을 열 때 EP-WR-03(StrictMode 포함 최대 2): ' + openReads)
     assert.equal(await page.evaluate(() => document.activeElement?.closest('dialog') !== null && document.activeElement.tagName), 'H2', '창 제목에 초점')
     assert.match(await dialogText(), /내보낼 확정본\s*v1 · .* 확정/)
-    assert.match(await dialogText(), /상품 소개글\s*확정 v1/)
+    assert.match(await dialogText(), /상품 소개글.*확정 v1/s) // UI-7E: 마법사 1단계 대상 줄(‘<제목> · 확정 v1’)
     assert.equal(await exportDialog().getByLabel('결과물').count(), 0, '결과물·확정 버전 선택 없음(결과물 목록 아님)')
     assert.equal(await exportDialog().getByLabel('확정 버전').count(), 0)
     await closeExport()
@@ -376,8 +399,7 @@ async function main() {
     assert.ok(sheetsA.length === 1 ? file.name.endsWith('_v1.png') : file.name.endsWith('_v1_PNG.zip'), file.name)
     assert.equal(pngA.length, sheetsA.length)
     assert.ok(pngA.every(b => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'))
-    await exportDialog().getByLabel(/이미지 비율/).selectOption('9:16')
-    file = await download('ZIP')
+    file = await download('ZIP', '9:16') // UI-7E: 비율은 마법사 2단계에서 고른다
     let zip = unzip(file.bytes)
     // ZIP 안 이름은 앱(safeName)이 정한 그대로다(바깥 다운로드 이름만 브라우저가 ZWJ를 바꾼다).
     const baseName = [...zip.keys()].find(k => k.endsWith('_v1.txt')).replace(/\.txt$/, '')
@@ -430,7 +452,7 @@ async function main() {
     const fallback = page.waitForEvent('download')
     await inDialog('TXT 파일로 받기').click()
     assert.equal((await fs.readFile(await (await fallback).path())).toString('utf8'), bodyA, '복사 실패 뒤 TXT 대안')
-    assert.equal(await exportDialog().getByLabel('파일 형식').inputValue(), 'TXT')
+    assert.match(await formatPressed(), /TXT 문서/, '복사 실패 뒤 TXT 대안을 고른 상태')
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }))
     await format('복사')
     await runExport().click()
@@ -544,7 +566,7 @@ async function main() {
     const b1 = JSON.stringify(entryB.revisions[0])
     await openExport()
     assert.match(await dialogText(), /앞서 보던 확정본은 v1이었지만 서버의 최신 확정본은 v2이에요/)
-    assert.match(await dialogText(), /상품 소개글\s*확정 v2/)
+    assert.match(await dialogText(), /상품 소개글.*확정 v2/s) // UI-7E: 마법사 1단계 대상 줄
     file = await download('TXT')
     assert.equal(file.bytes.toString('utf8'), 'B 다른 탭 v2 본문')
     await closeExport()
@@ -562,7 +584,7 @@ async function main() {
     serverConfirm(entryB)
     file = await download('TXT')
     assert.equal(file.bytes.toString('utf8'), 'B 다른 탭 v2 본문', '고정한 대상(v2) 그대로')
-    assert.match(await dialogText(), /확정 v2/)
+    assert.match(await dialogText(), /확정 (버전\s*)?v2/) // UI-7E: 마법사 3단계 요약은 ‘확정 버전 v2’
     await inDialog('최신 확정본 다시 확인하기').click()
     await until(async () => /앞서 보던 확정본은 v2이었지만 서버의 최신 확정본은 v3이에요/.test(await dialogText()), 'recheck changed')
     file = await download('TXT')
@@ -581,7 +603,7 @@ async function main() {
       await button('파일 내보내기').click()
       await until(async () => /확정본을 확인하지 못해 파일을 만들지 않았어요\. 확정본이 없다는 뜻은 아니며/.test(await dialogText()), fault + ' failure')
       assert.ok(await runExport().isDisabled())
-      assert.equal(await exportDialog().getByLabel('파일 형식').count(), 0, '실패 중 옵션·대상 없음')
+      assert.equal(await exportDialog().getByRole('group', { name: '파일 형식' }).count(), 0, '실패 중 옵션·대상 없음')
       assert.equal(await exportDialog().getByRole('alert').count(), 1)
       faults.detailMode = null
       await inDialog('다시 불러오기').click()
@@ -628,8 +650,7 @@ async function main() {
     zip = unzip(file.bytes)
     assert.equal(zip.get(file.name.replace(/\.zip$/, '') + '.txt').toString('utf8'), longBody)
     assert.equal(JSON.parse(zip.get('version.json')).title, longTitle, '제목은 version.json에 자르지 않고')
-    await exportDialog().getByLabel(/이미지 비율/).selectOption('4:3')
-    file = await download('SVG')
+    file = await download('SVG', '4:3')
     assert.ok(file.name.endsWith('_SVG.zip'))
     const svgPages = [...unzip(file.bytes).values()].map(b => b.toString('utf8'))
     // W1-4-5-A 변경(의도된 표현 변경): 긴 제목을 한 줄로 그려 잘리던 것을 22자 줄 나눔으로 바꿨다. 쪽 수는 첫 쪽의 제목 줄 수에 따라 달라지므로
@@ -650,8 +671,7 @@ async function main() {
     assert.equal(pngPages.length, svgPages.length)
     assert.ok(pngPages.every(b => b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'))
     // 가장 낮은 16:9(1080×608): 14줄 제목이 한 쪽을 넘어 둘째 쪽으로 이어진다(잘리지 않음).
-    await exportDialog().getByLabel(/이미지 비율/).selectOption('16:9')
-    file = await download('SVG')
+    file = await download('SVG', '16:9')
     const wide = [...unzip(file.bytes).values()].map(b => b.toString('utf8'))
     svg = await parseSvgs(wide)
     assert.equal(svg.map(s => s.title).join(''), longTitle, '16:9: 제목이 쪽을 넘어 이어짐')
@@ -746,11 +766,12 @@ async function main() {
     await page.keyboard.press('Enter')
     await exportDialog().waitFor()
     await ready()
-    const select = exportDialog().getByLabel('파일 형식')
-    await select.focus()
-    const beforeKey = await select.inputValue()
-    await page.keyboard.press('ArrowDown')
-    assert.notEqual(await select.inputValue(), beforeKey, '키보드로 형식 변경')
+    const formats = exportDialog().getByRole('group', { name: '파일 형식' })
+    await formats.getByRole('button').first().focus()
+    const beforeKey = await formats.locator('button[aria-pressed=true]').innerText()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    assert.notEqual(await formats.locator('button[aria-pressed=true]').innerText(), beforeKey, '키보드로 형식 변경(마법사 1단계 버튼: Tab·Enter)')
     await page.keyboard.press('Escape')
     await exportDialog().waitFor({ state: 'detached' })
     await until(async () => (await activeText()) === '파일 내보내기', 'focus back to opener')
