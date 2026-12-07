@@ -1,0 +1,102 @@
+# DEPLOY-1 Nginx for the DEPTH frontend. Rendered at container start by the official entrypoint (envsubst replaces
+# only defined environment variables: PORT, BACKEND_URL, NGINX_LOCAL_RESOLVERS; Nginx's own $variables stay as is).
+#
+# Railway edge (HTTPS, sets X-Real-IP and X-Forwarded-Proto) -> this server (PORT) -> /api/ -> backend (private network).
+# The browser only ever sees this origin, so the session cookie and the CSRF header stay same-origin.
+
+# Client address for the backend's per-address auth limits: Railway's X-Real-IP, or the direct peer when it is absent.
+# X-Forwarded-For is overwritten (not appended), so a value sent by the browser is not passed on.
+map $http_x_real_ip $depth_client_ip {
+    ""      $remote_addr;
+    default $http_x_real_ip;
+}
+
+map $http_x_forwarded_proto $depth_forwarded_proto {
+    ""      $scheme;
+    default $http_x_forwarded_proto;
+}
+
+server {
+    listen ${PORT};
+    listen [::]:${PORT};
+    server_name _;
+    server_tokens off;
+
+    root /usr/share/nginx/html;
+
+    # Re-resolve the private backend name (its address changes on every backend redeploy).
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    resolver_timeout 5s;
+
+    # The backend decides the real limits (JSON 1 MiB -> 413 REQUEST_TOO_LARGE, photo 5 MB / multipart 6 MB ->
+    # 413 FILE_TOO_LARGE, API.md 3.2·6.7). This bound only has to stay above them so the backend's JSON error is returned.
+    client_max_body_size 16m;
+    client_body_timeout 120s;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # Demo-period HTTP Basic Auth (BASIC_AUTH_USER/BASIC_AUTH_PASSWORD) or "auth_basic off;" (18-depth-config.envsh).
+    include /etc/nginx/depth-auth.conf;
+
+    # Platform health check of this container (no Basic Auth, no backend call).
+    location = /healthz {
+        auth_basic off;
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        # A variable in proxy_pass makes Nginx resolve the name per request with the resolver above and pass the
+        # original URI (path and query) unchanged.
+        set $depth_backend ${BACKEND_URL};
+        proxy_pass $depth_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header X-Real-IP $depth_client_ip;
+        proxy_set_header X-Forwarded-For $depth_client_ip;
+        proxy_set_header X-Forwarded-Proto $depth_forwarded_proto;
+        # The Basic Auth credentials of the demo gate are not the application's; the backend never sees them.
+        proxy_set_header Authorization "";
+
+        # Frontend waits 15 s for reads, 60 s for writes and 120 s for photos (src/services/api/client.js); AI work is
+        # an accepted job plus polling, so no request is long. Wait longer than the browser so it decides first.
+        proxy_connect_timeout 10s;
+        proxy_send_timeout 130s;
+        proxy_read_timeout 130s;
+
+        # Backend responses (including 4xx/5xx JSON errors, Set-Cookie, Location, ETag, images) pass through unchanged.
+        # Only errors produced by Nginx itself are answered with the API error envelope instead of HTML.
+        proxy_intercept_errors off;
+        error_page 502 503 504 = @api_unavailable;
+        error_page 413 = @api_too_large;
+    }
+
+    location @api_unavailable {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 503 '{"error":{"code":"SERVICE_UNAVAILABLE","message":"잠시 후 다시 시도해 주세요.","fieldErrors":[],"details":{}},"meta":{"requestId":"req_$request_id","replayed":false}}';
+    }
+
+    location @api_too_large {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 413 '{"error":{"code":"REQUEST_TOO_LARGE","message":"요청 내용이 너무 커요.","fieldErrors":[],"details":{}},"meta":{"requestId":"req_$request_id","replayed":false}}';
+    }
+
+    # Hashed build files never change under the same name.
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    # SPA: any other path (e.g. /work/projects/12 opened directly or refreshed) gets index.html; React Router decides.
+    location / {
+        try_files $uri /index.html;
+    }
+}

@@ -1,0 +1,11 @@
+# The image is built from package*.json, index.html, vite.config.js, public/, src/ and deploy/ only.
+node_modules/
+dist/
+dev/
+tests/
+coverage/
+.vite/
+*.log
+.env
+.env.*
+DESIGN.md
