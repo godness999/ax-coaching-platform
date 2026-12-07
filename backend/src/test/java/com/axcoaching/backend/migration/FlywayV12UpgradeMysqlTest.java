@@ -139,7 +139,8 @@ class FlywayV12UpgradeMysqlTest {
         if (flyway().load().info().current().getVersion().getVersion().equals("9")) {
             phases.add("C");
             assertThat(preflight(jdbc)).as("사전 검사(V10 직전)").isEmpty();
-            MigrateResult upgrade = flyway().load().migrate();
+            // W3-1: V13 이후가 생겨도 이 시험은 V9 → V12 업그레이드만 본다.
+            MigrateResult upgrade = flyway().target("12").load().migrate();
             assertThat(upgrade.migrationsExecuted).isEqualTo(3);
             assertThat(upgrade.migrations).extracting(m -> m.version).containsExactly("10", "11", "12");
         }

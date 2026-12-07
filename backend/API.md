@@ -3446,3 +3446,57 @@ MySQL 8.0.44 `ax_coaching_isolated_test`에서 REPEATABLE READ, Flyway V1~V9와 
 - **연결 한도 관측(전체 `integrationTest` 중 지속 연결 1개로 2초마다 표본 212개)**: `max_connections`=151, `Threads_connected` 표본 최대 **151**(측정 연결 포함, 한도와 같음)·`Threads_running` 최대 6, `Max_used_connections`=152(W2-4-3 이전부터의 누적값, 이번 실행의 새 최고치 아님), `Connection_errors_max_connections` 96→96(신규 거절 0), 실행 중 새로 시작한 HikariPool 15개(기존과 같음), `Too many connections` 로그 0건. **연결 여유가 해결된 것이 아니다**: 전체 회귀 중 연결 수가 한도까지 올랐고 이번에는 거절이 없었을 뿐이다. 통합 시험 출력 로그(`HHH000247 ErrorCode`)에서 1213은 0건이고 1205·1062·1452·1406·1792·3819는 모두 기존 시험이 의도적으로 만든 실패(1205 83건은 잠금 시간 초과 시험)다. 기존 간헐 실패(온보딩 동시성 잠금 관측, 자식 JVM 기동 지연, `live-zoom` 대기 시간 초과)는 이번 실행에서 재현되지 않았으며 원인이 확정됐다는 뜻이 아니다. `build/child-start-failures`의 항목은 12월 3일 R2 증거이고 이번 실행의 것은 없다.
 - 외부 AI 호출: **0회**. 실서버 실행 후 `ai_job`은 mock 작업뿐(비-mock 0건, 토큰 기록 0건, `CONTENT_REVIEW` 2건 포함), Flyway는 V1~V9 9건 성공(V10 없음, 기존 V1~V9 변경 없음), 임시 CHECK 제약 잔존 0. 정리: 제가 띄운 서버·Vite·Chromium·자식 JVM 잔존 0(기존 Gradle 데몬만), 격리 스키마는 `IsolatedRows` 초기화로 시작 초기화 행만 남겼고(업무 행 0), 전용 사진 폴더는 삭제했다.
 - **판정**: W2-4-7은 PASS 기준(전체 `test`·`integrationTest`, 빌드, 프론트 `lint`·`build`, 모의 HTTP 101·REVIEW_APPLIED 21·27, 격리 실서버 8개, 실제 EP-RV-05 브라우저 호환, 계약 유지, 신규 제품 결함 0, 외부 AI 0, DB·Flyway 변경 0, 문서 현행화)을 충족했다. **W2-4는 작업 브랜치 구현·검증 완료이며 develop 병합 전·미커밋이다.** 남은 위험: 연결 여유 부족(위), W2-3의 원인 미확정 간헐 실패 이력, 실제 네트워크 단절이 아닌 클라이언트 시간 초과로 모사한 응답 유실, HTTP 요청 스레드에는 SQL 기록 hook을 쓸 수 없어 ‘SQL 실행 뒤 실패’의 직접 증거는 서비스 단계에만 있는 점, 공통 문구 `CURRENT_REVISION_CHANGED`(‘다시 확정해 주세요’)가 반영 상황에 어색한 점(오류 코드 계약이라 바꾸지 않음, 화면 안내는 W2-5B). 다음 작업은 W2-5B(프론트 검토 화면 실제 연동: `services/api/contentReviews.js`·`app/workDocumentAiReview.js`·`ContentReviewPanel.jsx`, 반영 뒤 5단계 유지·확인 대상 재고정(RU-01), 반영 상황별 `CURRENT_REVISION_CHANGED` 안내)이며 W2-6(실제 BAZE 검토 호출)이 그 뒤다.
+
+## B15. W3-1: 제작 3단계 AI 구성 제안
+
+제작 작업 3단계(구성 방향)의 ‘구성 제안 받기’를 실제 서버 AI 작업으로 연결한다. 원본 프로토타입(`task-flows.js` 3단계, `actions.js` `project-concepts`·`project-select`, `core.js` `templateChoices`)의 동작은 ‘후보 3개 `{title, text, reason}` → 하나를 고르면 그 `text`가 작업의 `concept`’이며, 이를 그대로 서버 계약으로 옮긴다. 공통 AI 작업 계약(4장: 접수 게이트·멱등 키·전역 한도·상태·취소·복구, mock/BAZE 제공자 선택)을 그대로 쓰며 새 프레임워크를 두지 않는다. 구현 W3-1(`feat/api-composition-suggestion`), 프론트 연결은 W3-2.
+
+### B15.1 범위와 저장
+
+- 목적 코드 `WORK_COMPOSITION`(V13이 `ck_ai_job_purpose`에 추가, 상품 필수). 결과는 새 테이블 `work_composition_candidate`(ERD 4.29)에 작업 한 건당 정확히 3행. 후보는 생성 뒤 바뀌지 않고 지워지지 않는다(이전 묶음 보존).
+- 선택은 `work_project.concept`에 후보 본문을 저장하는 것이며 선택 여부는 컬럼이 아니라 조회 때 `concept == text`로 계산한다. 작업의 다른 값·`step`은 바꾸지 않는다.
+- 제외: 후보 직접 편집(고른 뒤 D-WK-04로 `concept`를 고친다), 추가 지시문, 이전 묶음 목록 조회, 진행 중 포인터(같은 작업의 동시 제안은 막지 않으며 전역 한도·멱등 키만 적용).
+
+### B15.2 엔드포인트
+
+| ID | 메서드 | 경로 | 성공 | 설명 |
+| --- | --- | --- | --- | --- |
+| EP-WC-01 | POST | `/api/work-projects/{workProjectId}/composition-generations` | 202 `AiJobAccepted` + `Location` | 구성 제안 작업 접수. `Idempotency-Key` 필수, 본문 `{expectedVersion!}`(작업 version) |
+| EP-WC-02 | GET | `/api/work-projects/{workProjectId}/composition-suggestions` | 200 `CompositionSuggestions` | 가장 최근 후보 묶음(없으면 빈 묶음) |
+| EP-WC-03 | PUT | `/api/work-projects/{workProjectId}/composition-selection` | 200 `WorkProject` | 최신 묶음의 후보 하나를 구성 방향으로 저장. 본문 `{expectedVersion!, candidateId!}` |
+| D-AI-01·02 | GET·POST | `/api/ai-jobs/{id}`, `/api/ai-jobs/{id}/cancellation` | 200 | 기존 공통 상태·취소. 성공 결과 `result = {type:"WORK_COMPOSITION", resourceIds:{workProjectId, aiJobId}, url:"/api/work-projects/{id}/composition-suggestions"}` |
+
+세 경로는 `OwnedApiRoutes`에 메서드별로 등록했다. 모두 로그인 세션 필수(미인증 401, 변경 요청의 CSRF 누락 403), 세션 프로필의 작업만 다룬다.
+
+### B15.3 판정 순서와 오류
+
+- **EP-WC-01**: JSON 400(모르는 필드·중복 키 포함) → 경로 ID 400 → `Idempotency-Key` 400 → `expectedVersion` 형식 400 / 누락·null 422 → 소유 확인(별도 읽기 전용 트랜잭션, 없거나 남의 작업 404) → 쓰기 트랜잭션: 작업 `FOR SHARE` → 공통 접수 게이트 → 멱등 키(같은 키·같은 요청 202 `replayed=true`와 작업의 현재 상태, 다른 요청 409 `IDEMPOTENCY_KEY_REUSED`) → version 409 `VERSION_CONFLICT`(`details.currentVersion`) → 0~2단계 입력: 상품 준비(선택됨·숨기지 않음·소재·양수 가격) 422 `PRODUCT_NOT_READY`, 작업 이름·전하고 싶은 이야기(`context`) 422 `WORK_STEP_INCOMPLETE`(fieldErrors) → 제공자 503 `AI_NOT_CONFIGURED` → 대기열 503 `AI_QUEUE_FULL` → 속도 429 `AI_RATE_LIMITED`(`Retry-After`) → 스냅샷 256 KiB 초과 422 `INPUT_TOO_LARGE` → PENDING INSERT → 커밋 → 202. 저장된 `step`·`concept`는 조건이 아니다. 요청 해시: `{"body":{"expectedVersion":"<n>"},"method":"POST","path":"/api/work-projects/<id>/composition-generations"}`의 정규 JSON SHA-256.
+- **EP-WC-02**: 경로 ID 400 → 없거나 남의 작업 404. 아무것도 쓰지 않는다.
+- **EP-WC-03**: JSON 400 → 경로 ID 400 → 본문(`expectedVersion`·`candidateId` 10진 문자열, 형식 400, 누락·null 422) → 소유 확인 404 → 작업 `FOR UPDATE` → 이 작업의 후보가 아니면 404 → version 409 → 최신 묶음의 후보가 아니면 409 `CANDIDATE_NOT_CURRENT` → `concept` 저장·version +1(이미 같은 본문이면 무변경 200, version 그대로).
+
+### B15.4 DTO
+
+- 요청: `CompositionGenerationRequest {expectedVersion!}`, `CompositionSelectionRequest {expectedVersion!, candidateId!}`.
+- `CompositionSuggestions {workProjectId, workVersion, aiJobId, simulated, sourceChanged, createdAt, candidates[]}`: 묶음이 없으면 `aiJobId`·`createdAt` null, `candidates` `[]`, `simulated`·`sourceChanged` false. `workVersion`은 EP-WC-03에 보낼 현재 작업 version. `sourceChanged`는 접수 스냅샷 해시와 현재 입력 해시(아래, `concept` 제외)가 다르면 true(작업 상품이 없어졌으면 true).
+- `CompositionCandidate {candidateId, candidateNo(0~2 정수), title, text, reason(null 가능), selected}`.
+- EP-WC-03 응답은 D-WK-03과 같은 `WorkProject`.
+
+### B15.5 입력 스냅샷·제공자·결과 검증
+
+- 스냅샷 `{"schemaVersion":1,"purpose":"WORK_COMPOSITION","target":{"workProjectId","productId","expectedWorkVersion"},"sources":{product, creatorProfile, workProject, brandDocument},"inputHash"}`. `sources`는 B13.5와 같은 필드·형식(작업 소유 프로필의 값만)이며 `workProject.values.concept`는 항상 null이다(구성 방향은 이 작업의 결과이지 입력이 아니므로, 후보를 골라도 `sourceChanged`가 켜지지 않음). `inputHash`는 B13.5와 같은 방식의 해시.
+- 제공자: mock `depth-template-v1` / `work-composition-template-v1`(원본 세 방향의 고정 문장 + 작가 값 인용, 외부 호출 없음, `simulated=true`), BAZE `work-composition-baze-v1`(공통 `BazeChatClient` 1회, 재시도·모의 대체 없음, 작가 자료는 W1과 같은 `<작가자료>` 블록, 엄격 JSON Schema `work_composition`). 접수 때 제공자·모델·프롬프트 버전을 고정한다.
+- 결과 검증(모든 제공자 공통, 위반 시 결과 전체 `FAILED/INVALID_AI_OUTPUT`, 저장 없음): 정확히 3개, 각 `title`·`text`·`reason` 문자열(BAZE 응답은 `{candidates:[…]}` 외 키 금지), trim 뒤 제목 1~100·본문 1~1,000·이유 0~300(UTF-16), 짝 없는 서로게이트 금지, 세 본문은 서로 다름, B13.5 금지 표현(`명장`·`무형문화재`·`수상`·`특허`·`인증`·`효능`·`%`)은 스냅샷 값·브랜드 문서에 있을 때만. 저장 값은 trim한 값이며 빈 이유는 null.
+- 실행·저장: 공통 실행기(트랜잭션 밖 호출 → `ai_job` 잠금 → 후보 3행 INSERT와 SUCCEEDED·토큰을 한 트랜잭션). 접수 뒤 입력이 바뀌어도 후보는 저장하고 `sourceChanged`로 알린다. 실패·취소·복구는 행을 만들지 않는다. 잠금 순서: 접수 작업(S) → 게이트, 선택 작업(X), 결과 저장 `ai_job` → (후보 INSERT의 FK 공유 잠금) 작업. 게이트를 쥔 경로가 작업 행을 기다리지 않는다.
+
+### B15.6 W3-2 연결 메모
+
+1. 3단계에서 입력을 먼저 저장(D-WK-04)한 뒤 그 `version`으로 EP-WC-01(행동마다 새 `Idempotency-Key`, 응답 유실은 같은 키·같은 본문 재전송).
+2. 202의 `statusUrl`을 기존 `aiJobTracker` 방식으로 폴링(`pollAfterMs`), 화면 이탈은 취소가 아님, ‘중단’은 D-AI-02.
+3. SUCCEEDED면 EP-WC-02 재조회. FAILED면 `errorMessage` 표시와 다시 시도(새 키). `simulated`면 ‘모의 생성’ 표시.
+4. 고르기는 EP-WC-03(`expectedVersion` = EP-WC-02의 `workVersion` 또는 최신 D-WK-03 version). 409 `CANDIDATE_NOT_CURRENT`·`VERSION_CONFLICT`는 재조회.
+5. 페이지 진입 시 EP-WC-02로 이전 묶음과 `selected`를 복원한다.
+
+### B15.7 구현 상태
+
+- **W3-1(2026-12-07, `feat/api-composition-suggestion`, 기준 `origin/develop` `1cc92a5`, 미커밋)**: V13, `writing` 도메인의 `WorkCompositionCandidate`·Repository·`WorkCompositionService`·`WorkCompositionJobs`(AiJobTarget)·mock/BAZE 제공자·출력 검증·`WorkCompositionController`, `AiJobPurpose.WORK_COMPOSITION`, `AiJobResultResponse.workComposition`, `WorkStepRules.requireReadyForComposition`, `ProductDescriptionInputReader.readForWork`, `OwnedApiRoutes` 3경로. W1·W2 동작 변경 없음.
+- 검증: 격리 MySQL(`ax_coaching_auth_isolated_test`, V12 → V13 적용) `WorkCompositionApiMysqlTest` 5건(정상 흐름·재생·선택·출처 변경·재제안, 400/404/409/422/429/503, 루프백 BAZE 성공·HTTP 500·잘못된 응답, 미인증·계정 A/B 격리). 단위 `test` 전체와 W1·W2·제작 작업·계정 격리 대표 MySQL 시험. 실제 외부 BAZE 호출 0회(실호출 품질 검증은 최종 통합에서).

@@ -28,6 +28,8 @@ public final class IsolatedRows {
      */
     public static void deleteResults(JdbcTemplate jdbc) {
         requireIsolatedSchema(jdbc);
+        // W3-1(V13): 구성 후보는 제작 작업과 AI 작업을 참조하므로 둘보다 먼저 지운다.
+        jdbc.update("DELETE FROM work_composition_candidate");
         jdbc.update("DELETE FROM content_review_suggestion");
         jdbc.update("DELETE FROM content_review");
         jdbc.update("DELETE FROM onboarding_checkpoint");

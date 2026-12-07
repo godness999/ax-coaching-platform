@@ -35,7 +35,11 @@ class CandidateMigrationCodesTest {
     }
 
     @Test void aiJobCodesMatchCheck() throws IOException {
+        // V13(W3-1)이 목적 CHECK를 다시 만들었다: V4 목록 + WORK_COMPOSITION이 현재 enum과 같아야 한다.
         assertThat(checkList(sql(), "ck_ai_job_purpose"))
+                .containsExactlyElementsOf(Arrays.stream(AiJobPurpose.values()).map(Enum::name)
+                        .filter(name -> !name.equals("WORK_COMPOSITION")).toList());
+        assertThat(checkList(read("/db/migration/V13__create_work_composition_candidate.sql"), "ck_ai_job_purpose"))
                 .containsExactlyElementsOf(Arrays.stream(AiJobPurpose.values()).map(Enum::name).toList());
         assertThat(checkList(sql(), "ck_ai_job_status"))
                 .containsExactlyElementsOf(Arrays.stream(AiJobStatus.values()).map(Enum::name).toList());
@@ -60,8 +64,12 @@ class CandidateMigrationCodesTest {
     }
 
     private static String sql() throws IOException {
-        try (InputStream in = CandidateMigrationCodesTest.class.getResourceAsStream(V4)) {
-            assertThat(in).as(V4).isNotNull();
+        return read(V4);
+    }
+
+    private static String read(String path) throws IOException {
+        try (InputStream in = CandidateMigrationCodesTest.class.getResourceAsStream(path)) {
+            assertThat(in).as(path).isNotNull();
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

@@ -31,15 +31,16 @@ final class OwnedApiRoutes {
         var result = new ArrayList<RequestMatcher>();
         add(result, paths, HttpMethod.GET, "/api/creator-profile", "/api/onboarding", IMAGE + "/file", JOB,
                 "/api/work-projects", WORK, WORK + "/document", DOCUMENT, REVISIONS,
-                REVISIONS + "/{revisionId}", "/api/results", DOCUMENT_REVIEWS, REVIEW);
+                REVISIONS + "/{revisionId}", "/api/results", DOCUMENT_REVIEWS, REVIEW, WORK + "/composition-suggestions");
         add(result, paths, HttpMethod.POST, STORY + "/summary", STORY + "/followup", CHOICE + "/generations",
                 CHOICE + "/approval", CHECKPOINT + "/build", CHECKPOINT + "/acceptance", "/api/products",
                 PRODUCT + "/images", IMAGE + "/cutout-request", IMAGE + "/composition-requests",
                 IMAGE + "/review-approval", JOB + "/cancellation", "/api/work-projects", WORK + "/document",
-                REVISIONS, DOCUMENT + "/generations", DOCUMENT_REVIEWS, REVIEW + "/apply");
+                REVISIONS, DOCUMENT + "/generations", DOCUMENT_REVIEWS, REVIEW + "/apply",
+                WORK + "/composition-generations");
         add(result, paths, HttpMethod.PUT, "/api/onboarding/progress", CHOICE + "/selection",
                 CHOICE + "/candidates/{candidateId}/edit", IMAGE + "/file", DOCUMENT + "/confirmation",
-                DOCUMENT + "/current-revision");
+                DOCUMENT + "/current-revision", WORK + "/composition-selection");
         add(result, paths, HttpMethod.PATCH, "/api/creator-profile", STORY, PRODUCT, IMAGE, WORK,
                 REVIEW + "/suggestions/{suggestionId}");
         return result.toArray(RequestMatcher[]::new);

@@ -1012,6 +1012,24 @@ version이 없다. 위치는 마지막 쓰기가 이긴다(API 3.5절). 관리 �
 
 교체 트랜잭션(8.10절)에서만 INSERT하며 수정하지 않는다. version이 없다. 1차에는 행·파일을 자동 삭제하지 않으며 사용자 삭제 화면도 없다. 영구 보관을 약속하는 것은 아니며 보관 기간·정리 방식은 후속 결정이다. 정리를 도입할 때는 파일 삭제와 행 삭제의 순서·실패 처리를 함께 설계한다. 사진 칸 삭제(후속 EP-IM-05)는 이 행의 FK(RESTRICT) 때문에 그대로 할 수 없으며 재설계 대상이다(API B1절).
 
+### 4.29. `work_composition_candidate` — WorkCompositionCandidate
+
+W3-1(V13, API B15): 제작 3단계 AI 구성 제안의 후보. 성공한 `WORK_COMPOSITION` 작업 한 건당 정확히 3행(서비스 불변조건).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+| --- | --- | --- | --- | --- | --- |
+| work_composition_candidate_id | BIGINT | N | AUTO_INCREMENT | PK | 후보 ID |
+| work_project_id | BIGINT | N | 없음 | FK work_project.work_project_id | 후보를 만든 제작 작업 |
+| ai_job_id | BIGINT | N | 없음 | FK ai_job.ai_job_id | 후보를 만든 AI 작업(목적 `WORK_COMPOSITION`) |
+| candidate_no | TINYINT | N | 없음 | — | 0~2 |
+| title | VARCHAR(100) | N | 없음 | — | 방향 이름(trim 뒤 1~100자) |
+| body | TEXT | N | 없음 | — | 구성 본문(API 필드 `text`, trim 뒤 1~1,000자). 선택하면 `work_project.concept`로 복사 |
+| reason | VARCHAR(300) | Y | NULL | — | 제안 이유 |
+| created_at | DATETIME(6) | N | 없음 | — | 결과 저장 시각 |
+- UNIQUE: `(ai_job_id, candidate_no)`(ai_job FK 인덱스 겸용). 조회 인덱스: `(work_project_id, ai_job_id)`(최신 묶음 = 최대 `ai_job_id`, work_project FK 인덱스 겸용).
+- 행 내부 CHECK: `candidate_no BETWEEN 0 AND 2`. FK는 모두 RESTRICT.
+- 서비스 불변조건: 한 작업의 3행은 같은 작업에 속하고 작업 소유 프로필 = `work_project` 소유 프로필. 행은 INSERT만 하며 수정·삭제하지 않는다. 선택 여부는 컬럼이 아니라 `work_project.concept = body`로 계산하는 파생값이다. V13은 `ai_job.ck_ai_job_purpose`에 `WORK_COMPOSITION`을 더한다(상품 필수 목적).
+
 ## 5. 도메인 소유권과 개발 순서
 
 | 도메인 | 소유 테이블 | 의존 관계 |

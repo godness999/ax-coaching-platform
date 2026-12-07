@@ -77,6 +77,15 @@ public final class WorkStepRules {
         }
     }
 
+    /**
+     * W3-1 EP-WC-01(API B15.3): 구성 제안은 3단계(구성 방향)의 입력이므로 저장된 작업이 0~2단계를 마쳤어야 한다.
+     * 상품 규칙(422 PRODUCT_NOT_READY) 뒤 작업 이름·전하고 싶은 이야기를 함께 확인한다(422 WORK_STEP_INCOMPLETE).
+     * 저장된 {@code step}·{@code concept}는 보지 않는다(구성 방향을 비운 채 제안을 받는 것이 기본 흐름).
+     */
+    public static void requireReadyForComposition(WorkProject.Draft stored, Product product) {
+        requireStepsBefore(LAST_PREPARATION_STEP, stored, product);
+    }
+
     private static boolean productReady(WorkProject.Draft merged, Product product) {
         return merged.productId() != null && product != null && product.getArchivedAt() == null
                 && !BlankText.isBlank(product.content().material())
