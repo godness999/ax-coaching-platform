@@ -1,6 +1,7 @@
 import { documentBodyMax, documentTitleMax } from '../../app/workDocumentModel'
 import { formatSavedAt } from '../../app/workDraftModel'
-import { More, Summary } from './WorkFocusParts'
+import { More, Summary, WorkDocumentPaper } from './WorkFocusParts'
+import WorkIcon from './WorkIcons'
 import focus from './WorkFocus.module.css'
 
 // 제작 4단계 상품 소개글의 편집 칸과 안내. 상태는 app/workDocumentEditor.js(useWorkDocumentEditor)가 가진다.
@@ -59,21 +60,27 @@ export function DocumentStep({ doc, locked, onField, titleRef, bodyRef, draft })
       ? '확정본 v' + confirmed.revisionNo + '은 그대로 보관돼 있어요. 아래 글은 확정 뒤에 고친 글이며 아직 확정하지 않았어요.'
       : '아래 글은 확정한 글(v' + confirmed.revisionNo + ')이에요. 고쳐 저장하면 새 버전이 현재 글이 되고, 확정본은 바뀌지 않아요.'}</p>}
     {separateConfirmed && <More label={'확정본 v' + confirmed.revisionNo + ' 보기'}>
-      <article className={focus.copy} aria-label="확정한 상품 소개글">
+      <WorkDocumentPaper label="확정한 상품 소개글" revisionNo={confirmed.revisionNo}>
         <h2>{confirmed.title}</h2>
         <p>{confirmed.body}</p>
-      </article>
+      </WorkDocumentPaper>
     </More>}
     {current?.sourceType === 'AI_GENERATED' && <p className={focus.notice}>현재 글(v{current.revisionNo})은 AI 초안이에요. {draftCaution}{current.sourceChanged ? ' ' + sourceChangedNote : ''}</p>}
     {/* 현재 글이 검토 반영본이면 AI 초안 안내 대신 사실 확인 안내를 보인다(sourceChanged가 null이어도 늘 보임). */}
     {current?.sourceType === 'REVIEW_APPLIED' && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
     {!current && <p className={focus.notice}>아직 저장한 본문이 없어요. 직접 작성해 저장하면 이 작업의 첫 버전으로 서버에 저장돼요. 제목은 작업 이름으로 채워 두었고, 바꿔도 작업 이름은 그대로예요.</p>}
-    <CountedField id="work-document-title" label="소개글 제목" value={form.title} max={documentTitleMax} readOnly={locked} error={fieldErrors.title}
-      onChange={(value) => onField('title', value)} inputRef={titleRef} />
-    <CountedField id="work-document-body" label="본문" multiline value={form.body} max={documentBodyMax} readOnly={locked} error={fieldErrors.body}
-      onChange={(value) => onField('body', value)} inputRef={bodyRef} placeholder="상품의 소재·만드는 과정·쓰임을 직접 적어 주세요." />
-    <button type="button" className={focus.inlineButton} disabled={draft.disabled} onClick={draft.onClick} aria-describedby="work-draft-note">{current ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}</button>
-    <p id="work-draft-note" className={focus.actionNote}>{draft.note}</p>
+    <WorkDocumentPaper label="상품 소개글 편집" revisionNo={current?.revisionNo}>
+      <CountedField id="work-document-title" label="소개글 제목" value={form.title} max={documentTitleMax} readOnly={locked} error={fieldErrors.title}
+        onChange={(value) => onField('title', value)} inputRef={titleRef} />
+      <CountedField id="work-document-body" label="본문" multiline value={form.body} max={documentBodyMax} readOnly={locked} error={fieldErrors.body}
+        onChange={(value) => onField('body', value)} inputRef={bodyRef} placeholder="상품의 소재·만드는 과정·쓰임을 직접 적어 주세요." />
+    </WorkDocumentPaper>
+    <div className={focus.draftActions}>
+      <button type="button" className={focus.inlineButton} disabled={draft.disabled} onClick={draft.onClick} aria-describedby="work-draft-note">
+        <WorkIcon kind="document" />{current ? '초안 다시 제안 받기' : '선택한 구성으로 초안 받기'}
+      </button>
+      <p id="work-draft-note">{draft.note}</p>
+    </div>
     {draft.active && <p className={focus.notice} role="status">{draft.active} <button type="button" className={focus.saveAction} onClick={draft.onShow}>진행 상황 보기</button></p>}
     <p id="work-body-note" className={focus.notice}>‘내용 확인하기’를 누르면 고친 제목·본문을 먼저 서버에 저장하고(바뀐 것이 없으면 저장하지 않아요), 서버의 현재 글을 확인 화면에 보여요. 확정은 다음 화면에서 직접 눌러야 해요.</p>
   </>

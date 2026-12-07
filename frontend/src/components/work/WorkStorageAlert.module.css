@@ -1,15 +1,19 @@
+/* v28 MAIN: 어두운 표면 위에서 오류를 색만으로 구분하지 않도록 표면·붉은 테두리·밝은 글자와 문구를 함께 쓴다.
+   긴 서버 오류 문구는 줄바꿈으로 모두 보이게 한다. */
 .alert {
   display: grid;
   justify-items: start;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--status-danger-border);
   border-radius: var(--radius-inner);
-  background: var(--status-danger-bg);
-  color: var(--status-danger-text);
+  background: var(--surface-default);
+  color: var(--text-primary);
   font-size: var(--text-small);
   line-height: var(--leading-small);
 }
 
 .alert p {
   margin: 0;
+  overflow-wrap: anywhere;
 }

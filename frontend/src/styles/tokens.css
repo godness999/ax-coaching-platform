@@ -1,7 +1,8 @@
 /* DEPTH platform tokens from v3.23 / style guide 1.4. Workshop brand output never overrides these. */
 /* Media-query literals below share these boundaries: 1280 / 1024 / 768px.
    Page box follows DESIGN.md (1440px), not app.css's 1536px override. */
-:root {
+:root,
+[data-depth-theme="legacy"] {
   --layout-sidebar: 15rem;
   --layout-topbar: 4.5rem;
   --layout-bottom-nav: 0px;
@@ -16,7 +17,8 @@
   --radius-bento: 1rem;
   --bento-row-min: 11.5rem;
 }
-:root {
+:root,
+[data-depth-theme="legacy"] {
   --font-ui: "SUITE", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-code: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --weight-light: 300;
@@ -48,7 +50,8 @@
   --tracking-body: -.01em;
   --tracking-label: 0;
 }
-:root {
+:root,
+[data-depth-theme="legacy"] {
   --text-display: clamp(1.75rem,1.3rem + 1vw,2rem);
   --leading-display: 1.25;
   --text-page: clamp(1.5rem,1.2rem + .6vw,1.75rem);
@@ -63,7 +66,8 @@
   --leading-document: 1.75;
   --measure-reading: 42rem;
 }
-:root {
+:root,
+[data-depth-theme="legacy"] {
   --brand-brown: #635043;
   --brand-charcoal: #30302C;
   --brand-forest: #000C00;
@@ -238,7 +242,8 @@
   --shadow-color-overlay: rgb(0 12 0 / .18);
   --brand-gradient: linear-gradient(180deg, var(--brand-sage) 0%, var(--brand-charcoal) 68%, var(--brand-forest) 100%);
 }
-:root {
+:root,
+[data-depth-theme="legacy"] {
   --space-0: 0;
   --space-1: .25rem;
   --space-2: .5rem;
@@ -316,11 +321,318 @@
 }
 /* Responsive overrides follow all base tokens. */
 @media (max-width: 1279px) {
-  :root { --layout-sidebar: 13rem; --layout-page-inset: 1.5rem; --layout-grid-gap: 1.25rem; --card-inset: 1.25rem; }
+  :root, [data-depth-theme="legacy"] { --layout-sidebar: 13rem; --layout-page-inset: 1.5rem; --layout-grid-gap: 1.25rem; --card-inset: 1.25rem; }
 }
 @media (max-width: 1023px) {
-  :root { --layout-sidebar: 0px; --layout-topbar: 4rem; --layout-bottom-nav: 4.5rem; --layout-grid-columns: 8; }
+  :root, [data-depth-theme="legacy"] { --layout-sidebar: 0px; --layout-topbar: 4rem; --layout-bottom-nav: 4.5rem; --layout-grid-columns: 8; }
 }
 @media (max-width: 767px) {
-  :root { --layout-page-inset: 1rem; --layout-grid-gap: 1rem; --layout-grid-columns: 4; --card-inset: 1rem; --text-page: 1.5rem; --text-section: 1.25rem; --leading-section: 1.4; --text-answer: 1rem; }
+  :root, [data-depth-theme="legacy"] { --layout-page-inset: 1rem; --layout-grid-gap: 1rem; --layout-grid-columns: 4; --card-inset: 1rem; --text-page: 1.5rem; --text-section: 1.25rem; --leading-section: 1.4; --text-answer: 1rem; }
+}
+
+/* 공통 컴포넌트에서 추가로 사용할 역할과 기존 화면의 기본값. */
+:root,
+[data-depth-theme="legacy"] {
+  --surface-canvas: var(--surface-app);
+  --surface-dialog: var(--surface-default);
+  --border-dialog: var(--border-default);
+  --surface-ai-backdrop: var(--scrim);
+  --surface-choice: var(--surface-default);
+  --surface-choice-hover: var(--surface-hover);
+  --surface-choice-selected: var(--surface-selected);
+  --border-choice: var(--border-default);
+  --border-choice-hover: var(--border-strong);
+  --surface-input: var(--surface-default);
+  --text-input: var(--text-primary);
+  --surface-input-focus: var(--surface-input);
+  --text-input-focus: var(--text-input);
+  --text-placeholder-focus: var(--text-placeholder);
+  --focus-input: var(--focus-outline);
+  --focus-input-width: var(--focus-width);
+  --text-link-visited: var(--text-link);
+  --border-action-secondary: var(--border-control);
+  --border-action-secondary-hover: var(--border-control);
+  --button-height: var(--control-height);
+  --text-button: var(--text-ui);
+  --leading-button: var(--leading-ui);
+  --weight-button: var(--weight-semibold);
+  --weight-page: var(--weight-bold);
+  --text-help: var(--text-feedback);
+  --leading-help: var(--leading-feedback);
+  --radius-choice: var(--radius-card);
+
+  /* UI-1B 보완: 공통 컴포넌트가 읽는 값. 기존 화면의 기본값은 이전 컴포넌트 CSS와 같다. */
+  --button-padding-block: var(--space-2);
+  --button-padding-inline: var(--control-inset-inline);
+  --dialog-border-width: 0px;
+  --surface-sage-soft: var(--sage-50);
+}
+
+/* v28 화면 전용 치수. 범위별 컴포넌트가 필요한 규격을 골라 사용한다. */
+:root {
+  --radius-10: .625rem;
+  --v28-auth-form-max: 448px;
+  --v28-auth-logo-size: 112px;
+  --v28-auth-title: clamp(1.75rem, 2.1vw, 2rem);
+  --v28-welcome-title: 2.5rem;
+  --v28-welcome-title-leading: 1.3;
+  --v28-welcome-description: 1.75rem;
+  --v28-welcome-description-leading: 2.5rem;
+  --v28-canvas-max: 1920px;
+  --v28-canvas-inset: clamp(32px, 10.4167vw, 200px);
+  --v28-question-column: 4 / span 6;
+  --v28-question-control-height: 56px;
+  --v28-task-column: 3 / span 8;
+  --v28-task-grid-gap: clamp(12px, 1.0417vw, 20px);
+  --v28-step-actions-column: 5 / span 4;
+  --v28-task-title: clamp(1.625rem, 1.667vw, 2rem);
+  --v28-task-title-leading: 1.35;
+  --v28-task-description-leading: 1.6;
+  --v28-task-text: #fff;
+  --v28-choice-description: .8125rem;
+  --v28-choice-description-leading: 1.3125rem;
+  --v28-edge-trigger-width: 24px;
+  --v28-edge-trigger-height: 128px;
+  --v28-nav-inset: 12px;
+  --v28-nav-radius: 18px;
+  --v28-nav-label: .875rem;
+  --v28-nav-label-leading: 1.375rem;
+  --v28-loader-max: 720px;
+  --v28-loader-logo: clamp(84px, 16vh, 140px);
+  --v28-loader-title: 1.5rem;
+  --v28-loader-title-leading: 2rem;
+  --v28-loader-detail: .875rem;
+  --v28-loader-detail-leading: 1.375rem;
+  --v28-breakpoint-main-nav: 700px;
+  --v28-breakpoint-task-mobile: 767px;
+  --v28-breakpoint-task-intermediate: 1100px;
+  --v28-breakpoint-short: 800px;
+}
+
+/* 인증·온보딩과 MAIN이 함께 쓰는 회청색 UI 역할. 브랜드 팔레트는 각 견본에서 지정한다. */
+[data-depth-theme="onboarding"],
+[data-depth-theme="main"] {
+  --surface-canvas: #1c2a31;
+  --surface-app: var(--surface-canvas);
+  --surface-ai: var(--surface-app);
+  --surface-ai-backdrop: var(--surface-app);
+  --surface-default: rgb(255 255 255 / .035);
+  --surface-subtle: var(--surface-default);
+  --surface-inset: var(--surface-input);
+  --surface-hover: rgb(255 255 255 / .035);
+  --surface-selected: rgb(255 255 255 / .06);
+  --surface-disabled: rgb(255 255 255 / .06);
+  --surface-inverse: #fff;
+  --text-primary: #fff;
+  --text-strong: #fff;
+  --text-secondary: #b9c5ca;
+  --text-muted: var(--text-secondary);
+  --text-disabled: var(--text-secondary);
+  --text-inverse: var(--action-primary-text);
+  --text-inverse-muted: var(--text-placeholder-focus);
+  --text-link: var(--text-strong);
+  --text-link-visited: var(--text-link);
+  --border-subtle: rgb(255 255 255 / .16);
+  --border-default: var(--border-subtle);
+  --border-strong: rgb(255 255 255 / .75);
+  --border-selected: rgb(255 255 255 / .85);
+  --border-focus: #fff;
+
+  /* 일반 링크와 CTA의 방문 상태는 각각의 전경을 유지한다. */
+  --action-primary: #fff;
+  --action-primary-hover: var(--action-primary);
+  --action-primary-active: var(--action-primary);
+  --action-primary-text: #142a34;
+  --action-secondary: transparent;
+  --action-secondary-hover: var(--surface-selected);
+  --action-secondary-active: var(--surface-selected);
+  --action-secondary-text: var(--text-strong);
+  --border-action-secondary: rgb(255 255 255 / .5);
+  --border-action-secondary-hover: #fff;
+  --action-accent: var(--action-primary);
+  --action-accent-hover: var(--action-primary-hover);
+  --action-accent-text: var(--action-primary-text);
+
+  /* 입력 포커스는 표면·전경·자리표시자·윤곽선을 같이 전환한다. */
+  --surface-input: transparent;
+  --text-input: #fff;
+  --text-placeholder: var(--text-secondary);
+  --border-control: rgb(255 255 255 / .42);
+  --surface-input-focus: #fff;
+  --text-input-focus: var(--action-primary-text);
+  --text-placeholder-focus: #5b707a;
+  --focus-outline: #fff;
+  --focus-contrast: var(--action-primary-text);
+  --focus-input: var(--focus-outline);
+  --focus-input-width: var(--focus-width);
+  --focus-offset: 3px;
+
+  /* 선택 표면과 상태는 테두리·체크·문구로도 구별한다. */
+  --surface-choice: transparent;
+  --surface-choice-hover: transparent;
+  --surface-choice-selected: transparent;
+  --border-choice: #fff;
+  --border-choice-hover: #fff;
+  --nav-bg: var(--surface-canvas);
+  --nav-text: var(--text-strong);
+  --nav-text-muted: var(--text-secondary);
+  --nav-hover: var(--surface-hover);
+  --nav-selected: rgb(255 255 255 / .1);
+  --nav-selected-text: var(--nav-text);
+  --surface-dialog: #193e4c;
+  --border-dialog: rgb(255 255 255 / .4);
+  --status-danger-text: #ffb4bd;
+  --status-danger-border: #ff9ea7;
+  --status-danger-bg: rgb(255 158 167 / .15);
+  --status-danger-icon: var(--status-danger-text);
+  --status-danger-solid: var(--status-danger-text);
+  --status-danger-solid-hover: var(--status-danger-border);
+  --status-danger-solid-active: var(--status-danger-border);
+  --status-danger-on-solid: var(--action-primary-text);
+  --action-danger: var(--status-danger-solid);
+  --action-danger-hover: var(--status-danger-solid-hover);
+  --action-danger-text: var(--status-danger-on-solid);
+  --status-success-text: #c2e8d3;
+  --status-success-bg: rgb(194 232 211 / .08);
+  --status-success-icon: var(--status-success-text);
+  --status-success-border: var(--status-success-text);
+  --status-success-solid: var(--status-success-text);
+  --status-success-solid-hover: var(--status-success-solid);
+  --status-success-solid-active: var(--status-success-solid);
+  --status-success-on-solid: var(--action-primary-text);
+  --feedback-attention-text: #ffe0a3;
+  --feedback-attention-bg: rgb(255 224 163 / .08);
+  --feedback-attention-icon: var(--feedback-attention-text);
+  --feedback-attention-border: var(--feedback-attention-text);
+  --feedback-pending-text: var(--text-secondary);
+  --feedback-pending-bg: var(--surface-selected);
+  --feedback-pending-icon: var(--feedback-pending-text);
+  --feedback-pending-border: var(--border-strong);
+  --status-neutral-text: var(--text-secondary);
+  --status-neutral-bg: var(--surface-disabled);
+  --status-ai-text: var(--feedback-pending-text);
+  --status-ai-bg: var(--feedback-pending-bg);
+
+  /* SUITE의 기존 굵기를 사용한다. 제목·입력·보조 문구는 역할별 줄 간격을 둔다. */
+  --text-page: var(--v28-auth-title);
+  --leading-page: 1.3;
+  --weight-page: var(--weight-bold);
+  --text-section: 1.5rem;
+  --leading-section: 2rem;
+  --text-title: 1.125rem;
+  --leading-title: 1.625rem;
+  --text-question: 2rem;
+  --leading-question: 1.25;
+  --text-body: 1rem;
+  --leading-body: 1.5;
+  --text-answer: 1rem;
+  --leading-answer: 1.625rem;
+  --text-help: .8125rem;
+  --leading-help: 1.25rem;
+  --text-button: .875rem;
+  --leading-button: 1.5rem;
+  --weight-button: var(--weight-medium);
+  --tracking-heading: -.02em;
+  --tracking-body: -.01em;
+
+  /* 원본의 12열을 유지하고 좁은 화면에서는 콘텐츠가 전체 열을 사용한다. */
+  --layout-page-max: var(--v28-auth-form-max);
+  --layout-page-inset: var(--space-5);
+  --layout-sidebar: 0px;
+  --layout-topbar: 0px;
+  --layout-bottom-nav: 0px;
+  --layout-question-max: var(--v28-canvas-max);
+  --layout-grid-columns: 12;
+  --layout-grid-gap: var(--space-5);
+  --card-inset: var(--space-6);
+  --radius-card: var(--radius-8);
+  --radius-choice: var(--radius-10);
+  --radius-dialog: var(--radius-10);
+  --dialog-width: 750px;
+
+  /* UI-1B: 원본 .mx-action/.btn 10px 18px, 대화상자 1px 테두리, 연한 베이지·세이지 카드는 반투명 표면으로 */
+  --button-padding-block: .625rem;
+  --button-padding-inline: 1.125rem;
+  --dialog-border-width: var(--border-width);
+  --dialog-padding: var(--space-6);
+  --surface-brand-soft: var(--surface-selected);
+  --surface-sage-soft: var(--surface-selected);
+}
+
+[data-depth-theme="onboarding"] {
+  --border-selected: #fff;
+}
+
+[data-depth-theme="main"] {
+  /* 배경 단축 속성은 surface-app, 단색 배경이 필요할 때는 surface-canvas를 쓴다. */
+  --surface-app: linear-gradient(160deg, #1c2a31 0%, #23363e 55%, #30474f 100%);
+  --surface-ai-backdrop: var(--scrim);
+  --surface-dialog: #263b45;
+  --border-dialog: rgb(255 255 255 / .35);
+  --text-primary: #f7fbfc;
+  --action-primary-text: #173541;
+  --border-control: rgb(255 255 255 / .48);
+  --focus-outline: #b9cbd4;
+  --focus-input: var(--focus-outline);
+  --focus-input-width: 3px;
+  --focus-offset: 4px;
+
+  /* 집중 선택 카드는 main-v25.css의 뒤쪽 선언과 같은 표면을 쓴다. */
+  --surface-choice: rgb(27 44 53 / .65);
+  --surface-choice-hover: rgb(48 67 77 / .85);
+  --surface-choice-selected: rgb(53 76 88 / .9);
+  --border-choice: rgb(255 255 255 / .28);
+  --border-choice-hover: var(--border-strong);
+
+  --nav-bg: rgb(23 36 44 / .98);
+  --layout-sidebar: 148px;
+  --layout-topbar: 56px;
+  --layout-page-max: 1520px;
+  --layout-page-inset: clamp(32px, 5vw, 96px);
+  --layout-grid-gap: var(--space-6);
+  --radius-dialog: var(--radius-8);
+  --dialog-width: 720px;
+  --text-page: clamp(1.75rem, 2.1vw, 2.5rem);
+  --weight-page: var(--weight-semibold);
+  --leading-body: 1.6;
+  --text-help: .9375rem;
+  --leading-help: 1.65;
+  --leading-button: 1.375rem;
+  --tracking-heading: -.045em;
+  --tracking-body: -.015em;
+}
+
+/* CSS 변수는 미디어 쿼리에서 사용할 수 없다. UI-4A/5A도 아래 리터럴과 같은 경계를 쓴다. */
+@media (max-width: 1100px) {
+  :root { --v28-step-actions-column: 4 / span 6; }
+}
+@media (max-width: 767px) {
+  :root {
+    --v28-canvas-inset: 16px;
+    --v28-question-column: 1 / -1;
+    --v28-task-column: 1 / -1;
+    --v28-task-grid-gap: 12px;
+    --v28-step-actions-column: 1 / -1;
+  }
+  [data-depth-theme="onboarding"] {
+    --layout-page-inset: var(--space-4);
+    --layout-grid-gap: var(--space-3);
+    --text-question: 1.5rem;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --v28-nav-radius: 8px;
+    --v28-nav-label: .6875rem;
+    --v28-nav-label-leading: 1rem;
+  }
+  [data-depth-theme="main"] {
+    --layout-sidebar: 0px;
+    --layout-bottom-nav: 58px;
+    --layout-page-inset: var(--space-4);
+    --layout-grid-gap: var(--space-4);
+    --nav-bg: rgb(23 36 44 / .78);
+    --text-page: 1.625rem;
+    --leading-page: 1.35;
+  }
 }

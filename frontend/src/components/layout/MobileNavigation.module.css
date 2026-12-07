@@ -1,10 +1,12 @@
-/* 첨부본 base.css .bottom-nav(1023px 이하)의 계산값 */
+/* v28 MAIN 하단 메뉴(원본 main-v25.css .mx-sidebar의 700px 이하 값): 좌우·아래 12px, 높이 58px, 반투명 어두운 표면. */
 .navigation { display: none; }
-@media (max-width: 1023px) {
-  .navigation { position: fixed; z-index: var(--z-sticky); inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-block-start: 1px solid #d8dcd3; background: #fff; }
-  .navigation a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-inline-size: 0; min-block-size: 55px; padding-block: 0; border-radius: 6px; color: #5b665b; font-size: 12px; line-height: 26px; text-decoration: none; }
-  .navigation a:hover { background: var(--surface-hover); }
-  .navigation a[aria-current='page'] { color: #000c00; background: #e7ece9; font-weight: 600; }
+@media (max-width: 700px) {
+  .navigation { position: fixed; z-index: var(--z-sticky); inset-inline: 12px; inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); block-size: 58px; border: 1px solid rgb(255 255 255 / .25); border-radius: var(--v28-nav-radius, 8px); background: var(--nav-bg); backdrop-filter: blur(10px); }
+  .navigation a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-inline-size: 0; padding: 5px 0; border-radius: var(--v28-nav-radius, 8px); color: rgb(255 255 255 / .55); font-size: var(--v28-nav-label, .6875rem); line-height: var(--v28-nav-label-leading, 1rem); text-decoration: none; }
+  .navigation a:hover { color: var(--text-strong); background: rgb(255 255 255 / .06); }
+  .navigation a:focus-visible { color: var(--text-strong); outline: 2px solid var(--focus-outline); outline-offset: -3px; }
+  .navigation a[aria-current='page'] { color: var(--text-strong); font-weight: var(--weight-semibold); }
+  .navigation a[aria-current='page']::before { content: ''; position: absolute; inset: auto calc(50% - 5px) 2px; block-size: 2px; background: var(--text-strong); }
   .navigation span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .icon { display: block; flex: none; inline-size: 18px; block-size: 18px; }
 }

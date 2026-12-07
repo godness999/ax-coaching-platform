@@ -8,7 +8,8 @@ import BrandSample from '../../components/questions/BrandSample'
 import BrandExportDialog from '../../components/questions/BrandExportDialog'
 import Dialog from '../../components/questions/Dialog'
 import Button from '../../components/common/Button'
-import PageHeader from '../../components/common/PageHeader'
+import { GridButton } from '../../components/grid/GridParts'
+import { QuestionSurface } from '../../components/questions/QuestionParts'
 import StatusBadge from '../../components/common/StatusBadge'
 import styles from './CompletePage.module.css'
 
@@ -24,17 +25,16 @@ export default function CompletePage() {
   const design = data.stages.design.items
   const brandHead = data.resultHeads.find(h => h.resultSource === 'BRAND_DOCUMENT')
 
-  // 완료한 작가님의 관리 시작점은 제작(/work)이다. 이동 상태(mode·managementPath)를 따로 저장하지 않는다.
+  // 완료한 작가님의 관리 시작점은 홈(/home)이다. 이동 상태(mode·managementPath)를 따로 저장하지 않는다.
   function toManagement() {
     navigate(managementDefaultPath)
   }
 
-  return <section className={styles.finish} aria-labelledby="complete-title">
-    <div className={styles.check} aria-hidden="true">✓</div>
-    <PageHeader title="브랜드를 사용할 준비가 되었어요." description="질문에서 정한 기준과 자료는 관리 화면에서도 그대로 이어집니다." centered />
+  return <>
+  <QuestionSurface title="브랜드를 사용할 준비가 되었어요." use="질문에서 정한 기준과 자료는 관리 화면에서도 그대로 이어집니다." kind="review" label="브랜드 준비 완료">
     <ol className={styles.list}>
       <li><span className={styles.index}>01</span><div>
-        <h2 id="complete-title">브랜드 문서</h2>
+        <h2>브랜드 문서</h2>
         <p>일곱 가지 기준으로 정리한 문장과 말투 · {brandHead ? '확정 v' + brandHead.latestVersion : '확정본 없음'}</p>
         <details><summary>확정한 일곱 영역 보기</summary><dl>{brand.map((item, i) => <div key={i}><dt>{brandFriendly[i]}</dt><dd>{choiceText(item)}</dd></div>)}</dl></details>
       </div></li>
@@ -53,14 +53,15 @@ export default function CompletePage() {
       {checkpointKeys.map((key) => <li key={key}><StatusBadge tone={(data.stageStatus[key].checkpointStatus === 'ACCEPTED') ? undefined : 'attention'}>{checkpointMeta[key].label} · {(data.stageStatus[key].checkpointStatus === 'ACCEPTED') ? '확인 완료' : '다시 확인 필요'}</StatusBadge></li>)}
     </ul>
     <div className={styles.actions}>
-      <Button variant="secondary" onClick={() => setSampleOpen(true)}>견본 확인</Button>
-      <Button variant="secondary" disabled={!brandHead} onClick={() => setExporting(true)}>브랜드 문서 내보내기</Button>
-      <Button onClick={toManagement}>관리 화면으로 이동</Button>
+      <GridButton onClick={() => setSampleOpen(true)}>견본 확인</GridButton>
+      <GridButton disabled={!brandHead} onClick={() => setExporting(true)}>브랜드 문서 내보내기</GridButton>
+      <GridButton variant="primary" onClick={toManagement}>관리 화면으로 이동</GridButton>
     </div>
+  </QuestionSurface>
     {exporting && brandHead && <BrandExportDialog head={brandHead} onClose={() => setExporting(false)} />}
     {sampleOpen && <Dialog title="확정 스타일 견본" wide onClose={() => setSampleOpen(false)}
       actions={<Button onClick={() => setSampleOpen(false)}>닫기</Button>}>
       <BrandSample data={data} />
     </Dialog>}
-  </section>
+  </>
 }

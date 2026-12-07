@@ -34,7 +34,7 @@ async function main() {
     const H = harness(page)
     const button = name => page.getByRole('button', { name, exact: true })
     const heading = name => page.getByRole('heading', { level: 1, name }).waitFor()
-    const step = () => page.locator('[role=progressbar]').getAttribute('aria-valuenow')
+    const step = () => page.locator('[data-grid-part=track-label]').innerText().then(t => t.match(/(\d+) \/ \d+$/)[1]) // UI-R4 원본 진행 선
     const docPath = id => '/api/work-projects/' + id + '/document'
     const appCalls = (method, path) => app.filter(e => e.method === method && e.path === path)
     const docRows = id => dbRows('SELECT content_document_id AS id, product_id AS productId, current_revision_id AS cur, confirmed_revision_id AS conf, version FROM content_document WHERE work_project_id = ' + Number(id))

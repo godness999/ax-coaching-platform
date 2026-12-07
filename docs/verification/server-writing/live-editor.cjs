@@ -32,8 +32,8 @@ async function main() {
     const heading = (name, p = page) => p.getByRole('heading', { level: 1, name }).waitFor()
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
-    const saveNow = (p = page) => p.locator('footer').getByRole('button', { name: '지금 저장하기', exact: true })
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const saveNow = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기', exact: true })
     const savedStatus = (p = page) => until(async () => /저장했어요/.test(await status(p)), 'saved status')
     const revPath = id => '/api/documents/' + id + '/revisions'
     const appPosts = id => app.filter(e => e.method === 'POST' && e.path === revPath(id))

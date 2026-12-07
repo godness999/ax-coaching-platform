@@ -1,15 +1,54 @@
-.welcome { display: grid; flex: 1; place-items: center; padding: clamp(1.5rem, 5vw, 4rem); text-align: center; isolation: isolate; }
-.splash { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: var(--surface-app); animation: splashExit .45s ease-in-out 1.1s both; pointer-events: none; }
-.brand { display: grid; justify-items: center; gap: clamp(1.75rem, 4vh, 2.5rem); inline-size: min(75vw, 25rem); }
-.brand img { block-size: auto; object-fit: contain; }
-.symbol { inline-size: clamp(7rem, 15vw, 10rem); }
-.logo { inline-size: clamp(13rem, 33vw, 21rem); }
-.inner { display: flex; flex-direction: column; align-items: center; inline-size: 100%; max-inline-size: 43rem; }
-.inner h1 { font-size: clamp(2rem, 4.5vw, 3.5rem); line-height: 1.25; letter-spacing: -.04em; }
-.description { max-inline-size: 35rem; margin: var(--space-6) 0 clamp(2rem, 5vh, 3rem); color: var(--text-secondary); font-size: clamp(1rem, 1.7vw, 1.125rem); line-height: 1.7; word-break: keep-all; }
-.start { min-inline-size: min(15rem, 100%); min-block-size: 3.25rem; }
-.notice { margin-block: var(--space-6) var(--space-2); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--text-secondary); }
-/* Keyboard focus must never be obscured by the decorative splash. */
-.welcome:has(a:focus-visible) .splash { visibility: hidden; }
-@keyframes splashExit { from { opacity: 1; visibility: visible; } to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .splash { display: none; animation: none; } }
+/* UI-R2: 문답 시작 화면. 원본 question-grid.css의 welcome 프레임(1920×1080 캔버스 안, 4열부터 6열·4행부터 3행의 같은 칸에 겹침)과
+   wf-welcome-intro 2초(0·2·4초 지연)·wf-welcome-final 0.5초(6초 뒤) 시퀀스를 그대로 따른다. 캔버스가 축소되므로 글자 크기는 원본 px 값이다.
+   프레임은 opacity·visibility만 바꾸므로 DOM·낭독 순서는 그대로다. 색은 흰색 단색 캔버스 위 흰 글자(원본). */
+.frame {
+  display: grid; place-content: center; justify-items: center; gap: 24px; inline-size: 100%; block-size: 100%; margin: 0; padding: 0;
+  text-align: center; min-inline-size: 0;
+}
+
+/* 로고: 기호 + 글자(원본처럼 기호가 두 번 보이지 않게 로고 SVG의 글자 부분만 보인다). 기호 96px, 글자 360px. */
+.logoFrame { display: grid; justify-items: center; gap: 24px; inline-size: 100%; }
+.logoFrame img { max-inline-size: none; filter: invert(1); }
+.symbol { inline-size: 96px; block-size: auto; }
+.wordmark { position: relative; display: block; inline-size: min(360px, 100%); aspect-ratio: 3597 / 466; overflow: hidden; }
+.wordmark img { position: absolute; inset-block-start: 0; inset-inline-start: calc(-940 / 3597 * 100%); inline-size: calc(4537 / 3597 * 100%); block-size: 100%; }
+
+.titleFrame { font-size: 40px; line-height: 52px; letter-spacing: -.02em; font-weight: 700; word-break: keep-all; }
+/* 제목 초점은 화면 낭독용이며 눈에 보이는 초점 표시는 두지 않는다(시작 버튼 초점은 그대로). */
+.titleFrame:focus { outline: none; }
+.descriptionFrame { font-size: 28px; line-height: 40px; font-weight: 400; word-break: keep-all; }
+
+.finale { gap: 24px; }
+.lead { margin: 0; font-size: 24px; line-height: 36px; word-break: keep-all; }
+.start { min-block-size: 44px; min-inline-size: 0; padding: 10px 20px; border: 0; border-radius: 6px; background: #fff; color: #142a34; font-size: 14px; line-height: 24px; }
+.start:visited { color: #142a34; }
+/* 캔버스가 축소돼도 실제 누르는 영역은 44px 이상(보이는 크기는 원본 그대로). */
+.start { position: relative; }
+.start::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; transform: translateY(-50%); block-size: max(100%, 44px, calc(44px / var(--wf-scale, 1))); }
+.start::after { content: "›"; content: "›" / ""; margin-inline-start: 12px; font-size: 22px; line-height: 1; }
+.notice { margin: 0; max-inline-size: 520px; font-size: 14px; line-height: 22px; opacity: .72; word-break: keep-all; }
+.alerts { inline-size: min(100%, 560px); text-align: start; }
+
+/* 원본 시퀀스: 프레임마다 2초(15%에서 나타나 80%까지 유지, 이후 사라짐), 마지막 묶음은 6초에 0.5초 만에 나타나 그대로 남는다. */
+.intro { opacity: 0; visibility: hidden; pointer-events: none; animation: frameIntro 2s both; }
+.titleFrame { animation-delay: 2s; }
+.descriptionFrame { animation-delay: 4s; }
+.finale { opacity: 0; visibility: hidden; animation: frameFinale .5s 6s both; }
+/* 키보드로 시작 버튼에 닿으면 기다리지 않고 마지막 묶음만 보인다(장식 프레임이 초점을 가리지 않는다). */
+:global([data-welcome='true']):has(a:focus-visible) .intro { animation: none; opacity: 0; visibility: hidden; }
+:global([data-welcome='true']):has(a:focus-visible) .finale { animation: none; opacity: 1; visibility: visible; }
+@keyframes frameIntro { 0% { opacity: 0; visibility: visible; } 15%, 80% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes frameFinale { from { opacity: 0; visibility: visible; } to { opacity: 1; visibility: visible; } }
+
+/* 모션 감소: 기다리지 않고 마지막 안내만 보인다. 앞 프레임은 화면에서 숨기되 화면 낭독에는 남긴다. */
+@media (prefers-reduced-motion: reduce) {
+  .intro { animation: none; opacity: 1; visibility: visible; position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .finale, :global([data-welcome='true']):has(a:focus-visible) .finale { animation: none; opacity: 1; visibility: visible; }
+}
+
+@media (max-width: 767px) {
+  .titleFrame { font-size: 32px; line-height: 42px; }
+  .descriptionFrame { font-size: 22px; line-height: 32px; }
+  .lead { font-size: 20px; line-height: 30px; }
+  .notice { font-size: 13px; line-height: 20px; }
+}

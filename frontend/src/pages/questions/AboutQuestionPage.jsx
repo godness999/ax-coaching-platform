@@ -4,11 +4,11 @@ import { getQuestionCheckpointPath, questionWelcomePath } from '../../app/naviga
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { aboutOptionalSteps, aboutRequiredFields } from '../../app/questionContent'
 import { workshopRegions } from '../../app/regionMap'
-import Button from '../../components/common/Button'
-import FormField from '../../components/common/FormField'
+import { GridFieldStack, GridForm } from '../../components/grid/GridCanvas'
+import { GridField } from '../../components/grid/GridParts'
 import RegionMap from '../../components/questions/RegionMap'
 import SaveStatus from '../../components/questions/SaveStatus'
-import { QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
+import { QuestionSurface } from '../../components/questions/QuestionParts'
 import styles from './StoryQuestionPage.module.css'
 
 const base = '/questions/about'
@@ -90,22 +90,22 @@ export default function AboutQuestionPage() {
       }
       goStep(1)
     }
-    return <form onSubmit={handleSubmit} noValidate>
-      <QuestionSurface title="어떤 이름으로, 어떤 작업을 하고 계신가요?" use="이름과 작업 분야만 알려주세요." label="작가님 소개 1 / 7">
-        {aboutRequiredFields.map((field) => {
-          const name = serverField[field.name]
-          return <FormField key={field.name} name={field.name} label={field.label} help={field.help} placeholder={field.placeholder}
-            value={text(field.name)} onChange={(event) => draft.edit({ [name]: event.target.value })}
-            error={fieldError(name) || (showErrors && missing.includes(field) ? field.requiredMessage : undefined)} required />
-        })}
+    return <GridForm onSubmit={handleSubmit} noValidate>
+      <QuestionSurface title="어떤 이름으로, 어떤 작업을 하고 계신가요?" use="이름과 작업 분야만 알려주세요." label="작가님 소개 1 / 7" navLabel="소개 이동"
+        previous={{ label: '이전으로', onClick: () => move(questionWelcomePath), disabled: moving }}
+        next={{ label: '작품 이야기로', type: 'submit', disabled: moving }}>
+        <GridFieldStack>
+          {aboutRequiredFields.map((field) => {
+            const name = serverField[field.name]
+            return <GridField key={field.name} name={field.name} label={field.label} help={field.help} placeholder={field.placeholder}
+              value={text(field.name)} onChange={(event) => draft.edit({ [name]: event.target.value })}
+              error={fieldError(name) || (showErrors && missing.includes(field) ? field.requiredMessage : undefined)} required />
+          })}
+        </GridFieldStack>
         <SaveStatus draft={draft} format={formatProfileValue} />
         {moveAlert}
-        <QuestionNav label="소개 이동">
-          <Button variant="secondary" disabled={moving} onClick={() => move(questionWelcomePath)}>이전으로</Button>
-          <Button type="submit" disabled={moving}>작품 이야기로</Button>
-        </QuestionNav>
       </QuestionSurface>
-    </form>
+    </GridForm>
   }
 
   const current = aboutOptionalSteps[step - 1]
@@ -118,19 +118,18 @@ export default function AboutQuestionPage() {
   </>
   else {
     const name = serverField[current.name]
-    body = <FormField label={current.label} multiline={current.multiline} placeholder={current.placeholder} value={text(current.name)}
+    body = <GridFieldStack><GridField label={current.label} multiline={current.multiline} placeholder={current.placeholder} value={text(current.name)}
       help={`선택 사항이에요. ${limits[name].toLocaleString('ko-KR')}자까지 적을 수 있어요.`} error={fieldError(name)}
-      onChange={(event) => draft.edit({ [name]: event.target.value })} />
+      onChange={(event) => draft.edit({ [name]: event.target.value })} /></GridFieldStack>
   }
 
-  return <QuestionSurface title={current.title} use={current.use} label={'작가님 소개 ' + (step + 1) + ' / 7'}
-    top={<Button variant="quiet" size="small" disabled={moving} onClick={() => goStep(step + 1)}>이건 나중에 적을게요</Button>}>
+  const kind = current.kind === 'region' ? 'map' : current.kind === 'career' ? 'slider' : current.multiline ? 'textarea' : 'form'
+  return <QuestionSurface title={current.title} use={current.use} kind={kind} label={'작가님 소개 ' + (step + 1) + ' / 7'} navLabel="소개 이동"
+    skip={{ label: '이건 나중에 적을게요', onClick: () => goStep(step + 1), disabled: moving }}
+    previous={{ label: '이전으로', onClick: () => goStep(step - 1), disabled: moving }}
+    next={{ label: step === 6 ? '작가 소개 정리하기' : '다음으로', onClick: () => goStep(step + 1), disabled: moving }}>
     {body}
     <SaveStatus draft={draft} format={formatProfileValue} />
     {moveAlert}
-    <QuestionNav label="소개 이동">
-      <Button variant="secondary" disabled={moving} onClick={() => goStep(step - 1)}>이전으로</Button>
-      <Button disabled={moving} onClick={() => goStep(step + 1)}>{step === 6 ? '작가 소개 정리하기' : '다음으로'}</Button>
-    </QuestionNav>
   </QuestionSurface>
 }

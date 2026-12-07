@@ -1,39 +1,44 @@
-/* 첨부본 최종 사이드바(base.css .app-sidebar·.nav-link → workshop.css .studio-shell 재정의, 1024px 이상)의 계산값.
-   원본은 hover와 :focus-visible만으로 열지만, 여기서는 상태 클래스(.open)로 열어 클릭·탭·Escape와 aria-expanded를 함께 처리한다. */
-.trigger, .sidebar { display: none; }
+/* v28 MAIN 왼쪽 메뉴(원본 main-v25.css 최종 .mx-sidebar·.mx-nav-reveal, 701px 이상)의 값.
+   트리거 24×128px(화면 왼쪽 가운데), 메뉴 148px 고정 오버레이(왼쪽 16px·세로 가운데). 열림 모션은 transform 220ms·opacity 160ms.
+   원본은 닫힌 메뉴를 화면 밖(-120%)에서 밀어 넣지만, 여기서는 16px만 밀어 넣는다: 트리거에서 링크로 빠르게 움직여도 열리는 동안 메뉴가 포인터 아래에 있어
+   '트리거와 메뉴를 벗어났다'고 판정해 닫히는 일이 없게 하기 위한 제품 값이다. */
+.trigger, .sidebar, .toggle { display: none; }
 
-@media (min-width: 1024px) {
-  .trigger { position: fixed; z-index: calc(var(--z-sticky) + 1); inset: 0 auto 0 0; display: block; inline-size: 14px; block-size: 100dvh; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: default; }
-  .trigger:focus-visible { block-size: 48px; inline-size: 32px; outline: 2px solid #7d8b74; outline-offset: -2px; background: #e5e9e0; }
-  .grip { display: none; }
+@media (min-width: 701px) {
+  .trigger { position: fixed; z-index: var(--z-sticky); inset-block-start: calc(50% - 64px); inset-inline-start: 0; display: grid; place-items: center; inline-size: 24px; block-size: 128px; margin: 0; padding: 0; border: 0; border-radius: 0 var(--radius-8) var(--radius-8) 0; background: transparent; color: var(--text-strong); cursor: pointer; }
+  /* 상단 줄 햄버거(원본 .mx-nav-toggle): 32×32 상자. 누르는 영역은 44px로 넓히되 줄의 높이를 키우지 않는다. */
+  .toggle { position: relative; display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; margin: -6px 0; padding: 0; border: 0; background: transparent; color: var(--text-strong); cursor: pointer; }
+  .toggle::before { content: ''; position: absolute; inline-size: 32px; block-size: 32px; border: 1px solid rgb(255 255 255 / .5); border-radius: 6px; transition: background-color .18s, border-color .18s; }
+  .toggle svg { position: relative; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .toggle:hover::before, .toggle[aria-expanded='true']::before { background: rgb(255 255 255 / .08); border-color: var(--text-strong); }
+  .toggle:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 0; }
+  .trigger:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: -2px; background: rgb(255 255 255 / .08); }
+  .grip { inline-size: 2px; block-size: 44px; border-radius: 2px; background: rgb(255 255 255 / .35); transition: background .2s; }
+  .trigger:hover .grip, .trigger:focus-visible .grip { background: var(--text-strong); }
+  .trigger[aria-expanded='true'] .grip { opacity: 0; }
 
-  .sidebar { position: fixed; z-index: var(--z-sticky); inset-block: 0; inset-inline-start: 0; display: flex; flex-direction: column; gap: 38px; inline-size: 200px; padding: 30px 14px 18px; overflow-x: hidden; overflow-y: auto; color: #fff; background: #30302c; box-shadow: none; transform: translateX(-100%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .18s ease, opacity .15s ease, visibility 0s linear .18s; }
-  .open { transform: translateX(0); opacity: 1; visibility: visible; pointer-events: auto; box-shadow: 8px 0 28px #30302c15; transition-delay: 0s; }
-  .sidebar :focus-visible { outline-color: var(--focus-contrast); }
+  .sidebar { position: fixed; z-index: calc(var(--z-sticky) + 1); inset-block-start: 50%; inset-inline-start: 16px; display: flex; flex-direction: column; inline-size: 148px; max-block-size: calc(100dvh - 48px); padding: 20px 12px 16px; overflow-x: hidden; overflow-y: auto; border: 1px solid rgb(255 255 255 / .17); border-radius: 18px; background: var(--nav-bg); color: var(--text-strong); transform: translate(-16px, -50%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 220ms cubic-bezier(.22, 1, .36, 1), opacity 160ms, visibility 220ms; }
+  .open { transform: translate(0, -50%); opacity: 1; visibility: visible; pointer-events: auto; }
+
+  .brand { padding: 8px 10px 18px; }
+  .brand a { min-block-size: 0; }
+  .brand a img { inline-size: 100%; max-inline-size: 96px; }
+  .navigation { display: grid; gap: 6px; }
+  .link { position: relative; display: flex; align-items: center; gap: 14px; min-block-size: 48px; padding: 12px 16px; border-radius: 10px; color: rgb(255 255 255 / .55); font-size: .875rem; line-height: 22px; transition: color .18s, background-color .18s; }
+  .link:hover { color: var(--text-strong); background: rgb(255 255 255 / .06); }
+  .link:focus-visible { color: var(--text-strong); outline: 2px solid var(--focus-outline); outline-offset: -2px; }
+  .link[aria-current='page'] { color: var(--text-strong); background: rgb(255 255 255 / .1); font-weight: var(--weight-semibold); }
+  .icon { display: block; flex: none; inline-size: 20px; block-size: 20px; }
+  .help { display: flex; align-items: center; justify-content: center; align-self: center; min-block-size: var(--touch-target); margin-block-start: 24px; padding: 10px; border-radius: var(--radius-8); color: #c3d6dc; font-size: .6875rem; line-height: 1.6; opacity: .8; }
+  .help:hover, .help:focus-visible { opacity: 1; color: var(--text-strong); }
+  .help:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: -2px; }
 }
 
-/* 터치 기기에서는 숨은 14px 가장자리를 찾기 어려워 손잡이를 보이게 하고 누를 폭을 넓힌다(원본에 없는 표시). */
-@media (min-width: 1024px) and (pointer: coarse) {
-  .trigger { inline-size: 24px; }
-  .grip { position: absolute; inset-block-start: 42%; inset-inline-start: 0; display: block; inline-size: 6px; block-size: 64px; border-radius: 0 4px 4px 0; background: #87968b; }
+/* 호버가 없는 넓은 터치 화면에서는 눌러서 열므로 트리거의 누르는 폭을 넓힌다. */
+@media (min-width: 701px) and (pointer: coarse) {
+  .trigger { inline-size: 32px; }
 }
-
-.brand { display: flex; align-items: center; min-block-size: 36.8px; margin-block-end: 4px; padding: 0 5.6px; color: #f5f5f1; }
-.brand img { inline-size: 131px; block-size: auto; filter: invert(1); }
-.navigation { display: flex; flex-direction: column; gap: 8px; }
-.link { display: flex; align-items: center; justify-content: flex-start; gap: 13px; inline-size: 100%; min-block-size: 48px; padding: 12px 13px; border: 0; border-radius: 6px; background: transparent; color: #d3dcd6; font: inherit; font-size: 14px; line-height: 22px; text-align: start; text-decoration: none; cursor: pointer; }
-.link:hover { color: #fff; background: #465045; }
-.link[aria-current='page'] { color: #000c00; background: #d3dcd6; font-weight: 600; }
-.icon { display: block; flex: none; inline-size: 19.2px; block-size: 19.2px; }
-.dot { min-inline-size: 24.8px; font-size: 14.08px; text-align: center; }
-.bottom { display: flex; flex-direction: column; gap: 16px; margin-block-start: auto; padding-block-start: 24px; }
-.entry { margin-block-start: 4px; padding: 16px 10px; border-block-start: 1px solid #62645f; border-radius: 0; }
-.avatar { display: grid; place-items: center; flex: none; inline-size: 34px; block-size: 34px; border-radius: 9999px; background: #d3dcd6; color: #000c00; font-size: 14px; font-weight: 600; }
-.entryCopy { display: grid; gap: 4px; min-inline-size: 0; }
-.entryCopy strong { display: block; max-inline-size: 145px; overflow: hidden; color: inherit; font-size: 13px; line-height: 1.4; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.entryCopy small { display: block; font-size: 10px; font-weight: 400; opacity: .65; }
-.entry[aria-current='page'] .entryCopy small { opacity: .8; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar { transition: none; }
+  .sidebar, .grip, .link, .toggle::before { transition: none; }
 }

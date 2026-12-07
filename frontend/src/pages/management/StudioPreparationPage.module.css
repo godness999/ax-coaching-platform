@@ -1,2 +1,16 @@
 .panel { max-inline-size: 760px; }
 .panel .body { font-size: 13px; line-height: 1.9; word-break: keep-all; }
+.focusNote { display: flex; align-items: center; gap: 14px; min-block-size: 90px; padding: 10px 0; color: var(--text-secondary); font-size: 15px; line-height: 1.7; white-space: normal; }
+.focusNote p { margin: 0; }
+.stepIcon { flex: none; inline-size: 34px; block-size: 34px; color: var(--text-primary); }
+.steps { margin: 0; padding-inline-start: 24px; color: var(--text-secondary); white-space: normal; }
+.steps li + li { margin-block-start: 8px; }
+.reportPaper { display: grid; gap: 18px; white-space: normal; }
+.reportOption:disabled { opacity: .65; cursor: not-allowed; }
+.messagePreviewField { min-block-size: 126px; resize: none; }
+.reportTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 2vw, 28px); }
+.reportTiles .reportOption { display: grid; place-items: center; min-block-size: clamp(182px, 22vw, 265px); padding: 16px 10px; text-align: center; }
+.reportTiles .reportOption > span { flex-direction: column; gap: 18px; }
+@media (max-width: 500px) {
+  .reportTiles .reportOption > span { gap: 12px; }
+}

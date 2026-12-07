@@ -4,15 +4,16 @@
 // 2026-11-27 보완: 모의 서버에 D-WK-01 작업 목록(GET /api/work-projects)이 없어, /work로 이동한 뒤 WorkPage의 목록 조회가 다음 page.goto보다
 // 먼저 라우트에 닿으면(타이밍에 따라) unexpected로 남아 간헐적으로 실패했다(W1-4-2-1부터 있던 검증 결함). 계약 형태의 목록 응답을 더하고 요청 형식을 확인한다.
 const { BASE, launch, open, assert, until } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { complete } = require('../server-entry/verify.cjs')
 
-const recoveryPrefix = 'ax-coaching-platform:depth:work-document-recovery:'
-const workRecoveryPrefix = 'ax-coaching-platform:server-work:recovery:'
+const recoveryPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-recovery:'
+const workRecoveryPrefix = accountStoragePrefix + 'ax-coaching-platform:server-work:recovery:'
 
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(7000)
     const state = complete()
     const time = state.data.profile.createdAt
@@ -192,8 +193,8 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await p.getByRole('heading', { level: 1 }).waitFor() }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
-    const saveNow = (p = page) => p.locator('footer').getByRole('button', { name: '지금 저장하기', exact: true })
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
+    const saveNow = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기', exact: true })
     const posts = id => revisionPosts.filter(r => r.id === id)
     const docId = entry => entry.document.contentDocumentId
     const recovery = (entry, p = page) => p.evaluate(key => sessionStorage.getItem(key), recoveryPrefix + docId(entry))

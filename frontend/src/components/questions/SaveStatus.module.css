@@ -1,4 +1,5 @@
-.status { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); font-size: var(--text-small); line-height: var(--leading-small); }
+/* 저장 상태 표시. 색은 상태 역할 토큰(기본·온보딩·MAIN)을 읽고, 상태 이름은 항상 문구로도 알린다(role=status/alert는 SaveStatus.jsx). */
+.status { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); font-size: var(--text-small); line-height: var(--leading-small); overflow-wrap: anywhere; }
 .quiet { padding: 0; color: var(--text-secondary); font-size: var(--text-caption); text-align: end; min-block-size: 1.25rem; }
 .pending { background: var(--feedback-pending-bg); color: var(--feedback-pending-text); border: var(--border-width) solid var(--feedback-pending-border); }
 .attention { background: var(--feedback-attention-bg); color: var(--feedback-attention-text); border: var(--border-width) solid var(--feedback-attention-border); }

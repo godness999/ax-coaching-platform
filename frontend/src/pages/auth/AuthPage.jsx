@@ -3,23 +3,25 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../app/authState.js'
 import { validateAuthInput } from '../../app/authInputs.js'
 import BrandLogo from '../../components/brand/BrandLogo.jsx'
-import Button from '../../components/common/Button.jsx'
-import FormField from '../../components/common/FormField.jsx'
+import { GridContent, GridScreen, GridSlot, GridTitle } from '../../components/grid/GridCanvas.jsx'
+import { GridButton, GridField } from '../../components/grid/GridParts.jsx'
 import styles from './AuthPage.module.css'
 
+// 로그인·회원가입·로그인 상태 확인·확인 실패가 함께 쓰는 단색 화면. 인증 영역에만 온보딩 테마를 켜고(EX-07), 원본 문답 캔버스의
+// 슬롯 규칙(로고 → 제목 → 본문)에 맞춘다. 원본에 인증 화면이 없어 온보딩 디자인 체계를 그대로 쓴다.
 export function AuthSurface({ title, children }) {
-  return <main className={styles.page}>
-    <section className={styles.panel} aria-labelledby="auth-title">
-      <div className={styles.logo}><BrandLogo to="/login" /></div>
-      <h1 id="auth-title">{title}</h1>
-      {children}
-    </section>
-  </main>
+  return <div className={styles.page} data-depth-theme="onboarding">
+    <GridScreen variant="question" canvasId="main-content" screen="auth">
+      <GridSlot role="progress" className={styles.logo}><BrandLogo to="/login" /></GridSlot>
+      <GridTitle id="auth-title">{title}</GridTitle>
+      <GridContent kind="form" aria-labelledby="auth-title"><div className={styles.body}>{children}</div></GridContent>
+    </GridScreen>
+  </div>
 }
 
 function PasswordField({ id, label, disabled, ...props }) {
   const [shown, setShown] = useState(false)
-  return <FormField {...props} id={id} label={label} disabled={disabled} type={shown ? 'text' : 'password'}
+  return <GridField {...props} id={id} label={label} disabled={disabled} type={shown ? 'text' : 'password'}
     endAction={<button type="button" className={styles.visibility} disabled={disabled}
       aria-controls={id} aria-label={label + (shown ? ' 숨기기' : ' 보기')}
       onClick={() => setShown(value => !value)}>
@@ -101,14 +103,14 @@ export default function AuthPage({ signup = false }) {
   return <AuthSurface title={title}>
     {!signup && routeState?.signupComplete && <p className={styles.notice} role="status">가입했어요. 새 아이디로 로그인해 주세요.</p>}
     <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
-      <FormField {...field('loginId', <>4자 이상 입력해 주세요.<br />영문, 숫자, 밑줄(_), 하이픈(-) 사용 가능</>)}
+      <GridField {...field('loginId', <>4자 이상 입력해 주세요.<br />영문, 숫자, 밑줄(_), 하이픈(-) 사용 가능</>)}
         label="아이디" autoComplete="username" autoCapitalize="none" spellCheck={false} />
       <PasswordField {...field('password', '15자 이상 입력해 주세요.')} id="auth-password" label="비밀번호"
         autoComplete={signup ? 'new-password' : 'current-password'} />
       {signup && <PasswordField {...field('passwordConfirmation')} id="auth-password-confirmation"
         label="비밀번호 확인" autoComplete="new-password" />}
       {message && <p role="alert" className={styles.error}>{message}</p>}
-      <Button type="submit" disabled={busy}>{busy ? title + ' 중…' : title}</Button>
+      <GridButton variant="primary" type="submit" disabled={busy} aria-busy={busy || undefined}>{busy ? title + ' 중…' : title}</GridButton>
     </form>
     <p className={styles.switch}>{signup ? '이미 계정이 있나요?' : '계정이 없나요?'} <Link to={signup ? '/login' : '/signup'}>{signup ? '로그인' : '회원가입'}</Link></p>
   </AuthSurface>

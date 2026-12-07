@@ -278,7 +278,7 @@ async function main() {
     await P1.goto(BASE + '/work')
     await logOutThroughUi(P1)
     await logInThroughUi(P1, idA)
-    await P1.waitForURL(BASE + '/work')   // 문답을 마친 계정은 로그인 뒤 제작(/work)으로 들어간다
+    await P1.waitForURL(BASE + '/home')   // 문답을 마친 계정은 로그인 뒤 홈(/home)으로 들어간다(UI-4B)
     await P1.goto(BASE + '/work/library')
     await hasText(P1, MARK.work1)
     await hasText(P1, MARK.work2)

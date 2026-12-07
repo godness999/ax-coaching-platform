@@ -149,7 +149,7 @@ export function isRecoverySearch(search) {
   return params.has('recovery') || params.get('panel') === 'recovery'
 }
 
-// 루트(/) 진입 목적지. 완료 조건을 실제로 모두 갖추었으면 저장된 mode·managementPath와 관계없이 항상 제작(/work)을 연다.
+// 루트(/) 진입 목적지. 완료 조건을 실제로 모두 갖추었으면 저장된 mode·managementPath와 관계없이 항상 홈(/home)을 연다.
 // 완료 전(완료 뒤 답을 바꿔 조건이 풀린 경우 포함)에는 저장된 위치를 재개한다. 위치만 없으면 처음 막힌 단계, 초기 행만 있으면 소개를 연다.
 // 이전 단계가 남긴 managementPath 필드는 지우거나 바꾸지 않고 읽지도 않는다.
 export function getEntryPath(data) {

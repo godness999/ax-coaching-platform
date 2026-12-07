@@ -7,6 +7,9 @@ import { describeQuestionPosition, resolveQuestionLocation } from '../../app/que
 import { itemKeys, storyKeys } from '../../services/api/onboarding'
 import { brandFriendly, designFriendly } from '../../app/questionContent'
 import Button from '../common/Button'
+import { GridScreen } from '../grid/GridCanvas'
+import { QuestionProgress } from '../grid/GridProgress'
+import { QuestionShellContext } from '../questions/questionShell'
 import styles from './QuestionLayout.module.css'
 
 const problems = ['failed', 'conflict', 'invalid']
@@ -83,30 +86,28 @@ export default function QuestionLayout() {
   if (redirect) return <Navigate to={redirect.to} replace state={redirect.notice ? { questionNotice: redirect.notice } : location.state} />
 
   const notice = location.state?.questionNotice
-  return <div className={styles.shell}>
+  // 화면 공통 안내는 각 문답 화면의 본문 맨 위(QuestionSurface)에 보인다. 시작 화면은 WelcomePage가 직접 보인다.
+  const notices = <>
+    {notice && !welcome && <p className={styles.notice} role="status">{notice}</p>}
+    {refreshError && stale && <div className={styles.notice} role="alert">
+      <p>최신 진행 상태를 확인하지 못했어요. {refreshError}</p>
+      <Button variant="secondary" size="small" onClick={() => store.refresh().then(() => setRefreshError(''), (error) => setRefreshError(error.message))}>다시 확인하기</Button>
+    </div>}
+    {store.drafts().map((draft) => <DraftAlert key={draft.resource} draft={draft} pathname={pathname} search={search} />)}
+    {store.choices().map((sync) => <ChoiceAlert key={sync.itemKey} sync={sync} pathname={pathname} search={search} />)}
+    <ProgressAlert progress={progress} />
+  </>
+  const items = questionStages.map(({ path: stagePath, title }, index) => ({
+    key: stagePath, to: stagePath, label: (index + 1) + '번째 과정: ' + title, title: title + '로 이동', current: index === stageIndex,
+  }))
+  return <div className={styles.shell} data-depth-theme="onboarding" data-welcome={welcome ? 'true' : undefined}>
     <a className="skip-link" href="#main-content">본문으로 이동</a>
     <div className={styles.sessionActions}><LogoutButton /></div>
-    {!welcome && <header className={styles.header}>
-      <nav className={styles.progress} aria-label="브랜드 준비 과정">
-        {questionStages.map(({ path: stagePath, title }, index) => <Link key={stagePath} to={stagePath} className={styles.stage} aria-label={(index + 1) + '번째 과정: ' + title} aria-current={index === stageIndex ? 'step' : undefined}>
-          <span aria-hidden="true">{index + 1}</span>
-        </Link>)}
-      </nav>
-      <div className={styles.topline}>
-        {stage && <div style={{ gridColumn: stageIndex + 1 }}>{stage.title}<small>{describeQuestionPosition(pathname, search)}</small></div>}
-        {!stage && <div style={{ gridColumn: '1 / -1' }}>준비 완료<small>{describeQuestionPosition(pathname, search)}</small></div>}
-      </div>
-    </header>}
-    <main id="main-content" tabIndex={-1} className={welcome ? styles.welcome : styles.main}>
-      {notice && !welcome && <p className={styles.notice} role="status">{notice}</p>}
-      {refreshError && stale && <div className={styles.notice} role="alert">
-        <p>최신 진행 상태를 확인하지 못했어요. {refreshError}</p>
-        <Button variant="secondary" size="small" onClick={() => store.refresh().then(() => setRefreshError(''), (error) => setRefreshError(error.message))}>다시 확인하기</Button>
-      </div>}
-      {store.drafts().map((draft) => <DraftAlert key={draft.resource} draft={draft} pathname={pathname} search={search} />)}
-      {store.choices().map((sync) => <ChoiceAlert key={sync.itemKey} sync={sync} pathname={pathname} search={search} />)}
-      <ProgressAlert progress={progress} />
-      <Outlet />
-    </main>
+    <QuestionShellContext.Provider value={notices}>
+      <GridScreen variant="question" canvasId="main-content" template={welcome ? 'welcome' : undefined} screen={welcome ? 'welcome' : undefined}>
+        {!welcome && <QuestionProgress items={items} meta={stage ? { title: stage.title, position: describeQuestionPosition(pathname, search) } : undefined} />}
+        <Outlet />
+      </GridScreen>
+    </QuestionShellContext.Provider>
   </div>
 }

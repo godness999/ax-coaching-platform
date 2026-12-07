@@ -1,5 +1,15 @@
 # DEPTH 화면과 동작의 React 구현 기준
 
+DEPTH v28의 승인된 목표는 [구현 계약](../docs/design/depth-v28/IMPLEMENTATION_PLAN.md)과 [화면 대응표](../docs/design/depth-v28/SCREEN_MAP.md)에 있다. 아래에는 현재 동작과 단계별 변경 이력을 함께 기록한다. 완료 기본 경로 `/home`과 독립 홈의 적용 시점은 UI-4B다.
+
+## DEPTH v28 디자인 재구성 현황 (UI-R0~R6)
+
+- UI-R0에서 원본을 대조하고 UI-R1에서 공통 12×12 그리드를 마련했다. UI-R2는 로그인·회원가입과 온보딩, UI-R3는 `/home`과 MAIN 관리 셸·공방 패널, UI-R4는 제작 집중 화면과 상품 소개글 편집, UI-R5는 관리 목록·카드 배치를 적용했다. UI-R6에서 디자인 5항목과 브랜드 문서 7영역에 집중 그리드를 적용해 디자인 범위를 마쳤다.
+- 관리 화면은 현재의 MAIN 상단 줄과 데스크톱 메뉴, 700px 이하 모바일 메뉴를 사용한다. 브랜드·디자인 집중 화면은 한 항목씩 확정 문장과 견본을 표시하고 화살표나 전체 항목 목록으로 이동한다. ‘문답에서 수정’은 기존 후보 선택·편집·저장·재확정으로 이어진다. 공방 보드, 결과물, 수정과 이력 및 브랜드 문서 내보내기 진입을 유지한다.
+- EX-01 안내 띠, EX-05 가독성 하한 미적용, EX-06 본문 안쪽 스크롤, EX-08 기존 내보내기 대화상자, EX-09 저장 상태 위치를 유지한다. 3중 팔각형 AI 로딩, MAIN 푸터의 가독성 보정, 알림과 로그아웃 위치, 공방·문서의 비핵심 색 차이와 공방·제작 목록·6주 달력의 필요한 세로 스크롤도 유지한다.
+- 기존 인증·문답·상품·제작·소개글·결과물 API 연동을 유지했다. 판매·발행 등 외부 채널과 W2-5B AI 검토 화면은 미연동이다. UI-R6은 모의 HTTP Chromium(1280×720, 390×844) 대표 화면과 두 문답 편집 경로, 팔레트 띠 및 접근 가능한 색상 값을 확인했다. 실서버 인증·온보딩·제작·내보내기 통합과 `verify-export.cjs`는 UI-7로 넘긴다. `verify-review-applied.cjs`는 W2-5B 또는 UI-7, `management-layout/verify-flows.cjs` 및 인증 전 `server-products`·`server-entry`, 수정 후 미실행 `server-writing/live*.cjs`는 UI-7에서 필요한 범위만 확인한다.
+- `verify-brand-photos.cjs --palette-only`는 후보 3개와 확인 화면 1개의 실제 색상과 접근성 트리의 역할명·색상 코드를 검증한다. 이전 `img` 선택자는 현재 견본 구조와 어긋났다. `server-choices/live-brand-design.cjs`에도 이전 팔레트 선택자가 남아 있으며 실서버 검증은 이번 범위에서 실행하지 않았다.
+
 ## feat/auth 인증 화면 연결 계획
 
 - `/signup`과 `/login`은 같은 DEPTH 입력 칸·버튼·로고를 사용한다. 가입 성공 시 로그인 화면을 열고, 로그인 후에는 기존 문답 재개·완료자의 `/work` 진입 규칙을 사용한다. 로그아웃은 공방의 설정과 문답 화면에서 실행한다.
@@ -95,23 +105,31 @@ React/React DOM 19.3.1, Vite 8.3.5, react-router-dom 7.18.5는 프론트 잠금 
 
 | 원본 메뉴·화면 | React 경로 | 현재 동작 |
 | --- | --- | --- |
-| 셸(`workshop.js shell`) | `AppLayout`·`Sidebar`·`MobileNavigation` | 1024px 이상: 상단바 없이 본문만, 왼쪽 14px 트리거 hover·초점으로 200px 사이드바(로고 → `/work`, 제작·발행·판매·기회, 알림, 공방 진입). 1023px 이하: 하단 메뉴 5개(제작·발행·판매·기회·공방), 본문 아래 72px 여백. 배경 `#f8f8f5` |
+| MAIN 관리 셸 | `AppLayout`·`Sidebar`·`MobileNavigation` | 그라데이션 표면과 상단 위치·알림·공방·로그아웃. 701px 이상은 왼쪽 트리거 또는 상단 햄버거로 여는 메뉴, 700px 이하는 하단 메뉴를 쓴다. 메뉴는 홈·제작·발행·판매·기회·공방 6개다. |
 | 제작 `studioWorkView` | `/work`, `/work/library`, `/work/new`, `/work/projects/:projectId` | 문답 자료·제작 초안 읽기, 새 작업 생성·재개·0~3단계 저장(아래 ‘제작 작업 초안’). ‘나의 브랜드 보드’ → `/workshop` |
-| 발행 `studioPublishView` | `/work/publishing`, `/work/calendar`(원본처럼 같은 화면), `/work/messages`(문자판) | 발행 캘린더(달 이동은 화면 상태만, 오늘 표시 Asia/Seoul), 다음 게시물 견본·검토할 초안 0, ‘승인함 보기’·‘단골 문자 관리’/‘게시물 관리’ 이동. 게시물·문자 작성, 일정 등록, 소식 만들기는 비활성+이유(머리말 버튼 아래, ‘소식 만들기’ 바로 아래) |
-| 승인함 `approvalsView` | `/work/approvals` | 빈 상태(‘지금은 기다리는 초안이 없어요.’), ‘새 게시물’ 비활성+바로 아래 이유, ‘발행 캘린더’ 이동 |
-| 판매 `salesView`·`studioCustomerView` | `/growth/sales?tab=`(통합 기본·쿠팡·스마트스토어·인스타그램·고객 반응) | 탭은 링크(replace)로 주소에 남는다. 채널 미연결 빈 상태와 ‘채널 연결하기’ → `/settings/channels`. 고객 반응 탭은 ‘고객의 말’(원문 0건, 질문 0) — 리뷰 의미 정리·소재 찾기·안내 보완·원문 저장은 비활성+각 버튼 줄의 이유 |
-| 채널 연결 `channelsView` | `/settings/channels` | 원본처럼 `views.js page()` 화면(`studioPage`로 바뀌지 않음): 가운데 머리말, 쿠팡·스마트스토어·인스타그램 ‘연결 전’ `.record-card`(흰 바탕·`#d9ddd5` 테두리·모서리 13.6px·그림자 없음), ‘연결 후 원작업으로’ 카드. ‘연결 방법·혜택’·‘원작업으로 돌아가기’는 비활성+버튼 바로 아래 이유(`StudioParts`의 `BasePage`·`PendingAction`) |
-| 기회 `opportunitiesView` | `/growth/opportunities` | 저장된 공고가 없을 때의 원본 빈 상태. 원본 빈 시드에도 있는 예시 공고(`op-1`·`op-2`)는 옮기지 않았다. ‘새 문서 만들기’(이유는 버튼 아래)·‘문서 만들기’ 비활성, ‘사업·제안 서류’ 이동 |
-| 사업 서류 `documentsView` | `/growth/documents` | 원본처럼 `page()` 화면: 가운데 머리말과 옆의 ‘＋ 새 문서’, 패널 없는 빈 상태(‘새 문서를 준비해 볼까요?’)와 ‘문서 만들기’. 두 버튼은 비활성이며 이유는 빈 상태 버튼 바로 아래 |
-| 공방 `wsHome` | `/workshop`(별칭 `/brand`·`/account`·편집 없는 `/brand/document`), `?panel=settings` 또는 `?panel=help` | 공방명·분야·지역, 브랜드 확정 버전·기준 n/7·디자인 n/5, 확정 컬러, 서체 기준, 스타일 견본 마크, 콘텐츠 견본(대표 상품 사진·확정 문장·슬로건, 어두운 견본 배경은 확정 컬러 2번째), 발행 일정 캘린더, ‘공방의 문장과 이야기’(브랜드 영역 1·3·6). 편집 → 문답 디자인 단계(`?item=0`·`?item=1`), ‘일곱 기준 다듬기’ → 문답 브랜드 정리, ‘브랜드 문서 받기’ → 기존 `ExportDialog`, ‘새 소개 자료 만들기’ → `/work/new`. 설정·도움 대화상자(`Dialog`)는 query로 열고 닫으면 query를 지운다 |
-| 결과물 `resultsView` | `/work/exports`(확정 결과물), `/assets/results`(결과물) | `data.results`의 확정 버전 카드(브랜드 문서·디자인 자산 표지), 유형 탭(←/→ 키), 카드 열기 → 확정 글 보기, ‘내보내기’ → 해당 버전을 고른 `ExportDialog`. ‘선택 결과물 ZIP’·‘내보내기 이력’ 비활성+이유 |
-| 상품 `productsView` | `/assets/products` | 문답 상품(이름·설명·소재·가격·사진 수)과 IndexedDB 사진. ‘상품·사진 이어서 준비’ → 문답 상품 단계(링크 아래 ‘답을 바꾸면 해당 정리 확인을 다시 받아요’). ‘상품 등록하기’ 비활성+버튼 아래 이유 |
-| 그 밖의 원본 화면 | `/work/messages/:id`, `/growth/opportunities/:id`, `/growth/documents/:id`, `/assets/products/:productId`(사진 하위 포함), `/brand/design`, `/brand/changes`, `/brand/document?edit=1`, `/settings/billing`, `/help/inquiries`(상세 포함), `/funding` | 관리 셸 안의 `StudioPreparationPage`(제목·상위 링크·준비 중 안내, 고칠 수 있는 문답 단계로 링크). `navigation.js`의 `preparationPages`·`brandEditPage` |
-| 이전 주소 | `/home` → `/work`, `/account/settings`·`/profile`·`/brand/document?panel=profile` → `/workshop?panel=settings`, `/account/help` → `/workshop?panel=help`, `/products` → `/assets/products` | replace 이동(`managementAliases`). 옛 `HomePage`·`ManagementPage`·`FundingPage`·`PreparationPage`는 삭제 |
+| 발행 `mxPublishing`·`studioCalendar` | `/work/publishing`, `/work/calendar` | Asia/Seoul의 오늘 표시, 월 이동·날짜 선택, 일정 추가 안내. 다음 소식 카드는 채널과 등록 상품 사진 견본 또는 빈 사진 상태를 보여준다. |
+| 승인함 `mxApprovals`·단골 문자 | `/work/approvals`, `/work/messages` | 승인함에 검토 상태 범례와 화면 견본을 둔다. 단골 문자는 내용·수신 동의·명단·예약·비용을 표시한다. 두 화면에서 발행 일정으로 돌아갈 수 있다. |
+| 소식 준비 `focusMessageView` | `/work/messages/new`, `/work/messages/:messageId` | 새 소식 경로에서 게시물·문자별 6단계 안내를 이동한다. 예약·검토 링크는 해당 안내 단계로 바로 연다. 상세 ID는 조회 미연동 안내와 목록 복귀를 제공한다. |
+| 판매 `mxSales`·고객 반응 `mxCustomers` | `/growth/sales`, `/growth/sales?tab=customer` | 지표 3개, 기간·단위가 있는 차트 빈 상태, 고객의 말, 주문·출고 영역. 기존 채널 탭과 한글 고객 반응 주소를 유지한다. 고객 원문과 문의는 조회 미연동 상태로 표시한다. |
+| 채널 연결 `mxChannels` | `/settings/channels` | 쿠팡·스마트스토어·인스타그램 카드에 아이콘, 수집 자료와 연결 상태, 방법 안내를 둔다. 판매에서 열면 해당 탭으로, 직접 접근하면 공방으로 돌아갈 수 있다. |
+| 기록 리포트 `focusReportView`·`designReportVisual` | `/growth/report` | 기록 유형 → 판매 기간 또는 고객 채널 → 조회 미연동 기록 확인 → 활용. 선택은 페이지 안에서 유지된다. 파일 받기는 비활성이며 고객 반응과 새 제작으로 이동할 수 있다. |
+| 기회 `mxOpportunities`·`focusOpportunityView` | `/growth/opportunities`, `?saved=1`, `/growth/opportunities/:opportunityId` | 목록과 보관함에 각각 미연동 안내를 둔다. 공방 소개서 견본에 확인된 브랜드 버전이 있을 때 표시한다. 공고 상세는 조회 안내, 3단계 개요와 목록 복귀를 제공한다. |
+| 사업·제안 문서 `mxDocuments`·`focusNewView(true)`·`focusProjectView(id, true)` | `/growth/documents`, `/growth/documents/new`, `/growth/documents/:documentId` | 사업계획서·IR·협업 제안서의 표지 견본과 기존 문서 영역. 유형을 선택하거나 목록으로 돌아갈 수 있다. 상세 경로는 조회 준비 상태와 단계 개요를 보여준다. |
+| 공방 `mxWorkshop`·`wsHome` | `/workshop` 및 별칭 `/brand`·`/account`·편집 없는 `/brand/document` | 대표 작품·브랜드 기준 두 열과 공방 보드. 확정 팔레트·서체·심벌·스타일, 인증된 사진을 넣은 두 가지 포스터, 발행 달력, 브랜드 문장 1·3·6을 표시한다. 제작·게시물 안내·문서 내보내기·기준 수정·이력으로 연결한다. |
+| 결과물 `mxResults` | `/work/exports`, `/assets/results` | D-RS-01의 전체 페이지를 읽어 유형과 확정 버전, 공방 이름, 실제 본문 또는 디자인 견본을 보여준다. 유형 탭(←/→ 키), 확정 본문 상세, 해당 버전을 선택한 내보내기, 작업 복귀가 있다. |
+| 상품 `mxProducts` | `/assets/products` | D-ON-01 상품 정보와 D-IM-03 대표 사진을 나란히 보여준다. ‘상품 등록’과 ‘상품·사진 이어서 준비’로 집중 작업을 연다. |
+| 상품·사진 집중 작업 `focusProductView`·`focusPhotoView` | `/assets/products/new`, `/assets/products/:productId`와 편집·사진 하위 경로 | `WorkFocusShell`에서 기존 상품 문답의 편집·검증·복구·사진 요청·검수를 재사용한다. 저장 뒤 서버 요약을 표시하고, 상품 정리를 다시 확인해야 하면 확인 뒤 목록이나 작업으로 돌아간다. |
+| 브랜드·디자인 기준 `focusCriteriaView` 및 이력 | `/brand/document?edit=1`, `/brand/design`, `/brand/changes` | 브랜드 7영역·디자인 5항목은 `WorkFocusShell`에서 확정 자료를 한 항목씩 표시하고 기존 문답으로 수정할 항목을 연다. 이력은 관리 셸에서 D-RS-01의 브랜드 문서 버전·확정 시각·본문을 읽는다. 문서 내보내기는 `BrandExportDialog`를 사용한다. 변경 사유·전후 비교·수정 제안은 준비 중이다. |
+| 공방 프로필·설정·도움 | `/account/settings/profile`, `/workshop?panel=settings`·`?panel=help` | 프로필은 서버의 공방 정보와 월 목표를 표시한다. 기존 작가 소개·처음 이야기 문답에서 수정하고 필요한 정리를 다시 확인한다. 설정은 판매 채널·요금제·백업 안내·로그아웃, 도움말은 계정별 저장·임시 입력 복구·PDF 인쇄 저장을 안내한다. |
+| 요금제·운영팀 문의 | `/settings/billing`, `/help/inquiries`, `/help/inquiries/:inquiryId` | 이용 상태·요금제·충전 선택과 이력, 문의 입력·목록·상세 틀을 제공한다. 이용 정보·결제·문의 접수 및 답변 조회는 미연동이다. |
+| 펀딩 | `/funding` | 관리 셸 안의 `StudioPreparationPage`에서 준비 중 상태와 기회 링크를 제공한다. |
+| 이전 주소 | `/account/settings` → `/workshop?panel=settings`, `/account/help` → `/workshop?panel=help`, `/profile`·`/brand/document?panel=profile` → `/account/settings/profile`, `/products` → `/assets/products` | replace 이동. |
 
 메뉴 활성은 원본 `groupFor` 최종값(`views.js` → `account.js` → `studio.js` → `workshop.js` 재정의)을 따른다(`getManagementMenu`): 발행 = `/work/publishing`·`/work/messages*`·`/work/approvals`·`/work/calendar`, 제작 = 그 밖의 `/work*`·`/assets/*`·`/settings/billing`, 판매 = `/growth/sales`·`/settings/channels`, 기회 = 그 밖의 `/growth/*`·`/funding`, 공방 = `/workshop`·`/brand*`·`/help/*`·`/account*`. `/settings/billing`은 원본처럼 제작이다(원본 `groupFor`는 남은 주소를 모두 제작으로 보낸다. 화면의 상위 링크는 들어오는 곳인 ‘공방으로’). `/funding`은 원본에 화면이 없는 이전(IEUM) 주소라 원본 기준이 없고, 준비 중 화면의 상위 링크·안내가 기회이므로 메뉴도 기회로 둔다. 원본 `studioPage`·`page()`의 하위 메뉴 줄은 최종 CSS에서 보이지 않아 하위 주소는 화면 안의 링크·탭으로만 오간다(원본과 같음).
 
-데이터: 모든 관리 화면은 문답 v2(`studioModel.js`)·사진 IndexedDB·제작 초안 DB를 읽기만 한다. 관리 화면 방문·메뉴 이동·탭·달 이동·대화상자 열기는 아무것도 저장하지 않는다. 판매 채널·주문·리뷰·문의·소식·일정·공고·서류 기록은 아직 없으므로 0과 빈 상태만 보이며 예시 값을 실제 기록처럼 보이지 않는다.
+UI-6A는 v28 `DEPTH_MAIN_v26.html`의 최종 렌더링을 기준으로 한다. 발행·판매·기회는 원본의 약 7:4 두 열과 카드 구성을 반영하고 좁은 화면에서 세로로 배치한다. 집중 작업은 `WorkFocusShell`을 공유한다. 발행 견본은 인증된 상품 사진을 사용하고 공방 소개서 견본은 서버 문답과 확정 브랜드 자료를 사용한다. 소식·일정·고객 명단·판매·문의·공고·사업 문서 조회는 미연동으로 표시한다. 달력, 기록 리포트와 새 문서 선택은 해당 화면의 상태에만 반영된다.
+
+UI-6B는 `main-v25.js`의 공방·프로필·요금제·문의·이력과 `workshop.js`의 보드·설정·도움을 반영한다. Chromium 모의 HTTP(1280×720, 390×844)에서 원본과 레이아웃을 비교하고 사진 디코딩·빈 상태·재시도, 문답 수정·저장·재확인, 브랜드 문서 내보내기 진입, 버전 조회·상세·재시도, 로그아웃·보호 경로를 확인했다. 실제 외부 AI 호출은 0회다.
 
 원본과 의도적으로 다른 점:
 
@@ -119,13 +137,12 @@ React/React DOM 19.3.1, Vite 8.3.5, react-router-dom 7.18.5는 프론트 잠금 
 - 고정 줄과 초점: 원본은 Tab 초점이 고정 하단 메뉴(1023px 이하, 72px)나 집중 작업 화면의 고정 하단 버튼 줄(142px, 700px 이하 132px) 뒤로 들어갈 수 있다. React는 해당 셸이 있을 때만 문서에 `scroll-padding-block-end`(줄 높이 + 12px, `html:has(셸)`)를 두어 초점 요소가 줄 위에 오게 한다(WCAG 2.4.11). 실제 브라우저 200% 확대(CSS 높이 약 340px)에서 이 차이가 없으면 `/work` 목록 행·공방 ‘모두 보기’·달 이동 버튼이 하단 메뉴에, 제작 편집의 작업 이름 입력이 하단 버튼 줄에 가려졌다.
 - 화면 전환 시 제목(`h1`, tabindex -1)에 초점을 옮겨 알린다(같은 화면의 query 변경은 제외). 이 프로그램 초점에는 테두리를 그리지 않는다. 그래서 화면을 연 뒤 Shift+Tab 한 번이면 메뉴 트리거에 닿는다.
 - 알림: 원본은 예시 일정 목록을 띄운다. React는 기록이 없어 ‘새 알림이 없어요.’ 대화상자다.
-- 공방: 칠보 예시 문장(‘손끝에서 완성되는…’, ‘오래 곁에 두는, 칠보의 작은 색.’) 대신 확정한 슬로건·브랜드의 약속 첫 줄(없으면 ‘작품의 이야기를 전해요.’), AI 촬영 콘셉트 사진 대신 대표 상품 사진(없으면 빈 칸)을 쓴다. 공방 전환·새 공방·공방 자료 백업은 단일 공방 서비스 범위 밖이라 전환 버튼을 두지 않고 백업은 비활성+이유다. 메타의 ‘저장된 기준을 사용하고 있어요.’는 ‘이 브라우저에 시연용으로 저장된 기준이에요.’로 바꿨다. 마크는 원본처럼 플랫폼 ‘스타일 견본’ 심벌이며 작가님의 로고가 아니다.
+- 공방은 최종 MAIN `mxWorkshop`의 대표 작품 배치와 `wsHome`의 콘텐츠·달력·문장 영역을 사용한다. 사진·문구·디자인은 계정에 저장된 자료를 사용하고 미등록 사진은 빈 상태로 표시한다. 프로필 저장은 기존 문답으로 연결하고, 전체 자료 백업은 준비 중 상태다.
 - 비활성 이유: 원본에는 없는 짧은 이유 문구(`PendingNote`, 11px)를 비활성 버튼 바로 곁에 두고 버튼의 `aria-describedby`로 연결했다. 머리말 버튼의 이유는 `StudioPage`의 `note`로 버튼 아래(600px 이하는 버튼 왼쪽)에, 카드·빈 상태 안 버튼의 이유는 버튼 바로 아래(`PendingAction`)에 둔다. 머리말과 첫 카드 사이에는 안내를 두지 않아 첫 카드 위치는 원본과 같다(1440~768px 차이 0, 390px 0~4px, 320px 발행만 12px). 대신 이유가 붙은 카드는 그만큼 높아진다(채널 카드 24px, 상품 카드 17~24px, 고객 원문·질문 패널 21~26px, 승인함·서류 빈 상태는 좁은 폭에서 16~47px). 이유를 숨기거나 겹쳐 두지 않는다.
 - 글자색: 원본 보조 글자색(예: `#85877c`·`#83867a`·`#93978a`·`#a5aa99`, 공방의 연두 계열 `#95ad7a`·`#a2af93`)은 배경 대비 2.1~4.4:1이라 같은 색조에서 WCAG AA 4.5:1을 넘도록 어둡게 했다. 견본 안 작은 글자 투명도는 .65 → .8.
 - 판매 탭: 원본은 화면 상태(`state.filters.sales`)지만 React는 새로고침·직접 접근에서도 유지되도록 `?tab=`(알 수 없는 값은 전체)로 둔다.
-- `/settings/channels`·`/growth/documents`는 원본처럼 `page()` 화면(가운데 머리말·옛 공통 카드·패널 없는 빈 상태)이다. 머리말 설명 글자색만 원본 `#979f8a`(배경 대비 2.6:1)를 같은 색조 `#6a7260`(4.7:1)으로 어둡게 했다. 원본에 없던 눈썹 글·‘판매로’·‘기회로’ 링크와 서류 패널 감싸기는 없앴다.
-- 준비 중 화면(`/settings/billing` 등)은 원본의 예시 요금제·잔액·문의 기록을 옮기지 않은 React 전용 안내라 원본 `page()` 대신 관리 화면 공통 패널을 쓴다(메뉴 소속은 원본과 같음).
-- 결과물: `/work/exports`(확정 결과물) 머리말은 원본 `resultsView`처럼 행동 링크가 없다(이전 React의 ‘제작으로’ 링크는 없앴고 제작 이동은 사이드바·하단 메뉴로 한다). 머리말·탭·첫 카드 위치가 1440~320px 모두 원본과 같다. `/assets/results` 머리말의 ‘상품과 사진’ 링크는 원본에 없는 React 링크로 남아 있으며, 600px 이하에서 이 링크 줄 때문에 첫 카드가 원본보다 52px 아래에 있다.
+- UI-6A의 채널 연결과 사업 문서는 v28 MAIN 카드 및 화면 안의 복귀 링크를 사용한다. 원본의 업무 예시는 조회 미연동 안내와 문서·상품 사진 견본으로 대체했다.
+- 결과물과 내보내기(UI-5C): 유형 탭과 전체 확정 이력을 유지한다. 목록과 상품 소개글의 `ExportDialog`는 형식 선택 → 옵션·본문 확인 → 실행 결과를 같은 창에서 보여준다. PDF는 인쇄 창을 열었다고 안내하며 파일 다운로드는 브라우저에 요청한 상태를 표시한다.
 - `/work`: 머리말 눈썹 글은 원본처럼 공방명(없으면 ‘MY STUDIO’)이다(이전 React의 ‘공방명 · 호칭’은 사이드바 공방 진입이 생겨 되돌렸다). 페이지 여백·머리말은 공통 관리 스타일(`studio.module.css`)로 옮겼다.
 
 `WorkPage` 본문의 배치·크기·글자·간격·모서리·그림자·배경·테두리와 반응형 경계(1199/860/600px)는 원본 계산값에 맞춰 `WorkPage.module.css`의 페이지 범위 변수로만 적용했다. 공통 토큰은 바꾸지 않았다. 사진이 없으면 칠보 팔찌 AI 콘셉트 이미지 대신 원본 상품 빈 사진(`.st-product-empty`) 구성으로 대표 상품명을 안내한다. 이어갈 작업이 있으면 그 작업의 상품 사진(없으면 대표 상품)을 쓴다. 히어로 보조 문장은 ‘N개 진행 중 · 입력과 선택은 저장되어 있어요.’ 대신 이 브라우저의 시연용 저장임을 밝힌다. 작업 행은 원본 `.st-project-row`이며 `유형 · v{버전}` 자리에 `유형 · 저장 시각`을 둔다(초안에는 확정 버전이 없다). 보조 글자색은 같은 색조에서 배경별 WCAG AA 4.5:1을 넘도록 조금 어둡게 했다.
@@ -304,11 +321,11 @@ W1-4-3 구현 상태(같은 브랜치, develop 병합 전; 계약·백엔드 변
 | --- | --- | --- |
 | 제작 | `/work`, `/work/new`, `/work/library`, `/work/projects/:projectId` | 작성 중 작업 이어가기와 유형·상품·이름·이야기·구성 방향 입력·저장은 구현했다(위 ‘제작 작업 초안’). 상품 소개글 본문·확인·확정·활용은 위 ‘제작 4~7단계 상품 소개글’로 구현했다(develop 병합). 후속은 5단계 AI 검토·개선 제안(위 ‘제작 5단계 AI 검토·개선 제안’에 계약, 프론트 검토 화면 연동 예정; 서버 조회 API는 develop 병합), 3단계 구성 후보 비교(AI 구성 제안), 나머지 유형의 본문. ‘나중에 이어하기’는 해당 작업의 단계와 편집을 보존 |
 | 상품과 결과물 | `/assets/products`, 상품·사진 상세, `/assets/results`, `/work/exports`, `/flow/export/:id` | 상품 기본값과 검수한 사진 참조, 확정 결과 선택 → 형식·규격 선택 → 미리보기·다운로드 또는 복사 |
-| 발행 | `/work/publishing`, `/work/messages` 및 상세, `/work/approvals`, `/work/calendar` | 캘린더, 주제·매체·동의 수신자 선택, 초안 편집·승인 후 모의 게시·발송. 초안 변경 시 승인 버전을 다시 확인 |
-| 판매 | `/growth/sales`, `/growth/report`, `/settings/channels` | 기간·채널별 판매와 고객의 말, 보고서 단계, 연결·수집 모의 상태. 기록 없는 공방에는 빈 상태 표시 |
-| 기회 | `/growth/opportunities` 및 상세, `/growth/documents/new`, 문서 목록·상세 | 공고 자격·마감 확인 → 준비 작업 선택 → 사업계획서·제안 자료 작성·검토 |
-| 공방 | `/workshop`, `/brand/document?edit=1`, `/brand/design`, `/brand/changes` | 공방명으로 표시하는 보드에서 컬러·서체·마크·응용 견본과 브랜드 문장 확인. 편집·이력·설정·도움으로 연결. 원본의 `/account`, `/brand`, 편집 없는 `/brand/document`는 보드 별칭 |
-| 보조 기능 | `/settings/billing`, `/help/inquiries` 및 상세, 알림·프로필 패널 | 잔액·충전·문의는 모의 상태로 구분. 실제 인증, 계정·공방 전환과 새 공방 생성은 단일 공방 서비스에서 제외 |
+| 발행 | `/work/publishing`, `/work/messages` 및 상세, `/work/approvals`, `/work/calendar` | 소식과 일정 조회, 동의 수신자 조회, 초안 편집·승인, 예약과 발행·발송 연동 |
+| 판매 | `/growth/sales`, `/growth/report`, `/settings/channels` | 채널 연결·자료 수집, 조회 결과에 따른 기간별 집계와 리포트 파일 제공 |
+| 기회 | `/growth/opportunities` 및 상세, `/growth/documents/new`, 문서 목록·상세 | 공고 조회·보관, 참가 조건 확인, 사업계획서·IR·협업 제안서 작성·검토 연동 |
+| 공방 | `/workshop`, `/brand/document?edit=1`, `/brand/design`, `/brand/changes` | 확정 브랜드·디자인 견본, 대표 사진·달력, 현재 문장, 실제 문서 이력과 내보내기를 제공한다. |
+| 보조 기능 | `/account/settings/profile`, `/settings/billing`, `/help/inquiries` 및 상세, 설정·도움 | 프로필과 월 판매 목표는 기존 문답에서 편집한다. 요금제·잔액·운영팀 문의는 미연동 상태를 표시한다. |
 
 원본은 상품 안에 사진·요청안·검수 상태를 두고, 브랜드 `layers`와 디자인 `items`에 본문·후보·선택·확정을 둔다. 제작 `projects`와 사업 `documents`의 상품 참조·편집 단계, 발행 `messages`의 승인 상태, 확정 `results`의 출처·버전은 수명이 다르다. React는 문답 확정값을 읽어 작업 초안을 만들고 확정 시 버전을 남긴다. 공방 기준을 수정할 때 과거 결과를 덮어쓰지 않는다. 파일 생성·복사·인쇄는 실제 브라우저 동작이다. AI 생성·합성, 판매 수집·게시·문자·결제는 예시 결과와 실패·재시도 UI까지만 구현한다.
 

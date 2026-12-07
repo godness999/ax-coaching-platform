@@ -1,3 +1,16 @@
-.badge { display: inline-flex; align-self: flex-start; align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); color: var(--status-neutral-text); background: var(--status-neutral-bg); }
+/* 상태 배지. 색만으로 구분하지 않도록 글자는 호출부 문구이고, 성공·오류·AI는 기호를 앞에 붙인다. 기존 배지 모양(neutral·pending·attention)은 유지한다. */
+.badge { display: inline-flex; align-self: flex-start; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); font-size: var(--text-caption); line-height: var(--leading-caption); font-weight: var(--weight-medium); color: var(--status-neutral-text); background: var(--status-neutral-bg); overflow-wrap: anywhere; }
 .pending { color: var(--feedback-pending-text); background: var(--feedback-pending-bg); }
 .attention { color: var(--feedback-attention-text); background: var(--feedback-attention-bg); }
+.success { color: var(--status-success-text); background: var(--status-success-bg); }
+.danger { color: var(--status-danger-text); background: var(--status-danger-bg); }
+.ai { color: var(--status-ai-text); background: var(--status-ai-bg); }
+.success::before { content: '✓' / ''; }
+.danger::before { content: '!' / ''; font-weight: var(--weight-bold); }
+.ai::before { content: '✦' / ''; }
+/* 어두운 표면 테마에서는 반투명 배경이 묻히지 않도록 같은 색 계열의 가는 테두리를 더한다. */
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .pending { box-shadow: inset 0 0 0 1px var(--feedback-pending-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .attention { box-shadow: inset 0 0 0 1px var(--feedback-attention-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .success { box-shadow: inset 0 0 0 1px var(--status-success-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .danger { box-shadow: inset 0 0 0 1px var(--status-danger-border); }
+:is([data-depth-theme="onboarding"], [data-depth-theme="main"]) .ai { box-shadow: inset 0 0 0 1px var(--border-subtle); }

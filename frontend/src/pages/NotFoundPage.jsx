@@ -8,7 +8,7 @@ import { useOnboarding } from '../app/onboardingState'
 import s from '../components/studio/studio.module.css'
 import styles from './NotFoundPage.module.css'
 
-// 등록하지 않은 주소. 관리 영역에서는 관리 셸 안에서 제작(/work)으로, 문답 영역에서는 문답 재개로 안내한다(자동 이동 없음).
+// 등록하지 않은 주소. 관리 영역에서는 관리 셸 안에서 홈(/home)으로, 문답 영역에서는 문답 재개로 안내한다(자동 이동 없음).
 export default function NotFoundPage() {
   const { pathname } = useLocation()
   const question = pathname.startsWith('/questions/')
@@ -17,7 +17,7 @@ export default function NotFoundPage() {
     <Panel className={styles.panel} aria-label="페이지 안내">
       <p className={styles.message}>찾으시는 공간이 이 주소에 없어요.</p>
       <div className={s.panelFooter}>
-        <ActionLink to={managementDefaultPath} kind="primary">제작으로</ActionLink>
+        <ActionLink to={managementDefaultPath} kind="primary">홈으로</ActionLink>
         <ActionLink to={resumePath} kind="quiet">브랜드 질문 다시 보기</ActionLink>
       </div>
     </Panel>

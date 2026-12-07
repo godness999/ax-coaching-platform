@@ -3,7 +3,8 @@ import { useAuth } from '../../app/authState.js'
 import Button from '../../components/common/Button.jsx'
 import styles from './AuthPage.module.css'
 
-export default function LogoutButton() {
+// className: 배치하는 쪽이 오류 문구 위치를 정할 때 쓰는 선택 값이다(로그아웃 동작은 같다).
+export default function LogoutButton({ className }) {
   const { actions } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -20,7 +21,7 @@ export default function LogoutButton() {
       setBusy(false)
     }
   }
-  return <div className={styles.logout}>
+  return <div className={className ? styles.logout + ' ' + className : styles.logout}>
     <Button variant="secondary" size="small" onClick={logout} disabled={busy}>{busy ? '로그아웃 중…' : '로그아웃'}</Button>
     {error && <p className={styles.error} role="alert">{error}</p>}
   </div>

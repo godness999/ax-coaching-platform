@@ -1,0 +1,55 @@
+.opportunities, .documents { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: start; gap: clamp(20px, 4vw, 56px); }
+.opportunities .list, .opportunities .aside { padding: 0; border: 0; background: transparent; }
+.listHead { display: flex; flex-wrap: wrap; gap: 10px 22px; padding: 12px 0; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 12px; }
+.empty { display: grid; align-content: center; justify-items: start; gap: 10px; min-block-size: 140px; padding: 24px 0; }
+.empty svg { inline-size: 38px; block-size: 38px; color: var(--text-secondary); }
+.empty h3, .empty p, .note { margin: 0; }
+.empty h3 { color: var(--text-strong); font-size: 20px; }
+.empty p, .note, .documentIntro p { color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
+.aside h3, .documentIntro h2 { margin: 0 0 14px; color: var(--text-strong); font-size: clamp(23px, 2.5vw, 33px); line-height: 1.35; letter-spacing: var(--tracking-heading); }
+.tilt { inline-size: min(80%, 305px); margin: 25px auto 32px; transform: rotate(-4deg); }
+.paper { display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; min-block-size: 225px; padding: clamp(12px, 1.65vw, 24px); border: 1px solid #c4cecb; border-radius: 5px; background: #e9eeec; color: #173541; text-align: start; overflow-wrap: anywhere; }
+.tilt .paper { background: #f4f2e9; box-shadow: 4px 7px 0 rgb(0 0 0 / .15); }
+.paperTop { display: flex; align-items: start; justify-content: space-between; gap: 6px; font-size: 12px; line-height: 1.4; }
+.paperTop svg { flex: none; inline-size: 28px; block-size: 28px; }
+.paper > .paperTitle { margin-block-start: 9px; color: #173541; font-size: clamp(19px, 2.1vw, 28px); line-height: 1.25; word-break: keep-all; }
+.paper > strong + span { font-size: 13px; line-height: 1.48; }
+.excerpt { font-size: 11px; line-height: 1.45; }
+.rules { display: grid; gap: 7px; padding-block: 4px; }
+.rules i { block-size: 1px; background: #adbdbb; }
+.rules i:last-child { inline-size: 65%; }
+.paperFoot { margin-block-start: auto; color: #4c6269; font-size: 10px; }
+.documents { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; margin-block-end: 28px; }
+/* UI-R5: 문서 준비 화면은 소개와 문서 견본을 본문 높이의 가운데에 둔다(원본 .mx-opportunity-content의 문서 화면). */
+.documents { flex: 1 1 auto; margin-block-end: 0; }
+.documentIntro p { margin: 0 0 20px; }
+.paperGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.3vw, 20px); }
+.paperLink { display: grid; border-radius: 5px; text-decoration: none; }
+.paperLink:hover .paper { background: #f6f8f7; }
+.aside .documentsLink { display: flex; justify-content: space-between; }
+button.paperOption { display: flex; flex-direction: column; padding: 0; text-align: center; }
+.paperArt { display: grid; place-items: center; inline-size: 100%; min-block-size: 155px; padding: 12px; background: var(--surface-default); }
+.paperArt .paper { gap: 5px; inline-size: min(100%, 105px); min-block-size: 118px; padding: 9px; transform: rotate(-4deg); }
+.paperArt .paperTitle { margin: 0; font-size: 12px; }
+.paperArt .paperTop, .paperArt .paperTitle + span, .paperArt .paperFoot { font-size: 8px; }
+.paperArt svg { inline-size: 16px; block-size: 16px; }
+.paperArt .rules { gap: 4px; }
+.paperChoiceDetails { display: grid; justify-items: center; gap: 12px; inline-size: 100%; padding: 12px; }
+
+@media (max-width: 760px) {
+  .opportunities, .documents { grid-template-columns: minmax(0, 1fr); }
+  .empty { min-block-size: 170px; }
+}
+@media (max-width: 500px) {
+  .paperGrid { grid-template-columns: minmax(0, 1fr); }
+  .paperLink .paper { min-block-size: 174px; }
+  button.paperOption { flex-direction: row; align-items: stretch; }
+  .paperArt { flex: 0 0 39%; min-block-size: 126px; }
+  .paperChoiceDetails { align-content: center; }
+}
+
+/* UI-R5: 기회 화면은 목록과 자료 준비 패널이 남은 높이를 채운다(원본 .mx-opportunity-content). */
+.opportunities { flex: 1 1 auto; align-items: stretch; }
+.opportunities .aside { display: flex; flex-direction: column; }
+.opportunities .tilt { margin-block: 16px 24px; }
+@media (max-width: 760px) { .opportunities .tilt { margin-block: 25px 32px; } }

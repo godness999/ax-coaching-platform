@@ -7,16 +7,17 @@
 // ‘편집 칸에 새 초안·EP-WR-08 없음·고친 입력은 이전 본문’으로 바꿨고, 이력 초안 안내 문구를 DESIGN.md 문구로 맞췄다. 접수·폴링·중단·거절 단언은 그대로다.
 // 새 동작 전체(EP-WR-07·09, 경쟁·복구)는 verify-results.cjs가 확인한다.
 const { BASE, launch, open, assert, until, sleep } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { complete } = require('../server-entry/verify.cjs')
 
-const recoveryPrefix = 'ax-coaching-platform:depth:work-document-recovery:'
-const generationPrefix = 'ax-coaching-platform:depth:work-document-generation:'
+const recoveryPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-recovery:'
+const generationPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-generation:'
 const terminal = s => ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(s)
 
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(8000)
     const state = complete()
     const time = state.data.profile.createdAt
@@ -247,7 +248,7 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await heading('본문을 작성해 볼까요?', p) }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const draft = (p = page) => p.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = (p = page) => p.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async (p = page) => (await jobDialog(p).count()) ? p.locator('#job-title').innerText() : ''
@@ -292,19 +293,20 @@ async function main() {
     const reads = await page.evaluate(async ([productId]) => {
       const { getAiJob } = await import('/src/services/api/aiJobs.js')
       const { getDescriptionJob } = await import('/src/services/api/productDescriptions.js')
+      const client = await import('/src/services/api/client.js'); const transport = { getJson: p => client.getJson(p), sendJson: (m, p, b, o) => client.sendJson(m, p, b, o) } // UI-5B: 인증 병합 뒤 API 함수의 첫 인자(transport)
       const attempt = async (fn) => { try { await fn(); return 'ok' } catch (e) { return e.kind } }
       const expected = { documentId: '7000', productId }
       return {
-        onboarding801: await attempt(() => getAiJob('801')),
-        onboarding802: await attempt(() => getAiJob('802')),
-        description802: await attempt(() => getDescriptionJob('802', expected)),
-        otherDocument802: await attempt(() => getDescriptionJob('802', { ...expected, documentId: '7001' })),
-        otherProduct802: await attempt(() => getDescriptionJob('802', { ...expected, productId: '1' })),
-        description801: await attempt(() => getDescriptionJob('801', expected)),
-        wrongUrl803: await attempt(() => getDescriptionJob('803', expected)),
-        wrongType804: await attempt(() => getDescriptionJob('804', expected)),
-        onboardingWrongType805: await attempt(() => getAiJob('805')),
-        missingProduct806: await attempt(() => getDescriptionJob('806', expected)),
+        onboarding801: await attempt(() => getAiJob(transport, '801')),
+        onboarding802: await attempt(() => getAiJob(transport, '802')),
+        description802: await attempt(() => getDescriptionJob(transport, '802', expected)),
+        otherDocument802: await attempt(() => getDescriptionJob(transport, '802', { ...expected, documentId: '7001' })),
+        otherProduct802: await attempt(() => getDescriptionJob(transport, '802', { ...expected, productId: '1' })),
+        description801: await attempt(() => getDescriptionJob(transport, '801', expected)),
+        wrongUrl803: await attempt(() => getDescriptionJob(transport, '803', expected)),
+        wrongType804: await attempt(() => getDescriptionJob(transport, '804', expected)),
+        onboardingWrongType805: await attempt(() => getAiJob(transport, '805')),
+        missingProduct806: await attempt(() => getDescriptionJob(transport, '806', expected)),
       }
     }, [productId])
     assert.deepEqual(reads, { onboarding801: 'ok', onboarding802: 'invalid', description802: 'ok', otherDocument802: 'invalid', otherProduct802: 'invalid',
@@ -420,7 +422,7 @@ async function main() {
     await waitTitle(/초안 요청을 접수했어요/)
     await inJob('닫고 계속 작성하기').click()
     await bodyField().fill('H 생성 중 저장')
-    await page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    await page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     await until(async () => /저장했어요/.test(await status()), 'H saved')
     await waitTitle(/초안을 만들었어요/, page, 20000)
     assert.match(await jobText(), /기록에만 남겼어요/)

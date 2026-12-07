@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useExternal, useOnboarding } from '../../app/onboardingState'
 import { questionCompletePath, questionStages } from '../../app/navigation'
 import { checkpointMeta } from '../../app/questionContent'
 import Button from '../../components/common/Button'
+import { GridButton } from '../../components/grid/GridParts'
 import StatusBadge from '../../components/common/StatusBadge'
-import { Notice, QuestionNav, QuestionSurface } from '../../components/questions/QuestionParts'
+import { Notice, QuestionSurface } from '../../components/questions/QuestionParts'
 import styles from '../../components/questions/Question.module.css'
 
 function backPathFor(stageId, data) {
@@ -23,6 +24,7 @@ function backPathFor(stageId, data) {
 export default function CheckpointPage({ stageId }) {
   const { store } = useOnboarding()
   const navigate = useNavigate()
+  const { state: routeState } = useLocation()
   const stageKey = stageId.toUpperCase()
   const sync = store.checkpoint(stageKey)
   const state = useExternal(sync)
@@ -46,7 +48,11 @@ export default function CheckpointPage({ stageId }) {
   }, [sync])
 
   const notice = (result) => result?.title ? '‘' + result.title + '’ 버전 ' + result.version + '이 기록됐어요.' : undefined
-  const go = (result) => navigate(nextPath, { state: result?.title ? { questionNotice: notice(result) } : undefined })
+  const returnTo = stageId === 'products' && ['/assets/products', '/work'].includes(routeState?.productReturnTo) ? routeState.productReturnTo : null
+  const go = (result) => {
+    if (returnTo && store.getSnapshot().complete) navigate(returnTo)
+    else navigate(nextPath, { state: result?.title ? { questionNotice: notice(result) } : undefined })
+  }
 
   async function accept() {
     if (accepted) { go(null); return }
@@ -67,9 +73,11 @@ export default function CheckpointPage({ stageId }) {
   const retryBuild = () => sync.prepare({ force: true })
   const title = readable ? meta.title : '지금까지의 내용을 정리하고 있어요.'
 
-  return <QuestionSurface title={title} label={meta.label + ' 정리·확인'}
+  return <QuestionSurface title={title} label={meta.label + ' 정리·확인'} kind="review" navLabel="단계 정리 이동"
     use={readable ? '들려주신 내용을 한눈에 살펴보세요. 사실이 다르면 이전 단계로 돌아가 원래 답을 고쳐주세요.' : '잠시만 기다려주세요. 다음 단계에서 다시 쓸 내용을 모으고 있어요.'}
-    top={accepted ? <StatusBadge>확인 완료</StatusBadge> : null}>
+    previous={{ label: meta.back, onClick: () => navigate(backPath), disabled: busy }}
+    next={readable ? { label: returnTo ? '확인하고 돌아가기' : meta.next, onClick: accept, disabled: busy || state.unsynced } : undefined}>
+    {accepted && <StatusBadge>확인 완료</StatusBadge>}
     <p className={styles.eyebrow}>{meta.label} · 정리 (입력하신 내용만 엮었어요 · AI를 쓰지 않았어요)</p>
     {readable
       ? <div className={styles.document}>{checkpoint.sections.map(({ heading, body }, i) => <section key={i}><h2>{heading}</h2><p style={{ whiteSpace: 'pre-wrap' }}>{body}</p></section>)}</div>
@@ -82,11 +90,6 @@ export default function CheckpointPage({ stageId }) {
       <span>서버에는 저장됐지만 진행 상태를 다시 읽지 못했어요. 같은 요청을 다시 보내지 않고 상태만 다시 확인해요.</span>{' '}
       <Button variant="secondary" size="small" disabled={busy} onClick={recheck}>진행 상태 다시 확인하기</Button>
     </Notice>}
-    <QuestionNav label="단계 정리 이동">
-      <Button variant="secondary" disabled={busy} onClick={() => navigate(backPath)}>{meta.back}</Button>
-      {readable
-        ? <Button disabled={busy || state.unsynced} onClick={accept}>{meta.next}</Button>
-        : !busy && ['build', 'refresh', 'save'].includes(state.failure) && <Button onClick={retryBuild}>정리 다시 만들기</Button>}
-    </QuestionNav>
+    {!readable && !busy && ['build', 'refresh', 'save'].includes(state.failure) && <GridButton variant="primary" onClick={retryBuild}>정리 다시 만들기</GridButton>}
   </QuestionSurface>
 }

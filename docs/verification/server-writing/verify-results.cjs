@@ -3,16 +3,17 @@
 // B13.6 결과 적용(문서 version·current·입력·상품이 접수 때와 같을 때만 current로, 아니면 이력에만, sourceChanged는 조회 때 계산)을 따른다.
 // With Vite running: PW_CORE=<installed playwright-core> BASE=http://127.0.0.1:5187 node verify-results.cjs
 const { BASE, launch, open, assert, until, sleep } = require('../server-products/common.cjs')
+const { mockAuth, accountStoragePrefix } = require('../server-products/common.cjs') // UI-5B: 인증 병합 뒤 모의 계정·저장소 접두어
 const { complete } = require('../server-entry/verify.cjs')
 
-const recoveryPrefix = 'ax-coaching-platform:depth:work-document-recovery:'
-const generationPrefix = 'ax-coaching-platform:depth:work-document-generation:'
+const recoveryPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-recovery:'
+const generationPrefix = accountStoragePrefix + 'ax-coaching-platform:depth:work-document-generation:'
 const terminal = s => ['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(s)
 
 async function main() {
   const browser = await launch()
   try {
-    const { page, context } = await open(browser)
+    const { page, context } = mockAuth(await open(browser))
     page.setDefaultTimeout(8000)
     const state = complete()
     const time = state.data.profile.createdAt
@@ -284,7 +285,7 @@ async function main() {
     const openWork = async (work, p = page) => { await p.goto(BASE + '/work/projects/' + work.workProjectId); await heading('본문을 작성해 볼까요?', p) }
     const titleField = (p = page) => p.getByLabel('소개글 제목', { exact: true })
     const bodyField = (p = page) => p.getByLabel('본문', { exact: true })
-    const status = (p = page) => p.locator('footer [aria-live]').innerText()
+    const status = (p = page) => p.locator('[aria-label="저장 상태와 다음 동작"] [aria-live]').innerText()
     const draft = (p = page) => p.locator('main button').filter({ hasText: /^(선택한 구성으로 초안 받기|초안 다시 제안 받기)$/ })
     const jobDialog = (p = page) => p.locator('dialog[aria-labelledby="job-title"]')
     const jobTitle = async (p = page) => (await jobDialog(p).count()) ? p.locator('#job-title').innerText() : ''
@@ -300,7 +301,7 @@ async function main() {
     const posts = entry => revisionPosts.filter(r => r.id === docId(entry))
     const puts = entry => selectPuts.filter(r => r.id === docId(entry))
     const aiRows = entry => entry.revisions.filter(r => r.sourceType === 'AI_GENERATED')
-    const saveNow = () => page.locator('footer').getByRole('button', { name: '지금 저장하기' }).click()
+    const saveNow = () => page.locator('[aria-label="저장 상태와 다음 동작"]').getByRole('button', { name: '지금 저장하기' }).click()
     const aiBody = job => '모의 생성 본문 ' + job.aiJobId.slice(-3)
     const aiTitle = job => 'AI 초안 ' + job.aiJobId.slice(-3)
     // 앱 안 이동(새로고침 없이 라우터만 바꿈). 탭의 생성 추적은 이어진다.
@@ -462,9 +463,10 @@ async function main() {
     // 18·20·21. 계약 직접 확인: 같은 버전 no-op, 다른 문서의 버전 404, 직접 수정본 422
     const direct = await page.evaluate(async ([doc, version, draft, other, manual]) => {
       const api = await import('/src/services/api/productDescriptions.js')
+      const client = await import('/src/services/api/client.js'); const transport = { getJson: p => client.getJson(p), sendJson: (m, p, b, o) => client.sendJson(m, p, b, o) } // UI-5B: 인증 병합 뒤 API 함수의 첫 인자(transport)
       const attempt = async (fn) => { try { const d = await fn(); return d.document.version } catch (e) { return e.status ?? e.kind } }
-      return { noop: await attempt(() => api.selectGeneratedRevision(doc, version, draft)), otherDoc: await attempt(() => api.selectGeneratedRevision(doc, version, other)),
-        manual: await attempt(() => api.selectGeneratedRevision(doc, version, manual)) }
+      return { noop: await attempt(() => api.selectGeneratedRevision(transport, doc, version, draft)), otherDoc: await attempt(() => api.selectGeneratedRevision(transport, doc, version, other)),
+        manual: await attempt(() => api.selectGeneratedRevision(transport, doc, version, manual)) }
     }, [docId(entryH), entryH.document.version, draftH, entryA.revisions[0].contentRevisionId, entryH.revisions[0].contentRevisionId])
     assert.deepEqual(direct, { noop: entryH.document.version, otherDoc: 404, manual: 422 })
     assert.equal(entryH.revisions.length, rowsBefore)

@@ -1,24 +1,22 @@
-.page {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
-  padding: clamp(1rem, 5vw, 3rem);
-  background: var(--brown-50);
-}
+/* UI-2: 인증 화면(로그인·회원가입·로그인 상태 확인·오류). 온보딩 테마(data-depth-theme="onboarding")의 단색 배경과
+   중앙 정렬을 쓴다. 색·글자·간격은 tokens.css 역할 토큰을 읽고 이 파일에는 값을 다시 적지 않는다.
+   고정 높이·overflow:hidden을 쓰지 않아 낮은 화면과 모바일 키보드에서도 위·아래 콘텐츠에 스크롤로 닿는다. */
+.page { min-block-size: 100dvh; background: var(--surface-canvas); color: var(--text-primary); }
 
-.panel {
-  width: min(100%, 28rem);
-  padding: clamp(1.25rem, 6vw, 2.5rem);
-  border: 1px solid var(--brown-100);
-  border-radius: var(--radius-bento);
-  background: var(--brand-white);
-  color: var(--brand-charcoal);
-}
+/* 로고는 원본 진행 표시 자리(3열부터 8열, 2행) 가운데에 둔다. */
+.logo { display: grid; justify-items: center; align-content: center; }
+.logo a { min-block-size: auto; }
+.logo a img { inline-size: var(--v28-auth-logo-size); }
+.body { display: grid; gap: 20px; inline-size: 100%; min-inline-size: 0; }
+/* 로그인 상태 확인·확인 실패 화면의 안내 문구와 '다시 확인하기' 버튼(App.jsx는 클래스를 주지 않는다). */
+.body > p { margin: 0; font-size: 16px; line-height: 24px; text-align: center; overflow-wrap: anywhere; }
+.body > p[role="alert"] { color: var(--status-danger-text); }
+.body > button { inline-size: 100%; }
 
-.logo { width: 7rem; }
-.panel h1 { margin: 1.75rem 0 1.25rem; font-size: var(--text-page); line-height: var(--leading-page); }
-.form { display: grid; gap: 1rem; }
-.form > button { margin-top: .25rem; }
+.form { display: grid; gap: 20px; }
+.form > button { inline-size: 100%; margin-top: 4px; }
+
+/* 비밀번호 보기 버튼. 입력란이 포커스를 받으면 표면이 밝아지므로 아이콘도 어두운 글자색으로 바꾼다. */
 .visibility {
   position: absolute;
   inset-block: 0;
@@ -33,11 +31,21 @@
   color: var(--text-secondary);
   cursor: pointer;
 }
-.visibility:disabled { cursor: default; }
+.visibility:hover:not(:disabled) { color: var(--text-primary); }
+input:focus + .visibility { color: var(--text-input-focus); }
+.visibility:focus-visible { outline-offset: calc(var(--focus-width) * -1); }
+input:focus + .visibility:focus-visible { outline-color: var(--focus-contrast); }
+.visibility:disabled { color: var(--text-disabled); cursor: not-allowed; }
 .visibility svg { inline-size: 1.25rem; block-size: 1.25rem; }
-.switch { margin: 1.25rem 0 0; font-size: var(--text-ui); }
-.switch a { color: var(--brand-brown); font-weight: var(--weight-bold); text-decoration: underline; }
-.error, .notice { margin: 0; font-size: var(--text-ui); overflow-wrap: anywhere; }
-.notice { margin-bottom: 1rem; }
-.error { color: var(--color-error, #8d2929); }
+
+.switch { margin: 0; font-size: var(--text-ui); line-height: var(--leading-ui); text-align: center; color: var(--text-secondary); }
+.switch a { color: var(--text-link); font-weight: var(--weight-bold); text-decoration: underline; text-underline-offset: .2em; }
+.switch a:visited { color: var(--text-link); }
+
+/* 안내·오류는 색만으로 구분하지 않도록 테두리와 문구를 함께 쓴다. */
+.error, .notice { margin: 0; padding: var(--space-3) var(--space-4); border: var(--border-width) solid; border-radius: var(--radius-control); font-size: var(--text-ui); line-height: var(--leading-ui); overflow-wrap: anywhere; }
+.error { color: var(--status-danger-text); border-color: var(--status-danger-border); background: var(--status-danger-bg); }
+.notice { margin-bottom: var(--space-4); color: var(--status-success-text); border-color: var(--status-success-border); background: var(--status-success-bg); }
+
+/* 로그아웃 버튼(관리·문답 셸에서 그대로 쓴다). 오류 문구만 공통 오류 표시를 따른다. */
 .logout { display: grid; justify-items: start; gap: .375rem; padding-block: .5rem; }
