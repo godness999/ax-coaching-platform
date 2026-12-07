@@ -903,3 +903,6 @@
 .copy p {
   overflow-wrap: anywhere;
 }
+
+/* 3단계 구성 제안 후보 본문(여러 줄)은 서버가 준 줄바꿈을 그대로 보인다. */
+.candidateText { white-space: pre-line; }

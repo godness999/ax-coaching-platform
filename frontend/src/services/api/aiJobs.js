@@ -4,6 +4,7 @@ const statuses = ['PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED']
 // 호출부가 받을 목적을 정한다. 기본은 문답 후보 세 목적뿐이라 문답 화면이 상품 소개글 작업(PRODUCT_DESCRIPTION)을 받아들이지 않는다.
 export const onboardingPurposes = ['ONBOARDING_DIRECTION', 'BRAND_LAYER', 'DESIGN_ITEM']
 export const descriptionPurposes = ['PRODUCT_DESCRIPTION']
+export const compositionPurposes = ['WORK_COMPOSITION']
 export const terminal = (status) => status === 'SUCCEEDED' || status === 'FAILED' || status === 'CANCELLED'
 
 const string = (value) => typeof value === 'string'
@@ -29,6 +30,12 @@ function validResult(job) {
     return r?.type === 'CONTENT_REVISION' && id(ids?.contentDocumentId) && id(ids.contentRevisionId) &&
       r.url === '/api/documents/' + ids.contentDocumentId + '/revisions/' + ids.contentRevisionId
   }
+  // 구성 제안(B15.2): {type: WORK_COMPOSITION, resourceIds: {workProjectId, aiJobId}, url: /api/work-projects/{작업}/composition-suggestions}
+  if (job.purpose === 'WORK_COMPOSITION') {
+    const ids = r?.resourceIds
+    return r?.type === 'WORK_COMPOSITION' && id(ids?.workProjectId) && ids.aiJobId === job.aiJobId &&
+      r.url === '/api/work-projects/' + ids.workProjectId + '/composition-suggestions'
+  }
   return r?.type === 'CHOICE_CANDIDATES' && id(r.resourceIds?.choiceItemId) && Number.isInteger(r.resourceIds.generationNo) &&
     r.resourceIds.generationNo > 0 && r.url === '/api/onboarding'
 }
@@ -36,7 +43,7 @@ function validResult(job) {
 // 상품 소개글 작업의 productId는 문서의 상품 ID다(B13.7). 문답 작업의 productId는 기존처럼 검사하지 않는다.
 function aiJob(data, jobId, purposes) {
   requireField(id(data?.aiJobId) && data.aiJobId === jobId && purposes.includes(data.purpose) && statuses.includes(data.status) &&
-    (data.purpose !== 'PRODUCT_DESCRIPTION' || id(data.productId)) &&
+    (!['PRODUCT_DESCRIPTION', 'WORK_COMPOSITION'].includes(data.purpose) || id(data.productId)) &&
     typeof data.simulated === 'boolean' && typeof data.sourceChanged === 'boolean' && version(data.version) &&
     [data.errorCode, data.errorMessage, data.cancelRequestedAt, data.startedAt, data.finishedAt, data.modelName].every(nullableString) &&
     (data.status === 'FAILED' ? string(data.errorCode) : data.errorCode === null) &&

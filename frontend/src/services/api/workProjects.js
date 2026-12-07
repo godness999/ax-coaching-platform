@@ -3,7 +3,7 @@ import { id, requireField, validLong } from './onboarding.js'
 import { readPages } from './pages.js'
 
 const path = '/api/work-projects'
-function view(dto, expectedId) {
+export function view(dto, expectedId) {
   const type = workTypes.find(t => t.code === dto?.workType)
   requireField(type && id(dto.workProjectId) && (!expectedId || dto.workProjectId === expectedId) &&
     validLong(dto.version) && dto.status === 'DRAFT' && Number.isInteger(dto.step) && dto.step >= 0 && dto.step <= 3 &&

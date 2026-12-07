@@ -45,6 +45,33 @@ export function createWorkDraftStore(session) {
       return { error: work.version !== base.version ? 'conflict' : '저장 반영을 확인하지 못했어요. 다시 저장해 주세요.' }
     }
   }
+  // EP-WC-03 구성 후보 고르기. 반영 여부를 모르는 실패는 다시 보내지 않고 작업을 다시 읽어, 그 후보 본문이 새 version으로 저장됐을 때만 성공으로 본다.
+  async function select(base, candidate) {
+    try {
+      const work = await session.api.selectComposition(base.id, base.version, candidate.candidateId)
+      announce()
+      return { work }
+    } catch (err) {
+      if (err.kind === 'http' && err.status === 409) {
+        refresh()
+        return { error: err.error?.code === 'CANDIDATE_NOT_CURRENT' ? 'notCurrent' : 'conflict' }
+      }
+      if (err.kind === 'http' && err.status === 404) return { error: 'notFound' }
+      if (!outcomeUnknown(err)) throw err
+      const work = await getWork(base.id)
+      if (work.concept === candidate.text && (work.version !== base.version || base.concept === candidate.text)) {
+        announce()
+        return { work }
+      }
+      refresh()
+      return { error: work.version !== base.version ? 'conflict' : '구성을 골랐는지 확인하지 못했어요. 다시 골라 주세요.' }
+    }
+  }
+  const queueFor = (workId) => {
+    if (!queues.has(workId)) queues.set(workId, createServerQueue())
+    return queues.get(workId)
+  }
+  const failure = (err) => ({ error: err.kind === 'http' && err.status === 404 ? 'missing' : err.error?.fieldErrors?.map(f => f.message).join(' ') || err.message })
   return {
     session,
     subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify) },
@@ -61,10 +88,10 @@ export function createWorkDraftStore(session) {
       return work
     },
     save(base, fields) {
-      if (!queues.has(base.id)) queues.set(base.id, createServerQueue())
-      return queues.get(base.id)(() => save(base, fields)).catch(err => ({
-        error: err.kind === 'http' && err.status === 404 ? 'missing' : err.error?.fieldErrors?.map(f => f.message).join(' ') || err.message,
-      }))
+      return queueFor(base.id)(() => save(base, fields)).catch(failure)
+    },
+    select(base, candidate) {
+      return queueFor(base.id)(() => select(base, candidate)).catch(failure)
     },
   }
 }

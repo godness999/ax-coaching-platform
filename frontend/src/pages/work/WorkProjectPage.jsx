@@ -8,11 +8,13 @@ import { readWorkRecovery, writeWorkRecovery } from '../../app/workDraftRecovery
 import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
 import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocumentEditor'
 import { generationActive, useDocumentGeneration } from '../../app/workDocumentGeneration'
+import { compositionActive, useWorkComposition } from '../../app/workComposition'
 import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import LinkButton from '../../components/common/LinkButton'
 import Dialog from '../../components/questions/Dialog'
 import DocumentGenerationDialog from '../../components/work/DocumentGenerationDialog'
+import CompositionGenerationDialog from '../../components/work/CompositionGenerationDialog'
 import GeneratedDraftDialog from '../../components/work/GeneratedDraftDialog'
 import RevisionHistory from '../../components/work/RevisionHistory'
 import { ConfirmNotice, DoneStep, ReviewStep, UseStep } from '../../components/work/WorkConfirmSteps'
@@ -143,6 +145,15 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   const generationState = generation.state
   // 미저장 입력이 있을 때 초안 받기 전 확인 대화상자, 그 안의 ‘저장 후 초안 받기’ 진행 중
   const [draftPrompt, setDraftPrompt] = useState(false)
+  // 3단계 AI 구성 제안(API B15). 진행 상태는 이 탭에서 작업별로 이어지며 화면을 떠나도 서버 작업은 계속된다.
+  const composition = useWorkComposition(initial.id)
+  const compositionState = composition.state
+  // 구성 제안 받기 전 저장(D-WK-04) 중, 후보 고르기(EP-WC-03) 중인 후보 ID와 그 실패 안내
+  const [composing, setComposing] = useState(false)
+  const composingRef = useRef(false)
+  const [selecting, setSelecting] = useState(null)
+  const selectingRef = useRef(false)
+  const [selectError, setSelectError] = useState('')
   const [draftPromptError, setDraftPromptError] = useState('')
   const [drafting, setDrafting] = useState(false)
   const draftingRef = useRef(false)
@@ -195,10 +206,15 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   // 마지막 저장 시각: 작업과 문서 중 늦게 저장된 쪽(본문 저장은 작업이 아니라 문서의 updatedAt을 바꾼다)
   const lastSaved = descriptionDoc && Date.parse(descriptionDoc.document.updatedAt) > Date.parse(saved.updatedAt) ? descriptionDoc.document.updatedAt : saved.updatedAt
   const savedAt = formatSavedAt(lastSaved)
-  const copy = stepCopy[step]
+  const compositionSuggestions = compositionState.suggestions
+  const candidates = compositionSuggestions?.candidates ?? []
+  // 원본 task-flows.js 3단계: 받은 제안이 있으면 고르는 화면의 제목·설명을 쓴다.
+  const copy = step === lastPreparedStep && candidates.length
+    ? { ...stepCopy[step], title: '어떤 방향으로 구성할까요?', description: '마음에 드는 방향을 하나 골라주세요. 내용은 다음에 다듬을 수 있어요.' }
+    : stepCopy[step]
   const saving = inflight !== null || doc.saving !== null
   const canOpenDocument = opensDocument(saved)
-  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || reviewingRef.current || doc.isSaving()
+  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || reviewingRef.current || composingRef.current || selectingRef.current || doc.isSaving()
   // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품, 본문 저장의 409 WORK_PRODUCT_CHANGED를 함께 본다(WU-02).
   const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId ||
     doc.error?.kind === 'productChanged')
@@ -220,6 +236,12 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     : documentStopKinds.includes(doc.error?.kind) ? '본문 저장을 멈춘 상태라 초안을 고를 수 없어요. 본문 단계의 안내를 먼저 확인해 주세요.'
       : entering || drafting || reviewing ? '다른 저장을 처리하는 중이에요.'
         : step !== bodyStep ? '초안은 본문 단계(4단계)에서 고를 수 있어요.' : ''
+
+  // 3단계에 들어올 때마다 서버의 최신 구성 제안 묶음(EP-WC-02)과 선택 상태를 다시 읽는다.
+  const compositionController = composition.controller
+  useEffect(() => {
+    if (step === lastPreparedStep) compositionController.load()
+  }, [step, compositionController])
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -296,6 +318,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     keepRecovery(next)
     setNotice(null)
     setStepError('')
+    setSelectError('')
     setEntryError(null)
   }
 
@@ -451,6 +474,95 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     }
   }
 
+  // 구성 제안 접수가 거절됐을 때, 작업 저장도 같은 이유로 멈춰야 하는 경우(작업 충돌·없음)는 기존 저장 멈춤 안내를 쓴다.
+  function applyCompositionResult(result) {
+    const kind = result?.rejection?.kind
+    if (!mounted.current) return
+    if (kind === 'conflict') setSaveError('conflict')
+    else if (kind === 'missing') setSaveError('missing')
+  }
+
+  // ‘구성 제안 받기’·‘다른 방향 제안 받기’: 0~2단계 입력 확인 → 미저장 입력이 있으면 D-WK-04로 먼저 저장 → 그 응답의 version으로 EP-WC-01(새 키).
+  // 저장 실패·충돌이면 요청하지 않는다. 진행 중인 제안이 있으면 새로 보내지 않고 진행 창을 다시 연다.
+  async function requestComposition() {
+    if (busy() || conflict) return
+    if (compositionActive(compositionState)) return composition.controller.show()
+    for (let index = 0; index < lastPreparedStep; index++) {
+      const error = workStepError(index, formRef.current, product)
+      if (error) return setSelectError(stepNames[index] + ' 단계: ' + error + ' 채운 뒤 구성 제안을 받을 수 있어요.')
+    }
+    composingRef.current = true
+    setComposing(true)
+    setStepError('')
+    setSelectError('')
+    setNotice(null)
+    try {
+      let work = savedRef.current
+      if (formRef.current.productSelected || !sameWorkFields(formRef.current, work) || saveError || work.step !== lastPreparedStep) {
+        work = await persist({ ...formRef.current, step: lastPreparedStep })
+        if (!work || !mounted.current) return
+      }
+      applyCompositionResult(await composition.controller.start(work.version))
+    } finally {
+      composingRef.current = false
+      if (mounted.current) setComposing(false)
+    }
+  }
+
+  // 후보 고르기(EP-WC-03): 미저장 입력이 있으면 먼저 저장한 뒤, 화면이 아는 최신 작업 version으로 보낸다. 성공 응답(WorkProject)만 기준 저장본으로 삼는다.
+  // 같은 작업의 저장(D-WK-04)과 같은 순서 큐를 쓰므로 앞선 저장 응답이 고른 결과를 덮지 않는다. 실패하면 저장된 구성 방향을 그대로 둔다.
+  async function chooseCandidate(candidate) {
+    if (busy() || conflict) return
+    if (savedRef.current.concept === candidate.text && sameWorkFields(formRef.current, savedRef.current) && !formRef.current.productSelected) return
+    selectingRef.current = true
+    setSelecting(candidate.candidateId)
+    setSelectError('')
+    setStepError('')
+    setNotice(null)
+    try {
+      if (formRef.current.productSelected || !sameWorkFields(formRef.current, savedRef.current) || saveError) {
+        if (!(await persist({ ...formRef.current, step }))) return
+      }
+      const base = savedRef.current
+      const sent = formRef.current
+      savingRef.current = true
+      setInflight(base.version)
+      const result = await store.select(base, candidate)
+      savingRef.current = false
+      if (!mounted.current) return
+      setInflight(null)
+      if (result.error) {
+        if (result.error === 'conflict' || result.error === 'missing') return setSaveError(result.error)
+        if (result.error === 'notCurrent' || result.error === 'notFound') {
+          setSelectError((result.error === 'notCurrent' ? '그 사이 더 최근의 구성 제안이 저장돼 이 후보는 고를 수 없어요.' : '이 후보를 서버에서 찾을 수 없어요.') +
+            ' 최신 구성 제안을 다시 불러왔으니 확인한 뒤 골라 주세요. 저장된 구성 방향은 그대로예요.')
+          composition.controller.load()
+          return
+        }
+        return setSelectError(result.error + ' 저장된 구성 방향은 그대로예요.')
+      }
+      savedRef.current = result.work
+      setSaved(result.work)
+      setSaveError(null)
+      setRecovered(null)
+      // 요청 중에 고치지 않은 칸만 서버 값으로 맞춘다(고른 후보 본문이 구성 방향 칸에 들어간다).
+      const next = { ...formRef.current }
+      for (const key of Object.keys(workFields(base))) {
+        if (next[key] === sent[key]) next[key] = result.work[key]
+      }
+      applyForm(next)
+      keepRecovery(next, result.work)
+      setNotice('composed')
+    } finally {
+      savingRef.current = false
+      selectingRef.current = false
+      if (mounted.current) {
+        setInflight(null)
+        setSelecting(null)
+      }
+    }
+  }
+
   async function goNext() {
     if (busy()) return
     if (step === lastPreparedStep) return enterBody()
@@ -603,6 +715,8 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     setRecovered(null)
     keepRecovery(workFields(latest), latest)
     setNotice('reloaded')
+    setSelectError('')
+    composition.controller.load()
   }
 
   // 7단계 ‘파일 내보내기’: 서버 확정본을 내보내기 창이 다시 확인한다(읽기만 함).
@@ -741,6 +855,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   else if (notice === 'prepared') status = '상품 소개글 문서를 준비했어요 · 서버에 저장'
   else if (notice === 'selected') status = '기록에 남은 초안을 현재 글로 골랐어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'confirmed') status = '확정했어요 · ' + savedAt + ' · 서버에 저장'
+  else if (notice === 'composed') status = '구성을 골랐어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reviewChanged') status = '서버의 최신 글을 불러왔어요 · 다시 확인해 주세요'
   else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
@@ -860,14 +975,46 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       <More label="입력한 자료 확인"><Summary rows={[['상품', product?.name.trim() || workshop], ['소재', product?.material.trim() || '상품 미연결']]} /></More>
     </>
   } else if (step === lastPreparedStep) {
+    const composingNow = composing || compositionActive(compositionState)
+    const compositionNote = composingNow ? '구성 제안을 만드는 중이라 새로 받을 수 없어요.'
+      : conflict ? '저장을 멈춘 상태라 구성 제안을 받을 수 없어요. 위 안내를 먼저 확인해 주세요.'
+        : '지금까지의 입력을 먼저 저장하고, 서버가 저장된 상품 정보와 작업 내용으로 구성 제안 3개를 만들어요. 고르기 전에는 구성 방향을 바꾸지 않아요.'
     body = <>
+      {compositionState.load === 'failed' && <div className={focus.alert} role="alert">
+        <p>{compositionState.loadError?.missing ? '이 작업을 서버에서 찾을 수 없어 구성 제안을 불러오지 못했어요.' : '저장된 구성 제안을 불러오지 못했어요.'} 직접 적은 구성 방향은 그대로 저장할 수 있어요.</p>
+        <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => composition.controller.load()}>다시 불러오기</button></div>
+      </div>}
+      {selectError && <p className={focus.alert} role="alert">{selectError}</p>}
+      {candidates.length > 0 && <>
+        <p className={focus.notice} id="work-composition-note">
+          {(compositionSuggestions.simulated ? '모의 생성 · ' : 'AI 생성 · ') + formatSavedAt(compositionSuggestions.createdAt) + '에 받은 구성 제안이에요.'}
+          {compositionSuggestions.sourceChanged && ' 제안을 받은 뒤 상품 정보나 작업 내용이 바뀌었어요. 지금 입력에 맞는 제안이 필요하면 다른 방향 제안을 받아 주세요.'}
+          {!compositionSuggestions.simulated && ' AI가 만든 제안이니 내용을 확인해 주세요.'}
+        </p>
+        <div className={focus.options} role="group" aria-label="구성 제안" aria-describedby="work-composition-note">
+          {candidates.map((candidate) => <button key={candidate.candidateId} type="button" className={focus.option} aria-pressed={saved.concept === candidate.text}
+            aria-busy={selecting === candidate.candidateId || undefined} disabled={saving || entering || composing || !!selecting || !!conflict} onClick={() => chooseCandidate(candidate)}>
+            <span className={focus.optionMain}>
+              <span className={focus.optionCopy}>
+                <strong>{candidate.title}</strong>
+                <small className={focus.candidateText}>{candidate.text}</small>
+                {candidate.reason && <small>{candidate.reason}</small>}
+              </span>
+              <span className={focus.radio} aria-hidden="true"><WorkIcon kind="check" /></span>
+            </span>
+          </button>)}
+        </div>
+      </>}
       <TextField id="work-concept" label="구성 방향" multiline value={form.concept} onChange={(value) => setField('concept', value)} placeholder="예: 소재의 특징 → 만드는 과정 → 선물로 쓰는 장면" error={stepError} errorId="work-step-error" inputRef={fieldRef} />
       <section className={focus.conceptExample} aria-labelledby="work-concept-example">
-        <h2 id="work-concept-example"><WorkIcon kind="document" />구성 예시</h2>
-        <ol><li>소재의 특징</li><li>만드는 과정</li><li>사용하는 장면</li></ol>
+        <h2 id="work-concept-example"><WorkIcon kind="document" />{candidates.length ? '다른 방향' : '구성 예시'}</h2>
+        {!candidates.length && <ol><li>소재의 특징</li><li>만드는 과정</li><li>사용하는 장면</li></ol>}
         <div>
-          <button type="button" className={focus.inlineButton} disabled aria-describedby="work-suggest-note">구성 제안 받기</button>
-          <p id="work-suggest-note">AI 구성 제안은 아직 연결하지 않았어요. 직접 적은 구성으로 저장할 수 있어요.</p>
+          <button type="button" className={focus.inlineButton} onClick={requestComposition} disabled={saving || entering || composingNow || !!selecting || !!conflict}
+            aria-busy={composingNow || undefined} aria-describedby="work-suggest-note">{candidates.length ? '다른 방향 제안 받기' : '구성 제안 받기'}</button>
+          <p id="work-suggest-note">{compositionNote}</p>
+          {compositionActive(compositionState) && compositionState.dismissed &&
+            <button type="button" className={focus.inlineButton} onClick={composition.controller.show}>진행 상황 보기</button>}
         </div>
       </section>
       {canOpenDocument
@@ -929,6 +1076,16 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       status={status} statusAction={statusAction}>
       {body}
     </WorkFocusShell>
+    {step === lastPreparedStep && <CompositionGenerationDialog state={compositionState} handlers={{
+      onRetrySame: () => composition.controller.retrySame().then(applyCompositionResult),
+      onDrop: composition.controller.dropAcceptance,
+      onAgain: () => { composition.controller.dismiss(); requestComposition() },
+      onCancel: () => composition.controller.cancel(),
+      onHide: composition.controller.dismiss,
+      onRetryRefresh: () => composition.controller.retryRefresh(),
+      onMove: (target) => { composition.controller.dismiss(); moveTo(target) },
+      againDisabled: saving || entering || !!conflict,
+    }} />}
     {descriptionDoc && <DocumentGenerationDialog state={generationState} handlers={{
       onRetrySame: () => generation.controller.retrySame().then(applyGenerationResult),
       onDrop: generation.controller.dropAcceptance,
