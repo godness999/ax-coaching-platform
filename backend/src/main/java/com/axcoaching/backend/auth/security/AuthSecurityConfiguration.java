@@ -68,7 +68,11 @@ public class AuthSecurityConfiguration {
     SecurityFilterChain authChain(HttpSecurity http, JsonMapper mapper, SecurityContextRepository contexts,
                                   CsrfTokenRepository tokens) {
         var paths = PathPatternRequestMatcher.withDefaults();
+        // DEPLOY-1: the platform health check (Railway) calls GET /actuator/health without a session. Only this exact
+        // path is public (no /actuator/health/** groups); management.endpoint.health.show-details=never keeps the body
+        // to {"status":...}. The front proxy forwards only /api/, so it is not reachable from outside the private network.
         var publicEndpoints = new OrRequestMatcher(
+                paths.matcher(HttpMethod.GET, "/actuator/health"),
                 paths.matcher(HttpMethod.GET, "/api/auth/csrf"),
                 paths.matcher(HttpMethod.POST, "/api/auth/signup"),
                 paths.matcher(HttpMethod.POST, "/api/auth/login"));

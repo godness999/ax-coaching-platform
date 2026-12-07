@@ -1,0 +1,52 @@
+#!/bin/sh
+# DEPLOY-1: sourced by the official Nginx entrypoint before 20-envsubst-on-templates.sh renders default.conf.template.
+# Checks PORT and BACKEND_URL and prepares the optional demo-period HTTP Basic Auth. A failed check stops the container
+# with a readable log line instead of serving a broken proxy.
+
+depth_fail() {
+    echo "[depth] $*" >&2
+    exit 1
+}
+
+# Railway injects PORT; 8080 when run elsewhere.
+PORT="${PORT:-8080}"
+case "$PORT" in
+    ''|*[!0-9]*) depth_fail "PORT must be a number: $PORT" ;;
+esac
+export PORT
+
+# Backend address on the private network, e.g. http://backend.railway.internal:8080 (scheme, host and port only).
+BACKEND_URL="${BACKEND_URL:-}"
+BACKEND_URL="${BACKEND_URL%/}"
+[ -n "$BACKEND_URL" ] || depth_fail "BACKEND_URL is not set (e.g. http://\${{backend.RAILWAY_PRIVATE_DOMAIN}}:8080)."
+if ! printf '%s' "$BACKEND_URL" | grep -Eq '^http://[A-Za-z0-9.-]+(:[0-9]{1,5})?$'; then
+    depth_fail "BACKEND_URL must look like http://host:port without a path: $BACKEND_URL"
+fi
+export BACKEND_URL
+
+[ -n "${NGINX_LOCAL_RESOLVERS:-}" ] || depth_fail "No DNS resolver found in /etc/resolv.conf."
+
+# Optional demo-period gate: both set = Basic Auth on every path except /healthz; both empty = off.
+auth_conf=/etc/nginx/depth-auth.conf
+auth_file=/etc/nginx/depth.htpasswd
+user="${BASIC_AUTH_USER:-}"
+password="${BASIC_AUTH_PASSWORD:-}"
+if [ -n "$user" ] && [ -n "$password" ]; then
+    case "$user" in
+        *:*) depth_fail "BASIC_AUTH_USER must not contain ':'." ;;
+    esac
+    hash="$(printf '%s' "$password" | openssl passwd -6 -stdin)" || depth_fail "Could not hash BASIC_AUTH_PASSWORD."
+    umask 077
+    printf '%s:%s\n' "$user" "$hash" > "$auth_file"
+    chown root:nginx "$auth_file" 2>/dev/null || true
+    chmod 0640 "$auth_file"
+    umask 022
+    printf 'auth_basic "DEPTH";\nauth_basic_user_file %s;\n' "$auth_file" > "$auth_conf"
+    echo "[depth] Basic Auth is on."
+elif [ -z "$user" ] && [ -z "$password" ]; then
+    printf 'auth_basic off;\n' > "$auth_conf"
+    echo "[depth] Basic Auth is off (BASIC_AUTH_USER/BASIC_AUTH_PASSWORD not set)."
+else
+    depth_fail "Set both BASIC_AUTH_USER and BASIC_AUTH_PASSWORD, or neither."
+fi
+unset user password hash auth_conf auth_file BASIC_AUTH_PASSWORD

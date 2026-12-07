@@ -128,6 +128,19 @@ class AuthControllerTest {
     }
 
     @Test
+    void onlyTheExactHealthPathIsPublic() throws Exception {
+        // DEPLOY-1: GET /actuator/health passes the auth chain without a session (this context has no actuator, so the
+        // request reaches MVC and answers 404 instead of 401). Other methods, health groups and other actuator paths stay closed.
+        var health = mvc.perform(get("/actuator/health")).andReturn().getResponse();
+        assertThat(health.getStatus()).isNotIn(401, 403);
+        assertThat(health.getHeader("Set-Cookie")).isNull();
+        mvc.perform(get("/actuator/health/db")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTHENTICATION_REQUIRED"));
+        mvc.perform(get("/actuator/info")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/actuator/health")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void missingSessionReturnsJsonAndPublicWritesRequireCsrf() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("AUTHENTICATION_REQUIRED"))

@@ -1,0 +1,12 @@
+# Only the Gradle wrapper, build scripts, src and deploy/ are needed for the image.
+.gradle/
+build/
+bin/
+out/
+.idea/
+*.iml
+*.log
+.env
+.env.*
+API.md
+ERD.md
