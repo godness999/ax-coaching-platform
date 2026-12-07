@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { formatSavedAt } from '../../app/workDraftModel'
 import Button from '../common/Button'
 import { More, Summary, WorkDocumentPaper } from './WorkFocusParts'
@@ -40,7 +41,36 @@ export function ConfirmNotice({ issue, step, handlers }) {
 
 // 5단계 ‘내용이 실제 상품과 맞나요?’. review: 확인 대상 { revision, product, version }, valid: 지금도 서버 기준의 현재 글인지,
 // current: 화면 기준 문서의 현재 글(무효일 때 알림용), confirmed: 지금 확정본, generating: 이 문서의 AI 초안 작업 진행 중
-export function ReviewStep({ review, valid, current, confirmed, generating, onBack, busy }) {
+// 반영으로 바뀐 범위(새 본문 기준 UTF-16 위치)를 <mark>로 보인다. 범위가 본문과 맞지 않으면 강조하지 않고 본문만 보인다.
+function markedBody(body, ranges) {
+  if (!ranges?.length) return body
+  const sorted = [...ranges].sort((a, b) => a.start - b.start)
+  const fits = sorted.every((r, i) => r.start >= 0 && r.end > r.start && r.end <= body.length && body.slice(r.start, r.end) === r.text &&
+    (i === 0 || r.start >= sorted[i - 1].end))
+  if (!fits) return body
+  const parts = []
+  let at = 0
+  sorted.forEach((r, i) => {
+    if (r.start > at) parts.push(body.slice(at, r.start))
+    parts.push(<mark key={i} className={focus.reviewMark}>{body.slice(r.start, r.end)}</mark>)
+    at = r.end
+  })
+  if (at < body.length) parts.push(body.slice(at))
+  return parts
+}
+
+// applied: AI 검토 제안 반영 뒤 확인 대상을 다시 고정하는 상태(workDocumentEditor.js reviewApplied, RU-01). panel: ‘추가 검토와 수정 의견’ 영역.
+export function ReviewStep({ review, valid, current, confirmed, generating, onBack, busy, applied, panel }) {
+  const headingRef = useRef(null)
+  const appliedDone = applied?.phase === 'done' && !!review && review.revisionId === applied.revisionId
+  // 새 확인 대상을 고정한 뒤에만 기사 영역이 새 본문으로 바뀌며, 그때 초점을 기사 제목으로 옮긴다.
+  useEffect(() => {
+    if (appliedDone) headingRef.current?.focus({ preventScroll: false })
+  }, [appliedDone, review?.revisionId])
+  if (applied?.phase === 'failed') return <div className={focus.alert} role="alert">
+    <p>반영은 저장됐어요{applied.revisionNo ? '(v' + applied.revisionNo + ')' : ''}. 새 본문을 불러오지 못해 확정할 수 없어요. 본문 단계에서 서버의 최신 글을 보고 다시 확인해 주세요.</p>
+    <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onBack} disabled={busy}>본문 단계로 돌아가기</button></div>
+  </div>
   if (!review) return <div className={focus.alert} role="alert">
     <p>확인할 글이 없어요. 본문 단계에서 ‘내용 확인하기’를 눌러 주세요.</p>
     <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onBack} disabled={busy}>본문 단계로 돌아가기</button></div>
@@ -49,14 +79,17 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
   const ai = revision.sourceType === 'AI_GENERATED'
   // 검토 반영본은 AI 초안 안내(draftCaution·sourceChangedNote) 대신 사실 확인 안내를 보인다. 출처는 고정한 확인 대상(review.revision)의 값이다.
   const reviewApplied = revision.sourceType === 'REVIEW_APPLIED'
+  const refixing = applied?.phase === 'refixing'
   return <>
-    {!valid && <div className={focus.alert} role="alert">
+    {refixing && <p className={focus.notice} role="status">제안을 반영해 새 버전을 만들었어요. 새 본문을 불러오는 중이에요. 불러오기 전에는 확정할 수 없어요.</p>}
+    {appliedDone && <p className={focus.recovery} role="status">제안 {applied.count}개를 반영해 새 버전 v{applied.revisionNo}을 만들었어요. 바뀐 본문을 확인한 뒤 확정해 주세요. 확정본은 그대로예요.</p>}
+    {!valid && !refixing && <div className={focus.alert} role="alert">
       <p>확인하는 동안 서버의 상품 소개글이 바뀌었어요{current ? '(지금 현재 글 v' + current.revisionNo + ')' : ''}. 이 확인으로는 확정하지 않아요. 본문 단계에서 최신 글을 다시 보고 확인해 주세요.</p>
       <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={onBack} disabled={busy}>본문 단계로 돌아가기</button></div>
     </div>}
     <WorkDocumentPaper label="확인할 상품 소개글" revisionNo={revision.revisionNo}>
-      <h2>{revision.title}</h2>
-      <p>{revision.body}</p>
+      <h2 ref={headingRef} tabIndex={-1}>{revision.title}</h2>
+      <p>{appliedDone ? markedBody(revision.body, applied.ranges) : revision.body}</p>
     </WorkDocumentPaper>
     <Summary rows={[
       ['확인할 글', 'v' + revision.revisionNo + ' · ' + sourceLabels[revision.sourceType] + ' · ' + formatSavedAt(revision.createdAt) + ' 저장'],
@@ -70,6 +103,7 @@ export function ReviewStep({ review, valid, current, confirmed, generating, onBa
     {ai && revision.sourceChanged && <p className={focus.alert} role="note">{sourceChangedNote}</p>}
     {reviewApplied && <p className={focus.notice} data-source-note="REVIEW_APPLIED">{reviewAppliedNote}</p>}
     {generating && <p className={focus.notice} role="status">이 소개글의 초안을 만드는 중이에요. 확정하기 전에 새 초안이 현재 글이 되면 이 확인은 무효가 되고, 최신 글을 다시 확인해야 해요. 확정한 뒤 끝난 초안은 버전 기록에만 남고 확정본은 그대로예요.</p>}
+    {panel}
     <p id="work-confirm-note" className={focus.notice}>‘이 버전으로 확정하기’를 누르면 지금 보이는 v{revision.revisionNo}을 이 작업의 확정본으로 서버에 저장해요. 새 버전을 만들지 않고, 버전 기록은 그대로 남아요.
       {confirmed && confirmed.contentRevisionId !== revision.contentRevisionId ? ' 지금 확정본 v' + confirmed.revisionNo + '은 내용과 확정 시각 그대로 확정 이력에 남아요.' : ''}
       {confirmed && confirmed.contentRevisionId === revision.contentRevisionId ? ' 이 글은 이미 확정본이에요. 다시 확정해도 바뀌는 것은 없어요.' : ''}</p>

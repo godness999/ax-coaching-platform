@@ -10,6 +10,7 @@ import { listResults, readResultHistory } from './results.js'
 import { patchStoryAnswer, summarizeStoryAnswer, requestStoryFollowup } from './story.js'
 import { listWorks, getWork, createWork, patchWork } from './workProjects.js'
 import { requestComposition, getCompositions, selectComposition, getCompositionJob, cancelCompositionJob } from './workCompositions.js'
+import { requestReview, listReviews, getReview, decideSuggestion, applySuggestions, getReviewJob, cancelReviewJob } from './contentReviews.js'
 
 export function bindBusinessApi(transport) {
   return Object.fromEntries(Object.entries({
@@ -25,5 +26,6 @@ export function bindBusinessApi(transport) {
     patchStoryAnswer, summarizeStoryAnswer, requestStoryFollowup,
     listWorks, getWork, createWork, patchWork,
     requestComposition, getCompositions, selectComposition, getCompositionJob, cancelCompositionJob,
+    requestReview, listReviews, getReview, decideSuggestion, applySuggestions, getReviewJob, cancelReviewJob,
   }).map(([name, method]) => [name, method.bind(null, transport)]))
 }

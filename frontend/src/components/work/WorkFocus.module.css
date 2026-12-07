@@ -30,7 +30,8 @@
 }
 
 /* 7단계 완료는 본문을 가운데에 둔다. */
-:global([data-screen=complete]) .scroller { align-content: center; }
+/* 내용이 본문 칸보다 길면 위쪽(알림·최신 상태 불러오기)이 스크롤로 닿지 않는 곳으로 넘치지 않게 safe로 가운데 둔다. */
+:global([data-screen=complete]) .scroller { align-content: safe center; }
 
 .footerRow {
   flex: none;
@@ -906,3 +907,57 @@
 
 /* 3단계 구성 제안 후보 본문(여러 줄)은 서버가 준 줄바꿈을 그대로 보인다. */
 .candidateText { white-space: pre-line; }
+
+/* 5단계 ‘추가 검토와 수정 의견’(W2-5B). 서버 검토 결과·제안만 보이며 상태는 글자로도 구분한다(색만으로 구분하지 않음). */
+.reviewPanel > div { display: grid; gap: 16px; }
+.reviewRequest { display: grid; gap: 8px; justify-items: start; }
+.reviewResult { display: grid; gap: 14px; min-inline-size: 0; }
+.reviewHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--text-strong);
+  font-size: .9375rem;
+  line-height: 1.6;
+  font-weight: 700;
+}
+.reviewBlock { display: grid; gap: 6px; min-inline-size: 0; }
+.reviewBlock h4 { margin: 0; color: var(--text-strong); font-size: .875rem; line-height: 1.6; font-weight: 700; }
+.reviewBlock > p { margin: 0; color: var(--text-primary); font-size: .875rem; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.reviewState {
+  padding: 2px 8px;
+  border: 1px solid var(--focus-card-line);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: .75rem;
+  line-height: 1.6;
+  font-weight: 500;
+}
+.reviewSuggestion { justify-items: stretch; min-inline-size: 0; }
+.reviewTexts { display: grid; gap: 8px; margin: 0; min-inline-size: 0; }
+.reviewTexts > div { display: grid; gap: 2px; min-inline-size: 0; }
+.reviewTexts dt { color: var(--text-secondary); font-size: .75rem; line-height: 1.6; font-weight: 700; }
+.reviewTexts dd { margin: 0; color: var(--text-primary); font-size: .875rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reviewActions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.reviewCheck {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--text-primary);
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+.reviewCheck input { inline-size: 18px; block-size: 18px; accent-color: var(--action-primary); }
+.reviewCheck:has(input:disabled) { color: var(--text-secondary); }
+/* 반영으로 바뀐 범위. 배경과 함께 밑줄로도 구분한다. */
+.reviewMark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--feedback-pending-bg);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -200,6 +200,15 @@ async function main() {
         }
         return reply(detail(entry))
       }
+      // W2-5B·W3-2 시험 지원(기대값 불변): 5단계 검토 목록(EP-RV-02)·3단계 구성 제안(EP-WC-02) 조회는 빈 상태로 답한다(쓰기·AI 접수 아님).
+      m = path.match(/^\/api\/documents\/(\d+)\/reviews$/)
+      if (m && method === 'GET') {
+        return reply({ items: [], page: Number(url.searchParams.get('page') || 0), size: Number(url.searchParams.get('size') || 20), totalElements: '0', totalPages: 0, hasNext: false })
+      }
+      m = path.match(/^\/api\/work-projects\/(\d+)\/composition-suggestions$/)
+      if (m && method === 'GET' && works.has(m[1])) {
+        return reply({ workProjectId: m[1], workVersion: works.get(m[1]).version, aiJobId: null, simulated: false, sourceChanged: false, createdAt: null, candidates: [] })
+      }
       // AI 초안 생성·작업 조회는 이 검증에서 부르지 않는다(실제·모의 AI 호출 0회를 확인하려고 예기치 않은 요청으로 기록).
       unexpected.push(method + ' ' + path)
       return route.abort()
@@ -667,19 +676,26 @@ async function main() {
 
     // ── (W2-5A-2) 13. REVIEW_APPLIED 확정본 내보내기(TXT, 기존 내보내기 창·쓰기 요청 없음) ──
     const exportDialog = () => page.getByRole('dialog', { name: '상품 소개글 내보내기' })
-    const runExport = () => exportDialog().getByRole('button', { name: '내보내기', exact: true })
+    // W2-5B-R1: UI-5C(1133d50)의 3단계 내보내기 마법사(형식 고르기 → 다음으로 → 파일 받기)에 맞춰 조작 절차만 고쳤다. 대상·본문·파일 이름·쓰기 0회 기대값은 그대로다.
+    const exportNext = () => exportDialog().getByRole('button', { name: '다음으로', exact: true })
+    const runExport = () => exportDialog().getByRole('button', { name: '파일 받기', exact: true })
     const openMore = async () => { const more = page.locator('main details').filter({ hasText: '다시 수정하거나 활용하기' }); if ((await more.getAttribute('open')) === null) await more.locator('summary').click() }
     const openExport = async () => {
       await openMore()
       await button('파일 내보내기').click()
       await exportDialog().waitFor()
-      await until(async () => /내보낼 확정본/.test(await exportDialog().innerText()) && !(await runExport().isDisabled()), 'export ready')
+      await until(async () => /내보낼 확정본/.test(await exportDialog().innerText()) && !(await exportNext().isDisabled()), 'export ready')
     }
     const closeExport = async () => { await page.keyboard.press('Escape'); await exportDialog().waitFor({ state: 'detached' }) }
     const writes4 = writes(entry4)
     await openExport()
-    assert.match(await exportDialog().innerText(), /상품 소개글\s*확정 v2/)
-    await exportDialog().getByLabel('파일 형식').selectOption('TXT')
+    // 이전 창의 ‘유형 배지(상품 소개글)·확정 v2’는 마법사에서 ‘창 이름 상품 소개글 내보내기’와 ‘제목 · 확정 v2’ 대상 줄로 바뀌었다.
+    assert.match(await exportDialog().innerText(), /확정할 반영 제목 · 확정 v2/)
+    const txtFormat = exportDialog().getByRole('group', { name: '파일 형식' }).getByRole('button', { name: /TXT 문서/ })
+    await txtFormat.click()
+    assert.equal(await txtFormat.getAttribute('aria-pressed'), 'true', 'TXT 형식 선택')
+    await exportNext().click()
+    await until(async () => !(await runExport().isDisabled()), 'export step 2')
     const downloadEvent = page.waitForEvent('download', { timeout: 90000 })
     await runExport().click()
     const downloaded = await downloadEvent

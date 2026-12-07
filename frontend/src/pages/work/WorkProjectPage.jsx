@@ -9,6 +9,9 @@ import { useWorkQuery, useWorkStore } from '../../app/workDraftState'
 import { documentStopKinds, useWorkDocumentEditor } from '../../app/workDocumentEditor'
 import { generationActive, useDocumentGeneration } from '../../app/workDocumentGeneration'
 import { compositionActive, useWorkComposition } from '../../app/workComposition'
+import { appliedRanges, applyBlock, reviewActive, useDocumentReview } from '../../app/workDocumentAiReview'
+import ContentReviewPanel from '../../components/work/ContentReviewPanel'
+import ReviewGenerationDialog from '../../components/work/ReviewGenerationDialog'
 import { useServerRead } from '../../app/serverRead'
 import Button from '../../components/common/Button'
 import LinkButton from '../../components/common/LinkButton'
@@ -148,6 +151,12 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   // 3단계 AI 구성 제안(API B15). 진행 상태는 이 탭에서 작업별로 이어지며 화면을 떠나도 서버 작업은 계속된다.
   const composition = useWorkComposition(initial.id)
   const compositionState = composition.state
+  // 5단계 AI 검토·개선 제안(API B14). 진행 상태는 이 탭에서 문서별로 이어지며 화면을 떠나도 서버 작업은 계속된다.
+  const contentReview = useDocumentReview(descriptionDoc?.document.contentDocumentId ?? null, descriptionDoc?.document.productId ?? null)
+  const reviewState = contentReview.state
+  // 선택한 제안 반영(EP-RV-05)과 그 뒤 확인 대상 재고정 중. 그동안 확정·다른 저장을 보내지 않는다.
+  const [applying, setApplying] = useState(false)
+  const applyingRef = useRef(false)
   // 구성 제안 받기 전 저장(D-WK-04) 중, 후보 고르기(EP-WC-03) 중인 후보 ID와 그 실패 안내
   const [composing, setComposing] = useState(false)
   const composingRef = useRef(false)
@@ -214,7 +223,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     : stepCopy[step]
   const saving = inflight !== null || doc.saving !== null
   const canOpenDocument = opensDocument(saved)
-  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || reviewingRef.current || composingRef.current || selectingRef.current || doc.isSaving()
+  const busy = () => savingRef.current || enteringRef.current || draftingRef.current || reviewingRef.current || composingRef.current || selectingRef.current || applyingRef.current || doc.isSaving()
   // 문서 응답의 productMatchesWork와, 그 뒤 이 화면에서 저장한 작업 상품, 본문 저장의 409 WORK_PRODUCT_CHANGED를 함께 본다(WU-02).
   const productMismatch = !!descriptionDoc && (!descriptionDoc.document.productMatchesWork || descriptionDoc.document.productId !== saved.productId ||
     doc.error?.kind === 'productChanged')
@@ -242,6 +251,18 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   useEffect(() => {
     if (step === lastPreparedStep) compositionController.load()
   }, [step, compositionController])
+
+  // 5단계에 확인 대상이 고정될 때마다(진입·반영 뒤 재고정) 그 버전의 최신 검토를 서버에서 읽는다(API B14.13 결과 확인 경로 2).
+  // 5단계에 있으면 끝난 검토 안내는 결과 영역으로 대신하므로 내려놓는다.
+  const reviewController = contentReview.controller
+  const reviewTargetId = step === reviewStep ? doc.review?.revisionId ?? null : null
+  useEffect(() => {
+    if (reviewTargetId) reviewController.loadFor(reviewTargetId)
+  }, [reviewTargetId, reviewController])
+  const finishedReviewJob = reviewState.finished?.jobId ?? null
+  useEffect(() => {
+    if (step === reviewStep && finishedReviewJob) reviewController.acknowledge()
+  }, [step, finishedReviewJob, reviewController])
 
   // 저장하지 않은 변경이 있으면 새로고침·창 닫기 전에 브라우저 확인을 띄운다(탭을 닫으면 임시 보관 입력도 사라진다).
   useEffect(() => {
@@ -471,6 +492,60 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     } else if (result.back) {
       setNotice(null)
       setStep(bodyStep)
+    }
+  }
+
+  // 5단계 ‘문맥 검토 받기’(EP-RV-01). 확인 대상(서버에 저장된 현재 글의 문서 version·버전 ID)만 보낸다. 미저장 입력은 4→5 ‘내용 확인하기’에서 이미 저장됐다.
+  function startReview() {
+    const r = doc.review
+    if (busy() || !r || !doc.reviewValid || productMismatch) return
+    contentReview.controller.start({ documentId: r.documentId, version: r.version, revisionId: r.revisionId, revisionNo: r.revision.revisionNo }).then(applyReviewResult)
+  }
+
+  // 접수 거절 중 서버 글이 바뀐 경우(확인 대상 무효)는 최신 글을 읽어 5단계의 무효 안내로 보이고, 상품 변경은 기존 상품 변경 멈춤을 쓴다.
+  function applyReviewResult(result) {
+    const kind = result?.rejection?.kind
+    if (!mounted.current) return
+    if (kind === 'changed') doc.reload(saved.title)
+    else if (kind === 'productChanged') doc.hold({ kind: 'productChanged', documentProductId: descriptionDoc?.document.productId })
+  }
+
+  // ‘선택한 제안 반영하기’(EP-RV-05). 성공하면 5단계에 머물며 새 현재 글을 다시 읽어 확인 대상으로 고정한다(RU-01, 자동 확정 없음).
+  // 반복 200의 반영 버전이 지금 현재 글이 아니면 최신 글을 읽어 4단계에 보인다(B14.3 4번). 실패는 서버 상태를 그대로 두고 이유를 보인다.
+  async function applySuggestions(picked) {
+    const r = doc.review
+    if (busy() || !r || !doc.reviewValid || productMismatch || !descriptionDoc) return { ok: false }
+    applyingRef.current = true
+    setApplying(true)
+    try {
+      const before = descriptionDoc
+      const out = await contentReview.controller.apply(r.version, picked)
+      if (!mounted.current) return out
+      if (out.ok) {
+        const result = out.result
+        if (result && !result.revision.isCurrent) {
+          await doc.reload(saved.title)
+          doc.clearReview()
+          setNotice('appliedThenChanged')
+          setStep(bodyStep)
+          return out
+        }
+        const suggestions = result ? result.suggestions : out.verified.suggestions
+        const revisionId = result ? result.revision.contentRevisionId : out.verified.revisionId
+        // 반영 응답의 문서로 기준 저장본을 먼저 바꾼다. 확정 포인터가 요청 전과 다르면(그 사이 다른 확정) 응답을 쓰지 않고 재조회로만 판단한다.
+        const confirmed = before.confirmedRevision
+        const hint = result && result.document.confirmedRevisionId === before.document.confirmedRevisionId
+          ? { document: result.document, currentRevision: result.revision, confirmedRevision: confirmed ? { ...confirmed, isCurrent: false } : null } : null
+        await doc.refixAfterApply({ revisionId, revisionNo: result?.revision.revisionNo ?? null, count: suggestions.length, ranges: appliedRanges(suggestions) },
+          hint, saved.title, readReviewProduct)
+        return out
+      }
+      if (out.kind === 'documentChanged') await doc.reload(saved.title)
+      else if (out.kind === 'productChanged') doc.hold({ kind: 'productChanged', documentProductId: before.document.productId })
+      return out
+    } finally {
+      applyingRef.current = false
+      if (mounted.current) setApplying(false)
     }
   }
 
@@ -835,6 +910,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   if (doc.saving === 'check') status = '서버의 상품 소개글을 확인하는 중이에요'
   else if (doc.saving === 'select') status = '기록에 남은 초안을 현재 글로 고르는 중이에요'
   else if (doc.saving === 'confirm') status = '이 버전을 확정하는 중이에요'
+  else if (applying) status = '선택한 제안을 반영하는 중이에요'
   else if (reviewing && !saving) status = '확인할 글과 상품 정보를 서버에서 확인하는 중이에요'
   else if (saving) status = '저장하는 중이에요'
   else if (entering) status = '상품 소개글 문서를 준비하는 중이에요'
@@ -857,6 +933,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   else if (notice === 'confirmed') status = '확정했어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'composed') status = '구성을 골랐어요 · ' + savedAt + ' · 서버에 저장'
   else if (notice === 'reviewChanged') status = '서버의 최신 글을 불러왔어요 · 다시 확인해 주세요'
+  else if (notice === 'appliedThenChanged') status = '서버의 최신 글을 불러왔어요 · 다시 확인해 주세요'
   else status = '마지막 저장 · ' + savedAt + ' · 서버에 저장'
 
   const alerts = <>
@@ -915,6 +992,11 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
     {notice === 'reviewChanged' && step === bodyStep && <div className={focus.alert} role="alert">
       <p>확인 화면을 열기 전에 다른 곳(다른 탭이나 AI 초안 작업)에서 이 상품 소개글이 바뀌었어요. 서버의 최신 글을 편집 칸에 불러왔으니 내용을 보고 다시 ‘내용 확인하기’를 눌러 주세요.</p>
     </div>}
+    {notice === 'appliedThenChanged' && step === bodyStep && <div className={focus.alert} role="alert">
+      <p>선택한 제안은 이미 반영됐고, 그 뒤 다른 곳에서 이 상품 소개글이 바뀌었어요. 서버의 최신 글을 편집 칸에 불러왔으니 내용을 보고 다시 ‘내용 확인하기’를 눌러 주세요.</p>
+    </div>}
+    {reviewState.finished && step !== reviewStep && <p className={focus.recovery} role="status">
+      v{reviewState.finished.revisionNo} 검토가 끝났어요. 내용 확인 단계에서 볼 수 있어요.</p>}
     {reviewError && step === bodyStep && <p className={focus.alert} role="alert">{reviewError}</p>}
     {descriptionDoc && <ConfirmNotice issue={doc.confirmIssue} step={step} handlers={{ onRecheck: recheckConfirm, busy: saving }} />}
     {descriptionDoc && serverAhead && BigInt(serverAhead) > BigInt(descriptionDoc.document.version) && <div className={focus.alert} role="alert">
@@ -934,6 +1016,20 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
           : '서버가 저장된 상품 정보·작업 내용으로 초안을 만들어 새 버전으로 저장해요. 그 초안이 현재 글이 되면 편집 칸에 채우고, 고치던 입력은 지우지 않고 ‘이전 본문’으로 남겨요. 확정본은 바꾸지 않아요.',
     active: generating && generationState.dismissed ? '초안을 만드는 중이에요(' + jobTag + '). 화면을 떠나도 서버에서 계속돼요.' : '',
     onShow: generation.controller.show,
+  }
+
+  // 5단계 ‘문맥 검토 받기’ 버튼 상태와 꺼진 이유(DESIGN.md). 검토 진행 중에도 확정·이전으로는 막지 않는다(RU-06).
+  const activeReview = reviewActive(reviewState)
+  const refixing = doc.reviewApplied?.phase === 'refixing'
+  const reviewBusy = saving || reviewing || applying || refixing
+  const reviewTargetInvalid = !doc.review || !doc.reviewValid
+  const reviewRequest = {
+    label: reviewState.shown && doc.review && reviewState.shown.review.contentRevisionId === doc.review.revisionId ? '다시 검토 받기' : '문맥 검토 받기',
+    disabled: reviewTargetInvalid || productMismatch || activeReview || reviewBusy,
+    reason: reviewTargetInvalid && !refixing ? '확인한 글이 바뀌어 검토할 수 없어요. 본문 단계에서 다시 확인해 주세요.'
+      : productMismatch ? '상품이 바뀐 작업이라 검토할 수 없어요.'
+        : activeReview ? '검토를 진행하고 있어요. 검토가 끝나기 전에 확정해도 돼요. 결과는 검토 기록에 남아요.'
+          : reviewBusy ? '다른 저장을 처리하는 중이에요.' : '',
   }
 
   let body
@@ -1035,7 +1131,18 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
         <div className={focus.alertActions}><button type="button" className={focus.saveAction} onClick={() => moveTo(0)} disabled={saving}>상품 단계로 돌아가기</button></div>
       </div>}
       <ReviewStep review={doc.review} valid={doc.reviewValid} current={descriptionDoc?.currentRevision ?? null} confirmed={descriptionDoc?.confirmedRevision ?? null}
-        generating={generating} onBack={() => moveTo(bodyStep)} busy={saving} />
+        generating={generating} onBack={() => moveTo(bodyStep)} busy={saving || applying} applied={doc.reviewApplied}
+        panel={descriptionDoc && doc.review && <ContentReviewPanel state={reviewState} target={doc.review} request={reviewRequest}
+          applyBlocked={applyBlock(reviewState.shown, doc.review, { valid: doc.reviewValid, productMismatch })} busy={reviewBusy} active={activeReview}
+          handlers={{
+            onStart: startReview,
+            onShowDialog: contentReview.controller.showDialog,
+            onRetryLoad: () => (reviewState.shown ? contentReview.controller.reloadShown() : contentReview.controller.loadFor(doc.review.revisionId)),
+            onDecide: (suggestion, decision) => contentReview.controller.decide(suggestion, decision),
+            onApply: applySuggestions,
+            onLoadHistory: (page) => contentReview.controller.loadHistory(page),
+            onOpen: (reviewId) => contentReview.controller.open(reviewId),
+          }} />} />
     </>
   } else if (step === useStep) {
     body = <UseStep confirmed={descriptionDoc?.confirmedRevision ?? null} choice={useChoice} onChoose={setUseChoice} />
@@ -1060,7 +1167,7 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
   if (step < lastPreparedStep) nextState = { disabled: saving || !!conflict }
   else if (step === lastPreparedStep) nextState = { disabled: saving || entering || !!conflict || !canOpenDocument, describedBy: 'work-next-note' }
   else if (step === doneStep) nextState = { disabled: saving }
-  else if (step === reviewStep) nextState = { disabled: saving || reviewing || !doc.reviewValid || productMismatch || documentStopKinds.includes(documentError),
+  else if (step === reviewStep) nextState = { disabled: saving || reviewing || applying || refixing || !doc.reviewValid || productMismatch || documentStopKinds.includes(documentError),
     describedBy: doc.review ? 'work-confirm-note' : undefined }
   else if (step === useStep) nextState = { disabled: saving || !useChoices.includes(useChoice) || !descriptionDoc?.confirmedRevision,
     describedBy: descriptionDoc?.confirmedRevision ? 'work-use-next-note' : undefined }
@@ -1097,6 +1204,18 @@ function WorkEditor({ initial, initialDocument, stored, readError, retryRead, st
       onViewDraft: viewDraft,
       viewDisabled: !canViewDraft,
       resultNote: resultNotes[doc.generated?.jobId === generationState.jobId ? (doc.behind ? 'kept' : doc.generated?.kind) : ''] ?? '',
+    }} />}
+    {descriptionDoc && <ReviewGenerationDialog state={reviewState} handlers={{
+      onRetrySame: () => contentReview.controller.retrySame().then(applyReviewResult),
+      onDrop: contentReview.controller.dropAcceptance,
+      onAgain: () => { contentReview.controller.dismiss(); startReview() },
+      onCancel: () => contentReview.controller.cancel(),
+      onHide: contentReview.controller.dismiss,
+      onRetryRefresh: () => contentReview.controller.retryRefresh(),
+      onBack: () => { contentReview.controller.dismiss(); moveTo(bodyStep) },
+      onProduct: () => { contentReview.controller.dismiss(); moveTo(0) },
+      againDisabled: step !== reviewStep || reviewTargetInvalid || productMismatch || reviewBusy,
+      atReview: step === reviewStep,
     }} />}
     {descriptionDoc && doc.draftView && <GeneratedDraftDialog view={doc.draftView} dirty={doc.dirty} staleBlocks={doc.staleBlocks}
       busy={doc.saving !== null || saving} blocked={selectBlocked} onSelect={selectDraft} onRecheck={recheckSelect}
