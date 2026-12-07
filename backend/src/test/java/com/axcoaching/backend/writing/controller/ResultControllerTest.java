@@ -42,7 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ResultControllerTest {
     private static final ResultVersionResponse V1 = new ResultVersionResponse("71", "9", "CHECKPOINT_ABOUT",
-            "STAGE_SUMMARY", "작가님 소개 정리 문서", 1, "작가님과 작업\n  작가님: 예시 작가 ", "2026-11-24T12:01:00.000000Z");
+            "STAGE_SUMMARY", "작가님 소개 정리 문서", 1, "작가님과 작업\n  작가님: 예시 작가 ", "2026-11-24T12:01:00.000000Z",
+            "COMPOSED", null, null, true);
 
     private ResultQueryService service;
     private MockMvc mvc;
@@ -94,7 +95,7 @@ class ResultControllerTest {
     }
 
     @Test void queryErrorsNeverReachTheService() throws Exception {
-        error(mvc.perform(get("/api/results").param("documentType", "PRODUCT_DESCRIPTION")), 400, "INVALID_REQUEST");
+        error(mvc.perform(get("/api/results").param("documentType", "FUNDING_STORY")), 400, "INVALID_REQUEST");
         error(mvc.perform(get("/api/results").param("resultSource", "brand-document")), 400, "INVALID_REQUEST");
         error(mvc.perform(get("/api/results").param("sort", "confirmedAt")), 400, "INVALID_REQUEST");
         error(mvc.perform(get("/api/results").param("page", "1").param("page", "2")), 400, "INVALID_REQUEST");

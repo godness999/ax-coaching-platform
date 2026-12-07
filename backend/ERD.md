@@ -1289,7 +1289,7 @@ MK-02는 확정 상품 소개글 버전과 선택 주제를 참조한다. 원본
 - 그룹 결과: BRAND_DOCUMENT·DESIGN_SYSTEM은 그룹 전체가 확정 상태가 되는 모든 확정(앞 항목 재확정 포함)에서 위 비교를 한다. A → B → A는 직전 확정본과만 비교하므로 v1·v2·v3이다.
 - 중복 방지: 루트 잠금이 동시 확정을 직렬화하고, 문서 행 잠금이 `MAX+1` 계산을 보호하며, `(creator_profile_id, result_source)`·`(content_document_id, revision_no)` UNIQUE가 마지막 방어선이다. 확정 요청 재전송은 항목·정리 version 검사로 거절되므로 같은 기록을 두 번 하지 않는다.
 
-결과 목록(D-RS-01)은 `result_source IS NOT NULL` 문서의 `confirmed_at IS NOT NULL` revision을 `confirmed_at, content_revision_id` 순으로 읽는다. 제작 초안은 이 목록·개수에 들어가지 않는다.
+결과 목록(D-RS-01)은 결과 문서의 `confirmed_at IS NOT NULL` revision을 `confirmed_at, content_revision_id` 순으로 한 질의로 읽는다. 결과 문서는 `result_source IS NOT NULL`인 문답 결과 문서와, W2-7부터 `document_type = PRODUCT_DESCRIPTION`이고 `work_project_id IS NOT NULL`인 제작 작업의 상품 소개글이다(스키마 변경 없음, 기존 인덱스·FK 그대로). 확정 여부는 버전 자신의 `confirmed_at`만 보며 문서의 현재·확정 포인터는 보지 않는다(`latestConfirmed` 응답 값만 확정 포인터와 비교). 제작 초안(`work_project`)은 이 목록·개수에 들어가지 않는다.
 
 ### 8.10 상품 사진 업로드·교체
 

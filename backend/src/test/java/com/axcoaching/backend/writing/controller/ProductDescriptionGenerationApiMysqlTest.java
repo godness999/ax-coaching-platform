@@ -395,7 +395,7 @@ class ProductDescriptionGenerationApiMysqlTest {
         assertThat(rows("ai_job")).isEqualTo(2);
     }
 
-    @Test void onboardingResultsAndHeadsAreUnchangedByW1Generation() throws Exception {
+    @Test void aiDraftIsNotAResultUntilConfirmedAndHeadsStayOnboardingOnly() throws Exception {
         resultDocument();
         String results = authed(get("/api/results")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode heads = mapper.readTree(authed(get("/api/onboarding")).andExpect(status().isOk()).andReturn()
@@ -406,11 +406,22 @@ class ProductDescriptionGenerationApiMysqlTest {
         execution.run(Long.parseLong(jobId));
         String draft = data(authed(get("/api/ai-jobs/" + jobId)).andReturn()).get("result").get("resourceIds")
                 .get("contentRevisionId").asString();
+        assertThat(withoutRequestId(authed(get("/api/results")).andReturn().getResponse().getContentAsString()))
+                .as("an unconfirmed AI draft is not a result").isEqualTo(withoutRequestId(results));
         authed(put("/api/documents/" + doc + "/confirmation").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":\"1\",\"contentRevisionId\":\"" + draft + "\"}")).andExpect(status().isOk());
 
-        assertThat(withoutRequestId(authed(get("/api/results")).andReturn().getResponse().getContentAsString()))
-                .isEqualTo(withoutRequestId(results));
+        JsonNode before = mapper.readTree(results).get("data").get("items");
+        JsonNode after = mapper.readTree(authed(get("/api/results")).andReturn().getResponse().getContentAsString())
+                .get("data").get("items");
+        assertThat(after).hasSize(before.size() + 1);
+        for (int i = 0; i < before.size(); i++) assertThat(after.get(i)).as("onboarding result " + i).isEqualTo(before.get(i));
+        JsonNode added = after.get(after.size() - 1);
+        assertThat(added.get("resultId").asString()).isEqualTo(draft);
+        assertThat(added.get("documentType").asString()).isEqualTo("PRODUCT_DESCRIPTION");
+        assertThat(added.get("resultSource").isNull()).isTrue();
+        assertThat(added.get("sourceType").asString()).isEqualTo("AI_GENERATED");
+        assertThat(added.get("latestConfirmed").asBoolean()).isTrue();
         assertThat(mapper.readTree(authed(get("/api/onboarding")).andReturn().getResponse().getContentAsString())
                 .get("data").get("resultHeads")).isEqualTo(heads);
     }

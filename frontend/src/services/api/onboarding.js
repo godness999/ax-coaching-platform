@@ -48,6 +48,14 @@ export function validResultVersion(result) {
     Number.isInteger(result.version) && result.version > 0 && string(result.body) && string(result.confirmedAt)
 }
 
+// 상품 소개글의 확정 버전(W2-7, D-RS-01). 문답 결과와 같은 목록에 오지만 resultSource가 null이고 상품·제작 작업 ID와 버전 출처가 있다.
+export const descriptionSourceTypes = ['MANUAL_EDIT', 'AI_GENERATED', 'REVIEW_APPLIED']
+export function validDescriptionResult(result) {
+  return id(result?.resultId) && id(result.documentId) && result.resultSource === null && result.documentType === 'PRODUCT_DESCRIPTION' &&
+    id(result.productId) && id(result.workProjectId) && string(result.title) && Number.isInteger(result.version) && result.version > 0 &&
+    string(result.body) && string(result.confirmedAt) && descriptionSourceTypes.includes(result.sourceType) && boolean(result.latestConfirmed)
+}
+
 export const cutCodes = ['FRONT', 'TOP', 'SIDE', 'ANGLE_45', 'DETAIL']
 export const checkNames = ['shape', 'pattern', 'color', 'detail', 'lighting']
 

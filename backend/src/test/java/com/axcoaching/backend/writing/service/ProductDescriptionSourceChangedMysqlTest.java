@@ -180,7 +180,9 @@ class ProductDescriptionSourceChangedMysqlTest {
         assertThat(after.document().version()).isEqualTo("3");
         assertThat(revisionRow(ai)).containsEntry("source_type", "AI_GENERATED").containsEntry("ai_job_id", job);
 
-        assertThat(results()).as("D-RS-01 results unchanged").isEqualTo(resultsBefore);
+        assertThat(results()).as("D-RS-01: the confirmed AI draft is added after the onboarding results (W2-7)")
+                .hasSize(resultsBefore.size() + 1);
+        assertThat(results().subList(0, resultsBefore.size())).as("onboarding results unchanged").isEqualTo(resultsBefore);
         List<?> heads = tx.execute(status -> documents.findResultHeads(1L));
         assertThat(heads).hasSize(1);
     }

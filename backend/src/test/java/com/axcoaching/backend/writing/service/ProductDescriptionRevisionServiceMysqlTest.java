@@ -216,9 +216,9 @@ class ProductDescriptionRevisionServiceMysqlTest {
         assertThat(history.items()).extracting(r -> r.isLatestConfirmed()).containsExactly(true, false);
         assertThat(service.revisionDetail(1L, doc, v1).confirmedAt()).isEqualTo(v1Confirmed.get("confirmed_iso"));
 
-        // WU-03: the A part lists are unchanged by confirmed product descriptions.
+        // W2-7 (WU-03 변경): both confirmations of the description stay listed next to the onboarding result.
         assertThat(revisions.findResults(PROFILE, null, null, PageRequest.of(0, 100)).getContent())
-                .extracting(ContentRevision::getContentRevisionId).containsExactly(result.revisionId());
+                .extracting(ContentRevision::getContentRevisionId).containsExactly(result.revisionId(), v1, v2);
         List<?> heads = tx.execute(s -> documents.findResultHeads(PROFILE));
         assertThat(heads).hasSize(1);
     }

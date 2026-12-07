@@ -10,6 +10,8 @@
 // 격리 스키마에 작업·문서·버전·mock 작업 행을 남긴다(지우지 않음). 같은 서버에 반복 실행할 수 있다.
 const fs = require('node:fs/promises')
 const { BASE, launch, open, assert, until, harness, recordApp, dbRows } = require('../server-products/common.cjs')
+// W2-7(WU-03 변경): 확정한 상품 소개글도 D-RS-01 목록에 들어가므로 ‘불변’ 비교는 문답 결과(resultSource 있음)만 대상으로 한다.
+const onboardingResults = (page) => page.items.filter(r => r.resultSource !== null)
 
 async function main() {
   if (!process.argv.includes('--isolated')) throw new Error('격리 DB를 확인한 뒤 --isolated로 실행하세요.')
@@ -75,7 +77,7 @@ async function main() {
     assert.equal(onboarding.status.complete, true, '문답을 완료한 격리 서버가 필요합니다(server-products/live.cjs --isolated).')
     const productId = onboarding.primaryProductId
     const headsBefore = JSON.stringify(onboarding.resultHeads)
-    const resultsBefore = JSON.stringify(ok(await H.json('GET', '/api/results'), 200))
+    const resultsBefore = JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200)))
     const nonMockBefore = dbRows("SELECT COUNT(*) AS n FROM ai_job WHERE provider <> 'mock' OR input_tokens IS NOT NULL OR output_tokens IS NOT NULL")[0].n
     const stamp = Date.now().toString(36)
 
@@ -277,7 +279,7 @@ async function main() {
     assert.ok([A.id, B.id].every(id => workStep(id) <= 3))
     assert.ok(app.filter(e => e.method === 'PATCH').every(e => { const b = JSON.parse(e.body ?? '{}'); return b.step === undefined || b.step <= 3 }), 'D-WK-04 step ≤ 3')
     assert.equal(JSON.stringify((await H.state()).resultHeads), headsBefore, 'resultHeads 불변')
-    assert.equal(JSON.stringify(ok(await H.json('GET', '/api/results'), 200)), resultsBefore, 'D-RS-01 불변')
+    assert.equal(JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200))), resultsBefore, 'D-RS-01 불변')
     assert.equal(dbRows("SELECT COUNT(*) AS n FROM ai_job WHERE provider <> 'mock' OR input_tokens IS NOT NULL OR output_tokens IS NOT NULL")[0].n, nonMockBefore, '실제 제공자·토큰 기록 0건')
     assert.deepEqual(errors, [])
     console.log('PASS live-flow (격리 MySQL, AI_PROVIDER=mock, 외부 AI 호출 0건, work.step ≤ 3, D-RS-01·resultHeads 불변)')

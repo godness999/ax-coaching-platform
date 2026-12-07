@@ -278,7 +278,7 @@ class OnboardingResultsApiMysqlTest {
         accept("ABOUT", "0", "NOT-A-HASH").andExpect(status().is(422))
                 .andExpect(jsonPath("$.error.fieldErrors[0].field").value("inputHash"));
         authed(get("/api/results?size=0")).andExpect(status().is(422));
-        authed(get("/api/results?documentType=PRODUCT_DESCRIPTION")).andExpect(status().isBadRequest());
+        authed(get("/api/results?documentType=FUNDING_STORY")).andExpect(status().isBadRequest());
         // AUTH-FINAL: 등록되지 않은 메서드는 로그인한 요청도 인증 체인에서 403 OWNERSHIP_CHECK_REQUIRED다(전에는 404).
         authed(get(CHECKPOINTS + "ABOUT/build")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("OWNERSHIP_CHECK_REQUIRED"));

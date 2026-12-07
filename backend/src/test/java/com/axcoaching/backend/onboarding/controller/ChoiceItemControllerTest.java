@@ -266,7 +266,8 @@ class ChoiceItemControllerTest {
     // ---- D-CH-05 ----
 
     private static final ResultVersionResponse RESULT = new ResultVersionResponse("88", "40", "BRAND_DOCUMENT",
-            "BRAND_DOCUMENT", "새벽공방 브랜드 문서", 2, "브랜드의 약속 (미션·비전·가치)\n문장", "2026-11-24T05:20:00.000000Z");
+            "BRAND_DOCUMENT", "새벽공방 브랜드 문서", 2, "브랜드의 약속 (미션·비전·가치)\n문장", "2026-11-24T05:20:00.000000Z",
+            "COMPOSED", null, null, true);
 
     @Test void approvalIs200WithTheNewlyRecordedResults() throws Exception {
         when(approvals.approve(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(ChoiceItemResult.withResults(ITEM, List.of(RESULT)));

@@ -75,7 +75,8 @@ class ChoiceApprovalServiceTest {
 
     private static RecordedResult recorded(ResultSource source, String body, boolean created) {
         return new RecordedResult(88L, created, new ResultVersionResponse("88", "40", source.name(),
-                source.getDocumentType().name(), "t", 1, body, "2026-11-24T10:00:00.000000Z"));
+                source.getDocumentType().name(), "t", 1, body, "2026-11-24T10:00:00.000000Z",
+            "COMPOSED", null, null, true));
     }
 
     private static ApiException apiError(Runnable call) {

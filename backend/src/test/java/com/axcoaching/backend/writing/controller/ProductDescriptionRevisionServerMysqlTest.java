@@ -536,7 +536,7 @@ class ProductDescriptionRevisionServerMysqlTest {
         assertThat(json(next).get("data").get("revision").get("revisionNo").asInt()).isEqualTo(3);
     }
 
-    /** Onboarding result and product description stay apart; W1 confirmations are not results (WU-03). */
+    /** Onboarding result and product description stay separate documents; W1 confirmations are listed as results (W2-7). */
     private void assertSeparated(Confirmation confirmation, Doc doc, int w1Versions) throws Exception {
         String source = confirmation == Confirmation.DIRECTION_APPROVAL ? "BRAND_FIRST_DOCUMENT" : "CHECKPOINT_ABOUT";
         assertThat(count("content_document WHERE result_source = '" + source + "' AND work_project_id IS NULL")).isOne();
@@ -544,8 +544,21 @@ class ProductDescriptionRevisionServerMysqlTest {
                 + "WHERE d.result_source = '" + source + "' AND r.source_type = 'COMPOSED'")).isOne();
         assertThat(count("content_revision WHERE content_document_id = " + doc.id + " AND source_type = 'MANUAL_EDIT'"))
                 .isEqualTo(w1Versions);
-        JsonNode results = json(send(get("/api/results"))).get("data").get("items");
-        assertThat(results).hasSize(1);
+        JsonNode listed = json(send(get("/api/results"))).get("data").get("items");
+        List<JsonNode> results = new ArrayList<>();
+        int descriptions = 0;
+        for (JsonNode row : listed) {
+            if (row.get("resultSource").isNull()) {
+                descriptions++;
+                assertThat(row.get("documentId").asString()).isEqualTo(Long.toString(doc.id));
+                assertThat(row.get("documentType").asString()).isEqualTo("PRODUCT_DESCRIPTION");
+            } else {
+                results.add(row);
+            }
+        }
+        assertThat(results).as("exactly one onboarding result").hasSize(1);
+        assertThat(descriptions).as("W2-7: the document's confirmed versions are results too, nothing else")
+                .isEqualTo(count("content_revision WHERE content_document_id = " + doc.id + " AND confirmed_at IS NOT NULL"));
         assertThat(results.get(0).get("resultSource").asString()).isEqualTo(source);
         JsonNode heads = json(send(get("/api/onboarding"))).get("data").get("resultHeads");
         assertThat(heads).hasSize(1);

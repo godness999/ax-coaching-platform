@@ -86,7 +86,7 @@ class ResultDtoTest {
         Set<String> names = new HashSet<>();
         node.propertyNames().forEach(names::add);
         assertThat(names).containsExactlyInAnyOrder("resultId", "documentId", "resultSource", "documentType", "title",
-                "version", "body", "confirmedAt");
+                "version", "body", "confirmedAt", "sourceType", "productId", "workProjectId", "latestConfirmed");
         assertThat(node.get("resultId").isString()).isTrue();
         assertThat(node.get("resultId").asString()).isEqualTo("88");
         assertThat(node.get("documentId").asString()).isEqualTo("40");
@@ -97,6 +97,9 @@ class ResultDtoTest {
         assertThat(node.get("title").asString()).isEqualTo(" 나의 공방 브랜드 문서");
         assertThat(node.get("body").asString()).as("whitespace and line breaks kept").isEqualTo(body);
         assertThat(node.get("confirmedAt").asString()).isEqualTo("2026-11-24T05:20:00.123456Z");
+        assertThat(node.get("sourceType").asString()).isEqualTo("COMPOSED");
+        assertThat(node.get("productId").isNull()).as("onboarding results have no product").isTrue();
+        assertThat(node.get("workProjectId").isNull()).isTrue();
     }
 
     @Test void sourceIdentifiesAndTypeOnlyCategorizes() {
@@ -116,6 +119,33 @@ class ResultDtoTest {
         ContentRevision productText = version(ResultSource.CHECKPOINT_ABOUT, 1, "t", "b", 6L);
         ReflectionTestUtils.setField(productText.getContentDocument(), "resultSource", null);
         assertThatIllegalStateException().isThrownBy(() -> ResultVersionResponse.from(productText));
+    }
+
+    @Test void confirmedProductDescriptionIsAResultWithoutSourceButWithProductAndWorkIds() {
+        ContentDocument document = ContentDocument.forResult(instance(CreatorProfile.class), ResultSource.BRAND_DOCUMENT, CONFIRMED);
+        ContentRevision revision = ContentRevision.composed(document, 2, "소개글", "본문\n둘째 줄 ", "x", CONFIRMED);
+        ReflectionTestUtils.setField(document, "resultSource", null);
+        ReflectionTestUtils.setField(document, "documentType", DocumentType.PRODUCT_DESCRIPTION);
+        ReflectionTestUtils.setField(document, "contentDocumentId", 41L);
+        var product = instance(com.axcoaching.backend.product.entity.Product.class);
+        ReflectionTestUtils.setField(product, "productId", 7L);
+        var work = instance(com.axcoaching.backend.work.entity.WorkProject.class);
+        ReflectionTestUtils.setField(work, "workProjectId", 9L);
+        ReflectionTestUtils.setField(document, "product", product);
+        ReflectionTestUtils.setField(document, "workProject", work);
+        ReflectionTestUtils.setField(revision, "contentRevisionId", 99L);
+        ReflectionTestUtils.setField(revision, "sourceType", com.axcoaching.backend.writing.entity.RevisionSourceType.REVIEW_APPLIED);
+        ReflectionTestUtils.setField(document, "confirmedRevisionId", 99L);
+        JsonNode node = json(ResultVersionResponse.from(revision));
+        assertThat(node.get("resultSource").isNull()).as("no fake source for product descriptions").isTrue();
+        assertThat(node.get("documentType").asString()).isEqualTo("PRODUCT_DESCRIPTION");
+        assertThat(node.get("sourceType").asString()).isEqualTo("REVIEW_APPLIED");
+        assertThat(node.get("productId").asString()).isEqualTo("7");
+        assertThat(node.get("workProjectId").asString()).isEqualTo("9");
+        assertThat(node.get("latestConfirmed").asBoolean()).isTrue();
+        assertThat(node.get("body").asString()).isEqualTo("본문\n둘째 줄 ");
+        ReflectionTestUtils.setField(document, "confirmedRevisionId", 100L);
+        assertThat(json(ResultVersionResponse.from(revision)).get("latestConfirmed").asBoolean()).isFalse();
     }
 
     @Test void resultPageUsesTheCommonPageShape() {
@@ -148,7 +178,7 @@ class ResultDtoTest {
     }
 
     @Test void invalidCodesAndUnexpectedParametersAre400() {
-        for (String type : List.of("PRODUCT_DESCRIPTION", "FUNDING_STORY", "brand_document", " BRAND_DOCUMENT", "", "ALL")) {
+        for (String type : List.of("FUNDING_STORY", "brand_document", " BRAND_DOCUMENT", "", "ALL")) {
             assertThat(code(() -> ResultListQuery.parse(params("documentType", type)))).as(type)
                     .isEqualTo(ErrorCode.INVALID_REQUEST);
         }

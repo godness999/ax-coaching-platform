@@ -119,17 +119,24 @@ public interface ContentRevisionRepository extends Repository<ContentRevision, L
     Page<ContentRevision> findConfirmedPageByDocumentId(@Param("documentId") Long documentId, Pageable pageable);
 
     /**
-     * D-RS-01 (API 6.9, ERD 8.9): every confirmed version of the profile's onboarding result documents,
-     * all past versions included, ordered {@code confirmed_at ASC, content_revision_id ASC}. Optional
-     * filters: list category and source (null = no filter). The document is fetched in the same query (no
-     * per-row document load); the separate count query has no fetch. Pass an unsorted {@link Pageable}:
-     * the order is part of the contract. Product texts ({@code result_source IS NULL}) and work drafts
-     * never appear.
+     * D-RS-01 (API 6.9, ERD 8.9): every confirmed version of the profile's result documents, all past versions
+     * included, ordered {@code confirmed_at ASC, content_revision_id ASC}: the onboarding result documents
+     * ({@code result_source} set) and, since W2-7 (WU-03 변경), the work draft product descriptions
+     * ({@code PRODUCT_DESCRIPTION} linked to a work draft, {@code result_source} NULL). A version counts only
+     * through its own {@code confirmed_at}, never through the document's current pointer, so unconfirmed
+     * AI/manual/review-applied versions stay out and every past confirmation stays in. Optional filters: list
+     * category and source (null = no filter; a source filter never matches product descriptions). The document
+     * is fetched in the same query (no per-row document load); the separate count query has no fetch. One
+     * query keeps the contract order and paging across both kinds. Pass an unsorted {@link Pageable}: the
+     * order is part of the contract. Work drafts and unconfirmed texts never appear.
      */
     @Query(value = """
             select r from ContentRevision r join fetch r.contentDocument d
             where d.creatorProfile.creatorProfileId = :profileId
-              and d.resultSource is not null and r.confirmedAt is not null
+              and r.confirmedAt is not null
+              and (d.resultSource is not null
+                   or (d.documentType = com.axcoaching.backend.writing.entity.DocumentType.PRODUCT_DESCRIPTION
+                       and d.workProject is not null))
               and (:documentType is null or d.documentType = :documentType)
               and (:resultSource is null or d.resultSource = :resultSource)
             order by r.confirmedAt asc, r.contentRevisionId asc
@@ -137,7 +144,10 @@ public interface ContentRevisionRepository extends Repository<ContentRevision, L
             countQuery = """
             select count(r) from ContentRevision r join r.contentDocument d
             where d.creatorProfile.creatorProfileId = :profileId
-              and d.resultSource is not null and r.confirmedAt is not null
+              and r.confirmedAt is not null
+              and (d.resultSource is not null
+                   or (d.documentType = com.axcoaching.backend.writing.entity.DocumentType.PRODUCT_DESCRIPTION
+                       and d.workProject is not null))
               and (:documentType is null or d.documentType = :documentType)
               and (:resultSource is null or d.resultSource = :resultSource)
             """)
