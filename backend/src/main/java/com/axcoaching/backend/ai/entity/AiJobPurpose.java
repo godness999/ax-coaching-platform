@@ -17,7 +17,9 @@ public enum AiJobPurpose {
     SNS_TOPICS(ProductRule.REQUIRED),
     SNS_CAPTION(ProductRule.REQUIRED),
     /** A reaction may or may not name a product (ERD 4.6 "상품 미지정 반응 분류는 NULL"). */
-    REACTION_CLASSIFICATION(ProductRule.OPTIONAL);
+    REACTION_CLASSIFICATION(ProductRule.OPTIONAL),
+    /** W3-1 제작 3단계 구성 제안(V13, API B15). 작업의 상품을 고정한다. */
+    WORK_COMPOSITION(ProductRule.REQUIRED);
 
     /** Whether {@code product_id} must be NULL, must be set, or may be either. */
     public enum ProductRule { NONE, REQUIRED, OPTIONAL }

@@ -79,4 +79,25 @@ public class ProductDescriptionInputReader {
         return new ProductDescriptionInputs(ProductDescriptionInputs.product(product),
                 ProductDescriptionInputs.creatorProfile(profile), ProductDescriptionInputs.workProject(work), brand);
     }
+
+    /**
+     * W3-1 구성 제안(API B15.5)의 현재 입력: 작업 소유 프로필의 프로필·작업의 현재 상품·작업·최신 확정 브랜드 문서. 같은 네
+     * 가지 일반 조회이며 문서는 필요 없다. 작업에 상품이 없으면 빈 값(호출자가 접수에서는 422, 출처 비교에서는 변경으로 본다).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public java.util.Optional<ProductDescriptionInputs> readForWork(long profileId, WorkProject work) {
+        Objects.requireNonNull(work, "work");
+        Long productId = work.getProductId();
+        if (productId == null) return java.util.Optional.empty();
+        CreatorProfile profile = profiles.findById(profileId)
+                .orElseThrow(() -> new ApiException(ErrorCode.INITIALIZATION_REQUIRED));
+        Product product = products.findByProductIdAndCreatorProfile_CreatorProfileId(productId, profileId)
+                .orElseThrow(() -> new IllegalStateException("product " + productId + " of work draft "
+                        + work.getWorkProjectId() + " is missing"));
+        BrandResult brand = revisions.findLatestConfirmedResult(profileId, ResultSource.BRAND_DOCUMENT)
+                .map(r -> new BrandResult(r.getContentRevisionId(), r.getRevisionNo(), r.getBody()))
+                .orElse(null);
+        return java.util.Optional.of(new ProductDescriptionInputs(ProductDescriptionInputs.product(product),
+                ProductDescriptionInputs.creatorProfile(profile), ProductDescriptionInputs.workProject(work), brand));
+    }
 }

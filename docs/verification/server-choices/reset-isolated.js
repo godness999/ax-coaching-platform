@@ -7,6 +7,7 @@ const statements = [
   // V9: 검토 제안은 검토와 반영 버전(content_revision)을, 검토는 원문 버전과 AI 작업을 RESTRICT FK로 참조한다.
   // 버전·AI 작업을 지우기 전에 제안 → 검토 순서로 먼저 지운다(IsolatedRows.deleteResults와 같은 순서).
   // 검토 AI 작업(CONTENT_REVIEW)은 product_id가 있어 아래 'ai_job WHERE product_id IS NOT NULL'에서 정리된다.
+  'DELETE FROM work_composition_candidate',
   'DELETE FROM content_review_suggestion',
   'DELETE FROM content_review',
   'DELETE FROM onboarding_checkpoint',

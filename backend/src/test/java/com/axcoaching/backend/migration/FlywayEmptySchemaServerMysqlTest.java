@@ -87,7 +87,8 @@ class FlywayEmptySchemaServerMysqlTest {
             "V9__create_content_reviews.sql",
             "V10__create_user_account.sql",
             "V11__backfill_ai_job_creator_profile.sql",
-            "V12__enforce_ai_ownership_and_scope_idempotency.sql");
+            "V12__enforce_ai_ownership_and_scope_idempotency.sql",
+            "V13__create_work_composition_candidate.sql");
     private static final long WAIT_SECONDS = 60;
 
     private static String url;

@@ -39,4 +39,14 @@ public record AiJobResultResponse(String type, Object resourceIds, String url) {
         return new AiJobResultResponse("CONTENT_REVIEW", new ContentReviewIds(reviewId,
                 DecimalStrings.id(contentDocumentId), DecimalStrings.id(contentRevisionId)), "/api/reviews/" + reviewId);
     }
+
+    /** W3-1 구성 제안 후보 묶음을 식별하는 10진 문자열 ID(API B15). */
+    public record WorkCompositionIds(String workProjectId, String aiJobId) {}
+
+    /** 성공한 구성 제안 작업의 후보 조회 링크. 후보는 EP-WC-02에서 같은 작업 ID로 읽는다. */
+    public static AiJobResultResponse workComposition(long workProjectId, long aiJobId) {
+        String workId = DecimalStrings.id(workProjectId);
+        return new AiJobResultResponse("WORK_COMPOSITION", new WorkCompositionIds(workId, DecimalStrings.id(aiJobId)),
+                "/api/work-projects/" + workId + "/composition-suggestions");
+    }
 }
