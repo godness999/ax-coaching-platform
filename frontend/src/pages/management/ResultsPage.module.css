@@ -43,3 +43,18 @@
 @media (max-width: 350px) {
   .gallery { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* W2-7: 상품 소개글 상세 — 연결 상품·제작 작업, 같은 문서의 확정 이력 */
+.linked { display: grid; gap: 6px; margin-block: 12px; font-size: var(--text-small); }
+.linked > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.linked dt { min-inline-size: 5em; color: var(--text-secondary, inherit); }
+.linked dd { margin: 0; overflow-wrap: anywhere; }
+.history { margin-block-start: 18px; }
+.history h3 { margin-block-end: 8px; font-size: var(--text-small); }
+.history ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.history button {
+  inline-size: 100%; min-block-size: 44px; padding: 10px 14px; border: 1px solid var(--border-subtle); border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+.history button[aria-current='true'] { border-width: 2px; font-weight: 700; }
+.history button:focus-visible { outline-offset: 2px; }

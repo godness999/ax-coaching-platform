@@ -5,6 +5,8 @@
 //   (server-writing) PW_CORE=... BASE=http://127.0.0.1:5187 node live-confirm.cjs --isolated
 // 격리 스키마에 작업·문서·버전·AI 작업 행을 남긴다(지우지 않음). 같은 서버에 반복 실행할 수 있다.
 const { BASE, launch, open, assert, until, sleep, harness, recordApp, dbRows } = require('../server-products/common.cjs')
+// W2-7(WU-03 변경): 확정한 상품 소개글도 D-RS-01 목록에 들어가므로 ‘불변’ 비교는 문답 결과(resultSource 있음)만 대상으로 한다.
+const onboardingResults = (page) => page.items.filter(r => r.resultSource !== null)
 
 async function main() {
   if (!process.argv.includes('--isolated')) throw new Error('격리 DB를 확인한 뒤 --isolated로 실행하세요.')
@@ -302,7 +304,7 @@ async function main() {
     const steps = dbRows('SELECT step FROM work_project WHERE work_project_id IN (' + [workA, workB, workC].map(w => Number(w.workProjectId)).join(',') + ')')
     assert.ok(steps.every(r => r.step <= 3), JSON.stringify(steps))
     const resultsAfter = ok(await H.json('GET', '/api/results?page=0&size=100'), 200)
-    assert.equal(resultsAfter.totalElements, resultsBefore.totalElements, 'D-RS-01 불변')
+    assert.equal(onboardingResults(resultsAfter).length, onboardingResults(resultsBefore).length, 'D-RS-01 문답 결과 불변')
     assert.equal(JSON.stringify((await H.state()).resultHeads), headsBefore, 'resultHeads 불변')
     assert.equal(dbRows("SELECT COUNT(*) AS n FROM ai_job WHERE provider <> 'mock'")[0].n, 0, '실제 AI 제공자 작업 0건')
     assert.equal(dbRows("SELECT COUNT(*) AS n FROM ai_job WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL")[0].n, 0, '토큰 사용 기록 0건')

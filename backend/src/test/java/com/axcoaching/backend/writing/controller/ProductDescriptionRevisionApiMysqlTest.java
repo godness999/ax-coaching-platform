@@ -327,9 +327,16 @@ class ProductDescriptionRevisionApiMysqlTest {
 
         String doc = prepare(readyWork(product("rev-api-p-0006"), "rev-api-w-000000007"));
         String v1 = revisionId(save(doc, "0", "제목", "상품 소개").andExpect(status().isCreated()));
+        assertThat(data(authed(get("/api/results")).andReturn())).as("an unconfirmed version is not a result").isEqualTo(resultsBefore);
         confirm(doc, "1", v1).andExpect(status().isOk());
         error(authed(get(revisions(doc) + "/" + resultRev)), 404, "RESOURCE_NOT_FOUND");
-        assertThat(data(authed(get("/api/results")).andReturn())).as("D-RS-01 unchanged (WU-03)").isEqualTo(resultsBefore);
+        JsonNode resultsAfter = data(authed(get("/api/results")).andReturn()).get("items");
+        assertThat(resultsAfter).as("D-RS-01 gains the confirmed description (W2-7, WU-03 변경)")
+                .hasSize(resultsBefore.get("items").size() + 1);
+        assertThat(resultsAfter.get(0)).as("onboarding result untouched").isEqualTo(resultsBefore.get("items").get(0));
+        assertThat(resultsAfter.get(1).get("resultId").asString()).isEqualTo(v1);
+        assertThat(resultsAfter.get(1).get("documentType").asString()).isEqualTo("PRODUCT_DESCRIPTION");
+        assertThat(resultsAfter.get(1).get("resultSource").isNull()).isTrue();
         assertThat(data(authed(get("/api/onboarding")).andReturn()).get("resultHeads")).isEqualTo(headsBefore);
         authed(post("/api/work-projects/" + workOf(doc) + "/document")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.document.state").value("CONFIRMED"))

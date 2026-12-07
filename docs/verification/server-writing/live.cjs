@@ -12,6 +12,8 @@
 //  4. (server-writing) PW_CORE=... BASE=http://127.0.0.1:5187 node live.cjs --isolated
 // 격리 스키마에 작업·문서 행을 남긴다(지우지 않음). 같은 서버에 반복 실행할 수 있다.
 const { BASE, launch, open, assert, until, harness, recordApp, dbRows } = require('../server-products/common.cjs')
+// W2-7(WU-03 변경): 확정한 상품 소개글도 D-RS-01 목록에 들어가므로 ‘불변’ 비교는 문답 결과(resultSource 있음)만 대상으로 한다.
+const onboardingResults = (page) => page.items.filter(r => r.resultSource !== null)
 
 async function main() {
   if (!process.argv.includes('--isolated')) throw new Error('격리 DB를 확인한 뒤 --isolated로 실행하세요.')
@@ -48,7 +50,7 @@ async function main() {
     const product = onboarding.products.find(p => p.productId === productId)
     assert.ok(product && product.material && product.price, '소재·가격이 있는 대표 상품')
     const resultHeadsBefore = JSON.stringify(onboarding.resultHeads)
-    const resultsBefore = JSON.stringify(ok(await H.json('GET', '/api/results'), 200))
+    const resultsBefore = JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200)))
     const w1Before = dbRows('SELECT COUNT(*) AS n FROM content_document WHERE work_project_id IS NOT NULL')[0].n
 
     // ── A·B. 화면으로 상품 소개 페이지 작업 A를 만들어 0~3단계 → 4단계 진입 ──
@@ -261,7 +263,7 @@ async function main() {
     const patchSteps = app.filter(e => e.method === 'PATCH' && /^\/api\/work-projects\/\d+$/.test(e.path)).map(e => JSON.parse(e.body).step).filter(s => s !== undefined)
     assert.ok(patchSteps.every(s => Number.isInteger(s) && s <= 3), 'app PATCH step ≤ 3: ' + patchSteps)
     assert.equal(JSON.stringify((await H.state()).resultHeads), resultHeadsBefore)
-    assert.equal(JSON.stringify(ok(await H.json('GET', '/api/results'), 200)), resultsBefore)
+    assert.equal(JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200))), resultsBefore)
     assert.ok(!app.some(e => /generations|ai-jobs|current-revision|confirmation|\/revisions/.test(e.path)), 'app made no W1-4-2+ calls')
     assert.deepEqual(errors, [])
     console.log('PASS work/document reads consistent (EP-WR-13 = EP-WR-03, productMatchesWork), work A inputs preserved, 3 W1 rows, no work.step > 3, app PATCH steps ' + JSON.stringify(patchSteps) + ', results/resultHeads unchanged, no AI/revision calls from app, no page errors')

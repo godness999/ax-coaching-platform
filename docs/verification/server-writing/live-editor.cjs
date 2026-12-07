@@ -4,6 +4,8 @@
 //   (server-writing) PW_CORE=... BASE=http://127.0.0.1:5187 node live-editor.cjs --isolated
 // 격리 스키마에 작업·문서·버전 행을 남긴다(지우지 않음). 같은 서버에 반복 실행할 수 있다.
 const { BASE, launch, open, assert, until, harness, recordApp, dbRows } = require('../server-products/common.cjs')
+// W2-7(WU-03 변경): 확정한 상품 소개글도 D-RS-01 목록에 들어가므로 ‘불변’ 비교는 문답 결과(resultSource 있음)만 대상으로 한다.
+const onboardingResults = (page) => page.items.filter(r => r.resultSource !== null)
 
 async function main() {
   if (!process.argv.includes('--isolated')) throw new Error('격리 DB를 확인한 뒤 --isolated로 실행하세요.')
@@ -45,7 +47,7 @@ async function main() {
     assert.equal(onboarding.status.complete, true, '문답을 완료한 격리 서버가 필요합니다(server-products/live.cjs --isolated).')
     const productId = onboarding.primaryProductId
     const resultHeadsBefore = JSON.stringify(onboarding.resultHeads)
-    const resultsBefore = JSON.stringify(ok(await H.json('GET', '/api/results'), 200))
+    const resultsBefore = JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200)))
     const aiJobsBefore = dbRows('SELECT COUNT(*) AS n FROM ai_job')[0].n
     const create = async (title) => {
       const work = ok(await H.json('POST', '/api/work-projects', { workType: 'DETAIL_PAGE', productId, title }, { 'Idempotency-Key': key() }), 201)
@@ -211,7 +213,7 @@ async function main() {
     assert.ok(!app.some(e => /generations|ai-jobs|current-revision|confirmation/.test(e.path)), 'app made no AI/select/confirm calls')
     assert.ok(app.filter(e => e.method === 'POST' && /\/revisions$/.test(e.path)).every(e => JSON.stringify(Object.keys(JSON.parse(e.body)).sort()) === '["body","expectedVersion","title"]'))
     assert.equal(JSON.stringify((await H.state()).resultHeads), resultHeadsBefore)
-    assert.equal(JSON.stringify(ok(await H.json('GET', '/api/results'), 200)), resultsBefore)
+    assert.equal(JSON.stringify(onboardingResults(ok(await H.json('GET', '/api/results'), 200))), resultsBefore)
     assert.deepEqual(errors, [])
     console.log('PASS no work.step > 3, app PATCH steps ' + JSON.stringify(patchSteps) + ', ai_job rows unchanged (0 AI calls), only RevisionCreate fields sent, results/resultHeads unchanged, no page errors')
   } catch (error) {

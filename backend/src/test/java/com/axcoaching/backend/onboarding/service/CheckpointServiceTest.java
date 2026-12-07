@@ -66,7 +66,8 @@ class CheckpointServiceTest {
 
     private static ResultVersionResponse version(long id) {
         return new ResultVersionResponse(Long.toString(id), "9", "CHECKPOINT_ABOUT", "STAGE_SUMMARY", "작가님 소개 정리 문서",
-                1, "작가님과 작업\n작가님: 예시", "2026-11-24T11:00:00.000000Z");
+                1, "작가님과 작업\n작가님: 예시", "2026-11-24T11:00:00.000000Z",
+            "COMPOSED", null, null, true);
     }
 
     /** Current inputs whose hash is determined by {@code marker}. */

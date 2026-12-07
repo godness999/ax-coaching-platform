@@ -201,8 +201,8 @@ class ProductDescriptionRevisionMysqlTest {
 
         List<String> listed = tx.execute(status -> revisions.findResults(1L, null, null, PageRequest.of(0, 100))
                 .map(r -> r.getContentDocument().getDocumentType().name()).getContent());
-        assertThat(listed).as("the confirmed product description is not a result (WU-03)")
-                .containsExactly("BRAND_DOCUMENT", "BRAND_DOCUMENT");
+        assertThat(listed).as("the confirmed product description is a result since W2-7 (WU-03 변경), ordered by confirmedAt")
+                .containsExactly("BRAND_DOCUMENT", "PRODUCT_DESCRIPTION", "BRAND_DOCUMENT");
         List<?> heads = tx.execute(status -> documents.findResultHeads(1L));
         assertThat(heads).hasSize(1);
     }

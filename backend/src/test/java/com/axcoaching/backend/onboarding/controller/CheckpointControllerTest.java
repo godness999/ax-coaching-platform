@@ -55,7 +55,8 @@ class CheckpointControllerTest {
     private static final CheckpointResponse ACCEPTED = new CheckpointResponse("ABOUT", READY.sections(), HASH,
             "2026-11-24T12:00:00.000000Z", "2026-11-24T12:01:00.000000Z", "71", HASH, "ACCEPTED", "2");
     private static final ResultVersionResponse RESULT = new ResultVersionResponse("71", "9", "CHECKPOINT_ABOUT",
-            "STAGE_SUMMARY", "작가님 소개 정리 문서", 1, "작가님과 작업\n작가님: 예시 작가", "2026-11-24T12:01:00.000000Z");
+            "STAGE_SUMMARY", "작가님 소개 정리 문서", 1, "작가님과 작업\n작가님: 예시 작가", "2026-11-24T12:01:00.000000Z",
+            "COMPOSED", null, null, true);
 
     private CheckpointService service;
     private MockMvc mvc;

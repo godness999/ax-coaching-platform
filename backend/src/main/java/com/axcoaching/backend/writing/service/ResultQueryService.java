@@ -12,9 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * D-RS-01 (API 6.9, ERD 8.9): the confirmed versions of profile 1's onboarding result documents, every past
+ * D-RS-01 (API 6.9, ERD 8.9): the confirmed versions of the profile's result documents (onboarding results and, since W2-7, product descriptions), every past
  * version included, {@code confirmedAt ASC, resultId ASC}, optionally filtered by list category and source.
- * Read-only; work drafts and product texts never appear. An empty result is a normal empty page (200), a
+ * Read-only; work drafts and unconfirmed texts never appear. An empty result is a normal empty page (200), a
  * database failure propagates as 5xx (never an empty list).
  */
 @Service

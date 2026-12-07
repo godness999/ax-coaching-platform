@@ -3,6 +3,7 @@ import { useServerRead } from '../../app/serverRead'
 import { useSession } from '../../app/authState.js'
 import { useOnboarding } from '../../app/onboardingState'
 import { designLayerNames } from '../../app/questionContent'
+import { workProjectPath } from '../../app/navigation'
 import { workshopProfile } from '../../app/studioModel'
 import Button from '../../components/common/Button'
 import Dialog from '../../components/questions/Dialog'
@@ -17,6 +18,10 @@ const sourceLabels = {
   CHECKPOINT_ABOUT: '작가 소개 정리', CHECKPOINT_START: '처음 이야기 정리', CHECKPOINT_BRAND: '브랜드 정리',
   CHECKPOINT_PRODUCTS: '상품 정리', CHECKPOINT_DESIGN: '디자인 정리',
 }
+
+// 상품 소개글 버전의 출처(W2-7). 서버가 돌려준 sourceType만 쓴다.
+const descriptionOrigins = { MANUAL_EDIT: '직접 작성·수정', AI_GENERATED: 'AI 초안 선택', REVIEW_APPLIED: '검토 제안 반영' }
+const when = (at) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
 
 function DesignPreview({ text }) {
   const parts = text.split(/\n\n(?=(?:컬러 팔레트|서체 조합|로고|채널별 판형|스타일 시트) · )/)
@@ -48,6 +53,12 @@ export default function ResultsPage() {
   const activeFilter = types.includes(filter) ? filter : '전체'
   const items = results.filter((r) => activeFilter === '전체' || r.type === activeFilter)
   const openResult = results.find((r) => r.id === open)
+  const isLatest = (r) => r.source === null ? r.latestConfirmed : heads.some((h) => h.latestResultId === r.id)
+  // 상품 소개글은 같은 documentId의 확정 이력끼리만 묶는다(제목·버전 번호가 같아도 다른 문서일 수 있다).
+  const history = openResult?.source === null
+    ? results.filter((r) => r.source === null && r.documentId === openResult.documentId).sort((x, y) => y.version - x.version) : []
+  const openProduct = openResult?.source === null
+    ? data.stages.products.items.find((p) => (p.productId ?? p.id) === openResult.productId) : null
 
   function onTabKey(event, index) {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
@@ -67,7 +78,7 @@ export default function ResultsPage() {
     <div id="result-gallery" className={styles.gallery} role={results.length ? 'tabpanel' : undefined} aria-label={results.length ? activeFilter + ' 결과물' : undefined}>
       {items.map((r) => <article key={r.id} className={styles.card} aria-labelledby={'result-' + r.id}>
         <button type="button" className={styles.preview} onClick={() => setOpen(r.id)} aria-label={r.title + ' v' + r.version + ' 열기'}>
-          <span className={styles.meta}>{r.type} · 확정 v{r.version}{heads.some(h => h.latestResultId === r.id) && ' · 최신'}</span>
+          <span className={styles.meta}>{r.type} · 확정 v{r.version}{isLatest(r) && ' · 최신'}{r.sourceType === 'REVIEW_APPLIED' && ' · 검토 제안 반영'}</span>
           <span className={styles.workshop}>{displayName}</span>
           <strong className={styles.previewTitle}>{r.title}</strong>
           {r.type === '디자인 자산' ? <DesignPreview text={r.text} /> : <span className={styles.excerpt}>{r.text}</span>}
@@ -86,13 +97,26 @@ export default function ResultsPage() {
       <Button variant="secondary" onClick={() => setOpen(null)}>목록으로 돌아가기</Button>
       <Button onClick={() => setExporting(openResult)}>내보내기</Button>
     </>}>
-      <p className={styles.meta}>{openResult.type} · 확정 v{openResult.version} · {sourceLabels[openResult.source] ?? openResult.type}
-        {openResult.at && ' · ' + new Date(openResult.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>
+      <p className={styles.meta}>{openResult.type} · 확정 v{openResult.version} · {openResult.source === null ? descriptionOrigins[openResult.sourceType] : sourceLabels[openResult.source] ?? openResult.type}
+        {isLatest(openResult) && ' · 최신 확정본'}{openResult.at && ' · ' + when(openResult.at)}</p>
+      {openResult.source === null && <dl className={styles.linked}>
+        {openProduct?.name && <div><dt>연결 상품</dt><dd>{openProduct.name}</dd></div>}
+        <div><dt>제작 작업</dt><dd><ActionLink to={workProjectPath(openResult.workProjectId)} kind="quiet">작업 화면에서 보기</ActionLink></dd></div>
+      </dl>}
       <article className={styles.paper} aria-label="확정 본문">
         <header><WorkIcon kind="document" /><strong>{openResult.title}</strong><span>v{openResult.version}</span></header>
         <p>{openResult.text}</p>
       </article>
+      {history.length > 1 && <section className={styles.history} aria-label="이 소개글의 확정 이력">
+        <h3>이 소개글의 확정 이력</h3>
+        <ul>{history.map((h) => <li key={h.id}>
+          <button type="button" aria-current={h.id === openResult.id ? 'true' : undefined} onClick={() => setOpen(h.id)}>
+            v{h.version} · {when(h.at)} · {descriptionOrigins[h.sourceType]}{h.latestConfirmed && ' · 최신 확정본'}
+          </button>
+        </li>)}</ul>
+      </section>}
     </Dialog>}
-    {exporting && <ExportDialog results={results} heads={heads} initialSource={exporting.source} initialResultId={exporting.id} onClose={() => setExporting(null)} />}
+    {exporting?.source === null && <ExportDialog title="상품 소개글 내보내기" single={exporting} onClose={() => setExporting(null)} />}
+    {exporting && exporting.source !== null && <ExportDialog results={results.filter((r) => r.source !== null)} heads={heads} initialSource={exporting.source} initialResultId={exporting.id} onClose={() => setExporting(null)} />}
   </StudioPage>
 }

@@ -206,7 +206,16 @@ class ProductDescriptionFinalFlowServerMysqlTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_job WHERE status <> 'SUCCEEDED'", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT version FROM work_project WHERE work_project_id = ?", Long.class,
                 Long.parseLong(workId))).as("W1 never writes the work draft").isEqualTo(workVersion);
-        assertThat(data(call("GET", "/api/results", null, null, 200))).isEqualTo(results);
+        // W2-7 (WU-03 변경): the two confirmations (draft2 then draft3) are results now; nothing before them changed
+        // and the pending/unconfirmed versions and the work draft never appear.
+        JsonNode resultsAfter = data(call("GET", "/api/results", null, null, 200));
+        assertThat(resultsAfter.get("items")).hasSize(results.get("items").size() + 2);
+        assertThat(resultsAfter.get("totalElements").asString()).isEqualTo(Integer.toString(results.get("items").size() + 2));
+        for (int i = 0; i < results.get("items").size(); i++) {
+            assertThat(resultsAfter.get("items").get(i)).isEqualTo(results.get("items").get(i));
+        }
+        assertThat(resultsAfter.get("items").get(results.get("items").size()).get("resultId").asString()).isEqualTo(Long.toString(draft2));
+        assertThat(resultsAfter.get("items").get(results.get("items").size() + 1).get("resultId").asString()).isEqualTo(Long.toString(draft3));
         assertThat(data(call("GET", "/api/onboarding", null, null, 200)).get("resultHeads")).isEqualTo(heads);
     }
 
